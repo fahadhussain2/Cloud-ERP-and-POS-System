@@ -63,3 +63,10 @@ One branch off `staging`, one PR.
 
 - Changing existing suppliers' codes.
 - A code suggested on the counter (customers made offline are W1-22's later task).
+
+## As built (2026-11-29)
+
+- **As planned:** `GET /api/purchasing/suppliers/next-code` (the customers' query with an `S`), and *Add supplier* fills *Code* when it opens unless something was typed. The dialog is reset after a save, so the next *Add supplier* asks again.
+- **Tests:** the screen's suggestion failed before the change; "a typed code is kept" and "Edit asks for nothing" passed before it too, as they should.
+- **e2e:** the purchasing flow checks that *Code* holds an `S` and 4 digits before typing its own `S100`.
+

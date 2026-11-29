@@ -316,6 +316,19 @@ function SupplierDialog({
   });
   const [f, setF] = useState(blank);
   const [problems, setProblems] = useState<Partial<Record<keyof SupplierForm, string>>>({});
+  // A new supplier's code is suggested (W2-20): the next free S code, unless something was typed first. It can be
+  // changed before saving, and never after.
+  useEffect(() => {
+    if (!open || supplier) return;
+    let live = true;
+    void api('GET', '/api/purchasing/suppliers/next-code').then((r) => {
+      if (live && r.status === 200)
+        setF((x) => (x.code === '' ? { ...x, code: (r.body as { code: string }).code } : x));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, open, supplier]);
   const [busy, setBusy] = useState(false);
   // Changing a field clears its problem; the others stay until the next save (owner answer 6).
   const set = (k: keyof SupplierForm, v: string) => {

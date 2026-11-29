@@ -51,6 +51,8 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await page.getByRole('button', { name: bo.purchasing.suppliers.add }).click();
   // Add supplier opens a dialog (owner review, 2026-11-07).
   const form = page.getByRole('dialog');
+  // A new supplier's code is suggested, S and 4 digits (W2-20); this flow types its own over it.
+  await expect(form.getByLabel(bo.purchasing.fields.code)).toHaveValue(/^S\d{4}$/);
   await form.getByLabel(bo.purchasing.fields.code).fill('S100');
   await form.getByLabel(bo.purchasing.fields.name).fill('Naveed Glass');
   await form.getByLabel(bo.purchasing.fields.terms).fill('30');
