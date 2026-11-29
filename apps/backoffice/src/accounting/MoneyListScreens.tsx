@@ -59,15 +59,24 @@ function StatusCell({ r }: { r: MoneyListRow }) {
   return <StatusChip tone="ok">{t('accounting.status.posted')}</StatusChip>;
 }
 
+/** Long text (a note, where a row came from) wraps in its cell, so the list keeps to the page's width. */
+const Wrapped = ({ children }: { children: ReactNode }) => (
+  <span className="block min-w-40 max-w-72 whitespace-normal">{children}</span>
+);
+
 const statusSort = (r: MoneyListRow) => (r.reversedBy ? 'reversed' : r.status);
 
 /** Each list's columns between the number and date at the start and the amount, From and status at the end. */
 function middleColumns(t: TFunction, list: AccountingDocumentType): ListColumn<MoneyListRow>[] {
-  const col = (key: string, value: (r: MoneyListRow) => string | null): ListColumn<MoneyListRow> => ({
+  const col = (
+    key: string,
+    value: (r: MoneyListRow) => string | null,
+    wrap = false,
+  ): ListColumn<MoneyListRow> => ({
     key,
     label: s(t, `col.${key}`),
     sort: (r) => value(r) ?? '',
-    cell: (r) => value(r) ?? '—',
+    cell: (r) => (wrap ? <Wrapped>{value(r) ?? '—'}</Wrapped> : (value(r) ?? '—')),
   });
   switch (list) {
     case 'customer_receipt':
@@ -83,14 +92,18 @@ function middleColumns(t: TFunction, list: AccountingDocumentType): ListColumn<M
         col('reference', (r) => r.reference),
       ];
     case 'expense':
-      return [col('category', (r) => r.category), col('paidFrom', (r) => r.from), col('note', (r) => r.note)];
+      return [
+        col('category', (r) => r.category),
+        col('paidFrom', (r) => r.from),
+        col('note', (r) => r.note, true),
+      ];
     case 'fund_transfer':
       return [
         col('route', (r) => (r.from !== null || r.to !== null ? `${r.from ?? '—'} → ${r.to ?? '—'}` : null)),
         col('reference', (r) => r.reference),
       ];
     case 'journal_voucher':
-      return [col('narration', (r) => r.note)];
+      return [col('narration', (r) => r.note, true)];
   }
 }
 
@@ -224,7 +237,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
                 key: 'source',
                 label: s(t, 'col.source'),
                 sort: (r: MoneyListRow) => sourceText(t, r),
-                cell: (r: MoneyListRow): ReactNode => sourceText(t, r),
+                cell: (r: MoneyListRow): ReactNode => <Wrapped>{sourceText(t, r)}</Wrapped>,
               },
             ]
           : [

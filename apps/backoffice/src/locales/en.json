@@ -2147,6 +2147,7 @@
       "reverseHelp": "A journal voucher swaps every line of its posting. It is never edited; a reversal is final.",
       "reversesLabel": "Reverses",
       "atDesk": "On the desk's clock",
+      "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
       "notPostedYet": "The server holds it and will post it shortly."
     },

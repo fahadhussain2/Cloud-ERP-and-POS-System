@@ -325,7 +325,7 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
         <Fact label={t('accounting.fields.reference')} value={doc.reference ?? '—'} />
         {doc.desk ? (
           <>
-            <Fact label={t('accounting.lists.col.source')} value={deskWho(t, doc.desk)} />
+            <Fact label={t('accounting.document.recordedAt')} value={deskWho(t, doc.desk)} />
             <Fact
               label={t('accounting.document.atDesk')}
               value={new Date(doc.desk.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
