@@ -974,3 +974,56 @@ describe("changing a line's item", () => {
     expect(cost.value).toBe('2500');
   });
 });
+
+// W2-20 (owner, 2026-11-29): Add supplier opens with the next free S code, as Add customer does with a C code.
+describe("a new supplier's code (W2-20)", () => {
+  const withCode = (answers: Record<string, { status: number; body: unknown }> = {}) =>
+    fakeApi(lookups(), {
+      'GET /api/purchasing/suppliers': { status: 200, body: { suppliers: [row({})] } },
+      'GET /api/purchasing/suppliers/next-code': { status: 200, body: { code: 'S0042' } },
+      ...answers,
+    });
+
+  it('Add supplier opens with the suggested code, which can be changed', async () => {
+    const f = withCode();
+    show(<SuppliersScreen api={f.api} />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.suppliers.add }));
+    const code = within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(
+      en.purchasing.fields.code,
+    );
+    await waitFor(() => expect(code.value).toBe('S0042'));
+    fireEvent.change(code, { target: { value: 'S0100' } });
+    expect(code.value).toBe('S0100');
+  });
+
+  it('keeps a code typed before the suggestion arrives', async () => {
+    let answer: (v: { status: number; body: unknown }) => void = () => undefined;
+    const f = withCode();
+    const api: typeof f.api = (method, path, body) =>
+      path === '/api/purchasing/suppliers/next-code'
+        ? new Promise((done) => {
+            answer = done;
+          })
+        : f.api(method, path, body);
+    show(<SuppliersScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.suppliers.add }));
+    const code = within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(
+      en.purchasing.fields.code,
+    );
+    fireEvent.change(code, { target: { value: 'MINE1' } });
+    answer({ status: 200, body: { code: 'S0042' } });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(code.value).toBe('MINE1');
+  });
+
+  it('Edit supplier asks for no code', async () => {
+    const f = withCode();
+    show(<SuppliersScreen api={f.api} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: `${en.purchasing.suppliers.edit} Naveed Glass` }),
+    );
+    await screen.findByRole('dialog');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(f.calls.some((c) => c.path === '/api/purchasing/suppliers/next-code')).toBe(false);
+  });
+});
