@@ -241,7 +241,7 @@ function cashOut(
       kind === 'bank_deposit'
         ? { id: bank['hbl']!, name: bankName['hbl']!, kind: 'bank', isActive: true }
         : null,
-    note: over.note ?? null,
+    note: over.note ?? 'for the test',
     reference: null,
     expected: money(100_000_000),
     overDrawerConfirmed: false,
@@ -393,10 +393,11 @@ beforeAll(async () => {
     reference: 'CHQ 9',
   });
   // A voucher draft dated 40 days ago: drafts are always listed.
+  const drawings = (await q<{ id: string }>("SELECT id FROM erp.accounts WHERE code = '3110'"))[0]!.id;
   const draft = await send('POST', '/api/accounting/vouchers', 'alia', {
     date: daysAgo(40),
     narration: 'Half done',
-    lines: [],
+    lines: [{ accountId: drawings, partyId: null, debit: 50000, credit: 0, memo: null }],
   });
   expect(draft.statusCode, draft.body).toBe(201);
   doc['JV-draft'] = { id: draft.json<{ id: string }>().id, number: '' };
@@ -406,16 +407,19 @@ beforeAll(async () => {
   const cashMethod = (await q<{ id: string }>("SELECT id FROM erp.payment_methods WHERE code = 'cash'"))[0]!
     .id;
   await push([open()]);
+  const petrol = cashOut('expense', 30000, { category: category[0]!, note: 'petrol for the Mazda' });
+  // A category the server has never heard of (D-095): stored, and it can't post. Written below as the server keeps it,
+  // with its exception: pushed, its failed posting can't count the exception on the movement yet (a bug of its own).
+  const gone = cashOut('expense', 12000, { category: { id: uuidv7(), name: 'Gone' } });
   await push([
     collect(50000, cashMethod),
-    cashOut('expense', 30000, { category: category[0]!, note: 'petrol for the Mazda' }),
-    // A category the server has never heard of: stored, and it can't post (D-095).
-    cashOut('expense', 12000, { category: { id: uuidv7(), name: 'Gone' } }),
+    petrol,
     cashOut('supplier_payment', 20000),
     cashOut('bank_deposit', 40000),
     cashOut('to_safe', 15000),
     cashOut('from_safe', 5000),
   ]);
+  doc['M2'] = { id: gone.id, number: gone.number };
   // Cash given back for a voided bill: a cash movement that is never a money document.
   await q(
     `INSERT INTO erp.cash_movements (id, tenant_id, branch_id, device_id, number, seq, kind, amount, note, reference,
@@ -430,6 +434,25 @@ beforeAll(async () => {
     [uuidv7()],
   );
   await postPending(pool, tenantId, { now: () => new Date() });
+  await q(
+    `INSERT INTO erp.cash_movements (id, tenant_id, branch_id, device_id, number, seq, kind, amount,
+       expense_category_id, note, reference, session_id, cashier_user_id, at_device, business_date, received_at,
+       payload, payload_hash, signature, client_version, exception_count, row_version, txid, created_at,
+       created_by_user_id, updated_at, updated_by_user_id)
+     SELECT $1, tenant_id, branch_id, device_id, $2, $3, 'expense', 12000, $4, 'for the test', reference, session_id,
+       cashier_user_id, at_device, business_date, received_at, payload, payload_hash, signature, client_version, 1,
+       row_version, txid, created_at, created_by_user_id, updated_at, updated_by_user_id
+     FROM erp.cash_movements WHERE id = $5`,
+    [gone.id, gone.number, gone.seq, gone.expenseCategoryId, petrol.id],
+  );
+  await q(
+    `INSERT INTO erp.exceptions (tenant_id, kind, severity, document_type, document_id, device_id, user_id,
+       business_date, details)
+     SELECT tenant_id, 'posting_failed', 'high', 'cash_movement', id, device_id, cashier_user_id, business_date,
+       '{"code": "unknown_category"}'::jsonb
+     FROM erp.cash_movements WHERE id = $1`,
+    [gone.id],
+  );
 }, 180_000);
 
 afterAll(async () => {
@@ -628,7 +651,7 @@ describe('the money lists (W2-21, D-129)', () => {
     expect(v).toMatchObject({
       status: 'not_posted',
       canReverse: false,
-      exception: { kind: 'posting_failed' },
+      exception: { kind: 'posting_failed', code: 'unknown_category' },
     });
     expect(v.journal.lines).toEqual([]);
   });

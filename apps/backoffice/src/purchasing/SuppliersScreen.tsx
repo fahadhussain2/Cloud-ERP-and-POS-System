@@ -1,4 +1,4 @@
-import type { PurchasingLookups, SupplierDetail, SupplierRow } from '@erp/contracts';
+import type { PartyHit, PurchasingLookups, SupplierDetail, SupplierRow } from '@erp/contracts';
 import {
   formatMoney,
   PageHeader,
@@ -15,6 +15,7 @@ import { Banknote, Pencil, Plus, Save, Trash2, UserCheck, UserX } from 'lucide-r
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PartyPicker } from '../accounting/data';
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
 import { href, navigate, withQuery } from '../router';
@@ -604,7 +605,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PayDialog({
+/**
+ * Pay a supplier by bank (PUR-09): from the supplier's page, or from Supplier payments (W2-21), where `supplierId` is
+ * null and the supplier is picked first.
+ */
+export function PayDialog({
   api,
   lookups,
   supplierId,
@@ -614,29 +619,36 @@ function PayDialog({
 }: {
   api: Api;
   lookups: PurchasingLookups;
-  supplierId: string;
+  supplierId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (number: string) => void;
 }) {
   const { t } = useTranslation();
+  const [picked, setPicked] = useState<PartyHit | null>(null);
   const [bank, setBank] = useState(lookups.bankAccounts[0]?.id ?? '');
   const [amount, setAmount] = useState('');
   const [paidOn, setPaidOn] = useState(lookups.today);
   const [reference, setReference] = useState('');
-  const [problems, setProblems] = useState<{ amount?: string }>({});
+  const [problems, setProblems] = useState<{ amount?: string | undefined; supplier?: string | undefined }>(
+    {},
+  );
   const [busy, setBusy] = useState(false);
   // A payment dated after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: the date
   // says why before it is sent.
   const locked = dateProblem(t, paidOn, lookups);
   const submit = async () => {
     const value = moneyValue(amount, lookups.money.minorUnits);
-    const wrong = typeof value !== 'number' || value <= 0 ? { amount: t('purchasing.problems.amount') } : {};
+    const party = supplierId ?? picked?.id ?? null;
+    const wrong = {
+      ...(typeof value !== 'number' || value <= 0 ? { amount: t('purchasing.problems.amount') } : {}),
+      ...(party === null ? { supplier: t('accounting.lists.supplierRequired') } : {}),
+    };
     setProblems(wrong);
-    if (locked || typeof value !== 'number' || value <= 0) return;
+    if (locked || party === null || typeof value !== 'number' || value <= 0) return;
     setBusy(true);
     const r = await api('POST', '/api/purchasing/payments', {
-      supplierId,
+      supplierId: party,
       bankAccountId: bank,
       amount: value,
       paidOn,
@@ -646,6 +658,7 @@ function PayDialog({
     if (r.status === 201) {
       setAmount('');
       setReference('');
+      setPicked(null);
       setProblems({});
       return onDone((r.body as { number: string }).number);
     }
@@ -667,6 +680,22 @@ function PayDialog({
       errors={{ ...problems, paidOn: locked ?? undefined }}
     >
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        {supplierId === null && (
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className={FIELD_LABEL}>{t('accounting.lists.col.supplier')}</span>
+            <PartyPicker
+              api={api}
+              label={t('accounting.lists.col.supplier')}
+              role="supplier"
+              picked={picked}
+              error={problems.supplier}
+              onPick={(p) => {
+                setPicked(p);
+                setProblems((x) => ({ ...x, supplier: undefined }));
+              }}
+            />
+          </div>
+        )}
         <Select
           label={t('purchasing.pay.bank')}
           value={bank}

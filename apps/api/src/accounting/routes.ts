@@ -6,20 +6,20 @@ import {
   FundTransferRequest,
   LockRequest,
   PostVoucherRequest,
-  REVERSIBLE_TYPES,
   ReverseRequest,
   SaveVoucherRequest,
   UpdateAccountRequest,
   UpdateExpenseCategoryRequest,
   VoucherDraft,
   type AccountBalanceRow,
-  type AccountingDocumentRow,
   type AccountingDocumentType,
   type AccountingDocumentView,
   type AccountingLookups,
   type AccountRow,
   type LedgerView,
   type LockChecklist,
+  type MoneyDocumentKind,
+  type MoneyListView,
   type PartyHit,
   type PeriodsView,
   type VoucherView,
@@ -49,7 +49,9 @@ import type pg from 'pg';
 
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { lockedOn, shopDay } from '../lock';
+import { BadRequest } from '../reports/financial';
 import { csv, moneyOf, sendCsv, type Cell } from '../reports/routes';
+import { documentOf, isMoneyKind, moneyCsv, moneyList } from './money-lists';
 
 // Back-office accounting (W1-19 plan; ACC-04, ACC-05, ACC-06, part of ACC-07; owner answers 1–6; D-108).
 // - Customer receipts by bank (acc.receipt.create), expenses (acc.expense.create) and transfers between banks, wallets,
@@ -126,81 +128,8 @@ const param = (req: FastifyRequest, key: string) => {
 
 const safeOf = (end: string) => (end === 'safe' ? null : end);
 
-/**
- * Every back-office money document as one list (the money screen): receipts, expenses, transfers, supplier payments
- * and vouchers, each with what reversed it or what it reverses. The safe's name is its account's.
- */
-const DOCUMENTS = `
-  WITH safe AS (SELECT name FROM erp.accounts WHERE system_role = 'CASH_SAFE'),
-  docs AS (
-    SELECT 'customer_receipt' AS type, r.id, r.number, r.business_date, 'posted' AS status, r.amount,
-      p.name AS description, r.reference, r.note, r.created_by_user_id, r.created_at, NULL::text AS rtype,
-      NULL::uuid AS rid
-    FROM erp.customer_receipts r JOIN erp.parties p ON p.id = r.customer_party_id
-    UNION ALL
-    SELECT 'expense', e.id, e.number, e.business_date, 'posted', e.amount,
-      k.name || ' · ' || coalesce(b.name, (SELECT name FROM safe)), e.reference, e.note, e.created_by_user_id,
-      e.created_at, NULL, NULL
-    FROM erp.expenses e JOIN erp.expense_categories k ON k.id = e.expense_category_id
-    LEFT JOIN erp.bank_accounts b ON b.id = e.paid_from_bank_account_id
-    UNION ALL
-    SELECT 'fund_transfer', f.id, f.number, f.business_date, 'posted', f.amount,
-      coalesce(fb.name, (SELECT name FROM safe)) || ' → ' || coalesce(tb.name, (SELECT name FROM safe)), f.reference,
-      f.note, f.created_by_user_id, f.created_at, NULL, NULL
-    FROM erp.fund_transfers f LEFT JOIN erp.bank_accounts fb ON fb.id = f.from_bank_account_id
-    LEFT JOIN erp.bank_accounts tb ON tb.id = f.to_bank_account_id
-    UNION ALL
-    SELECT 'supplier_payment', s.id, s.number, s.business_date, 'posted', s.amount, p.name, s.reference, NULL,
-      s.created_by_user_id, s.created_at, NULL, NULL
-    FROM erp.supplier_payments s JOIN erp.parties p ON p.id = s.supplier_party_id
-    UNION ALL
-    SELECT 'journal_voucher', v.id, v.number, v.business_date, v.status,
-      CASE WHEN v.status = 'posted' THEN coalesce((
-        SELECT sum(l.debit) FROM erp.postings x JOIN erp.journal_entries j ON j.posting_seq = x.seq
-        JOIN erp.journal_lines l ON l.entry_id = j.id
-        WHERE x.source_type = 'journal_voucher' AND x.source_id = v.id), 0)
-      ELSE coalesce((SELECT sum(l.debit) FROM erp.journal_voucher_lines l WHERE l.voucher_id = v.id), 0) END,
-      coalesce(v.narration, ''), NULL, NULL, v.created_by_user_id, v.created_at, v.reverses_type, v.reverses_id
-    FROM erp.journal_vouchers v
-  )
-  SELECT d.type, d.id, d.number, d.business_date::text AS date, d.status, d.amount::text AS amount, d.description,
-    d.reference, d.note, u.full_name AS created_by, d.created_at, rv.id AS reversed_by_id,
-    rv.number AS reversed_by_number, d.rtype, d.rid,
-    (SELECT number FROM erp.customer_receipts WHERE id = d.rid UNION ALL SELECT number FROM erp.expenses WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.fund_transfers WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.supplier_payments WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.journal_vouchers WHERE id = d.rid LIMIT 1) AS rnumber
-  FROM docs d
-  LEFT JOIN erp.journal_vouchers rv ON rv.reverses_type = d.type AND rv.reverses_id = d.id
-  LEFT JOIN erp.users u ON u.id = d.created_by_user_id`;
-
-function documentRow(r: Row): AccountingDocumentRow {
-  return {
-    type: r['type'] as AccountingDocumentType,
-    id: r['id'] as string,
-    number: (r['number'] as string | null) ?? null,
-    date: r['date'] as string,
-    status: r['status'] as 'draft' | 'posted',
-    amount: Number(r['amount']),
-    description: (r['description'] as string | null) ?? '',
-    reference: (r['reference'] as string | null) ?? null,
-    reversedBy:
-      r['reversed_by_id'] === null
-        ? null
-        : { id: r['reversed_by_id'] as string, number: r['reversed_by_number'] as string },
-    reverses:
-      r['rid'] === null
-        ? null
-        : {
-            type: r['rtype'] as AccountingDocumentType,
-            id: r['rid'] as string,
-            number: r['rnumber'] as string,
-          },
-  };
-}
-
 /** A document's journal as it was posted, with account and party names. */
-async function journalOf(c: Client, type: AccountingDocumentType, id: string) {
+async function journalOf(c: Client, type: MoneyDocumentKind, id: string) {
   const { rows } = await c.query<Row>(
     `SELECT j.number AS journal, x.entry_date::text AS entry_date, l.account_id, a.code, a.name, p.name AS party,
        l.debit::text AS debit, l.credit::text AS credit
@@ -518,42 +447,50 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
 
   // ---- The money list and a document ----
 
+  // The money lists (W2-21, D-129): one kind per list, with the cash desk's records of that kind; CSV on request.
   scope.get('/accounting/documents', { preHandler: read }, async (req, reply) => {
-    const q = req.query as { type?: string; from?: string; to?: string };
-    const type = q.type && (REVERSIBLE_TYPES as readonly string[]).includes(q.type) ? q.type : null;
-    const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const q = req.query as Record<string, string | undefined>;
     return run(req, reply, async (c) => {
-      const { rows } = await c.query<Row>(
-        `${DOCUMENTS}
-         WHERE ($1::text IS NULL OR d.type = $1) AND ($2::date IS NULL OR d.business_date >= $2)
-           AND ($3::date IS NULL OR d.business_date <= $3)
-         ORDER BY d.status = 'draft' DESC, d.business_date DESC, d.number DESC NULLS FIRST, d.created_at DESC
-         LIMIT 300`,
-        [type, day(q.from), day(q.to)],
-      );
-      return rows.map(documentRow);
+      try {
+        const { period, all, view } = await moneyList(c, q, now());
+        if (q['format'] === 'csv')
+          return sendCsv(
+            reply,
+            `${q['type']}-${period.from}-${period.to}.csv`,
+            csv(moneyCsv.header, all.map(moneyCsv.row)),
+          );
+        const out: MoneyListView = { money: await moneyOf(c), ...view };
+        return out;
+      } catch (err) {
+        if (err instanceof BadRequest) throw new Refusal(400, { error: err.error });
+        throw err;
+      }
     });
   });
 
+  // A document, back office's or desk's: its header, its journal as posted and, for a desk record, where and who.
   scope.get('/accounting/documents/:type/:id', { preHandler: read }, async (req, reply) => {
     const { type, id } = req.params as { type: string; id: string };
-    if (!(REVERSIBLE_TYPES as readonly string[]).includes(type))
-      return reply.code(404).send({ error: 'not_found' });
+    if (!isMoneyKind(type)) return reply.code(404).send({ error: 'not_found' });
     return run(req, reply, async (c) => {
-      const r = (await c.query<Row>(`${DOCUMENTS} WHERE d.type = $1 AND d.id = $2`, [type, id])).rows[0];
-      if (!r) throw new Refusal(404, { error: 'not_found' });
-      const row = documentRow(r);
+      const d = await documentOf(c, type, id);
+      if (!d) throw new Refusal(404, { error: 'not_found' });
       const view: AccountingDocumentView = {
-        ...row,
-        note: (r['note'] as string | null) ?? null,
-        createdBy: (r['created_by'] as string | null) ?? null,
-        createdAt: (r['created_at'] as Date).toISOString(),
-        journal: await journalOf(c, row.type, row.id),
+        ...d.head,
+        note: d.note,
+        createdBy: d.createdBy,
+        createdAt: d.createdAt,
+        journal: await journalOf(c, type, id),
+        // A desk record is final and corrected at the desk; reversal is the back office's own (D-108).
         canReverse:
+          d.source === 'office' &&
           allowed(req, 'acc.journal.post') &&
-          row.status === 'posted' &&
-          row.reversedBy === null &&
-          row.reverses === null,
+          d.head.status === 'posted' &&
+          d.head.reversedBy === null &&
+          d.head.reverses === null,
+        source: d.source,
+        desk: d.desk,
+        exception: d.exception,
       };
       return view;
     });

@@ -400,9 +400,11 @@ describe('the search for screens', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(screen.getByRole('dialog', { name: en.nav.searchTitle })).toBeDefined();
     type('trans');
+    // Two screens called Transfers, told apart by their group (W2-21: Accounting's moves money).
     expect(options()).toEqual([
       `${en.nav.transfers}${en.nav.groups.stock}`,
       `${en.nav.transferNeeded}${en.nav.groups.stock}`,
+      `${en.nav.fundTransfers}${en.nav.groups.accounting}`,
     ]);
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     fireEvent.keyDown(box(), { key: 'Enter' });

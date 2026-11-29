@@ -989,6 +989,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** each kind of money movement posts the same way every time; the books, the stock ledger and the drawer can't drift apart through a voucher; a closed month stays closed unless the owner says otherwise.
 - **Trade-off:** a typing mistake costs a reversal and a new entry instead of an edit; a voucher needs no second pair of eyes, so the owner relies on the list and the audit log.
 - **Status:** Accepted (with the W1-19 plan, owner answers 1–6)
+- **W2-21 (owner, 2026-11-29): each money document on its own page.** The Money page gave way to *Customer payments* (Sales), *Supplier payments* (Purchasing), *Expenses*, *Transfers* and *Journal vouchers* (Accounting), each with the cash desk's records of its kind, read only (D-129). The forms, reversal and the lock date are unchanged; a desk record is never reversed here. [Plan](modules/accounting/plans/W2-21-money-pages.md).
 
 ### D-109 Customers in the back office: managers add them, only the owner sets tier and credit, codes `C0001`, deactivate only at zero (2026-11-09)
 - **Context:** W1-22 (POS-05, POS-07, CAT-04, PUR-01, ACC-03). A new shop had no way to get customers: only the legacy import and the e2e seed created them. W1-09 left them to the mapping file "until a back-office customer screen exists" (D-096).
@@ -1210,3 +1211,20 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** an auto-parts bill is far below Rs 1 crore, so anything above it is a typing mistake; catching it at the box is cheaper than a return or a voucher after posting (rule 3).
 - **Trade-off:** one limit for every shop and both documents; a shop that really buys more than Rs 1 crore on one bill would need it raised (or made a setting) first. Other money forms (expenses, vouchers, payments, prices) keep their own checks.
 - **Status:** Accepted (owner, 2026-11-28). [Plan](modules/purchasing/plans/W2-17-receipt-fixes.md).
+
+### D-129 Each money document has its own page, with what the cash desk records; Money leaves the menu (2026-11-29)
+- **Context:** the owner's staging test: a petrol expense paid out at the cash desk posted, but the Money page didn't list it; the page lists only the back office's own documents and has no date filter (the newest 300). The owner also asked for the New buttons on the right, then for a page per document with customer payments under Sales and supplier payments under Purchasing.
+- **Decision:**
+  - **Pages:** *Customer payments* (Sales, `#/sales/payments`), *Supplier payments* (Purchasing, `#/purchasing/payments`), and *Expenses*, *Transfers*, *Journal vouchers* (Accounting), each on the report frame: up to 92 days, opening on this month (owner answer 1), a search on the server, *From* (all / back office / cash desk), CSV and print, and its own New button at the top right. *Expenses* also filters by category. **Money leaves the menu;** its address opens *Customer payments*.
+  - **Desk records listed:** each page except vouchers also lists the cash desk's records of its kind: collections (`erp.payments`) under customer payments; cash movements by kind, a shop expense under expenses, a supplier paid in cash under supplier payments, a bank deposit and cash to or from the safe under transfers. They are read only, marked *Cash desk* with the branch, the desk and the cashier, and show *Not posted yet* while they have no posting. A desk record's details page (owner answer 2) shows where, who, when and its journal, or the open exception that says why it isn't posted, with no Reverse.
+  - **Totals:** drafts and reversed documents are listed and left out; a desk record not posted is counted, as the cash left the drawer.
+  - **Left out:** cash given back for a voided bill (`void_cash`): it belongs to its bill.
+  - **Permissions:** the pages open for whoever opened Money (`acc.receipt.create`, `acc.payment.create`, `acc.expense.create`, `acc.journal.post`, `acc.period.close`, `reports.financial`); each New button needs what its form needs.
+- **Alternatives:**
+  - one Money page with tabs per type;
+  - all five pages under Accounting;
+  - desk expenses only;
+  - a separate *Cash desk payouts* report.
+- **Why:** documents are found where the work belongs (taking money is selling, paying is buying), as the rest of the back office does; each kind gets the columns it needs; cash leaving the drawer can be read through, not only totalled.
+- **Trade-off:** five menu entries where Money was one; the manual test rows that name Money are rewritten.
+- **Status:** Accepted (owner, 2026-11-29). Amends D-108 (the Money page). [Plan](modules/accounting/plans/W2-21-money-pages.md).

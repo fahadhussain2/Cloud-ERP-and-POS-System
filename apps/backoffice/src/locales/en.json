@@ -87,7 +87,11 @@
     "stockCard": "Stock card",
     "transferNeeded": "Transfer needed",
     "stockSettings": "Stock settings",
-    "money": "Money",
+    "customerPayments": "Customer payments",
+    "supplierPayments": "Supplier payments",
+    "expenses": "Expenses",
+    "fundTransfers": "Transfers",
+    "vouchers": "Journal vouchers",
     "periods": "Periods",
     "accounts": "Accounts",
     "expenseCategories": "Expense categories",
@@ -2092,7 +2096,8 @@
     "status": {
       "draft": "Draft",
       "posted": "Posted",
-      "reversed": "Reversed by {{number}}"
+      "reversed": "Reversed by {{number}}",
+      "not_posted": "Not posted yet"
     },
     "fields": {
       "number": "Number",
@@ -2117,15 +2122,6 @@
       "credit": "Credit"
     },
     "money": {
-      "title": "Money",
-      "help": "Bank receipts, expenses, transfers, supplier payments and journal vouchers. The books are locked up to {{lockDate}}.",
-      "newReceipt": "New bank receipt",
-      "newExpense": "New expense",
-      "newTransfer": "New transfer",
-      "newVoucher": "New journal voucher",
-      "show": "Show",
-      "all": "All",
-      "empty": "Nothing recorded yet.",
       "reverses": "Reverses {{number}}",
       "saved": "{{number}} is posted."
     },
@@ -2149,7 +2145,10 @@
       "reverse": "Reverse",
       "reverseTitle": "Reverse {{number}}",
       "reverseHelp": "A journal voucher swaps every line of its posting. It is never edited; a reversal is final.",
-      "reversesLabel": "Reverses"
+      "reversesLabel": "Reverses",
+      "atDesk": "On the desk's clock",
+      "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
+      "notPostedYet": "The server holds it and will post it shortly."
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2300,6 +2299,64 @@
       "youOweLess": "↓ You owe {{name}} less: {{amount}}",
       "customer": "The customer",
       "supplier": "the supplier"
+    },
+    "deskKinds": {
+      "collection": "Collection at the desk",
+      "expense": "Shop expense at the desk",
+      "supplier_payment": "Supplier paid at the desk",
+      "bank_deposit": "Bank deposit from the desk",
+      "to_safe": "Cash to the safe",
+      "from_safe": "Cash from the safe"
+    },
+    "lists": {
+      "help": {
+        "customer_receipt": "Money in from customers: bank receipts recorded here, and payments taken at the cash desk. The books are locked up to {{lockDate}}.",
+        "supplier_payment": "Money paid to suppliers: by bank from here or a supplier's page, and in cash at the desk. The books are locked up to {{lockDate}}.",
+        "expense": "Expenses paid from a bank or the safe here, and shop expenses paid out of the drawer at the desk. The books are locked up to {{lockDate}}.",
+        "fund_transfer": "Money moved between banks, wallets and the safe, and the desk's bank deposits and safe moves. The books are locked up to {{lockDate}}.",
+        "journal_voucher": "Journal vouchers, drafts first, and the reversals. The books are locked up to {{lockDate}}."
+      },
+      "search": "Number, name, reference or note",
+      "source": {
+        "label": "From",
+        "all": "All",
+        "office": "Back office",
+        "desk": "Cash desk"
+      },
+      "category": "Expense category",
+      "fromOffice": "Back office · {{by}}",
+      "fromDesk": "Cash desk · {{branch}} · {{desk}} · {{by}}",
+      "col": {
+        "number": "Number",
+        "date": "Date",
+        "customer": "Customer",
+        "supplier": "Supplier",
+        "receivedBy": "Received by",
+        "paidFrom": "Paid from",
+        "category": "Category",
+        "note": "Note",
+        "route": "From → To",
+        "reference": "Reference",
+        "narration": "Narration",
+        "amount": "Amount",
+        "source": "From",
+        "status": "Status",
+        "reverses": "Reverses"
+      },
+      "new": {
+        "customer_receipt": "New customer payment",
+        "supplier_payment": "New supplier payment",
+        "expense": "New expense",
+        "fund_transfer": "New transfer",
+        "journal_voucher": "New journal voucher"
+      },
+      "figures": {
+        "count": "Documents",
+        "total": "Total"
+      },
+      "truncated": "Only the first 2,000 are shown, but the total and the CSV count them all. Narrow the dates or search.",
+      "supplierRequired": "Pick the supplier.",
+      "seeExceptions": "See the exceptions"
     }
   },
   "support": {

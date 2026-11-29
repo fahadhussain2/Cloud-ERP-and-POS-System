@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #242 |
 | **Module** | accounting (back-office screens and their API, read only), with sales and purchasing (the menu) and platform (the menu, the report frame); **not** `apps/pos` or `packages/ui` |
-| **Status** | Accepted by the owner (2026-11-29), questions 1 and 2 as recommended |
+| **Status** | Built (2026-11-30) on branch `w2-21-money-pages`; accepted by the owner (2026-11-29), questions 1 and 2 as recommended |
 | **Refs** | ACC-04, ACC-05, PUR-09, CSH-05, CSH-06; CLAUDE.md rules 3, 5, 10; D-108 (back-office accounting), D-116 (the report frame, 92 days), D-126 (Sales lists its documents), D-127 (the back-office kit), D-129 (new, below) |
 | **Depends on** | nothing |
 | **Size** | about 2½ days: the list query with the desk's records and its integration tests ¾; the five pages on the report frame, the menu and the routes 1; the desk record's details page ¼; e2e, the test sheet and docs ½ |
@@ -215,3 +215,18 @@ One branch off `staging`, one PR.
 - **Why:** documents are found where the work belongs (taking money is selling, paying is buying), as the rest of the back office does; each kind gets the columns it needs; cash leaving the drawer can be read through, not only totalled.
 - **Trade-off:** five menu entries where Money was one; the manual test rows that name Money are rewritten.
 - **Status:** Accepted (owner, 2026-11-29). [Plan](modules/accounting/plans/W2-21-money-pages.md).
+
+## As built (2026-11-30)
+
+- **The API:** `GET /api/accounting/documents` now takes `type` (required), the period, `source`, `q` and `categoryId`, and answers a list view (`MoneyListView`: the money format, the period, the rows, the total) in place of a bare array. The query (`apps/api/src/accounting/money-lists.ts`) is the back office's documents as before plus the desk's `erp.payments` (collections) and `erp.cash_movements` (every kind but `void_cash`), each row carrying its source, branch, desk and cashier. A desk row with no posting is `not_posted`. The 300-row cap is gone: up to 2,000 rows are shown, the total and the CSV count them all, as on *Bills*.
+- **Details:** `GET /api/accounting/documents/:type/:id` also answers `payment` and `cash_movement`, with `source`, `desk` (branch, desk, cashier, the desk's time, its kind, from and to) and `exception` (the open one, a failed posting first). `canReverse` is false for anything from the desk.
+- **The back office:**
+  - one screen, `MoneyListScreen`, takes the list and draws its columns (`apps/backoffice/src/accounting/MoneyListScreens.tsx`);
+  - the report frame's page gained an `actions` slot for the New button;
+  - the supplier's *Pay* form (`PayDialog`) is shared, with a supplier picker when opened from the list;
+  - the menu marks a document's details under its own list (`list` on the route; a desk cash movement's link carries `?in=`);
+  - `MoneyScreen` keeps the forms and the details page; its old list is gone.
+- **Strings:** the old Money page's strings went; the five pages' are under `accounting.lists`, the desk records' kinds under `accounting.deskKinds`.
+- **Found on the way, not fixed here:** a desk collection or cash movement that the server can't post (an unknown category, say), or posts after the lock date, makes its push fail with a 500. The posting's exception counts itself on the document (`UPDATE … SET exception_count`), and the app role may not update `erp.payments` or `erp.cash_movements` (migration 0012). The desk then retries that push for ever. The integration test writes its "not posted" desk expense directly, with its exception, so this task's test doesn't depend on the fix. It is reported to the owner as a task of its own.
+- **Tests:** written first and committed. The API's 13 integration tests and the old accounting ones, the back office's 13 page tests and the moved form tests, the menu's, and the e2e: the accounting flow on the new pages, and the desk's tea expense found under *Expenses*, marked *Cash desk*, hidden by *From: Back office*, opening its journal with no Reverse.
+

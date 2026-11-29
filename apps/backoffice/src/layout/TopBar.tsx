@@ -11,7 +11,7 @@ import { placeOf } from './menu';
 
 export function TopBar({ route, onSearch }: { route: Route; onSearch: () => void }) {
   const { t } = useTranslation();
-  const place = placeOf(route.screen);
+  const place = placeOf(route);
   // On a report, its own name rather than the Reports home's (W2-01).
   const name = reportOf(route.screen)?.key ?? place?.item.key;
   return (

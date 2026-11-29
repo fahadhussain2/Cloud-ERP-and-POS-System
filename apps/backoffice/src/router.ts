@@ -67,8 +67,13 @@ export type Route =
   | { screen: 'stockCard'; itemId: string | null }
   | { screen: 'transferNeeded' }
   | { screen: 'stockSettings' }
-  | { screen: 'money' }
-  | { screen: 'accountingDocument'; type: string; id: string }
+  | { screen: 'customerPayments' }
+  | { screen: 'supplierPayments' }
+  | { screen: 'expenses' }
+  | { screen: 'fundTransfers' }
+  | { screen: 'vouchers' }
+  /** `list`: the money list it belongs to (W2-21), so the menu lights it up. */
+  | { screen: 'accountingDocument'; type: string; id: string; list: string }
   | { screen: 'voucher'; id: string }
   | { screen: 'periods' }
   | { screen: 'accounts' }
@@ -155,9 +160,20 @@ export const href = {
   stockCard: (itemId: string) => `#/stock/card/${encodeURIComponent(itemId)}`,
   transferNeeded: '#/stock/needed',
   stockSettings: '#/stock/settings',
-  money: '#/accounting/money',
-  accountingDocument: (type: string, id: string) =>
-    `#/accounting/documents/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+  /** The money documents' own pages (W2-21, D-129); the old `#/accounting/money` opens Customer payments. */
+  customerPayments: '#/sales/payments',
+  supplierPayments: '#/purchasing/payments',
+  expenses: '#/accounting/expenses',
+  fundTransfers: '#/accounting/transfers',
+  vouchers: '#/accounting/vouchers',
+  /**
+   * A money document's details. A desk's cash movement may be in three lists (an expense, a supplier payment, a
+   * transfer), so its link says which (`list`).
+   */
+  accountingDocument: (type: string, id: string, list?: string) =>
+    `#/accounting/documents/${encodeURIComponent(type)}/${encodeURIComponent(id)}${
+      type === 'cash_movement' && list ? `?in=${encodeURIComponent(list)}` : ''
+    }`,
   /** `new` for a new voucher. */
   voucher: (id: string) => `#/accounting/vouchers/${encodeURIComponent(id)}`,
   periods: '#/accounting/periods',
@@ -178,6 +194,13 @@ export function withQuery(base: string, query: Record<string, string | null | un
 export function queryOf(hash: string): URLSearchParams {
   const at = hash.indexOf('?');
   return new URLSearchParams(at < 0 ? '' : hash.slice(at + 1));
+}
+
+/** The money list a document belongs to (W2-21): its own kind's; a desk collection's is customer payments. */
+function listOf(type: string, hash: string): string {
+  if (type === 'payment') return 'customer_receipt';
+  if (type === 'cash_movement') return queryOf(hash).get('in') ?? 'expense';
+  return type;
 }
 
 export function parseHash(hash: string): Route {
@@ -241,6 +264,8 @@ export function parseHash(hash: string): Route {
     return { screen: 'bill', number: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'bills') return { screen: 'bills' };
   if (parts[0] === 'sales' && parts[1] === 'returns') return { screen: 'returns' };
+  if (parts[0] === 'sales' && parts[1] === 'payments') return { screen: 'customerPayments' };
+  if (parts[0] === 'purchasing' && parts[1] === 'payments') return { screen: 'supplierPayments' };
   if (parts[0] === 'sales' && parts[1] === 'customers' && parts[2])
     return { screen: 'customer', id: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'customers') return { screen: 'customers' };
@@ -264,18 +289,25 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'stock' && parts[1] === 'needed') return { screen: 'transferNeeded' };
   if (parts[0] === 'stock' && parts[1] === 'settings') return { screen: 'stockSettings' };
   if (parts[0] === 'accounting') {
-    if (parts[1] === 'documents' && parts[2] && parts[3])
+    if (parts[1] === 'documents' && parts[2] && parts[3]) {
+      const type = decodeURIComponent(parts[2]);
       return {
         screen: 'accountingDocument',
-        type: decodeURIComponent(parts[2]),
+        type,
         id: decodeURIComponent(parts[3]),
+        list: listOf(type, hash),
       };
+    }
     if (parts[1] === 'vouchers' && parts[2]) return { screen: 'voucher', id: decodeURIComponent(parts[2]) };
+    if (parts[1] === 'vouchers') return { screen: 'vouchers' };
+    if (parts[1] === 'expenses') return { screen: 'expenses' };
+    if (parts[1] === 'transfers') return { screen: 'fundTransfers' };
     if (parts[1] === 'periods') return { screen: 'periods' };
     if (parts[1] === 'accounts' && parts[2]) return { screen: 'ledger', id: decodeURIComponent(parts[2]) };
     if (parts[1] === 'accounts') return { screen: 'accounts' };
     if (parts[1] === 'categories') return { screen: 'expenseCategories' };
-    return { screen: 'money' };
+    // Money (W1-19) gave way to the five pages (W2-21): its address, and any other, opens Customer payments.
+    return { screen: 'customerPayments' };
   }
   return { screen: 'home' };
 }
