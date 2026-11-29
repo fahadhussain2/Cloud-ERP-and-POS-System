@@ -424,17 +424,17 @@ describe('back-office accounting', () => {
     expect(await owed(customer, 'customer')).toBe(before + 2500000);
   });
 
-  it('the money list holds every kind, drafts first', async () => {
-    const list = (await send('GET', '/api/accounting/documents', 'alia')).json<
-      { type: string; number: string | null }[]
-    >();
-    expect(new Set(list.map((d) => d.type))).toEqual(
-      new Set(['customer_receipt', 'expense', 'fund_transfer', 'journal_voucher']),
-    );
-    const receipts = (await send('GET', '/api/accounting/documents?type=customer_receipt', 'alia')).json<
-      { number: string }[]
-    >();
+  // W2-21 (D-129): one list per kind, each with its period; the cash desk's records are in money-lists.int.test.ts.
+  it('each money list holds its own kind', async () => {
+    const period = 'from=2026-11-01&to=2026-11-08';
+    const of = async (type: string) =>
+      (await send('GET', `/api/accounting/documents?type=${type}&${period}`, 'alia')).json<{
+        rows: { kind: string; number: string | null }[];
+      }>().rows;
+    const receipts = await of('customer_receipt');
     expect(receipts.map((r) => r.number).sort()).toEqual(['CR000001', 'CR000002']);
+    for (const type of ['expense', 'fund_transfer', 'journal_voucher'])
+      expect(new Set((await of(type)).map((r) => r.kind))).toEqual(new Set([type]));
   });
 
   it('who may do what (owner answer 1): no accounting for the manager or a cashier', async () => {
@@ -622,7 +622,9 @@ describe('back-office accounting', () => {
     expect((await send('GET', `/api/accounting/documents/expense/${expenseId}`, 'otto')).statusCode).toBe(
       404,
     );
-    expect((await send('GET', '/api/accounting/documents', 'otto')).json()).toEqual([]);
+    expect(
+      (await send('GET', '/api/accounting/documents?type=expense', 'otto')).json<{ rows: unknown[] }>().rows,
+    ).toEqual([]);
   });
 
   it('the rebuild arrives at the same ledgers, reversals included', async () => {
