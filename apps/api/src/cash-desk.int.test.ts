@@ -1055,6 +1055,69 @@ describe('the day reconciliation and the cash variance (W1-11)', () => {
     expect(audit.map((a) => a.action)).toEqual(['cash.variance.acknowledged']);
   });
 
+  it("lets the owner acknowledge their own session's variance; never a manager theirs (W2-22, D-130)", async () => {
+    // Two closed sessions, short, waiting: one counted by the owner, one by a manager. Copies of a counted close.
+    const owner = (await q<{ id: string }>("SELECT id FROM erp.users WHERE username = 'fahad'"))[0]!.id;
+    const manager = (
+      await q<{ id: string }>(
+        `INSERT INTO erp.users (tenant_id, username, full_name, email, password_hash)
+         VALUES ($1, 'tariq', 'tariq', 'tariq@example.test', $2) RETURNING id`,
+        [shop.tenantId, await hashPassword(PASSWORD)],
+      )
+    )[0]!.id;
+    await q(
+      `INSERT INTO erp.user_roles (tenant_id, user_id, role_id, branch_id)
+       SELECT $1, $2, id, NULL FROM erp.roles WHERE template_key = 'manager'`,
+      [shop.tenantId, manager],
+    );
+    const cols = (
+      await q<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_schema = 'erp' AND table_name = 'cash_sessions'
+           AND column_name NOT IN ('id', 'number', 'close_number', 'cashier_user_id', 'acknowledged_by_user_id',
+                                   'acknowledged_at')`,
+      )
+    )
+      .map((c) => c.column_name)
+      .join(', ');
+    const copy = async (cashierId: string, number: string) =>
+      (
+        await q<{ id: string }>(
+          `INSERT INTO erp.cash_sessions (id, number, close_number, cashier_user_id, ${cols})
+           SELECT gen_random_uuid(), $2::text, $2::text || '-C', $1::uuid, ${cols} FROM erp.cash_sessions
+           WHERE status = 'closed' AND variance < 0 ORDER BY closed_at LIMIT 1
+           RETURNING id`,
+          [cashierId, number],
+        )
+      )[0]!.id;
+    const ownersOwn = await copy(owner, 'D09-Z000001');
+    const managersOwn = await copy(manager, 'D09-Z000002');
+    const acknowledge = (id: string, as: string) =>
+      httpPost(`/api/reports/cash-sessions/${id}/acknowledge`, {}, as);
+    const tariq = await login('tariq');
+    // The day reconciliation says, per viewer, where Acknowledge shows.
+    const may = async (as: string) =>
+      Object.fromEntries(
+        (await get(`/api/reports/day-reconciliation?branchId=${shop.branchId}&date=${today()}`, as))
+          .json<DayReconciliationResponse>()
+          .sessions.filter((x) => x.id === ownersOwn || x.id === managersOwn)
+          .map((x) => [x.id === ownersOwn ? 'owner' : 'manager', x.mayAcknowledge]),
+      );
+    expect(await may(cookie)).toEqual({ owner: true, manager: true });
+    expect(await may(tariq)).toEqual({ owner: true, manager: false });
+    expect((await acknowledge(managersOwn, tariq)).json()).toEqual({ error: 'own_variance' });
+    expect((await acknowledge(ownersOwn, cookie)).statusCode).toBe(200);
+    expect((await acknowledge(managersOwn, cookie)).statusCode).toBe(200);
+    const rows = await q<{ id: string; acknowledged_by_user_id: string }>(
+      'SELECT id, acknowledged_by_user_id FROM erp.cash_sessions WHERE id = ANY($1) ORDER BY number',
+      [[ownersOwn, managersOwn]],
+    );
+    expect(rows).toEqual([
+      { id: ownersOwn, acknowledged_by_user_id: owner },
+      { id: managersOwn, acknowledged_by_user_id: owner },
+    ]);
+  });
+
   it('refuses a request without a date, and someone without reports.view', async () => {
     expect((await get(`/api/reports/day-reconciliation?branchId=${shop.branchId}`)).statusCode).toBe(400);
     expect(

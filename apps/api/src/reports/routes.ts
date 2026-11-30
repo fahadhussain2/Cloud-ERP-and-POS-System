@@ -5,7 +5,14 @@ import type {
   ReportMoney,
 } from '@erp/contracts';
 import { withTenant } from '@erp/db';
-import { money, reconcileDay, type CashMovementKind, type DayInput, type DaySession } from '@erp/domain';
+import {
+  canAcknowledgeVariance,
+  money,
+  reconcileDay,
+  type CashMovementKind,
+  type DayInput,
+  type DaySession,
+} from '@erp/domain';
 import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
@@ -289,12 +296,31 @@ export function registerReports(scope: FastifyInstance, { pool, now, requireAuth
       const { branchId, date, format } = req.query;
       if (!branchId || !UUID.test(branchId) || !date || !DATE.test(date))
         return reply.code(400).send({ error: 'bad_request' });
-      const { input, moneyFormat } = await withTenant(pool, ctx(req), async (_db, c) => ({
+      const { input, moneyFormat, own } = await withTenant(pool, ctx(req), async (_db, c) => ({
         input: await dayInput(c, branchId, date, now()),
         moneyFormat: await moneyOf(c),
+        // The viewer's own sessions of the day: theirs to acknowledge only if they may (D-130).
+        own: new Set(
+          (
+            await c.query<{ id: string }>(
+              'SELECT id FROM erp.cash_sessions WHERE branch_id = $1 AND business_date = $2 AND cashier_user_id = $3',
+              [branchId, date, req.auth!.userId],
+            )
+          ).rows.map((r) => r.id),
+        ),
       }));
       if (input === null) return reply.code(404).send({ error: 'not_found' });
-      const result: DayReconciliationResponse = { money: moneyFormat, branchId, ...reconcileDay(input) };
+      const day = reconcileDay(input);
+      const result: DayReconciliationResponse = {
+        money: moneyFormat,
+        branchId,
+        ...day,
+        sessions: day.sessions.map((s) => ({
+          ...s,
+          mayAcknowledge:
+            s.acknowledgement === 'waiting' && canAcknowledgeVariance(req.auth!.grants, null, own.has(s.id)),
+        })),
+      };
       if (format === 'csv') return sendCsv(reply, `day-reconciliation-${date}.csv`, dayCsv(result));
       return result;
     },
@@ -447,7 +473,9 @@ export function registerReports(scope: FastifyInstance, { pool, now, requireAuth
           return { code: 409, body: { error: 'nothing_to_acknowledge' } };
         if (row.acknowledged_by_user_id !== null)
           return { code: 409, body: { error: 'already_acknowledged' } };
-        if (row.cashier_user_id === req.auth!.userId) return { code: 403, body: { error: 'own_variance' } };
+        // Never one's own session's variance, unless the owner (cash.variance.approve_own, W2-22, D-130).
+        if (!canAcknowledgeVariance(req.auth!.grants, null, row.cashier_user_id === req.auth!.userId))
+          return { code: 403, body: { error: 'own_variance' } };
         await c.query(
           'UPDATE erp.cash_sessions SET acknowledged_by_user_id = $2, acknowledged_at = $3 WHERE id = $1',
           [id, req.auth!.userId, at],

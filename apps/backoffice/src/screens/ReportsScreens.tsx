@@ -64,7 +64,7 @@ const outOf = (s: Session) =>
   // Cash given back for a voided bill (W1-23).
   s.cashOuts.void_cash;
 
-export function DayReconciliationScreen({ api, permissions }: { api: Api; permissions: readonly string[] }) {
+export function DayReconciliationScreen({ api }: { api: Api }) {
   const { t, i18n } = useTranslation();
   const [branches, setBranches] = useState<Branch[]>([]);
   // The branch and the date are in the address; the date isn't remembered, so the report opens on the business day
@@ -79,7 +79,6 @@ export function DayReconciliationScreen({ api, permissions }: { api: Api; permis
     setAckError(null);
     setFilters(only({ branchId, ...current(filters), ...next }, ['branchId', 'date']));
   };
-  const mayAcknowledge = permissions.includes('cash.variance.approve') || permissions.includes('*');
 
   useEffect(() => {
     void api('GET', '/api/branches').then((r) => setBranches(r.status === 200 ? (r.body as Branch[]) : []));
@@ -207,7 +206,7 @@ export function DayReconciliationScreen({ api, permissions }: { api: Api; permis
               ? t('reports.ack.by', { name: s.acknowledgedByName ?? '' })
               : t(`reports.ack.${s.acknowledgement}`)}
           </StatusChip>
-          {s.acknowledgement === 'waiting' && mayAcknowledge && (
+          {s.mayAcknowledge && (
             <Button
               size="sm"
               variant="outline"

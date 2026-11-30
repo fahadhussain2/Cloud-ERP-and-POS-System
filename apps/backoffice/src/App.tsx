@@ -206,7 +206,7 @@ export function App({ api }: { api: Api }) {
           ) : shown.screen === 'shopSettings' ? (
             <ShopSettingsScreen api={api} />
           ) : shown.screen === 'dayReconciliation' ? (
-            <DayReconciliationScreen api={api} permissions={me.permissions} />
+            <DayReconciliationScreen api={api} />
           ) : shown.screen === 'cashVariance' ? (
             <CashVarianceScreen api={api} />
           ) : shown.screen === 'salesRegister' ? (

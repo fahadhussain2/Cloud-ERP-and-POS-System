@@ -40,16 +40,19 @@ const session = (over: Partial<DayReconciliationResponse['sessions'][number]>) =
   varianceReason: 'change_error',
   acknowledgement: 'waiting' as const,
   acknowledgedByName: null,
+  mayAcknowledge: false,
   ...over,
 });
-const DAY = (acknowledged: boolean): DayReconciliationResponse => ({
+const DAY = (acknowledged: boolean, mayAcknowledge = false): DayReconciliationResponse => ({
   money: MONEY,
   branchId: 'b1',
   businessDate: '2026-11-02',
   status: 'provisional',
   holds: [{ kind: 'device_not_heard', deviceCode: 'C04', lastContactAt: '2026-11-02T09:05:00.000Z' }],
   sessions: [
-    acknowledged ? session({ acknowledgement: 'acknowledged', acknowledgedByName: 'Imran' }) : session({}),
+    acknowledged
+      ? session({ acknowledgement: 'acknowledged', acknowledgedByName: 'Imran' })
+      : session({ mayAcknowledge }),
   ],
   missingHandovers: [
     {
@@ -75,7 +78,7 @@ const DAY = (acknowledged: boolean): DayReconciliationResponse => ({
   ],
 });
 
-function fakeApi() {
+function fakeApi({ mayAcknowledge = false }: { mayAcknowledge?: boolean } = {}) {
   const calls: string[] = [];
   let acknowledged = false;
   const api: Api = (method, path) => {
@@ -84,7 +87,7 @@ function fakeApi() {
     if (path === '/api/branches')
       return Promise.resolve({ status: 200, body: [{ id: 'b1', code: 'MAIN', name: 'Main shop' }] });
     if (path.startsWith('/api/reports/day-reconciliation'))
-      return Promise.resolve({ status: 200, body: DAY(acknowledged) });
+      return Promise.resolve({ status: 200, body: DAY(acknowledged, mayAcknowledge) });
     if (path === '/api/reports/cash-sessions/s1/acknowledge') {
       acknowledged = true;
       return Promise.resolve({ status: 200, body: { id: 's1' } });
@@ -116,7 +119,7 @@ afterEach(cleanup);
 describe('the day reconciliation', () => {
   it("shows why the day is provisional, the session's variance, and the bills never handed over", async () => {
     const f = fakeApi();
-    wrap(<DayReconciliationScreen api={f.api} permissions={['reports.view']} />);
+    wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Provisional')).toBeTruthy();
     expect(screen.getByText(/C04 hasn’t been heard from since the day ended/)).toBeTruthy();
     expect(screen.getByText('Wrong change given')).toBeTruthy();
@@ -129,7 +132,7 @@ describe('the day reconciliation', () => {
 
   it('lists the cash taken for voided bills, open or given back (W1-23)', async () => {
     const f = fakeApi();
-    wrap(<DayReconciliationScreen api={f.api} permissions={['reports.view']} />);
+    wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Cash taken for voided bills')).toBeTruthy();
     expect(screen.getByText(/C03-S000051 \(voided on C03-V000004\) · .* · not given back yet/)).toBeTruthy();
     expect(screen.getByText(/C03-S000047 .* given back on 2026-11-03 \(D01-M000012\)/)).toBeTruthy();
@@ -138,7 +141,7 @@ describe('the day reconciliation', () => {
   it('keeps the branch and the date in the address, and opens on the day before the business date again', async () => {
     window.location.hash = href.dayReconciliation;
     const f = fakeApi();
-    wrap(<DayReconciliationScreen api={f.api} permissions={['reports.view']} />);
+    wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Provisional')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(en.reports.day.date), { target: { value: '2026-11-02' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({ branchId: 'b1', date: '2026-11-02' });
@@ -149,7 +152,7 @@ describe('the day reconciliation', () => {
     cleanup();
     window.location.hash = href.dayReconciliation;
     const again = fakeApi();
-    wrap(<DayReconciliationScreen api={again.api} permissions={['reports.view']} />);
+    wrap(<DayReconciliationScreen api={again.api} />);
     await waitFor(() =>
       expect(again.calls.filter((c) => c.includes('/day-reconciliation'))).toEqual([
         'GET /api/reports/day-reconciliation?branchId=b1&date=2026-11-18',
@@ -157,9 +160,9 @@ describe('the day reconciliation', () => {
     );
   });
 
-  it('lets a manager acknowledge a waiting variance', async () => {
-    const f = fakeApi();
-    wrap(<DayReconciliationScreen api={f.api} permissions={['reports.view', 'cash.variance.approve']} />);
+  it('shows Acknowledge only where the server says the viewer may (W2-22, D-130), and acknowledges', async () => {
+    const f = fakeApi({ mayAcknowledge: true });
+    wrap(<DayReconciliationScreen api={f.api} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Acknowledge' }));
     expect(await screen.findByText('By Imran')).toBeTruthy();
     await waitFor(() => expect(f.calls).toContain('POST /api/reports/cash-sessions/s1/acknowledge'));
@@ -202,7 +205,7 @@ describe("the shop's business date (W2-05)", () => {
 
   it('the day reconciliation opens on the business day before it', async () => {
     const f = fakeApi();
-    wrap(<DayReconciliationScreen api={f.api} permissions={['reports.view']} />);
+    wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Provisional')).toBeTruthy();
     expect(f.calls.filter((c) => c.includes('/day-reconciliation'))).toEqual([
       'GET /api/reports/day-reconciliation?branchId=b1&date=2026-11-18',
