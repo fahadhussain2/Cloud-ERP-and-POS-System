@@ -408,18 +408,17 @@ beforeAll(async () => {
     .id;
   await push([open()]);
   const petrol = cashOut('expense', 30000, { category: category[0]!, note: 'petrol for the Mazda' });
-  // A category the server has never heard of (D-095): stored, and it can't post. Written below as the server keeps it,
-  // with its exception: pushed, its failed posting can't count the exception on the movement yet (a bug of its own).
+  // A category the server has never heard of (D-095): stored and accepted, and it can't post.
   const gone = cashOut('expense', 12000, { category: { id: uuidv7(), name: 'Gone' } });
   await push([
     collect(50000, cashMethod),
     petrol,
+    gone,
     cashOut('supplier_payment', 20000),
     cashOut('bank_deposit', 40000),
     cashOut('to_safe', 15000),
     cashOut('from_safe', 5000),
   ]);
-  doc['M2'] = { id: gone.id, number: gone.number };
   // Cash given back for a voided bill: a cash movement that is never a money document.
   await q(
     `INSERT INTO erp.cash_movements (id, tenant_id, branch_id, device_id, number, seq, kind, amount, note, reference,
@@ -434,25 +433,6 @@ beforeAll(async () => {
     [uuidv7()],
   );
   await postPending(pool, tenantId, { now: () => new Date() });
-  await q(
-    `INSERT INTO erp.cash_movements (id, tenant_id, branch_id, device_id, number, seq, kind, amount,
-       expense_category_id, note, reference, session_id, cashier_user_id, at_device, business_date, received_at,
-       payload, payload_hash, signature, client_version, exception_count, row_version, txid, created_at,
-       created_by_user_id, updated_at, updated_by_user_id)
-     SELECT $1, tenant_id, branch_id, device_id, $2, $3, 'expense', 12000, $4, 'for the test', reference, session_id,
-       cashier_user_id, at_device, business_date, received_at, payload, payload_hash, signature, client_version, 1,
-       row_version, txid, created_at, created_by_user_id, updated_at, updated_by_user_id
-     FROM erp.cash_movements WHERE id = $5`,
-    [gone.id, gone.number, gone.seq, gone.expenseCategoryId, petrol.id],
-  );
-  await q(
-    `INSERT INTO erp.exceptions (tenant_id, kind, severity, document_type, document_id, device_id, user_id,
-       business_date, details)
-     SELECT tenant_id, 'posting_failed', 'high', 'cash_movement', id, device_id, cashier_user_id, business_date,
-       '{"code": "unknown_category"}'::jsonb
-     FROM erp.cash_movements WHERE id = $1`,
-    [gone.id],
-  );
 }, 180_000);
 
 afterAll(async () => {
@@ -651,7 +631,7 @@ describe('the money lists (W2-21, D-129)', () => {
     expect(v).toMatchObject({
       status: 'not_posted',
       canReverse: false,
-      exception: { kind: 'posting_failed', code: 'unknown_category' },
+      exception: { kind: 'posting_failed', code: 'target_unmapped' },
     });
     expect(v.journal.lines).toEqual([]);
   });
