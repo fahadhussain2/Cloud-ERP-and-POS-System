@@ -125,3 +125,18 @@ One branch off `staging` (`w2-22-variance-approver`), one PR.
 - Who may approve anything: no permission, limit or role template changes, except the owner's new `cash.variance.approve_own`.
 - Marking a self-acknowledged variance differently on the slip or in the reports (the cashier and the acknowledger show the same name already).
 - The sign-in screen's list.
+
+## As built (2026-11-30)
+
+- **As planned:**
+  - `cash.variance.approve_own` and `canAcknowledgeVariance` in `packages/domain`, used by `checkClose`, `reviewSession`, the counter's PIN check and the acknowledgement route. The role matrix gains the one row: the owner only.
+  - One rule per approval in `apps/pos/src/unlock/approve.ts` (`priceApprovers`, `creditApprovers`, `voidApprovers`, `returnApprovers`, `pinManagers`, `varianceApprovers`, `voidCashApprovers`, and `unlockers` in `unlock.ts`), shared by the PIN check and `approversAmong`. The dialogs take `approvers` (or `find`) in place of `staff` and show them with `ApproverPicker`, which says when nobody may.
+- **Changed on the way:**
+  - The back office's *Acknowledge* shows where the server says so: the day reconciliation gives each session `mayAcknowledge` for the viewer (`canAcknowledgeVariance` with the viewer's grants and whether the session is theirs). The screen no longer reads the viewer's permissions for it, so its `permissions` prop is gone.
+  - *Acknowledge later* is ticked and disabled when nobody may acknowledge; it isn't stored as ticked, it follows the list.
+- **Tests:**
+  - The two failing tests (below the floor, a short close) were committed first (ed625df) and locked; both passed with the fix before the lock was lifted.
+  - Five older tests picked someone who can't approve to see *not allowed* (the price, a void, *Try again*, the manager unlock, the close with nobody to acknowledge). They now check that person isn't offered, or that the empty line shows. *Not allowed* is still covered in `approve.test.ts`.
+  - The rules are unit-tested in `approve.test.ts` (each approval's list for an owner, a manager, a cashier and a salesman; a manager whose limit doesn't cover the discount; a temporary PIN). The screen tests cover the price, the desk (the owner's own close with their PIN, a manager's own, nobody), the give-back, *Try again* and the manager unlock; credit, return and refund by transfer through the shared dialog and their rules.
+  - The API test copies a counted close twice, as the owner's and as a manager's: the report's `mayAcknowledge` per viewer, then the owner acknowledges both and the manager is refused their own.
+  - e2e: the price, credit, manager unlock and the till's close check that the salesman (or the session's cashier) isn't offered. The owner acknowledging their own close on a counter isn't in e2e, as the e2e owner has no counter PIN; the screen and API tests cover it.

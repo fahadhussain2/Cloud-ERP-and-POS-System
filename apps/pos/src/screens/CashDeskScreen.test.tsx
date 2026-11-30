@@ -642,7 +642,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     fireEvent.click(screen.getByRole('radio', { name: 'Not known' }));
     // Only cashiers on this counter: nobody may acknowledge, so it waits for the back office.
     expect(await screen.findByText(/No one on this counter can acknowledge it/)).toBeTruthy();
-    const later = screen.getByRole('checkbox', { name: /Acknowledge later/ }) as HTMLInputElement;
+    const later = screen.getByRole<HTMLInputElement>('checkbox', { name: /Acknowledge later/ });
     expect(later.checked).toBe(true);
     expect(later.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));

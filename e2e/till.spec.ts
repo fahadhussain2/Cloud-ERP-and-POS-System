@@ -585,6 +585,9 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
   await dialog.getByRole('button', { name: pos.desk.count.done }).click();
   await expect(dialog.getByText(/^Short Rs/)).toBeVisible();
   await dialog.getByLabel(pos.desk.count.reason.unknown).check();
+  // Only who may acknowledge is offered (W2-22): the manager, never the session's cashier.
+  await expect(dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: new RegExp(CASHIER.fullName) })).toHaveCount(0);
   await dialog.getByLabel(pos.desk.count.later).check();
   await dialog.getByRole('button', { name: pos.desk.count.action }).click();
   await expect(deskNotice()).toHaveText(/Session D01-Z000002 closed, variance/);

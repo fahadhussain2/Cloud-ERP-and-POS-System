@@ -746,6 +746,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Every below-floor sale gets a reason, including a manager's own (RPT-10).
   - A lock or a reload must never lose a half-built bill (POS spec §6).
 - **Status:** Accepted (with the W1-05 plan, owner answers 1–4)
+- **W2-22 (owner, 2026-11-30):** an approval **offers only the people who may approve it**, by the same rule as its PIN check (D-130). The seller stays in the list when they may approve their own price.
 
 ### D-093 Finalize and print: one rounded total, number taken in the saving transaction, A5 bill with Code 39, reprint without a PIN (2026-10-27)
 - **Decision:**
@@ -847,6 +848,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Without the safe, the drawer's account would drift from the drawer every time the cash left it at night.
   - A report computed from the documents can't go stale when a counter syncs late.
 - **Status:** Accepted (with the W1-11 plan, owner answers 1–5)
+- **W2-22 (owner, 2026-11-30):** **the owner may acknowledge the variance of their own session** (`cash.variance.approve_own`); everyone else still can't. With nobody on the counter who may acknowledge, *Acknowledge later* is ticked (D-130).
 
 ### D-099 Hold and void: held bills stay on the counter per person, a void is its own document of family V, never after the handover (2026-11-03)
 - **Decision:**
@@ -1228,3 +1230,19 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** documents are found where the work belongs (taking money is selling, paying is buying), as the rest of the back office does; each kind gets the columns it needs; cash leaving the drawer can be read through, not only totalled.
 - **Trade-off:** five menu entries where Money was one; the manual test rows that name Money are rewritten.
 - **Status:** Accepted (owner, 2026-11-29). Amends D-108 (the Money page). [Plan](modules/accounting/plans/W2-21-money-pages.md).
+
+### D-130 Approvals offer only who may approve; the owner may acknowledge their own drawer variance (2026-11-30)
+- **Context:** the owner's test on a cash desk, signed in with the Owner, Manager and Cashier roles: closing the day short asked for a manager, but the list held only the salesmen, and the close couldn't go on. A price below the floor listed the salesmen too. Every approval dialog listed the whole staff list, while its PIN check let only some of them approve; and "never the session's own cashier" (PRD §4, D-098) applied to the owner too, so an owner working the desk could never have their variance acknowledged, on the counter or in the back office.
+- **Decision:**
+  - **Each approval offers only the people who may approve it** (price, credit, void, return, refund by transfer, drawer variance, cash given back for a voided bill, *Try again*, manager unlock). One rule per approval in `apps/pos/src/unlock/approve.ts` is used both by its list (`approversAmong`) and by its PIN check. The seller stays in the list when they may approve their own price (D-092). A person with a temporary PIN isn't offered.
+  - **Nobody may approve:** the dialog says so in one line in place of the list. For a drawer variance, *Acknowledge later* is ticked and the close goes through; the variance waits for the back office.
+  - **A new permission, `cash.variance.approve_own`:** acknowledge one's own session's variance. Only the Owner's template holds it (through `*`); nothing else does today. `canAcknowledgeVariance` in `packages/domain` (`cash.variance.approve`, and `cash.variance.approve_own` for one's own session) is the one rule for the counter's list and PIN check, `checkClose`, the server's `reviewSession` and the back office's acknowledgement (owner answer 1 to W2-22).
+  - **Still with a PIN** on the counter (owner answer 2): the owner picks their own name and enters their PIN, as for every approval (D-092).
+  - **The back office** shows *Acknowledge* only where the viewer may: the day reconciliation gives each session `mayAcknowledge` for the viewer. A manager's own session stays refused (403 `own_variance`).
+- **Alternatives:**
+  - skip the approval for anyone holding a manager role (the person who counted the drawer would sign off their own shortage);
+  - list the cashier's own name for everyone (the same, with a click);
+  - write "the Owner role" into the code in place of a permission.
+- **Why:** a list that offers people who can't approve looks like the way on and isn't, and with nobody to pick the close felt stuck though *Acknowledge later* was there. The rule protects the owner from a cashier's or a manager's shortage; for the owner's own drawer it protects nothing, as the cash is theirs. A permission follows the shop's other owner-only rights (`inv.adjust.approve`, `support.trace`) and needs no migration.
+- **Trade-off:** each approval dialog reads the staff's grants when it opens (offline, a handful of people). The owner's own variance carries the same name as cashier and acknowledger on the slip and in the reports, with no separate mark.
+- **Status:** Accepted (owner, 2026-11-30, questions 1–4 as recommended). Amends D-092 and D-098, and PRD §4's Cashier row for the owner. [Plan](modules/cash-desk/plans/W2-22-variance-approver.md).

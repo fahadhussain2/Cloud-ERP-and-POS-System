@@ -221,7 +221,11 @@ export function reviewSession(
     findings.push(notPermitted(doc.userId, 'cash.session.close'));
   const ack = doc.version === 2 ? doc.acknowledgedByUserId : null;
   if (ack !== null) {
-    const problem = varianceProblem(context.grantsOf(ack), context.branchId, ack === context.sessionCashierId);
+    const problem = varianceProblem(
+      context.grantsOf(ack),
+      context.branchId,
+      ack === context.sessionCashierId,
+    );
     if (problem !== null) findings.push(notPermitted(ack, VARIANCE_APPROVE, problem === 'own_variance'));
   }
   return findings;

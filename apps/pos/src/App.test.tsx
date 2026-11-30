@@ -291,7 +291,7 @@ describe('counter screens', () => {
       fireEvent.click(screen.getByRole('button', { name: en.unlock.managerUnlock }));
       expect(await screen.findByText(i18n.t('unlock.managerFor', { name: 'Asif Khan' }))).toBeDefined();
       expect(screen.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: /Boss Man/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /Boss Man/ }));
       fireEvent.change(screen.getByLabelText(en.unlock.managerPin), { target: { value: '2468' } });
       fireEvent.click(screen.getByRole('button', { name: en.unlock.managerSubmit }));
       expect(await screen.findByText(i18n.t('unlock.managerDone', { name: 'Asif Khan' }))).toBeDefined();
@@ -1563,7 +1563,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await screen.findByText(en.approval.credit_limit)).toBeDefined();
         expect(f.docs).toHaveLength(0);
         // The manager (short code 41) approves with their own PIN; the credit reasons are offered.
-        fireEvent.change(screen.getByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+        fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
         expect(screen.getByLabelText(en.override.reason.pay_soon)).toBeDefined();
         fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
         fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
@@ -1658,7 +1658,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await list.findByRole('option', { name: /C01-S000001/ });
         enter(list.getByLabelText(en.void.search));
         expect(await screen.findByText(en.void.deskStatus.pending)).toBeDefined();
-        fireEvent.change(screen.getByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+        fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
         fireEvent.click(screen.getByLabelText(en.override.reason.wrong_price));
         fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
         fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
@@ -1849,7 +1849,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         enter(price);
 
         expect(await screen.findByText(en.return.need.no_receipt_return)).toBeDefined();
-        fireEvent.change(screen.getByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+        fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
         fireEvent.click(screen.getByLabelText(en.override.reason.before_go_live));
         fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
         fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
