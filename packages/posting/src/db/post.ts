@@ -72,16 +72,30 @@ export type SourceType =
 /**
  * Where each kind of document lives, which row holds it, and whom an exception on it belongs to. Constants, never
  * input. A session's open posts under the session's id and its close under the close document's id; a sent transfer's
- * receiving under its `receipt_id` (W1-18).
+ * receiving under its `receipt_id` (W1-18). `immutable`: the row can never be updated (migration 0012), so a
+ * posting's exceptions are only recorded, never counted on it (`exception_count` keeps what push found).
  */
 const SOURCES: Record<
   SourceType,
-  { table: string; documentType: string; userColumn: string; alsoBy?: 'close_document_id' | 'receipt_id' }
+  {
+    table: string;
+    documentType: string;
+    userColumn: string;
+    alsoBy?: 'close_document_id' | 'receipt_id';
+    immutable?: true;
+  }
 > = {
   sale: { table: 'sales_documents', documentType: 'sales_document', userColumn: 'salesperson_user_id' },
   cash_handover: { table: 'cash_handovers', documentType: 'cash_handover', userColumn: 'cashier_user_id' },
-  payment: { table: 'payments', documentType: 'payment', userColumn: 'cashier_user_id' },
-  cash_movement: { table: 'cash_movements', documentType: 'cash_movement', userColumn: 'cashier_user_id' },
+  // A desk's collections and cash movements are never changed once stored: an exception is never counted on them.
+  // Counting one made the push fail and the desk retry it for ever (found by W2-21).
+  payment: { table: 'payments', documentType: 'payment', userColumn: 'cashier_user_id', immutable: true },
+  cash_movement: {
+    table: 'cash_movements',
+    documentType: 'cash_movement',
+    userColumn: 'cashier_user_id',
+    immutable: true,
+  },
   cash_session: {
     table: 'cash_sessions',
     documentType: 'cash_session',
@@ -185,7 +199,7 @@ export async function postDocument(
        ON CONFLICT (tenant_id, document_id) WHERE kind = 'posting_failed' DO NOTHING`,
       [tenantId, kind, SEVERITY[kind], id, details, src.documentType],
     );
-    if (r.rowCount)
+    if (r.rowCount && !src.immutable)
       await c.query(
         `UPDATE erp.${src.table} SET exception_count = exception_count + 1 WHERE ${rowOf(src, 1)}`,
         [id],
