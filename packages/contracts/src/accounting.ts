@@ -167,14 +167,73 @@ export interface PartyHit {
 
 export type AccountingDocumentType = ReversibleType;
 
-/** One row of the money list: every receipt, expense, transfer, supplier payment and voucher. */
-export interface AccountingDocumentRow {
-  type: AccountingDocumentType;
+/**
+ * The money lists (W2-21, D-129): one page per kind of document, each with the cash desk's records of that kind. The
+ * list a document belongs to is its `AccountingDocumentType`.
+ */
+export const MONEY_LISTS = REVERSIBLE_TYPES;
+
+/**
+ * What a row is, and so what its details page reads: a back-office document, a desk's customer collection (`payment`)
+ * or a desk's cash out or safe move (`cash_movement`).
+ */
+export const MONEY_DOCUMENT_KINDS = [...REVERSIBLE_TYPES, 'payment', 'cash_movement'] as const;
+export type MoneyDocumentKind = (typeof MONEY_DOCUMENT_KINDS)[number];
+
+/** Where a row came from: the back office, or a cash desk (read only here, D-129). */
+export type MoneySource = 'office' | 'desk';
+
+/** One row of a money list. Places are names: a bank, the safe or the cash drawer, as their accounts are named. */
+export interface MoneyListRow {
+  kind: MoneyDocumentKind;
   id: string;
   /** null for a voucher still a draft. */
   number: string | null;
   date: string;
-  status: 'draft' | 'posted';
+  /** `not_posted`: a desk record the server holds with no posting yet (rule 7: never refused). */
+  status: 'draft' | 'posted' | 'not_posted';
+  amount: number;
+  /** The customer or the supplier. */
+  party: string | null;
+  category: string | null;
+  /** Paid from: a bank, the safe or the cash drawer. */
+  from: string | null;
+  /** Received into: a bank, the safe, the drawer, or a desk collection's method (Cash, Bank transfer…). */
+  to: string | null;
+  reference: string | null;
+  /** The note; a voucher's narration. */
+  note: string | null;
+  source: MoneySource;
+  /** Who saved it in the back office, or the desk's cashier. */
+  by: string | null;
+  /** A desk record's branch and desk (its code); null in the back office. */
+  branch: string | null;
+  desk: string | null;
+  reversedBy: { id: string; number: string } | null;
+  reverses: { type: AccountingDocumentType; id: string; number: string } | null;
+}
+
+export interface MoneyListView {
+  money: { currency: string; minorUnits: number; locale: string };
+  from: string;
+  to: string;
+  /** The first 2,000; the total and the CSV count them all. */
+  rows: MoneyListRow[];
+  truncated: boolean;
+  /** Drafts and reversed documents are listed and left out. */
+  total: { count: number; amount: number };
+}
+
+/** A document's header, as its details page shows it. */
+export interface AccountingDocumentRow {
+  type: MoneyDocumentKind;
+  /** The list it belongs to. */
+  list: AccountingDocumentType;
+  id: string;
+  /** null for a voucher still a draft. */
+  number: string | null;
+  date: string;
+  status: 'draft' | 'posted' | 'not_posted';
   amount: number;
   /** The customer, supplier, category, route or narration. */
   description: string;
@@ -196,9 +255,24 @@ export interface AccountingDocumentView extends AccountingDocumentRow {
   note: string | null;
   createdBy: string | null;
   createdAt: string;
-  /** Its posting as stored; empty for a draft voucher. */
+  /** Its posting as stored; empty for a draft voucher or a desk record not posted. */
   journal: { number: string | null; entryDate: string | null; lines: JournalLineView[] };
   canReverse: boolean;
+  source: MoneySource;
+  /** A desk record's where, who and when (W2-21); null in the back office. */
+  desk: {
+    branch: string;
+    desk: string;
+    cashier: string | null;
+    /** On the desk's clock. */
+    at: string;
+    /** `collection`, or the cash movement's kind. */
+    kind: 'collection' | 'expense' | 'supplier_payment' | 'bank_deposit' | 'to_safe' | 'from_safe';
+    from: string | null;
+    to: string | null;
+  } | null;
+  /** Why a desk record isn't posted, when an open exception says. */
+  exception: { kind: string; code: string | null } | null;
 }
 
 export interface VoucherView {

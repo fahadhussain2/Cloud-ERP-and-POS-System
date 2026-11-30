@@ -7,7 +7,7 @@ import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { account, menu, report, signOut } from './backoffice';
+import { account, chooseValue, menu, report, signOut } from './backoffice';
 import { expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
@@ -373,6 +373,32 @@ test('offline, a cash-out is written and printed at the desk; it reaches the ser
       ['6310', 20000, 0],
       ['1110', 0, 20000],
     ]);
+});
+
+// W2-21 (D-129): the desk's payout is on the back office's Expenses page, marked as the cash desk's and read only.
+test("the desk's expense is on the back office's Expenses page, marked Cash desk, with its journal", async ({
+  page,
+}) => {
+  await page.goto(BACKOFFICE);
+  await expect(account(page).or(page.getByLabel(bo.login.shopCode))).toBeVisible();
+  if (!(await account(page).isVisible())) {
+    await page.getByLabel(bo.login.shopCode).fill(SHOP);
+    await page.getByLabel(bo.login.username).fill(OWNER.username);
+    await page.getByLabel(bo.login.password).fill(OWNER_PASSWORD);
+    await page.getByRole('button', { name: bo.login.submit }).click();
+  }
+  await menu(page, bo.nav.expenses);
+  const table = page.getByRole('table', { name: bo.nav.expenses });
+  const row = table.getByRole('row', { name: /D01-M000001/ });
+  await expect(row).toContainText('tea for the staff');
+  await expect(row).toContainText(bo.accounting.lists.source.desk);
+  await chooseValue(page, bo.accounting.lists.source.label, 'office');
+  await expect(table.getByRole('row', { name: /D01-M000001/ })).toHaveCount(0);
+  await chooseValue(page, bo.accounting.lists.source.label, 'desk');
+  await table.getByRole('link', { name: 'D01-M000001' }).click();
+  await expect(page.getByRole('table')).toContainText('6310');
+  await expect(page.getByRole('button', { name: bo.accounting.document.reverse })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: bo.nav.expenses }).first()).toBeVisible();
 });
 
 /** The counter: Alt+V, the bill by its number, then the manager's own PIN and a reason (POS spec §18). */

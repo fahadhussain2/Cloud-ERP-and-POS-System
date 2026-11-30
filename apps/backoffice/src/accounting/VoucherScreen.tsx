@@ -168,7 +168,7 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
       `/api/accounting/vouchers/${encodeURIComponent(view.id)}?rowVersion=${encodeURIComponent(view.rowVersion)}`,
     );
     setBusy(false);
-    if (r.status === 200) return navigate(href.money);
+    if (r.status === 200) return navigate(href.vouchers);
     notify.problem(accountingRefusal(t, r.body));
   };
   const set = (i: number, patch: Partial<Line>) =>
@@ -178,8 +178,8 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     <>
       <PageHeader
         eyebrow={
-          <a href={href.money} className="underline-offset-4 hover:underline">
-            {t('accounting.money.title')}
+          <a href={href.vouchers} className="underline-offset-4 hover:underline">
+            {t('nav.vouchers')}
           </a>
         }
         title={view === null ? t('accounting.voucher.new') : t('accounting.voucher.draftTitle')}

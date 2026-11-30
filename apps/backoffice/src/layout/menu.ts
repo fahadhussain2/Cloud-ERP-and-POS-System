@@ -38,7 +38,11 @@ export interface MenuItem {
     | 'stockCard'
     | 'transferNeeded'
     | 'stockSettings'
-    | 'money'
+    | 'customerPayments'
+    | 'supplierPayments'
+    | 'expenses'
+    | 'fundTransfers'
+    | 'vouchers'
     | 'periods'
     | 'accounts'
     | 'expenseCategories';
@@ -47,7 +51,19 @@ export interface MenuItem {
   needs: readonly string[];
   /** Routes that light this entry up. */
   screens: readonly Route['screen'][];
+  /** A money document's details light up the entry of the list it belongs to (W2-21). */
+  list?: string;
 }
+
+/** Whoever opened Money opens each money page (W2-21, D-129). */
+const MONEY_NEEDS = [
+  'acc.receipt.create',
+  'acc.payment.create',
+  'acc.expense.create',
+  'acc.journal.post',
+  'acc.period.close',
+  'reports.financial',
+] as const;
 
 export type GroupKey =
   'dashboard' | 'sales' | 'catalog' | 'purchasing' | 'stock' | 'accounting' | 'reports' | 'settings';
@@ -80,6 +96,14 @@ export const MENU: readonly MenuGroup[] = [
       // The sales documents as lists (W2-11, D-126), each row opening its details (W2-10): anyone who reads the reports.
       { key: 'bills', href: href.bills, needs: ['reports.view'], screens: ['bills', 'bill'] },
       { key: 'returns', href: href.returns, needs: ['reports.view'], screens: ['returns'] },
+      // Money in from customers, the bank's and the desk's (W2-21, D-129).
+      {
+        key: 'customerPayments',
+        href: href.customerPayments,
+        needs: MONEY_NEEDS,
+        screens: ['customerPayments'],
+        list: 'customer_receipt',
+      },
     ],
   },
   {
@@ -121,6 +145,14 @@ export const MENU: readonly MenuGroup[] = [
         needs: ['pur.receive'],
         screens: ['purchaseReturns', 'purchaseReturn'],
       },
+      // Money out to suppliers, by bank and from the drawer (W2-21, D-129).
+      {
+        key: 'supplierPayments',
+        href: href.supplierPayments,
+        needs: MONEY_NEEDS,
+        screens: ['supplierPayments'],
+        list: 'supplier_payment',
+      },
     ],
   },
   {
@@ -155,35 +187,45 @@ export const MENU: readonly MenuGroup[] = [
     ],
   },
   {
-    // Back-office accounting (W1-19, D-108): money in and out, journal vouchers, the chart, the lock date.
+    // Back-office accounting (W1-19, D-108): each money document on its own page with the cash desk's of its kind
+    // (W2-21, D-129), the chart, the categories, the lock date.
     group: 'accounting',
     icon: Landmark,
     items: [
       {
-        key: 'money',
-        href: href.money,
-        needs: [
-          'acc.receipt.create',
-          'acc.payment.create',
-          'acc.expense.create',
-          'acc.journal.post',
-          'acc.period.close',
-          'reports.financial',
-        ],
-        screens: ['money', 'accountingDocument', 'voucher'],
+        key: 'expenses',
+        href: href.expenses,
+        needs: MONEY_NEEDS,
+        // The details of any money document: the list it belongs to is lit up (`list`), else this one.
+        screens: ['expenses', 'accountingDocument'],
+        list: 'expense',
+      },
+      {
+        key: 'fundTransfers',
+        href: href.fundTransfers,
+        needs: MONEY_NEEDS,
+        screens: ['fundTransfers'],
+        list: 'fund_transfer',
+      },
+      {
+        key: 'vouchers',
+        href: href.vouchers,
+        needs: MONEY_NEEDS,
+        screens: ['vouchers', 'voucher'],
+        list: 'journal_voucher',
       },
       { key: 'accounts', href: href.accounts, needs: ['reports.financial'], screens: ['accounts', 'ledger'] },
-      {
-        key: 'periods',
-        href: href.periods,
-        needs: ['acc.period.close', 'acc.period.reopen', 'acc.journal.post'],
-        screens: ['periods'],
-      },
       {
         key: 'expenseCategories',
         href: href.expenseCategories,
         needs: ['acc.chart.edit'],
         screens: ['expenseCategories'],
+      },
+      {
+        key: 'periods',
+        href: href.periods,
+        needs: ['acc.period.close', 'acc.period.reopen', 'acc.journal.post'],
+        screens: ['periods'],
       },
     ],
   },
@@ -240,14 +282,26 @@ export const menuFor = (permissions: readonly string[]): MenuGroup[] =>
     (g) => g.items.length > 0,
   );
 
-/** Where a screen sits in the menu: a detail screen sits with its list (an item under Catalog → Items). */
-export function placeOf(screen: Route['screen']): { group: GroupKey; item: MenuItem } | null {
+/**
+ * Where a screen sits in the menu: a detail screen sits with its list (an item under Catalog → Items), a money
+ * document's details with the list it belongs to (W2-21).
+ */
+export function placeOf(route: Route): { group: GroupKey; item: MenuItem } | null {
+  const screen = route.screen;
+  if (route.screen === 'accountingDocument')
+    for (const g of MENU) {
+      const item = g.items.find((i) => i.list === route.list);
+      if (item) return { group: g.group, item };
+    }
   for (const g of MENU) {
     const item = g.items.find((i) => i.screens.includes(screen));
     if (item) return { group: g.group, item };
   }
   return null;
 }
+
+/** The entry the current screen sits under, which the menu marks (a money document's: its list's, W2-21). */
+export const isCurrent = (item: MenuItem, route: Route) => placeOf(route)?.item.key === item.key;
 
 // Which groups are open and whether the menu is folded into the rail, remembered in this browser only (W1-28). A
 // convenience: anything unreadable, or a group that no longer exists, is ignored.

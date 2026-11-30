@@ -1,10 +1,4 @@
-import type {
-  AccountingDocumentRow,
-  AccountingDocumentType,
-  AccountingDocumentView,
-  AccountingLookups,
-  PartyHit,
-} from '@erp/contracts';
+import type { AccountingDocumentView, AccountingLookups, PartyHit } from '@erp/contracts';
 import {
   formatMoney,
   PageHeader,
@@ -18,13 +12,13 @@ import {
   TableRow,
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { Plus, Save, Undo2 } from 'lucide-react';
+import { Save, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
-import { href, navigate } from '../router';
+import { href } from '../router';
 import { Button, FIELD_LABEL, FormDialog, notify, Select, TextInput } from '../ui';
 import {
   accountingRefusal,
@@ -34,156 +28,15 @@ import {
   problemText,
   useAccountingLookups,
 } from './data';
+import { deskWho, LIST_PAGE } from './lists';
 
-// Money in and out of the banks and the safe (W1-19; ACC-04, ACC-05; D-108): every receipt, expense, transfer,
-// supplier payment and journal voucher in one list; a new receipt, expense or transfer in a dialog, posted when saved;
-// a document's journal and its reversal. W2-15 (D-127): the back office's own controls; problems at their field,
-// results and other refusals as toasts (owner answer 6).
+// The money documents' forms and details (W1-19; ACC-04, ACC-05; D-108): a new receipt, expense or transfer in a
+// dialog, posted when saved; a document's journal and its reversal. Each kind's list is its own page (W2-21, D-129,
+// MoneyListScreens.tsx), which opens these. A desk record's details are read only: where, who, and its journal or why
+// it isn't posted. W2-15 (D-127): the back office's own controls; problems at their field, results and other
+// refusals as toasts (owner answer 6).
 
-const TYPES: AccountingDocumentType[] = [
-  'customer_receipt',
-  'expense',
-  'fund_transfer',
-  'supplier_payment',
-  'journal_voucher',
-];
-
-type NewKind = 'receipt' | 'expense' | 'transfer';
-
-/** Where a row opens: a voucher draft in its editor, anything else in the document view. */
-const rowHref = (d: AccountingDocumentRow) =>
-  d.type === 'journal_voucher' && d.status === 'draft'
-    ? href.voucher(d.id)
-    : href.accountingDocument(d.type, d.id);
-
-export function MoneyScreen({ api }: { api: Api }) {
-  const { t } = useTranslation();
-  const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
-  const [type, setType] = useState<AccountingDocumentType | null>(null);
-  const [rows, setRows] = useState<AccountingDocumentRow[] | null>(null);
-  const [dialog, setDialog] = useState<NewKind | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/accounting/documents${type ? `?type=${type}` : ''}`).then(
-      (r) => live && setRows(r.status === 200 ? (r.body as AccountingDocumentRow[]) : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, type, version]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const m = lookups.money;
-  const finished = (number: string) => {
-    setDialog(null);
-    notify.done(t('accounting.money.saved', { number }));
-    setVersion((v) => v + 1);
-  };
-  return (
-    <>
-      <PageHeader
-        title={t('accounting.money.title')}
-        help={t('accounting.money.help', { lockDate: lookups.lockDate ?? t('accounting.periods.none') })}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {lookups.can.receipt && (
-              <Button icon={Plus} onClick={() => setDialog('receipt')}>
-                {t('accounting.money.newReceipt')}
-              </Button>
-            )}
-            {lookups.can.expense && (
-              <Button variant="outline" icon={Plus} onClick={() => setDialog('expense')}>
-                {t('accounting.money.newExpense')}
-              </Button>
-            )}
-            {lookups.can.transfer && (
-              <Button variant="outline" icon={Plus} onClick={() => setDialog('transfer')}>
-                {t('accounting.money.newTransfer')}
-              </Button>
-            )}
-            {lookups.can.journal && (
-              <Button variant="outline" icon={Plus} onClick={() => navigate(href.voucher('new'))}>
-                {t('accounting.money.newVoucher')}
-              </Button>
-            )}
-          </div>
-        }
-      />
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('accounting.money.show')}>
-        <Button size="sm" variant={type === null ? 'default' : 'outline'} onClick={() => setType(null)}>
-          {t('accounting.money.all')}
-        </Button>
-        {TYPES.map((k) => (
-          <Button key={k} size="sm" variant={type === k ? 'default' : 'outline'} onClick={() => setType(k)}>
-            {t(`accounting.types.${k}`)}
-          </Button>
-        ))}
-      </div>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        {rows === null ? (
-          <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-        ) : rows.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('accounting.money.empty')}</p>
-        ) : (
-          <Table aria-label={t('accounting.money.title')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('accounting.fields.number')}</TableHead>
-                <TableHead>{t('accounting.fields.date')}</TableHead>
-                <TableHead>{t('accounting.fields.type')}</TableHead>
-                <TableHead>{t('accounting.fields.description')}</TableHead>
-                <TableHead className="text-end">{t('accounting.fields.amount')}</TableHead>
-                <TableHead>{t('accounting.fields.status')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((d) => (
-                <TableRow key={`${d.type}-${d.id}`}>
-                  <TableCell>
-                    <a
-                      href={rowHref(d)}
-                      className="font-mono font-semibold underline-offset-4 hover:underline"
-                    >
-                      {d.number ?? t('accounting.voucher.draft')}
-                    </a>
-                  </TableCell>
-                  <TableCell>{d.date}</TableCell>
-                  <TableCell>{t(`accounting.types.${d.type}`)}</TableCell>
-                  <TableCell>
-                    {d.reverses
-                      ? t('accounting.money.reverses', { number: d.reverses.number })
-                      : d.description}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{formatMoney(d.amount, m)}</TableCell>
-                  <TableCell>
-                    {d.status === 'draft' ? (
-                      <StatusChip tone="warn">{t('accounting.status.draft')}</StatusChip>
-                    ) : d.reversedBy ? (
-                      <StatusChip tone="neutral">
-                        {t('accounting.status.reversed', { number: d.reversedBy.number })}
-                      </StatusChip>
-                    ) : (
-                      <StatusChip tone="ok">{t('accounting.status.posted')}</StatusChip>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Panel>
-      {dialog !== null && (
-        <MoneyDialog
-          api={api}
-          lookups={lookups}
-          kind={dialog}
-          onOpenChange={(o) => !o && setDialog(null)}
-          onDone={finished}
-        />
-      )}
-    </>
-  );
-}
+export type NewKind = 'receipt' | 'expense' | 'transfer';
 
 /** The field each problem the API names is about, in a money dialog (owner answer 6: problems at their field). */
 const FIELD_OF: Record<string, MoneyField> = {
@@ -219,7 +72,7 @@ function fieldProblems(t: TFunction, body: unknown): Partial<Record<MoneyField, 
 }
 
 /** A new receipt, expense or transfer: checked by the server and posted when saved (D-108). */
-function MoneyDialog({
+export function MoneyDialog({
   api,
   lookups,
   kind,
@@ -444,15 +297,17 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
     return <p className="text-muted-foreground">{t('app.loading')}</p>;
   if (doc === null) return <PageHeader title={t('accounting.document.notFound')} />;
   const m = lookups.money;
+  const page = LIST_PAGE[doc.list];
+  const kind = doc.desk ? t(`accounting.deskKinds.${doc.desk.kind}`) : t(`accounting.types.${doc.type}`);
   return (
     <>
       <PageHeader
         eyebrow={
-          <a href={href.money} className="underline-offset-4 hover:underline">
-            {t('accounting.money.title')}
+          <a href={page.href} className="underline-offset-4 hover:underline">
+            {t(page.nav)}
           </a>
         }
-        title={`${t(`accounting.types.${doc.type}`)} ${doc.number ?? ''}`}
+        title={`${kind} ${doc.number ?? ''}`}
         help={
           doc.reverses ? t('accounting.money.reverses', { number: doc.reverses.number }) : doc.description
         }
@@ -468,8 +323,40 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
         <Fact label={t('accounting.fields.date')} value={doc.date} />
         <Fact label={t('accounting.fields.amount')} value={formatMoney(doc.amount, m)} />
         <Fact label={t('accounting.fields.reference')} value={doc.reference ?? '—'} />
-        <Fact label={t('accounting.document.by')} value={doc.createdBy ?? '—'} />
+        {doc.desk ? (
+          <>
+            <Fact label={t('accounting.document.recordedAt')} value={deskWho(t, doc.desk)} />
+            <Fact
+              label={t('accounting.document.atDesk')}
+              value={new Date(doc.desk.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+            />
+            {doc.desk.from && <Fact label={t('accounting.fields.from')} value={doc.desk.from} />}
+            {doc.desk.to && <Fact label={t('accounting.fields.to')} value={doc.desk.to} />}
+          </>
+        ) : (
+          <Fact label={t('accounting.document.by')} value={doc.createdBy ?? '—'} />
+        )}
         {doc.note && <Fact label={t('accounting.fields.note')} value={doc.note} />}
+        {doc.status === 'not_posted' && (
+          <div className="sm:col-span-2">
+            <span className={FIELD_LABEL}>{t('accounting.fields.status')}</span>
+            <p className="m-0 flex flex-wrap items-center gap-2">
+              <StatusChip tone="bad">{t('accounting.status.not_posted')}</StatusChip>
+              <span>
+                {doc.exception
+                  ? t('accounting.document.notPostedBecause', {
+                      reason: t(`reports.exc.kinds.${doc.exception.kind}`, {
+                        defaultValue: doc.exception.kind,
+                      }),
+                    })
+                  : t('accounting.document.notPostedYet')}
+              </span>
+              <a href={href.exceptions} className="underline-offset-4 hover:underline">
+                {t('accounting.lists.seeExceptions')}
+              </a>
+            </p>
+          </div>
+        )}
         {doc.reversedBy && (
           <div>
             <span className={FIELD_LABEL}>{t('accounting.fields.status')}</span>
@@ -497,46 +384,48 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
           </div>
         )}
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <h2 className="m-0 px-2 pt-2 text-base font-semibold">
-          {t('accounting.document.journal', { number: doc.journal.number ?? '' })}
-        </h2>
-        <Table aria-label={t('accounting.document.journal', { number: doc.journal.number ?? '' })}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('accounting.fields.account')}</TableHead>
-              <TableHead>{t('accounting.fields.party')}</TableHead>
-              <TableHead className="text-end">{t('accounting.fields.debit')}</TableHead>
-              <TableHead className="text-end">{t('accounting.fields.credit')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {doc.journal.lines.map((l, i) => (
-              <TableRow key={i}>
-                <TableCell>
-                  <a href={href.ledger(l.accountId)} className="underline-offset-4 hover:underline">
-                    <span className="font-mono">{l.accountCode}</span> {l.accountName}
-                  </a>
-                  <LineEffectHint
-                    lookups={lookups}
-                    accountId={l.accountId}
-                    partyName={l.partyName}
-                    debit={l.debit}
-                    credit={l.credit}
-                  />
-                </TableCell>
-                <TableCell>{l.partyName ?? ''}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {l.debit ? formatMoney(l.debit, m) : ''}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {l.credit ? formatMoney(l.credit, m) : ''}
-                </TableCell>
+      {doc.journal.lines.length > 0 && (
+        <Panel className="overflow-x-auto px-1.5 pb-2.5">
+          <h2 className="m-0 px-2 pt-2 text-base font-semibold">
+            {t('accounting.document.journal', { number: doc.journal.number ?? '' })}
+          </h2>
+          <Table aria-label={t('accounting.document.journal', { number: doc.journal.number ?? '' })}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('accounting.fields.account')}</TableHead>
+                <TableHead>{t('accounting.fields.party')}</TableHead>
+                <TableHead className="text-end">{t('accounting.fields.debit')}</TableHead>
+                <TableHead className="text-end">{t('accounting.fields.credit')}</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Panel>
+            </TableHeader>
+            <TableBody>
+              {doc.journal.lines.map((l, i) => (
+                <TableRow key={i}>
+                  <TableCell>
+                    <a href={href.ledger(l.accountId)} className="underline-offset-4 hover:underline">
+                      <span className="font-mono">{l.accountCode}</span> {l.accountName}
+                    </a>
+                    <LineEffectHint
+                      lookups={lookups}
+                      accountId={l.accountId}
+                      partyName={l.partyName}
+                      debit={l.debit}
+                      credit={l.credit}
+                    />
+                  </TableCell>
+                  <TableCell>{l.partyName ?? ''}</TableCell>
+                  <TableCell className="text-end tabular-nums">
+                    {l.debit ? formatMoney(l.debit, m) : ''}
+                  </TableCell>
+                  <TableCell className="text-end tabular-nums">
+                    {l.credit ? formatMoney(l.credit, m) : ''}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
+      )}
       {reversing && (
         <ReverseDialog
           api={api}

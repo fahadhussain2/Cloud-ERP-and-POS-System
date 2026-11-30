@@ -18,6 +18,7 @@ import type { Theme } from '../theme';
 import { Account } from './Account';
 import {
   menuFor,
+  isCurrent,
   placeOf,
   readMenuState,
   writeMenuState,
@@ -114,7 +115,7 @@ export function Sidebar({
   const { t, i18n } = useTranslation();
   const narrow = useNarrow();
   const [state, setState] = useState(readMenuState);
-  const home = placeOf(route.screen);
+  const home = placeOf(route);
   const rail = narrow || state.collapsed;
   // Flyouts and tooltips open towards the screen, whichever way the language reads.
   const side = i18n.dir() === 'rtl' ? 'left' : 'right';
@@ -246,7 +247,7 @@ function Direct({
 }) {
   const { t } = useTranslation();
   const countId = useId();
-  const on = item.screens.includes(route.screen);
+  const on = isCurrent(item, route);
   const label = t(`nav.${item.key}`);
   const count = badges[item.key] ?? 0;
   const Icon = group.icon;
@@ -346,7 +347,7 @@ function Group({
 function Entry({ item, route, count }: { item: MenuItem; route: Route; count: number }) {
   const { t } = useTranslation();
   const countId = useId();
-  const on = item.screens.includes(route.screen);
+  const on = isCurrent(item, route);
   const label = t(`nav.${item.key}`);
   return (
     <a
@@ -407,7 +408,7 @@ function Flyout({
           {label}
         </DropdownMenuLabel>
         {group.items.map((item) => {
-          const current = item.screens.includes(route.screen);
+          const current = isCurrent(item, route);
           return (
             <DropdownMenuItem key={item.key} asChild>
               <a

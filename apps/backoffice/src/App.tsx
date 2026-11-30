@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from './api';
 import { AccountsScreen, ExpenseCategoriesScreen, LedgerScreen } from './accounting/AccountsScreens';
-import { DocumentScreen, MoneyScreen } from './accounting/MoneyScreen';
+import { MoneyListScreen } from './accounting/MoneyListScreens';
+import { DocumentScreen } from './accounting/MoneyScreen';
 import { PeriodsScreen } from './accounting/PeriodsScreen';
 import { VoucherScreen } from './accounting/VoucherScreen';
 import { CategoriesScreen } from './catalog/CategoriesScreen';
@@ -319,8 +320,16 @@ export function App({ api }: { api: Api }) {
             <TransferNeededScreen api={api} />
           ) : shown.screen === 'stockSettings' ? (
             <StockSettingsScreen api={api} />
-          ) : shown.screen === 'money' ? (
-            <MoneyScreen api={api} />
+          ) : shown.screen === 'customerPayments' ? (
+            <MoneyListScreen key="customer_receipt" api={api} list="customer_receipt" />
+          ) : shown.screen === 'supplierPayments' ? (
+            <MoneyListScreen key="supplier_payment" api={api} list="supplier_payment" />
+          ) : shown.screen === 'expenses' ? (
+            <MoneyListScreen key="expense" api={api} list="expense" />
+          ) : shown.screen === 'fundTransfers' ? (
+            <MoneyListScreen key="fund_transfer" api={api} list="fund_transfer" />
+          ) : shown.screen === 'vouchers' ? (
+            <MoneyListScreen key="journal_voucher" api={api} list="journal_voucher" />
           ) : shown.screen === 'accountingDocument' ? (
             <DocumentScreen key={`${shown.type}/${shown.id}`} api={api} type={shown.type} id={shown.id} />
           ) : shown.screen === 'voucher' ? (
