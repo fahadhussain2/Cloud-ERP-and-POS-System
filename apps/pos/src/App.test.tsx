@@ -902,6 +902,22 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
   });
 
+  it('below the floor lists only who may approve it: the manager, not the salesman (W2-22)', async () => {
+    const f = billCounter();
+    show(f.counter);
+    const box = await unlockAs(/Asif Khan/, '4831');
+    await add(box, 'brpd');
+    fireEvent.keyDown(box, { key: 'Tab' });
+    await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+    key('p');
+    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '3800' } });
+    fireEvent.click(action(en.price.action));
+    expect(await screen.findByText(en.approval.below_floor)).toBeDefined();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByRole('button', { name: /Tariq Manager/ })).toBeDefined();
+    expect(dialog.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+  });
+
   it('an item without a price is added with a typed one and an approval', async () => {
     const { counter } = billCounter();
     show(counter);

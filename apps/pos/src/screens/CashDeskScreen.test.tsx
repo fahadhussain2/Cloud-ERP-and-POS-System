@@ -561,6 +561,27 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(screen.queryByRole('region', { name: 'Cash taken for voided bills' })).toBeNull();
   });
 
+  it('a short count lists only who may acknowledge it: the manager, not the salesman (W2-22)', async () => {
+    const f = fakeDesk();
+    const MANAGER: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['cash.variance.approve'] }];
+    const SALESMAN: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['pos.sale.create'] }];
+    f.counter.grants = (id) =>
+      Promise.resolve(id === 'bilal' ? MANAGER : id === 'imran' ? SALESMAN : CASHIER);
+    show(f.counter);
+    await screen.findByText('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'x', altKey: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
+      target: { value: '4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
+    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByRole('button', { name: /Bilal/ })).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /Imran/ })).toBeNull();
+    expect(dialog.queryByRole('button', { name: /^Ali/ })).toBeNull();
+  });
+
   it('a short count needs its reason, then Acknowledge later closes it', async () => {
     const f = fakeDesk();
     show(f.counter);
