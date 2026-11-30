@@ -236,7 +236,7 @@ An unexpected error rolls back that document and answers `500`; the documents be
 | `handover_amount_mismatch` | medium | a handover whose amount, or direction, differs from its bill's cash due, once both are on the server (D-059; `details`: `amount`, `billCashDue`, `handoverKind`) |
 | `duplicate_handover` | medium | a second handover of a bill and kind: stored with `duplicate_of_id`, never posted, the bill unchanged |
 | `handover_not_permitted` | low | the server says the cashier lacks `cash.handover.receive` (or `cash.refund.pay` for a payout) |
-| `cash_not_permitted` | low | a collection, cash movement, open or close by someone the server says lacks the permission, or a close acknowledged by someone without `cash.variance.approve` or by the session's own cashier (`details.ownVariance`); that acknowledgement isn't stored (W1-11) |
+| `cash_not_permitted` | low | a collection, cash movement, open or close by someone the server says lacks the permission, or a close acknowledged by someone without `cash.variance.approve` or by the session's own cashier without `cash.variance.approve_own` (`details.ownVariance`; the owner holds it, D-130); that acknowledgement isn't stored (W1-11) |
 | `float_mismatch` | medium | an open's float differs from what stayed at the desk's last close (`details`: `openingFloat`, `floatExpected`) |
 | `void_not_permitted` | medium | a void whose approver the server says lacks `pos.void` or has the window `none`, or of a bill of another business day (`details.cause`: `not_permitted`, `window_none`, `other_day`, W1-12). The void stands |
 | `duplicate_void` | medium | a second void of a bill: stored with `duplicate_of_id`, never posted |

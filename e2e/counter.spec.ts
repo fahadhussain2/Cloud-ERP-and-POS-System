@@ -248,13 +248,9 @@ test('offline, a manager unlocks the locked salesman with their own PIN, then th
   await expect(page.getByRole('alert')).toHaveText(pos.unlock.locked);
 
   await page.getByRole('button', { name: pos.unlock.managerUnlock }).click();
-  // A salesman can't do it.
-  await page.getByRole('button', { name: new RegExp(NEWCOMER.fullName) }).click();
-  await page.getByLabel(pos.unlock.managerPin).fill(NEWCOMER.pin);
-  await page.getByRole('button', { name: pos.unlock.managerSubmit }).click();
-  await expect(page.getByRole('alert')).toHaveText(pos.unlock.notAllowed);
-  await page.getByRole('button', { name: pos.unlock.back }).click();
-
+  // Only who may unlock is offered (W2-22): the manager, not a salesman.
+  await expect(page.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(NEWCOMER.fullName) })).toHaveCount(0);
   await page.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
   await page.getByLabel(pos.unlock.managerPin).fill(MANAGER.pin);
   await page.getByRole('button', { name: pos.unlock.managerSubmit }).click();
@@ -407,11 +403,9 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await expect(dialog).toContainText(pos.approval.below_floor);
   await expect(dialog).toContainText(/Rs\s4,000/);
 
-  // The salesman can't approve their own price below the floor.
-  await dialog.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
-  await answer(page, pos.approval.pin, OWN_PIN);
-  await expect(dialog.getByRole('alert')).toHaveText(pos.approval.notAllowed);
-  await dialog.getByRole('button', { name: pos.approval.back }).click();
+  // Only who may approve is offered (W2-22): the manager, not the salesman.
+  await expect(dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: new RegExp(SALESMAN.fullName) })).toHaveCount(0);
 
   // The manager, by short code: a wrong PIN first, then theirs.
   await dialog.getByLabel(pos.unlock.shortCode).fill(MANAGER.shortCode);
@@ -755,11 +749,9 @@ test('over the limit, On account needs the manager’s own PIN and a reason', as
     .click();
   const approval = page.getByRole('dialog', { name: pos.approval.title });
   await expect(approval).toContainText(pos.approval.credit_limit);
-  // The salesman can't approve credit over the limit; the manager can, with a credit reason.
-  await approval.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
-  await answer(page, pos.approval.pin, OWN_PIN);
-  await expect(approval.getByRole('alert')).toHaveText(pos.approval.notAllowed);
-  await approval.getByRole('button', { name: pos.approval.back }).click();
+  // The salesman isn't offered (W2-22); the manager approves, with a credit reason.
+  await expect(approval.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+  await expect(approval.getByRole('button', { name: new RegExp(SALESMAN.fullName) })).toHaveCount(0);
   await approval.getByLabel(pos.unlock.shortCode).fill(MANAGER.shortCode);
   await approval.getByLabel(pos.override.reason.regular_customer).check();
   await answer(page, pos.approval.pin, MANAGER.pin);

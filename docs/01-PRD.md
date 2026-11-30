@@ -72,7 +72,7 @@ Role **templates** ship with the product. Tenants can copy and adjust them, or c
 |---|---|---|
 | **Owner** | Everything, all reports, settings | All |
 | **Manager** | Approvals (PIN overrides), voids, returns without a receipt or outside policy, price changes, stock adjustments | Max override discount %, can approve below-floor sales, can void, can approve out-of-policy returns |
-| **Cashier** | Cash desk: handovers, refunds, collections, cash-out, day close. Can also sell. | Cannot change prices beyond the role limit. Cannot approve their own variance. |
+| **Cashier** | Cash desk: handovers, refunds, collections, cash-out, day close. Can also sell. | Cannot change prices beyond the role limit. Cannot approve their own variance (the owner may, D-130). |
 | **Salesman** | Sell, hold bills, process returns and exchanges, take payments | Discount down to the floor, credit sales only if allowed, cannot void. Return permission on by default; it can be removed, in which case returns need an approver's PIN. |
 | **Purchaser / Storekeeper** | POs, goods receipts, labels, transfers, counts, repricing proposals | Can see cost, cannot post journals |
 | **Accountant** | Receipts, payments, expenses, journals, period close, financial reports | No POS selling |

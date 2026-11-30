@@ -23,7 +23,7 @@ const CASH_DESK = [
   'cash.session.close',
 ];
 
-/** …a1 a salesman; …a2 a manager; …a5 a cashier; …a6 receives handovers only; …a7 a senior cashier who may also approve variances. …a9 is unknown. */
+/** …a1 a salesman; …a2 a manager; …a5 a cashier; …a6 receives handovers only; …a7 a senior cashier who may also approve variances; …a8 the owner (`*`). …a9 is unknown. */
 export const STAFF: Record<string, readonly RoleGrant[]> = {
   '019a0000-0000-7000-8000-0000000000a1': grant(['pos.sale.create']),
   '019a0000-0000-7000-8000-0000000000a2': grant([
@@ -34,6 +34,7 @@ export const STAFF: Record<string, readonly RoleGrant[]> = {
   [CASHIER]: grant(CASH_DESK),
   '019a0000-0000-7000-8000-0000000000a6': grant(['cash.handover.receive']),
   '019a0000-0000-7000-8000-0000000000a7': grant([...CASH_DESK, 'cash.variance.approve']),
+  '019a0000-0000-7000-8000-0000000000a8': grant(['*']),
 };
 export const grantsOf = (userId: string): readonly RoleGrant[] => STAFF[userId] ?? [];
 

@@ -1,5 +1,5 @@
 {
-  "description": "The drawer close by denomination (CSH-07, PRD W10.1, owner answers 1–3 to W1-11): the notes and coins of a currency, the count, and the check before the close. Counts are keyed by the denomination in minor units (PKR, Rs 1 = 100). Session …51 of the cashier …a5 (testing/desk.ts); the closer is …a5 unless a case says otherwise. A variance (counted − expected) other than 0 needs a reason, and `other` a note. The acknowledger needs cash.variance.approve and is never the session's own cashier; null = acknowledge later. What stays in the drawer (default: all of the count) is whole rupees from 0 to the count; the rest goes to the safe. The first problem, in order: no_session, not_permitted, invalid_count, left_invalid, reason_required, note_required, note_too_long, own_variance, not_acknowledger.",
+  "description": "The drawer close by denomination (CSH-07, PRD W10.1, owner answers 1–3 to W1-11): the notes and coins of a currency, the count, and the check before the close. Counts are keyed by the denomination in minor units (PKR, Rs 1 = 100). Session …51 of the cashier …a5 (testing/desk.ts); the closer is …a5 unless a case says otherwise. A variance (counted − expected) other than 0 needs a reason, and `other` a note. The acknowledger needs cash.variance.approve and is never the session's own cashier, unless they also hold cash.variance.approve_own (the owner …a8, W2-22, D-130); null = acknowledge later. What stays in the drawer (default: all of the count) is whole rupees from 0 to the count; the rest goes to the safe. The first problem, in order: no_session, not_permitted, invalid_count, left_invalid, reason_required, note_required, note_too_long, own_variance, not_acknowledger.",
   "cases": [
     {
       "name": "the Pakistani rupee: 5000 down to 1 (the Rs 10 note and coin are one row)",
@@ -260,6 +260,34 @@
         }
       },
       "expected": { "ok": false, "problem": "own_variance" }
+    },
+    {
+      "name": "the owner may acknowledge their own variance (D-130)",
+      "input": {
+        "close": {
+          "session": {
+            "id": "019a6000-0000-7000-8000-000000000051",
+            "cashierId": "019a0000-0000-7000-8000-0000000000a8",
+            "openingFloat": 0,
+            "status": "open"
+          },
+          "userId": "019a0000-0000-7000-8000-0000000000a8",
+          "counts": { "100000": 1 },
+          "expected": 130000,
+          "reason": "unknown",
+          "acknowledgerId": "019a0000-0000-7000-8000-0000000000a8"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "counted": 100000,
+        "variance": -30000,
+        "varianceReason": "unknown",
+        "varianceNote": null,
+        "acknowledgedByUserId": "019a0000-0000-7000-8000-0000000000a8",
+        "leftInDrawer": 100000,
+        "toSafe": 0
+      }
     },
     {
       "name": "a salesman can't acknowledge",

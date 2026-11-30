@@ -47,6 +47,8 @@ export interface DaySessionResponse {
   varianceReason: string | null;
   acknowledgement: AcknowledgementStatus;
   acknowledgedByName: string | null;
+  /** May the viewer acknowledge it now: waiting, and `canAcknowledgeVariance` for them (W2-22, D-130). */
+  mayAcknowledge: boolean;
 }
 
 export interface DayReconciliationResponse {

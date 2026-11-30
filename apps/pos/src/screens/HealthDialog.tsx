@@ -9,7 +9,7 @@ import type { QuarantinedRow } from '../db/outbox';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { Facts, FormDialog } from './BillDialogs';
-import { StaffPicker } from './StaffPicker';
+import { FindApproverPicker } from './ApproverPicker';
 
 // Device health on the counter (POS spec §14, PLT-09, owner answer 4 to W1-07): anyone unlocked may look, offline too.
 // *Needs attention* lists the bills the server refused; *Try again* needs a manager's own PIN (admin.devices).
@@ -33,7 +33,7 @@ export function HealthDialog({
   health,
   attention,
   live,
-  staff,
+  managers,
   locale,
   timeZone,
   onRetry,
@@ -44,7 +44,8 @@ export function HealthDialog({
   attention: QuarantinedRow[];
   /** The SSE nudge is connected (sync spec §8). */
   live: boolean;
-  staff: StaffUser[];
+  /** Who may say *Try again* (`pinManagers`, W2-22): only they are offered. */
+  managers: () => Promise<StaffUser[]>;
   locale: string;
   timeZone: string;
   onRetry: RetryAttempt;
@@ -119,7 +120,7 @@ export function HealthDialog({
         {manager === null ? (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-muted-foreground">{t('health.who')}</p>
-            <StaffPicker staff={staff} onPick={setManager} shortCodeLabel={t('unlock.shortCode')} />
+            <FindApproverPicker find={managers} nobody={t('health.nobody')} onPick={setManager} />
           </div>
         ) : (
           <>
