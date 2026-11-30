@@ -20,7 +20,7 @@ import type { StorageProblem } from './storage/checks';
 import { DEFAULT_THRESHOLDS, offlineLevel } from './sync/offline';
 import type { PullResult } from './sync/pull';
 import { createPushScheduler, type PushOutcome, type PushScheduler } from './sync/push';
-import { checkManager } from './unlock/approve';
+import { approversAmong, checkManager, pinManagers, unlockers } from './unlock/approve';
 import {
   autoLockDue,
   managerUnlock,
@@ -435,6 +435,9 @@ export function App({ counter }: { counter: Counter }) {
           deviceCode={device?.code ?? null}
           onUnlock={unlock}
           onManagerUnlock={unlockByManager}
+          findUnlockers={(locked) =>
+            approversAmong(staff, (id) => counter.grants(id), unlockers(device?.branchId ?? null, locked.id))
+          }
         />
       );
       break;
@@ -519,7 +522,9 @@ export function App({ counter }: { counter: Counter }) {
           health={health.health}
           attention={health.attention}
           live={liveShown}
-          staff={staff}
+          managers={() =>
+            approversAmong(staff, (id) => counter.grants(id), pinManagers(device?.branchId ?? null))
+          }
           locale={settings?.locale ?? i18n.language}
           timeZone={settings?.timeZone ?? 'Asia/Karachi'}
           onRetry={retry}

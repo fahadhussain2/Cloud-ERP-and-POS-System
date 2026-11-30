@@ -98,6 +98,30 @@ export type CloseCheck =
   | { ok: false; problem: 'not_permitted'; permission: Permission };
 
 const VARIANCE_APPROVE: Permission = 'cash.variance.approve';
+const VARIANCE_APPROVE_OWN: Permission = 'cash.variance.approve_own';
+
+/**
+ * May someone acknowledge a drawer variance here (CSH-07, PRD §4)? `cash.variance.approve`, and for their own session
+ * `cash.variance.approve_own` too: the owner's only (W2-22, D-130). One rule for the POS's list and PIN check, the
+ * close, the server's review and the back office.
+ */
+export function canAcknowledgeVariance(
+  grants: readonly RoleGrant[],
+  branchId: string | null,
+  ownSession: boolean,
+): boolean {
+  return varianceProblem(grants, branchId, ownSession) === null;
+}
+
+/** Why someone may not acknowledge a variance here: their own session, or no permission; null = they may. */
+function varianceProblem(
+  grants: readonly RoleGrant[],
+  branchId: string | null,
+  ownSession: boolean,
+): 'own_variance' | 'not_acknowledger' | null {
+  if (ownSession && !can(grants, VARIANCE_APPROVE_OWN, branchId)) return 'own_variance';
+  return can(grants, VARIANCE_APPROVE, branchId) ? null : 'not_acknowledger';
+}
 
 /** May this person close the session with this count, and what is recorded? The first problem found. */
 export function checkClose(input: CloseInput): CloseCheck {
@@ -119,9 +143,8 @@ export function checkClose(input: CloseInput): CloseCheck {
     if (note !== null && note.length > MAX_NOTE_LENGTH) return { ok: false, problem: 'note_too_long' };
     const ack = input.acknowledger;
     if (ack !== null) {
-      if (ack.userId === session.cashierId) return { ok: false, problem: 'own_variance' };
-      if (!can(ack.grants, VARIANCE_APPROVE, input.branchId))
-        return { ok: false, problem: 'not_acknowledger' };
+      const problem = varianceProblem(ack.grants, input.branchId, ack.userId === session.cashierId);
+      if (problem !== null) return { ok: false, problem };
     }
     return {
       ok: true,
@@ -170,7 +193,7 @@ export function reviewDeskDocument(
 /**
  * The server's findings on a pushed session document: an open by someone without cash.handover.receive, or with a
  * float other than what stayed at the desk's last close; a close by someone without cash.session.close, or
- * acknowledged by someone without cash.variance.approve or by the session's own cashier.
+ * acknowledged by someone without cash.variance.approve or by the session's own cashier (unless the owner, D-130).
  */
 export function reviewSession(
   doc: CashSessionDocument,
@@ -198,8 +221,8 @@ export function reviewSession(
     findings.push(notPermitted(doc.userId, 'cash.session.close'));
   const ack = doc.version === 2 ? doc.acknowledgedByUserId : null;
   if (ack !== null) {
-    if (ack === context.sessionCashierId) findings.push(notPermitted(ack, VARIANCE_APPROVE, true));
-    else if (!allowed(ack, VARIANCE_APPROVE)) findings.push(notPermitted(ack, VARIANCE_APPROVE));
+    const problem = varianceProblem(context.grantsOf(ack), context.branchId, ack === context.sessionCashierId);
+    if (problem !== null) findings.push(notPermitted(ack, VARIANCE_APPROVE, problem === 'own_variance'));
   }
   return findings;
 }

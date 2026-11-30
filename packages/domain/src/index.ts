@@ -322,6 +322,7 @@ export {
 } from './collection';
 export { MAX_NOTE_LENGTH } from './desk-text';
 export {
+  canAcknowledgeVariance,
   checkClose,
   countDrawer,
   denominations,

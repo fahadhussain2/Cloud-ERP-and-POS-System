@@ -21,6 +21,8 @@ export const PERMISSIONS = [
   'cash.movement.create',
   'cash.session.close',
   'cash.variance.approve',
+  // Acknowledges the variance of one's own session too (W2-22, D-130): the owner's only (through '*').
+  'cash.variance.approve_own',
   // Customers (W1-22, D-109): add and edit customers (owner, manager, accountant)…
   'cust.edit',
   // …and set a customer's price tier and credit terms: the owner's only (owner answer 2), as for prices (D-104).

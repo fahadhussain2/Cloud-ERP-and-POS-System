@@ -1,9 +1,12 @@
+import { describe, expect, it } from 'vitest';
+
 import reviewCases from '../golden/cash-review.json';
 import drawerCases from '../golden/drawer.json';
 import type { CashMovementDocument } from './cash-movement';
 import type { CashSessionDocument, DeskSession } from './cash-session';
 import type { CustomerCollectionDocument } from './collection';
 import {
+  canAcknowledgeVariance,
   checkClose,
   countDrawer,
   denominations,
@@ -12,6 +15,7 @@ import {
   type VarianceReason,
 } from './drawer';
 import { money, type Money } from './money';
+import { ROLE_TEMPLATES, type RoleGrant, type RoleTemplateKey } from './permissions';
 import { BRANCH, CASHIER, DESK, grantsOf, RS, SESSION } from './testing/desk';
 import { runGolden, type GoldenFile } from './testing/golden';
 
@@ -156,5 +160,29 @@ runGolden(reviewCases as unknown as GoldenFile<ReviewCase>, (i) => {
   return reviewDeskDocument(doc, {
     grants: grantsOf((doc as { cashierId: string }).cashierId),
     branchId: BRANCH,
+  });
+});
+
+describe('canAcknowledgeVariance (W2-22, D-130)', () => {
+  const as = (key: RoleTemplateKey, branchId: string | null = null): RoleGrant[] => [
+    { ...ROLE_TEMPLATES[key], branchId },
+  ];
+  it("a manager on someone else's session, never their own", () => {
+    expect(canAcknowledgeVariance(as('manager'), 'b1', false)).toBe(true);
+    expect(canAcknowledgeVariance(as('manager'), 'b1', true)).toBe(false);
+  });
+  it('the owner on both', () => {
+    expect(canAcknowledgeVariance(as('owner'), 'b1', false)).toBe(true);
+    expect(canAcknowledgeVariance(as('owner'), 'b1', true)).toBe(true);
+  });
+  it('a cashier or a salesman on neither', () => {
+    for (const key of ['cashier', 'salesman'] as const) {
+      expect(canAcknowledgeVariance(as(key), 'b1', false)).toBe(false);
+      expect(canAcknowledgeVariance(as(key), 'b1', true)).toBe(false);
+    }
+  });
+  it("a branch's manager only in that branch", () => {
+    expect(canAcknowledgeVariance(as('manager', 'b2'), 'b1', false)).toBe(false);
+    expect(canAcknowledgeVariance(as('manager', 'b2'), 'b2', false)).toBe(true);
   });
 });

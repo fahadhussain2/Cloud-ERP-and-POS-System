@@ -31,7 +31,7 @@ import { maskPhone, searchCustomers } from '../search/customer-search';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { Facts, FormDialog } from './BillDialogs';
-import { StaffPicker } from './StaffPicker';
+import { ApproverPicker, useApprovers } from './ApproverPicker';
 
 // The desk's other dialogs (W1-11, cash desk spec, CSH-05…CSH-07): a customer's collection (Alt+R), a cash-out or
 // safe movement (Alt+M), and the drawer close by denomination (Alt+X): a blind count, then the variance with its
@@ -439,7 +439,7 @@ export function CountDialog({
   denominations,
   expected,
   money: fmt,
-  staff,
+  approvers: findApprovers,
   onAcknowledge,
   onCloseSession,
   onClose,
@@ -448,7 +448,8 @@ export function CountDialog({
   /** What the drawer should hold: shown only after the count (owner answer 2). */
   expected: Money;
   money: MoneyFormat;
-  staff: StaffUser[];
+  /** Who may acknowledge this session's variance (`varianceApprovers`, W2-22): only they are offered. */
+  approvers: () => Promise<StaffUser[]>;
   onAcknowledge: AcknowledgeAttempt;
   onCloseSession: (input: CloseInputUi) => Outcome;
   onClose: () => void;
@@ -462,7 +463,11 @@ export function CountDialog({
   const [approver, setApprover] = useState<StaffUser | null>(null);
   const [pin, setPin] = useState('');
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
-  const [later, setLater] = useState(false);
+  const approvers = useApprovers(findApprovers);
+  // Nobody here may acknowledge: it waits for the back office, so Acknowledge later is ticked (W2-22).
+  const nobody = approvers?.length === 0;
+  const [laterTicked, setLater] = useState(false);
+  const later = laterTicked || nobody;
   const [left, setLeft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -620,18 +625,19 @@ export function CountDialog({
               {acknowledged !== null ? (
                 <p className="m-0 font-semibold text-ok">
                   {t('desk.count.acknowledgedBy', {
-                    name: staff.find((s) => s.id === acknowledged)?.fullName ?? '',
+                    name: approvers?.find((s) => s.id === acknowledged)?.fullName ?? '',
                   })}
                 </p>
               ) : (
                 <div className="flex flex-col gap-2">
                   <span className={LABEL_CLASS}>{t('desk.count.ackLabel')}</span>
+                  {nobody && <p className="m-0 text-muted-foreground">{t('desk.count.nobody')}</p>}
                   {!later &&
                     (approver === null ? (
-                      <StaffPicker
-                        staff={staff}
+                      <ApproverPicker
+                        approvers={approvers}
+                        nobody={t('desk.count.nobody')}
                         onPick={setApprover}
-                        shortCodeLabel={t('unlock.shortCode')}
                       />
                     ) : (
                       <TextField
@@ -649,6 +655,7 @@ export function CountDialog({
                     <input
                       type="checkbox"
                       checked={later}
+                      disabled={nobody}
                       onChange={(e) => {
                         setLater(e.target.checked);
                         setError(null);

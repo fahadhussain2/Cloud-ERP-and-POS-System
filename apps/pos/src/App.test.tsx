@@ -300,7 +300,7 @@ describe('counter screens', () => {
       expect(await screen.findByRole('combobox')).toBeDefined();
     });
 
-    it('a salesman’s right PIN is refused and the person stays locked', async () => {
+    it('only someone who may unlock is offered: no salesman; with no manager, it says so (W2-22)', async () => {
       const f = fakeCounter({
         staff: () => Promise.resolve([staff(), boss, zara]),
         grants: () => Promise.resolve([SELLER]),
@@ -308,10 +308,9 @@ describe('counter screens', () => {
       show(f.counter);
       await lockAsif();
       fireEvent.click(screen.getByRole('button', { name: en.unlock.managerUnlock }));
-      fireEvent.click(await screen.findByRole('button', { name: /Zara Seller/ }));
-      fireEvent.change(screen.getByLabelText(en.unlock.managerPin), { target: { value: '1357' } });
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerSubmit }));
-      expect(await screen.findByText(en.unlock.notAllowed)).toBeDefined();
+      expect(await screen.findByText(en.unlock.noManager)).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Zara Seller/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Boss Man/ })).toBeNull();
       expect(f.calls.some((c) => c.startsWith('pinEvent unlocked'))).toBe(false);
     });
 
@@ -872,13 +871,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     expect(screen.getByText(en.approval.below_floor)).toBeDefined();
     expect(plain(lines()[0]!.textContent)).toContain(en.bill.needsApproval);
 
-    // A salesman's right PIN can't approve; a wrong manager PIN counts towards the manager's lock.
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Asif Khan/ }));
-    fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4831' } });
-    fireEvent.click(action(en.approval.action));
-    expect(await screen.findByText(en.approval.notAllowed)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: en.approval.back }));
-    fireEvent.change(screen.getByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+    // Only who may approve is offered (W2-22); a wrong manager PIN counts towards the manager's lock.
+    fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
     fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '0000' } });
     fireEvent.click(action(en.approval.action));
     expect(await screen.findByText(i18n.t('approval.wrong', { count: 4 }))).toBeDefined();
@@ -1725,10 +1719,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(
           await screen.findByText(en.void.approveAsked.replace('{{number}}', 'C01-S000001')),
         ).toBeDefined();
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Asif Khan/ }));
-        fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4831' } });
-        fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
-        expect(await screen.findByText(en.approval.notAllowed)).toBeDefined();
+        // The salesman isn't offered as the approver (W2-22).
+        const approval = within(screen.getByRole('dialog'));
+        await approval.findByLabelText(en.unlock.shortCode);
+        expect(approval.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
         expect(f.voids).toEqual([]);
       });
 
@@ -1989,12 +1983,13 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     await screen.findByRole('button', { name: /Asif Khan/ });
     fireEvent.click(screen.getByRole('button', { name: en.status.openHealth }));
     fireEvent.click(await screen.findByRole('button', { name: en.health.tryAgain }));
-    fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
-    fireEvent.change(screen.getByLabelText(en.health.pin), { target: { value: '4831' } });
-    fireEvent.click(screen.getByRole('button', { name: en.health.tryAgain }));
-    expect(await screen.findByText(en.health.notAllowed)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: en.health.back }));
-    fireEvent.click(await screen.findByRole('button', { name: /Boss Man/ }));
+    // Only a manager with admin.devices is offered (W2-22), not the salesman.
+    const health = within(screen.getByRole('dialog'));
+    fireEvent.click(await health.findByRole('button', { name: /Boss Man/ }));
+    fireEvent.click(health.getByRole('button', { name: en.health.back }));
+    await health.findByRole('button', { name: /Boss Man/ });
+    expect(health.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+    fireEvent.click(health.getByRole('button', { name: /Boss Man/ }));
     fireEvent.change(screen.getByLabelText(en.health.pin), { target: { value: '0000' } });
     fireEvent.click(screen.getByRole('button', { name: en.health.tryAgain }));
     expect(await screen.findByText(i18n.t('health.wrong', { count: 4 }))).toBeDefined();

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { ManagerUnlockResult, StaffUser, UnlockResult } from '../unlock/unlock';
 import { CardScreen } from './Card';
+import { FindApproverPicker } from './ApproverPicker';
 import { StaffPicker } from './StaffPicker';
 
 type Message = { text: string; ok: boolean } | null;
@@ -18,6 +19,7 @@ export function UnlockScreen({
   deviceCode,
   onUnlock,
   onManagerUnlock,
+  findUnlockers,
 }: {
   staff: StaffUser[];
   deviceCode: string | null;
@@ -27,6 +29,8 @@ export function UnlockScreen({
     manager: StaffUser,
     pin: string,
   ) => Promise<{ result: ManagerUnlockResult; managerState: PinState }>;
+  /** Who may unlock `locked` (`unlockers`, W2-22): only they are offered. */
+  findUnlockers: (locked: StaffUser) => Promise<StaffUser[]>;
 }) {
   const { t } = useTranslation();
   const [user, setUser] = useState<StaffUser | null>(null);
@@ -128,17 +132,18 @@ export function UnlockScreen({
     );
   }
 
-  // Which manager? Everyone but the locked person; the check happens with their PIN.
+  // Which manager? Only those who may unlock this person (W2-22); the check happens with their PIN.
   if (managerFor) {
     return (
       <CardScreen eyebrow={eyebrow} title={t('unlock.managerTitle')} wide>
         <p className="m-0 text-center text-muted-foreground">
           {t('unlock.managerFor', { name: managerFor.fullName })}
         </p>
-        <StaffPicker
-          staff={staff.filter((u) => u.id !== managerFor.id)}
+        <FindApproverPicker
+          key={managerFor.id}
+          find={() => findUnlockers(managerFor)}
+          nobody={t('unlock.noManager')}
           onPick={pickManager}
-          shortCodeLabel={t('unlock.shortCode')}
         />
         <Button
           variant="ghost"

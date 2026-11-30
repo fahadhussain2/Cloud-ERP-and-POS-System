@@ -97,6 +97,16 @@
       "expected": false
     },
     {
+      "name": "Owner acknowledges the variance of their own session (W2-22, D-130)",
+      "input": { "roles": ["owner"], "permission": "cash.variance.approve_own" },
+      "expected": true
+    },
+    {
+      "name": "Manager acknowledges others' variances, never their own (D-130)",
+      "input": { "roles": ["manager"], "permission": "cash.variance.approve_own" },
+      "expected": false
+    },
+    {
       "name": "Purchaser receives goods",
       "input": { "roles": ["purchaser"], "permission": "pur.receive" },
       "expected": true

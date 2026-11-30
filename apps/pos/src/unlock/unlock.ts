@@ -17,6 +17,15 @@ export interface StaffUser {
 export const IDLE_LOCK_MS = 3 * 60_000;
 
 /** Who appears on the unlock screen: active people with a PIN, by name. */
+/** Who may approve something, given the person and their grants here (W2-22): a list and its PIN check share it. */
+export type ApproverRule = (approver: StaffUser, grants: readonly RoleGrant[]) => boolean;
+
+/** A manager unlocking a locked person: `admin.devices` here, never the person themselves. */
+export const unlockers =
+  (branchId: string | null, lockedUserId: string): ApproverRule =>
+  (manager, grants) =>
+    manager.id !== lockedUserId && can(grants, 'admin.devices', branchId);
+
 export const unlockableStaff = (users: readonly StaffUser[]): StaffUser[] =>
   users
     .filter((u) => u.status === 'active' && u.deletedAt === null && u.pinVerifier !== null)
@@ -74,11 +83,7 @@ export async function managerUnlock(opts: {
   if (checked.result === 'locked') return unchanged('manager_locked', checked.state);
   // A right PIN, but not someone who may: a temporary PIN not yet replaced, no admin.devices here, or the person
   // themselves.
-  if (
-    manager.pinMustChange ||
-    manager.id === lockedUser.id ||
-    !can(opts.managerGrants, 'admin.devices', opts.branchId)
-  )
+  if (manager.pinMustChange || !unlockers(opts.branchId, lockedUser.id)(manager, opts.managerGrants))
     return unchanged('not_allowed', checked.state);
   return {
     result: 'unlocked',

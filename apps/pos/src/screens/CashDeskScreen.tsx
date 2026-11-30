@@ -26,7 +26,14 @@ import type { Counter } from '../counter';
 import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import type { DeskSlip } from '../print/DeskSlipPrint';
-import { checkVarianceApprover, checkVoidCashApprover } from '../unlock/approve';
+import {
+  approversAmong,
+  checkVarianceApprover,
+  checkVoidCashApprover,
+  varianceApprovers,
+  voidCashApprovers,
+  type ApproverRule,
+} from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog, ConfirmDialog, EntryDialog, type ApprovalAttempt } from './BillDialogs';
 import {
@@ -357,6 +364,9 @@ export function CashDeskScreen({
       return problemOf('cashOut', err);
     }
   };
+
+  /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
+  const among = (rule: ApproverRule) => () => approversAmong(staff, (id) => counter.grants(id), rule);
 
   const acknowledge: AcknowledgeAttempt = async (approver, pin) => {
     const [before, grants] = await Promise.all([
@@ -696,7 +706,7 @@ export function CashDeskScreen({
           denominations={denominations(dialog.currency)}
           expected={open.expected}
           money={fmt}
-          staff={staff.filter((s) => s.id !== open.cashierId)}
+          approvers={among(varianceApprovers(branchId, open.cashierId))}
           onAcknowledge={acknowledge}
           onCloseSession={closeSession}
           onClose={() => setDialog(null)}
@@ -760,7 +770,7 @@ export function CashDeskScreen({
             [t('desk.voidCash.void'), dialog.row.voidNumber ?? '—'],
             [t('desk.voidCash.amount'), rs(dialog.row.amount)],
           ]}
-          staff={staff.filter((s) => s.id !== (open?.cashierId ?? user.id))}
+          approvers={among(voidCashApprovers(branchId, open?.cashierId ?? user.id))}
           reasons={[]}
           onApprove={giveBack(dialog.row)}
           onClose={() => setDialog(null)}
