@@ -78,6 +78,33 @@ test('overdue takes its days from the address, and every bill of today is not ye
   await expect(page.getByRole('table', { name: bo.nav.overdue })).toContainText(bo.reports.none);
 });
 
+// The owner's bug (2026-12-01): a wide report printed or saved as PDF showed the table's scrollbar and cut off its last
+// columns. On A4's printable width (210 mm less 12 mm margins each side, 186 mm ≈ 703 px) no table may scroll, and
+// every table fits the page.
+test('outstanding and ageing prints on A4 without a scrollbar, every column on the page', async ({
+  page,
+}) => {
+  await signIn(page);
+  await report(page, bo.nav.ageing);
+  const table = page.getByRole('table', { name: bo.reports.ageing.customers });
+  await expect(table.getByRole('row').filter({ hasText: 'Khan Motors' })).toBeVisible();
+  await page.setViewportSize({ width: 703, height: 1000 });
+  await page.emulateMedia({ media: 'print' });
+  const fit = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-slot="table-container"]')].map((box) => ({
+      overflow: getComputedStyle(box).overflowX,
+      right: box.querySelector('table')!.getBoundingClientRect().right,
+      page: document.documentElement.clientWidth,
+    })),
+  );
+  expect(fit.length).toBeGreaterThan(0);
+  for (const f of fit) {
+    expect(f.overflow).toBe('visible');
+    expect(f.right).toBeLessThanOrEqual(f.page);
+  }
+  await page.emulateMedia({ media: 'screen' });
+});
+
 test("money received today lists the desk's payment from Khan Motors, by how and by whom", async ({
   page,
 }) => {
