@@ -151,6 +151,24 @@ input[type='checkbox']:not(:disabled) {
   tr {
     break-inside: avoid;
   }
+  /* Paper doesn't scroll: a table box that scrolls sideways on screen printed its scrollbar and cut off the columns
+     past A4's edge (owner's bug, 2026-12-01). On paper nothing scrolls, and a wide table fits the page instead: a
+     smaller type, tighter cells, and words in headers and names wrap. Amounts stay on one line. */
+  [data-slot='table-container'],
+  .overflow-x-auto {
+    overflow: visible;
+  }
+  table {
+    font-size: 9pt;
+  }
+  th,
+  td {
+    padding-inline: 4px;
+    white-space: normal;
+  }
+  td.text-end {
+    white-space: nowrap;
+  }
 }
 
 /* A tooltip never takes a click meant for what it covers: one left showing (focus back on a row's icon after a dialog)
