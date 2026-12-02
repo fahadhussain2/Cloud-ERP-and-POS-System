@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #251 |
 | **Module** | accounting (bank accounts, posting), POS (the payment dialogs), cash desk (collections), sync (one dataset, one optional field), migration (`tools/legacy-import`, the Delux tenant spec). **Not** `packages/ui` |
-| **Status** | Draft, for the owner |
+| **Status** | Accepted by the owner (2026-12-02), questions 1–6 as recommended |
 | **Refs** | POS-06 (tender), POS-17 (payment pad), CSH-05 (collections), ACC-01, ACC-04, ACC-08 (method → GL account), MIG-02 (opening balances); D-095 (Raast and bank transfer on HBL, partly replaced), D-100, D-111; D-131 (new, below); posting rules §2 and §4.1; migration doc §3.4, §3.5, §4.3 |
 | **Depends on** | nothing |
 | **Size** | about 4½ days, in two PRs: **A** (bank accounts page, migration fix) 1½ days; **B** (a bank per payment, the POS choice, posting) 3 days |
@@ -72,6 +72,8 @@ The owner (2026-12-02): don't copy the workaround; take the transfer into the ri
 - **Exceptions review:** `bank_not_linked` and `bank_missing` appear with the document and the bank used.
 
 ## Questions for the owner
+
+The owner accepted every recommendation (2026-12-02).
 
 1. **HBL:** does the shop still have an HBL account? Recommended: **no**. Deactivate HBL in the tenant spec and on staging and the pilot. Any transfers the pilot already posted to HBL are moved to the right Meezan account with one fund transfer each.
 2. **Bank names the cashier sees:** recommended *Meezan · Khalil*, *Meezan · Abdul Razzaq*, *Meezan · Majid*, *Soneri*. Renaming later is allowed and changes no history.
