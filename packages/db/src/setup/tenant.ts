@@ -22,8 +22,8 @@ export interface SetupReport {
   tenantId: string;
   /** What this run created, e.g. `account 1150`. Empty when nothing was missing. */
   created: string[];
-  /** Settings this run changed to match the spec: only a payment method's bank account (W1-08), e.g.
-   * `payment method raast bank account: hbl → soneri`. */
+  /** Settings this run changed to match the spec: only a bank for a payment method that has none (W1-08, W2-23),
+   * e.g. `payment method raast bank account: none → soneri`. */
   updated: string[];
   /** Spec values that differ from the database, which were left as they are. */
   drift: string[];
@@ -345,10 +345,18 @@ export async function setupTenant(
          LEFT JOIN erp.bank_accounts b ON b.id = pm.bank_account_id WHERE pm.tenant_id = $1 AND pm.code = $2`,
         [tenantId, m.code],
       );
+      // A method's banks and their order are set on the back office's Payment methods page since W2-23 (D-131): the
+      // setup gives a bank only to a method that has none, as its first, and reports any other difference as drift.
+      const link = async (methodId: unknown, code: string) =>
+        c.query(
+          `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+           VALUES ($1, $2, $3, 1) ON CONFLICT (tenant_id, payment_method_id, bank_account_id) DO NOTHING`,
+          [tenantId, methodId, bankIds.get(code)],
+        );
       if (!row) {
-        await c.query(
+        const inserted = await one(
           `INSERT INTO erp.payment_methods (tenant_id, code, name, is_cash, requires_reference, bank_account_id, sort)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
           [
             tenantId,
             m.code,
@@ -359,21 +367,24 @@ export async function setupTenant(
             i + 1,
           ],
         );
+        if (m.bankAccount !== null) await link(inserted!.id, m.bankAccount);
         created.push(`payment method ${m.code}`);
       } else {
         differs(`payment method ${m.code}`, 'name', row.name, m.name, quote);
-        // The one setting meant to change after setup (owner answer 1 to W1-08): bills already posted keep the bank
-        // they reached, the next ones post to the new one. The row's audit trigger records the change.
         const bank = (row.bank_code as string | null) ?? null;
-        if (bank !== m.bankAccount) {
+        const links = await one(
+          'SELECT count(*)::int AS n FROM erp.payment_method_banks WHERE payment_method_id = $1 AND is_active',
+          [row.id],
+        );
+        if (bank === null && links!.n === 0 && m.bankAccount !== null) {
+          // The row's audit trigger records the change.
           await c.query('UPDATE erp.payment_methods SET bank_account_id = $1 WHERE id = $2', [
-            m.bankAccount === null ? null : bankIds.get(m.bankAccount),
+            bankIds.get(m.bankAccount),
             row.id,
           ]);
-          updated.push(
-            `payment method ${m.code} bank account: ${bank ?? 'none'} → ${m.bankAccount ?? 'none'}`,
-          );
-        }
+          await link(row.id, m.bankAccount);
+          updated.push(`payment method ${m.code} bank account: none → ${m.bankAccount}`);
+        } else differs(`payment method ${m.code}`, 'bank account', bank, m.bankAccount);
       }
     }
 

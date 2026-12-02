@@ -335,10 +335,14 @@ export function CashDeskScreen({
   const receive = async (input: CollectionInputUi): Promise<string | null> => {
     try {
       const doc = await counter.receiveCollection({ userId: user.id, ...input });
-      const methodName =
-        (dialog?.kind === 'collect'
-          ? dialog.lookups.methods.find((x) => x.id === doc.methodId)?.name
-          : undefined) ?? doc.methodCode;
+      const method =
+        dialog?.kind === 'collect' ? dialog.lookups.methods.find((x) => x.id === doc.methodId) : undefined;
+      // The bank too when the cashier chose it (W2-23): "Bank transfer · Meezan 2".
+      const bank =
+        (method?.bankOptions?.length ?? 0) > 1
+          ? method?.bankOptions?.find((b) => b.id === doc.bankAccountId)?.name
+          : undefined;
+      const methodName = (method?.name ?? doc.methodCode) + (bank === undefined ? '' : ` · ${bank}`);
       await written(
         t('desk.collect.done', { amount: rs(doc.amount), name: doc.customerName, number: doc.number }),
       );

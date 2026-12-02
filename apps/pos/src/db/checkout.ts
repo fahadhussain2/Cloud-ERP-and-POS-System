@@ -32,6 +32,10 @@ export interface PaymentMethodRow extends PaymentMethodInfo {
   id: string;
   name: string;
   sort: number;
+  /** Its active banks' ids in the owner's order (W2-23, D-131): the cashier chooses when there are several. */
+  banks: string[];
+  /** The same banks with the names the cashier sees and the receipt prints. */
+  bankOptions: { id: string; name: string }[];
 }
 
 export type PaperFormat = 'a4' | 'a5' | 'thermal_80' | 'thermal_58';
@@ -124,12 +128,22 @@ export function checkoutSettings(db: SqlDb): CheckoutSettings | null {
       requiresReference: Number(r['requires_reference']) === 1,
       sort: Number(r['sort']),
     }));
+  const links = db.selectObjects(
+    `SELECT payment_method_id, bank_account_id, bank_name FROM payment_method_banks
+     WHERE is_active = 1 AND deleted_at IS NULL ORDER BY sort, bank_name`,
+  );
+  const withBanks = methods.map((m) => {
+    const bankOptions = links
+      .filter((l) => String(l['payment_method_id']) === m.id)
+      .map((l) => ({ id: String(l['bank_account_id']), name: String(l['bank_name']) }));
+    return { ...m, banks: bankOptions.map((b) => b.id), bankOptions };
+  });
   const profile = printProfile(db);
   return {
     increment: money(String(t['cash_rounding_increment'])),
     timeZone: String(t['timezone']),
     cutoffHour: Number(t['day_cutoff_hour']),
-    methods,
+    methods: withBanks,
     printProfile: profile,
     receiptHeader: receiptHeader(db, profile?.headerLines ?? []),
   };

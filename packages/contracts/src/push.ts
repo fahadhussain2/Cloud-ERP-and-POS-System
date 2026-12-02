@@ -62,6 +62,14 @@ export const EXCEPTION_KINDS = [
 ] as const;
 export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
 
+/**
+ * Kinds the server records but never sends back in a push result (W2-23, D-131): a counter from before them reads
+ * the result with `EXCEPTION_KINDS` and would refuse an unknown one. A payment that names no bank on a method that
+ * takes several, and a bank the method doesn't take.
+ */
+export const RECORDED_ONLY_KINDS = ['bank_missing', 'bank_not_linked'] as const;
+export type RecordedExceptionKind = ExceptionKind | (typeof RECORDED_ONLY_KINDS)[number];
+
 /** An outbox row as it is sent. The payload is checked per document, so one malformed bill can't refuse the batch. */
 export interface PushDocument {
   /** The document's UUIDv7: the idempotency key (rule 7). */

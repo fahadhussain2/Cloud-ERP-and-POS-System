@@ -328,6 +328,9 @@
       "other": "Reference"
     },
     "optional": "{{label}} (optional)",
+    "bank": "Bank",
+    "chooseBank": "Which bank?",
+    "bankOf": "{{method}} bank",
     "splitTitle": "Split payment",
     "amountOf": "{{method}} amount",
     "referenceOf": "{{method}}: {{label}}",
@@ -345,6 +348,8 @@
     "duplicate_method": "Each payment method can be used once.",
     "amount_not_positive": "Every amount must be more than 0.",
     "amount_not_rounded": "Amounts are whole rupees.",
+    "unknown_bank": "That bank doesn't take this payment method. Choose one of its banks.",
+    "bank_required": "Choose the bank",
     "reference_required": "Enter the reference for this payment.",
     "reference_too_long": "A reference has at most 40 characters.",
     "sum_mismatch": "The payments must add up exactly to the total.",
@@ -602,6 +607,7 @@
       "after": "Owes after this",
       "amount": "Amount received",
       "method": "Paid by",
+      "bank": "Bank",
       "reference": "Reference (transaction ID or slip)",
       "action": "Receive & print",
       "done": "Received {{amount}} from {{name}} · {{number}}"
@@ -696,6 +702,8 @@
     "invalid_method": "Choose how they paid.",
     "amount_not_positive": "Type the amount received.",
     "amount_not_rounded": "Cash is whole rupees.",
+    "unknown_bank": "That bank doesn't take this method.",
+    "bank_required": "Choose the bank it went into.",
     "reference_required": "This method needs its reference.",
     "reference_too_long": "The reference is at most 40 characters.",
     "note_too_long": "The note is at most 200 characters."

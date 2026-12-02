@@ -96,6 +96,7 @@
     "accounts": "Accounts",
     "expenseCategories": "Expense categories",
     "bankAccounts": "Bank accounts",
+    "paymentMethods": "Payment methods",
     "salesRegister": "Sales register",
     "overridesReport": "Overrides",
     "voidsReturns": "Voids and returns",
@@ -577,7 +578,9 @@
         "void_cash_duplicate": "Cash given back twice for a voided bill",
         "void_cash_not_voided": "Cash given back for a bill that isn’t voided",
         "void_cash_without_handover": "Cash given back the desk never took",
-        "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken"
+        "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken",
+        "bank_missing": "Payment with no bank named: posted to the method’s first bank",
+        "bank_not_linked": "Payment into a bank the method doesn’t take"
       }
     },
     "home": {
@@ -2255,6 +2258,17 @@
       "activate": "Use again",
       "kinds": { "bank": "Bank", "wallet": "Wallet", "card_clearing": "Card settlement" }
     },
+    "paymentMethods": {
+      "title": "Payment methods",
+      "help": "The banks each way of paying takes money into, in the order the cashier sees them. The first is where a payment that names no bank goes.",
+      "method": "Method",
+      "banks": "Banks, in order",
+      "noBanks": "No bank: cash goes to the drawer, on account to the customer",
+      "edit": "Change the banks of",
+      "dialogTitle": "Banks for {{method}}",
+      "dialogHelp": "Tick the banks this method takes money into. The cashier sees them in this order and the first is used when a payment names none. A bank taken off here keeps what was paid into it.",
+      "moveUp": "Move up"
+    },
     "problems": {
       "row": "Line {{row}}: {{text}}",
       "date_required": "Give a date.",
@@ -2309,7 +2323,10 @@
       "name_taken": "A bank with that name exists already.",
       "bank_in_use": "{{methods}} still take money into this bank. Give them another bank first.",
       "bank_has_balance": "This bank still holds {{amount}}. Move it out with a transfer first.",
-      "no_free_code": "There is no free account code left under Cash and bank (1101–1199)."
+      "no_free_code": "There is no free account code left under Cash and bank (1101–1199).",
+      "bank_required": "Tick at least one bank.",
+      "no_banks": "Cash and on account take no bank.",
+      "bank_inactive": "That bank is no longer in use. Use it again on Bank accounts first."
     },
     "effect": {
       "up": "↑ {{name}} goes up {{amount}}",

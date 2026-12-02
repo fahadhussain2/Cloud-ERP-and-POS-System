@@ -135,7 +135,7 @@ describe('the Payment methods page (W2-23)', () => {
     // Only banks in use are offered.
     expect(within(dialog).queryByRole('checkbox', { name: 'Old bank' })).toBeNull();
     const box = (name: string) => within(dialog).getByRole('checkbox', { name });
-    expect((box('Bank: HBL') as HTMLInputElement).checked).toBe(true);
+    expect(box('Bank: HBL').getAttribute('aria-checked')).toBe('true');
     fireEvent.click(box('Meezan 1'));
     fireEvent.click(box('Soneri'));
     fireEvent.click(box('Bank: HBL'));

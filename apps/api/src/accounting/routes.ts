@@ -12,6 +12,7 @@ import {
   UpdateAccountRequest,
   UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
+  UpdatePaymentMethodBanksRequest,
   VoucherDraft,
   type AccountBalanceRow,
   type AccountingDocumentType,
@@ -24,6 +25,7 @@ import {
   type MoneyDocumentKind,
   type MoneyListView,
   type PartyHit,
+  type PaymentMethodRow,
   type PeriodsView,
   type VoucherView,
 } from '@erp/contracts';
@@ -76,6 +78,8 @@ interface Deps {
 class Created {
   constructor(readonly body: unknown) {}
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class Refusal extends Error {
   constructor(
@@ -1221,7 +1225,8 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
            (SELECT coalesce(sum(l.debit - l.credit), 0) FROM erp.journal_lines l
             WHERE l.account_id = b.gl_account_id)::text AS balance,
            coalesce((SELECT array_agg(m.name ORDER BY m.sort, m.code) FROM erp.payment_methods m
-                     WHERE m.bank_account_id = b.id AND m.deleted_at IS NULL), '{}') AS methods
+                     WHERE m.deleted_at IS NULL AND (m.bank_account_id = b.id OR EXISTS (SELECT 1 FROM erp.payment_method_banks l
+                       WHERE l.payment_method_id = m.id AND l.bank_account_id = b.id AND l.is_active))), '{}') AS methods
          FROM erp.bank_accounts b JOIN erp.accounts a ON a.id = b.gl_account_id
          WHERE b.deleted_at IS NULL ORDER BY b.is_active DESC, a.code`,
       );
@@ -1286,8 +1291,9 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         // Stopped only when no method takes money into it and nothing is left in it (W2-23 plan).
         const methods = (
           await c.query<{ name: string }>(
-            `SELECT name FROM erp.payment_methods WHERE bank_account_id = $1 AND deleted_at IS NULL
-             ORDER BY sort, code`,
+            `SELECT m.name FROM erp.payment_methods m WHERE m.deleted_at IS NULL AND (m.bank_account_id = $1 OR EXISTS (SELECT 1 FROM erp.payment_method_banks l
+                       WHERE l.payment_method_id = m.id AND l.bank_account_id = $1 AND l.is_active))
+             ORDER BY m.sort, m.code`,
             [id],
           )
         ).rows.map((r) => r.name);
@@ -1303,6 +1309,79 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
       await c.query(
         'UPDATE erp.accounts SET name = coalesce($2, name), is_active = coalesce($3, is_active) WHERE id = $1',
         [bank.gl_account_id, b.name ?? null, b.active ?? null],
+      );
+      return { updated: true };
+    });
+  });
+
+  // ---- Payment methods (W2-23 part B, D-131): the banks each method takes money into, in the cashier's order ----
+
+  scope.get('/accounting/payment-methods', { preHandler: banksRead }, async (req, reply) =>
+    run(req, reply, async (c) => {
+      const methods = await c.query<{ id: string; code: string; name: string; is_active: boolean }>(
+        'SELECT id, code, name, is_active FROM erp.payment_methods WHERE deleted_at IS NULL ORDER BY sort, code',
+      );
+      const links = await c.query<{ method: string } & PaymentMethodRow['banks'][number]>(
+        `SELECT l.payment_method_id AS method, b.id, b.code, b.name, b.kind FROM erp.payment_method_banks l
+         JOIN erp.bank_accounts b ON b.id = l.bank_account_id
+         WHERE l.is_active AND l.deleted_at IS NULL ORDER BY l.sort, b.code`,
+      );
+      return methods.rows.map((m): PaymentMethodRow => ({
+        id: m.id,
+        code: m.code,
+        name: m.name,
+        active: m.is_active,
+        takesBanks: m.code !== 'cash' && m.code !== 'on_account',
+        banks: links.rows
+          .filter((l) => l.method === m.id)
+          .map((l) => ({ id: l.id, code: l.code, name: l.name, kind: l.kind })),
+      }));
+    }),
+  );
+
+  scope.put('/accounting/payment-methods/:id/banks', { preHandler: chart }, async (req, reply) => {
+    const parsed = UpdatePaymentMethodBanksRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const banks = parsed.data.banks;
+    const id = (req.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' });
+    return run(req, reply, async (c) => {
+      const method = (
+        await c.query<{ code: string }>(
+          'SELECT code FROM erp.payment_methods WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (!method) throw new Refusal(404, { error: 'not_found' });
+      if (method.code === 'cash' || method.code === 'on_account')
+        throw new Refusal(409, { error: 'no_banks' });
+      if (banks.length === 0) throw new Refusal(409, { error: 'bank_required' });
+      const known = await c.query<{ id: string; is_active: boolean }>(
+        'SELECT id, is_active FROM erp.bank_accounts WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL',
+        [banks],
+      );
+      if (known.rowCount !== banks.length) throw new Refusal(400, { error: 'invalid_request' });
+      if (known.rows.some((b) => !b.is_active)) throw new Refusal(409, { error: 'bank_inactive' });
+      // A bank taken off stays as an inactive link (which banks the method took is kept); one put back is the same
+      // row again. Each row's audit trigger records the change.
+      await c.query(
+        `UPDATE erp.payment_method_banks SET is_active = false
+         WHERE payment_method_id = $1 AND is_active AND NOT bank_account_id = ANY($2::uuid[])`,
+        [id, banks],
+      );
+      for (const [i, bank] of banks.entries())
+        await c.query(
+          `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (tenant_id, payment_method_id, bank_account_id) DO UPDATE SET sort = EXCLUDED.sort,
+             is_active = true, deleted_at = NULL
+           WHERE (erp.payment_method_banks.sort, erp.payment_method_banks.is_active) IS DISTINCT FROM (EXCLUDED.sort, true)`,
+          [req.auth!.tenantId, id, bank, i + 1],
+        );
+      // The first bank is the one a document that names none goes into (owner answer 6).
+      await c.query(
+        'UPDATE erp.payment_methods SET bank_account_id = $2 WHERE id = $1 AND bank_account_id IS DISTINCT FROM $2',
+        [id, banks[0]],
       );
       return { updated: true };
     });

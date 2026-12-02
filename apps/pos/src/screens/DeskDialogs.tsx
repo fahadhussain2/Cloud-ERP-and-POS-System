@@ -49,6 +49,8 @@ export interface CollectionInputUi {
   amount: Money;
   reference: string | null;
   note: string | null;
+  /** The bank it went into (W2-23, D-131): chosen when the method takes several. */
+  bankAccountId: string | null;
 }
 
 export function CollectionDialog({
@@ -75,6 +77,7 @@ export function CollectionDialog({
   const [amount, setAmount] = useState('');
   const [methodId, setMethodId] = useState(lookups.methods[0]?.id ?? '');
   const [reference, setReference] = useState('');
+  const [bank, setBank] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,6 +109,7 @@ export function CollectionDialog({
       amount: parsed,
       reference: reference.trim() === '' ? null : reference,
       note: note.trim() === '' ? null : note,
+      bankAccountId: bank,
     });
     setBusy(false);
     if (problem) setError(t(problem));
@@ -215,6 +219,7 @@ export function CollectionDialog({
                   name="method"
                   checked={methodId === x.id}
                   onChange={() => {
+                    if (x.id !== methodId) setBank(null);
                     setMethodId(x.id);
                     setError(null);
                   }}
@@ -223,6 +228,25 @@ export function CollectionDialog({
               </label>
             ))}
           </fieldset>
+          {(method?.bankOptions?.length ?? 0) > 1 && (
+            <fieldset className="m-0 flex flex-wrap gap-x-4 gap-y-1 border-0 p-0">
+              <legend className={`${LABEL_CLASS} mb-1`}>{t('desk.collect.bank')}</legend>
+              {method!.bankOptions!.map((b) => (
+                <label key={b.id} className={RADIO}>
+                  <input
+                    type="radio"
+                    name="bank"
+                    checked={bank === b.id}
+                    onChange={() => {
+                      setBank(b.id);
+                      setError(null);
+                    }}
+                  />
+                  {b.name}
+                </label>
+              ))}
+            </fieldset>
+          )}
           {method?.requiresReference && (
             <TextField
               label={t('desk.collect.reference')}

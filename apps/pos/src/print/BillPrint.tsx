@@ -45,6 +45,12 @@ function BillPage({ job }: { job: PrintJob }) {
   const returnTotal = d.version === 2 ? d.amounts.returnTotal : 0;
   const cash = d.payments.find((p) => p.changeDue !== null);
   const refund = d.payments.find((p) => p.amount < 0);
+  /** The method's name, then the bank's when the cashier chose it (W2-23): "Bank transfer · Meezan 3". */
+  const methodOf = (p: { method: string; bankAccountId?: string }) => {
+    const method = job.methodNames[p.method] ?? p.method;
+    const bank = p.bankAccountId === undefined ? undefined : job.bankNames?.[p.bankAccountId];
+    return bank === undefined ? method : `${method} · ${bank}`;
+  };
   const title =
     d.kind === 'return'
       ? 'print.returnBill'
@@ -200,7 +206,7 @@ function BillPage({ job }: { job: PrintJob }) {
           {d.payments.map((p) => (
             <div key={p.method}>
               <dt>
-                {job.methodNames[p.method] ?? p.method}
+                {methodOf(p)}
                 {p.reference && ` · ${p.reference}`}
               </dt>
               <dd>{m(p.amount)}</dd>
@@ -213,7 +219,7 @@ function BillPage({ job }: { job: PrintJob }) {
                   ? t('print.refundAtDesk', { amount: m(sub(toMoney(0), refund.amount)) })
                   : refund.method === 'on_account'
                     ? t('print.creditedToAccount')
-                    : t('print.refundedBy', { method: job.methodNames[refund.method] ?? refund.method })}
+                    : t('print.refundedBy', { method: methodOf(refund) })}
               </dt>
               <dd>{m(sub(toMoney(0), refund.amount))}</dd>
             </div>

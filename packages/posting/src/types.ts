@@ -15,8 +15,11 @@ export interface PostingSale {
   customerId: string | null;
   lines: PostingSaleLine[];
   amounts: { billDiscount: Money; rounding: Money; taxTotal: Money };
-  /** In the order on the bill. Cash is already net of change. */
-  payments: { method: PaymentMethodCode; amount: Money }[];
+  /**
+   * In the order on the bill. Cash is already net of change. `bankAccountId`: the bank it went into (W2-23, D-131),
+   * whose account is in `PostingContext.accounts.targets`; null or absent for a payment stored before W2-23.
+   */
+  payments: { method: PaymentMethodCode; amount: Money; bankAccountId?: string | null }[];
 }
 
 /** A stored cash handover or refund payout as posting needs it (posting rules §4.5, W1-10). */
@@ -52,6 +55,8 @@ export interface PostingCollection {
   partyId: string;
   method: PaymentMethodCode;
   amount: Money;
+  /** The bank it went into (W2-23), as on a sale's payment. */
+  bankAccountId?: string | null;
 }
 
 /** A stored cash-out or safe movement as posting needs it (posting rules §4.5, W1-11). */
@@ -265,7 +270,10 @@ export interface PostingContext {
   accounts: {
     roles: Partial<Record<PostingRole, string>>;
     methods: Partial<Record<PaymentMethodCode, string | null>>;
-    /** Expense categories and bank accounts by id, to their account (desk cash-outs, W1-11). */
+    /**
+     * Expense categories and bank accounts by id, to their account (desk cash-outs, W1-11; a payment's bank, W2-23).
+     * A context recorded before W2-23 has no payment banks: those payments post to the method's account, as they did.
+     */
     targets?: Partial<Record<string, string>>;
   };
   /** Nothing posts on or before it (posting rules §1.6). */

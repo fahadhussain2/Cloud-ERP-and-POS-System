@@ -102,7 +102,10 @@ describe('the banks a payment method takes (W2-23)', () => {
   });
 
   it('the backfill seeds every tenant as the migration role under forced RLS, and runs again harmlessly', async () => {
+    // A synced table refuses a delete (it would never reach the counters): the superuser goes round its triggers.
+    await admin.query('SET session_replication_role = replica');
     await admin.query('DELETE FROM erp.payment_method_banks');
+    await admin.query('SET session_replication_role = origin');
     expect(await links()).toEqual([]);
     const owner = new pg.Client({ connectionString: db.ownerUrl });
     await owner.connect();

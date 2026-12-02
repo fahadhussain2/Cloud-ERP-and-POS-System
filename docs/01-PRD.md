@@ -225,7 +225,7 @@ Printing to the shared network printer keeps working, because it only needs the 
 | POS-03 | Fully keyboard-driven: function-key map, no mouse needed, visible shortcut hints. **Every keyboard action also has a clickable equivalent**: every popup ends with a button bar, *Cancel (Esc)* on the left and a main button named after its action (e.g. *Finalize & print (Enter)*) on the right. Clicking it does exactly what Enter does. | 1 |
 | POS-04 | Bill lines: quantity, unit price (from tier). A price below list requires a role limit or override; below floor requires a manager PIN. Optional bill-level discount under the same rules. | 1 |
 | POS-05 | Customer selection: walk-in by default, fast search by name, phone or code. Optional phone capture for walk-ins (so bills can be found later without a receipt). | 1 |
-| POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. **Split tender**, with a reference on non-cash lines. Credit account. Entered through the payment pad (POS-17). | 1 |
+| POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. **Split tender**, with a reference on non-cash lines. Credit account. Entered through the payment pad (POS-17). A method that takes several banks asks which one (W2-23, D-131). | 1 |
 | POS-07 | Credit control: limit check (synced balance + local unsynced) and offline daily cap per customer. Over the limit requires a manager PIN. | 1 |
 | POS-08 | **Hold / park** bills and resume them on the same device. Held bills expire at day close. | 1 |
 | POS-09 | Finalize → print the bill silently to the device's default printer (local or shared network printer) using its print profile (POS-16). The bill shows the shop header, bill number, date and time, salesman, lines, totals, tender, cash received and change, return policy line, and a scannable **bill code** (barcode or signed QR). | 1 |
@@ -285,7 +285,7 @@ Printing to the shared network printer keeps working, because it only needs the 
 | ACC-05 | Journal vouchers (accountant), with reversal. | 1 |
 | ACC-06 | Fiscal years and periods from the tenant setting. Period lock date (no postings on or before it). | 1 |
 | ACC-07 | Reports: account ledger, cash book, trial balance, profit & loss, balance sheet (any date range). | 2 |
-| ACC-08 | Payment-method → GL account mapping (e.g. Raast → HBL clearing, JazzCash → wallet account). | 1 |
+| ACC-08 | Payment-method → GL account mapping (e.g. Raast → HBL clearing, JazzCash → wallet account). A method may take several banks in an order the owner sets; each payment posts to the bank it names (W2-23, D-131). | 1 |
 | ACC-09 | Tax code on items (all 0% in the MVP) and tax lines on documents, so VAT/sales tax can be switched on later without schema changes. | 1 |
 
 ### 6.8 Reports (RPT)

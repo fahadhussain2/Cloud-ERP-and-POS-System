@@ -79,7 +79,8 @@ export type Route =
   | { screen: 'accounts' }
   | { screen: 'ledger'; id: string }
   | { screen: 'expenseCategories' }
-  | { screen: 'bankAccounts' };
+  | { screen: 'bankAccounts' }
+  | { screen: 'paymentMethods' };
 
 export const href = {
   // The owner's dashboard (W2-06, D-118).
@@ -182,6 +183,7 @@ export const href = {
   ledger: (id: string) => `#/accounting/accounts/${encodeURIComponent(id)}`,
   expenseCategories: '#/accounting/categories',
   bankAccounts: '#/accounting/banks',
+  paymentMethods: '#/accounting/payment-methods',
 } as const;
 
 /** A screen's address with its filters (W2-01 plan, owner answer 6), e.g. a report's period. */
@@ -309,6 +311,7 @@ export function parseHash(hash: string): Route {
     if (parts[1] === 'accounts') return { screen: 'accounts' };
     if (parts[1] === 'categories') return { screen: 'expenseCategories' };
     if (parts[1] === 'banks') return { screen: 'bankAccounts' };
+    if (parts[1] === 'payment-methods') return { screen: 'paymentMethods' };
     // Money (W1-19) gave way to the five pages (W2-21): its address, and any other, opens Customer payments.
     return { screen: 'customerPayments' };
   }

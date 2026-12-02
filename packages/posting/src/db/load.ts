@@ -87,8 +87,8 @@ export async function loadSale(
     [id],
   );
   // A method removed since the bill was paid still posts where it did (W1-07 review).
-  const payments = await c.query<{ code: PaymentMethodCode; amount: string }>(
-    `SELECT m.code, p.amount FROM erp.sales_payments p JOIN erp.payment_methods m ON m.id = p.method_id
+  const payments = await c.query<{ code: PaymentMethodCode; amount: string; bank_account_id: string | null }>(
+    `SELECT m.code, p.amount, p.bank_account_id FROM erp.sales_payments p JOIN erp.payment_methods m ON m.id = p.method_id
      WHERE p.document_id = $1 ORDER BY p.line_no`,
     [id],
   );
@@ -122,7 +122,12 @@ export async function loadSale(
         rounding: toMoney(d.rounding),
         taxTotal: toMoney(d.tax_total),
       },
-      payments: payments.rows.map((p) => ({ method: p.code, amount: toMoney(p.amount) })),
+      // The bank it went into (W2-23); left out when none, so a bill from before posts as it did.
+      payments: payments.rows.map((p) => ({
+        method: p.code,
+        amount: toMoney(p.amount),
+        ...(p.bank_account_id === null ? {} : { bankAccountId: p.bank_account_id }),
+      })),
     },
   };
 }
@@ -219,8 +224,9 @@ export async function loadCollection(c: pg.ClientBase, id: string): Promise<Post
     party_id: string;
     method: PaymentMethodCode;
     amount: string;
+    bank_account_id: string | null;
   }>(
-    `SELECT p.number, p.branch_id, p.business_date::text, p.party_id, m.code AS method, p.amount
+    `SELECT p.number, p.branch_id, p.business_date::text, p.party_id, m.code AS method, p.amount, p.bank_account_id
      FROM erp.payments p JOIN erp.payment_methods m ON m.id = p.method_id WHERE p.id = $1`,
     [id],
   );
@@ -234,6 +240,7 @@ export async function loadCollection(c: pg.ClientBase, id: string): Promise<Post
     partyId: r.party_id,
     method: r.method,
     amount: toMoney(r.amount),
+    ...(r.bank_account_id === null ? {} : { bankAccountId: r.bank_account_id }),
   };
 }
 
@@ -318,7 +325,7 @@ export async function loadSessionEvent(c: pg.ClientBase, id: string): Promise<Po
 
 /**
  * The settings as they are now (ACC-01, ACC-08): accounts by role and by method, the lock date, the terms, and for a
- * cash-out the account of its category or bank (W1-11).
+ * cash-out the account of its category or bank (W1-11), for a payment its bank's (W2-23).
  */
 export async function loadContext(
   c: pg.ClientBase,

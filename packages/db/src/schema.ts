@@ -281,6 +281,19 @@ export const paymentMethods = erp.table('payment_methods', {
   ...auditColumns,
 });
 
+/** The banks a payment method takes money into, in order (W2-23, D-131); 0027. The bank's name is copied by a trigger. */
+export const paymentMethodBanks = erp.table('payment_method_banks', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  paymentMethodId: uuid('payment_method_id').notNull(),
+  bankAccountId: uuid('bank_account_id').notNull(),
+  bankName: text('bank_name').notNull(),
+  sort: smallint('sort').notNull(),
+  isActive: boolean('is_active').notNull(),
+  ...syncColumns,
+  ...auditColumns,
+});
+
 export const priceTiers = erp.table('price_tiers', {
   id: uuid('id').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
@@ -619,6 +632,8 @@ export const salesPayments = erp.table('sales_payments', {
   cashReceived: bigint('cash_received', { mode: 'number' }),
   changeDue: bigint('change_due', { mode: 'number' }),
   reference: text('reference'),
+  /** The bank it went into (W2-23); 0027. */
+  bankAccountId: uuid('bank_account_id'),
   ...syncColumns,
   ...auditColumns,
 });
@@ -1173,6 +1188,8 @@ export const payments = erp.table('payments', {
   amount: bigint('amount', { mode: 'number' }).notNull(),
   reference: text('reference'),
   note: text('note'),
+  /** The bank it went into (W2-23); 0027. */
+  bankAccountId: uuid('bank_account_id'),
   sessionId: uuid('session_id').notNull(),
   cashierUserId: uuid('cashier_user_id').notNull(),
   atDevice: timestamp('at_device', { withTimezone: true }).notNull(),

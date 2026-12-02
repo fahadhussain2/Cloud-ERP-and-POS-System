@@ -282,7 +282,7 @@ async function compute(
   if (type === 'payment') {
     const doc = await loadCollection(c, id);
     if (!doc) throw missing();
-    const context = await loadContext(c, null);
+    const context = await loadContext(c, null, doc.bankAccountId ?? null);
     return { context, result: postCollection(doc, context) };
   }
   if (type === 'cash_movement') {
@@ -404,7 +404,11 @@ async function compute(
   }
   const loaded = await loadSale(c, id);
   if (!loaded) throw new Error(`no ${type} ${id} to post`);
-  const context = await loadContext(c, loaded.sale.customerId);
+  const context = await loadContext(
+    c,
+    loaded.sale.customerId,
+    loaded.sale.payments.map((p) => p.bankAccountId ?? null),
+  );
   // A return comes back at its original lines' costs, so it posts only after them (W1-13).
   const costs = await loadLineCosts(c, [...loaded.originals.values()]);
   const sale = withReturnCosts(loaded.sale, loaded.originals, (line) => costs.get(line));

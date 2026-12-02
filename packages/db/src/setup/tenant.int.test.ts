@@ -265,8 +265,11 @@ describe('a payment method’s banks are set in the back office (W2-23, D-131; w
   });
 
   it('gives a method with no bank yet the spec’s, as its first bank, and says so', async () => {
+    // As before W2-23 (a synced table refuses a delete, so round its triggers).
+    await q('SET session_replication_role = replica');
     await q(`DELETE FROM erp.payment_method_banks WHERE tenant_id = :tenant AND payment_method_id =
                (SELECT id FROM erp.payment_methods WHERE tenant_id = :tenant AND code = 'raast')`);
+    await q('SET session_replication_role = origin');
     await q(
       `UPDATE erp.payment_methods SET bank_account_id = NULL WHERE tenant_id = :tenant AND code = 'raast'`,
     );

@@ -1,5 +1,6 @@
 import { money, negate, type Money } from '@erp/domain';
 
+import { bankAccount } from './build';
 import { entryDateOf } from './dates';
 import type {
   JournalLine,
@@ -80,7 +81,7 @@ export function postCollection(doc: PostingCollection, context: PostingContext):
     let into: Leg;
     if (doc.method === 'cash') into = role(context, 'CASH_DRAWER');
     else {
-      const account = context.accounts.methods[doc.method];
+      const account = bankAccount(context, doc.bankAccountId ?? null) ?? context.accounts.methods[doc.method];
       if (account === undefined || account === null)
         throw new Unposted({ code: 'method_unmapped', method: doc.method });
       into = { account, partyId: null };

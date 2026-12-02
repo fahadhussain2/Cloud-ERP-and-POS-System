@@ -46,7 +46,8 @@ export interface MenuItem {
     | 'periods'
     | 'accounts'
     | 'expenseCategories'
-    | 'bankAccounts';
+    | 'bankAccounts'
+    | 'paymentMethods';
   href: string;
   /** Any of these permissions opens the screen. */
   needs: readonly string[];
@@ -228,6 +229,13 @@ export const MENU: readonly MenuGroup[] = [
         href: href.bankAccounts,
         needs: ['acc.chart.edit', 'reports.financial'],
         screens: ['bankAccounts'],
+      },
+      {
+        // The banks each method takes money into, in the cashier's order (W2-23 part B, D-131).
+        key: 'paymentMethods',
+        href: href.paymentMethods,
+        needs: ['acc.chart.edit', 'reports.financial'],
+        screens: ['paymentMethods'],
       },
       {
         key: 'periods',

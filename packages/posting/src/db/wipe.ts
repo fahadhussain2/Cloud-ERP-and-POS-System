@@ -92,6 +92,8 @@ export const KEPT_TABLES = [
   'accounts',
   'bank_accounts',
   'payment_methods',
+  // Which banks each method takes (W2-23): a setting, like the methods themselves.
+  'payment_method_banks',
   'price_tiers',
   'tax_codes',
   'print_profiles',

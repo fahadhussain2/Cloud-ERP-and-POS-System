@@ -128,6 +128,29 @@ export const UpdateBankAccountRequest = z.strictObject({
 });
 export type UpdateBankAccountRequest = z.infer<typeof UpdateBankAccountRequest>;
 
+/**
+ * A method's banks, in the order the cashier sees them (W2-23 part B, D-131); the first is also the bank a document
+ * that names none goes into. At least one; each once (an empty list is refused as `bank_required`).
+ */
+export const UpdatePaymentMethodBanksRequest = z.strictObject({
+  banks: z
+    .array(z.uuid())
+    .max(20)
+    .refine((b) => new Set(b).size === b.length, { message: 'a bank is listed once' }),
+});
+export type UpdatePaymentMethodBanksRequest = z.infer<typeof UpdatePaymentMethodBanksRequest>;
+
+/** A row of the Payment methods page (W2-23): every method in its order; cash and on account take no bank. */
+export interface PaymentMethodRow {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  takesBanks: boolean;
+  /** Its active banks in order. */
+  banks: { id: string; code: string; name: string; kind: 'bank' | 'wallet' | 'card_clearing' }[];
+}
+
 /** A row of the Bank accounts page (W2-23): every bank, the stopped ones too. */
 export interface BankAccountRow {
   id: string;

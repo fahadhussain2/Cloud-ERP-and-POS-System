@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from './api';
 import { AccountsScreen, ExpenseCategoriesScreen, LedgerScreen } from './accounting/AccountsScreens';
 import { BankAccountsScreen } from './accounting/BankAccountsScreen';
+import { PaymentMethodsScreen } from './accounting/PaymentMethodsScreen';
 import { MoneyListScreen } from './accounting/MoneyListScreens';
 import { DocumentScreen } from './accounting/MoneyScreen';
 import { PeriodsScreen } from './accounting/PeriodsScreen';
@@ -345,6 +346,8 @@ export function App({ api }: { api: Api }) {
             <ExpenseCategoriesScreen api={api} />
           ) : shown.screen === 'bankAccounts' ? (
             <BankAccountsScreen api={api} />
+          ) : shown.screen === 'paymentMethods' ? (
+            <PaymentMethodsScreen api={api} />
           ) : (
             <StaffScreen api={api} permissions={me.permissions} />
           )}
