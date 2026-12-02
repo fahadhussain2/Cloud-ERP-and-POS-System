@@ -31,9 +31,11 @@ New tenants get this tree. Delux's legacy accounts are mapped into it ([migratio
 | 1140 | Cheques in hand | asset | |
 | 1150 | Bank: Soneri | asset | (bank_accounts) |
 | 1160 | Bank: HBL | asset | (bank_accounts) |
+| 1161–1163 | Bank: Meezan 1, 2, 3 (Delux; the legacy `10-04-0002/3/4`, W2-23) | asset | (bank_accounts) |
 | 1170 | Wallet: JazzCash | asset | (bank_accounts) |
 | 1171 | Wallet: Easypaisa | asset | (bank_accounts) |
 | 1180 | Card settlement clearing | asset | (bank_accounts) |
+| 1181… | A bank, wallet or card clearing added on the back office's *Bank accounts* page (W2-23, D-131): the next free code under 1100 | asset | (bank_accounts) |
 | 1190 | Posting suspense (differences of bills that don't add up, cleared by journal voucher) | asset | `SUSPENSE` |
 | 1200 | Accounts receivable (customers) | asset | `AR_CONTROL` |
 | 1300 | Inventory | asset | `INVENTORY` |

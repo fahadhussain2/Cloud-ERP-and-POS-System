@@ -95,6 +95,7 @@
     "periods": "Periods",
     "accounts": "Accounts",
     "expenseCategories": "Expense categories",
+    "bankAccounts": "Bank accounts",
     "salesRegister": "Sales register",
     "overridesReport": "Overrides",
     "voidsReturns": "Voids and returns",
@@ -2239,6 +2240,21 @@
       "dialogHelp": "Each category goes to an expense account.",
       "active": "In use"
     },
+    "banks": {
+      "title": "Bank accounts",
+      "help": "The shop's banks, wallets and card settlement, each with its own account under Cash and bank. A new one reaches transfers, expenses, receipts and the cash desks by itself.",
+      "new": "New bank account",
+      "rename": "Rename",
+      "dialogHelp": "Its account under Cash and bank is made with it. Use the name the cashier will know it by.",
+      "renameHelp": "Its account takes the new name too. Nothing already posted changes.",
+      "name": "Name",
+      "kind": "Kind",
+      "account": "Account",
+      "methods": "Payments by",
+      "deactivate": "Stop using",
+      "activate": "Use again",
+      "kinds": { "bank": "Bank", "wallet": "Wallet", "card_clearing": "Card settlement" }
+    },
     "problems": {
       "row": "Line {{row}}: {{text}}",
       "date_required": "Give a date.",
@@ -2289,7 +2305,11 @@
       "not_found": "Not found.",
       "forbidden": "You can't do this.",
       "invalid_request": "Something is missing or wrong.",
-      "empty_draft": "Enter at least one line before saving."
+      "empty_draft": "Enter at least one line before saving.",
+      "name_taken": "A bank with that name exists already.",
+      "bank_in_use": "{{methods}} still take money into this bank. Give them another bank first.",
+      "bank_has_balance": "This bank still holds {{amount}}. Move it out with a transfer first.",
+      "no_free_code": "There is no free account code left under Cash and bank (1101–1199)."
     },
     "effect": {
       "up": "↑ {{name}} goes up {{amount}}",

@@ -120,7 +120,7 @@ describe('bank accounts in the back office (W2-23)', () => {
 
   it('adds a bank: its ledger account under Cash and bank in the same transaction, the next free code', async () => {
     const made = await send('POST', '/api/accounting/bank-accounts', 'alia', {
-      name: 'Meezan · Khalil',
+      name: 'Meezan · One',
       kind: 'bank',
     });
     expect(made.statusCode, made.body).toBe(201);
@@ -131,8 +131,8 @@ describe('bank accounts in the back office (W2-23)', () => {
       [meezan],
     );
     expect(row).toEqual({
-      code: 'meezan_khalil',
-      name: 'Meezan · Khalil',
+      code: 'meezan_one',
+      name: 'Meezan · One',
       kind: 'bank',
       account: '1181',
       parent: '1100',
@@ -140,7 +140,7 @@ describe('bank accounts in the back office (W2-23)', () => {
     const [account] = await sql<{ name: string; type: string; is_postable: boolean }>(
       "SELECT name, type, is_postable FROM erp.accounts WHERE code = '1181'",
     );
-    expect(account).toEqual({ name: 'Meezan · Khalil', type: 'asset', is_postable: true });
+    expect(account).toEqual({ name: 'Meezan · One', type: 'asset', is_postable: true });
     // Every screen that lists banks takes it from the lookups: fund transfers, expenses, receipts.
     const lookups = await send('GET', '/api/accounting/lookups', 'alia');
     expect(lookups.json<{ banks: { id: string }[] }>().banks.map((b) => b.id)).toContain(meezan);
@@ -153,18 +153,18 @@ describe('bank accounts in the back office (W2-23)', () => {
 
   it('a second bank of the same name is refused; another gets the next code', async () => {
     const again = await send('POST', '/api/accounting/bank-accounts', 'alia', {
-      name: '  meezan · khalil ',
+      name: '  meezan · one ',
       kind: 'bank',
     });
     expect(again.statusCode).toBe(409);
     expect(again.json()).toEqual({ error: 'name_taken' });
-    const majid = await send('POST', '/api/accounting/bank-accounts', 'owner', {
-      name: 'Meezan · Majid',
+    const second = await send('POST', '/api/accounting/bank-accounts', 'owner', {
+      name: 'Meezan · Two',
       kind: 'bank',
     });
-    expect(majid.statusCode, majid.body).toBe(201);
-    expect((await list()).find((b) => b.name === 'Meezan · Majid')).toMatchObject({
-      code: 'meezan_majid',
+    expect(second.statusCode, second.body).toBe(201);
+    expect((await list()).find((b) => b.name === 'Meezan · Two')).toMatchObject({
+      code: 'meezan_two',
       accountCode: '1182',
       balance: 0,
       methods: [],
@@ -188,7 +188,7 @@ describe('bank accounts in the back office (W2-23)', () => {
 
   it('renames a bank and its ledger account together; the history keeps its lines', async () => {
     const r = await send('PATCH', `/api/accounting/bank-accounts/${meezan}`, 'alia', {
-      name: 'Meezan · Khalil (shop)',
+      name: 'Meezan · One (shop)',
     });
     expect(r.statusCode, r.body).toBe(200);
     expect(
@@ -196,9 +196,9 @@ describe('bank accounts in the back office (W2-23)', () => {
         'SELECT b.name AS bank, a.name AS account FROM erp.bank_accounts b JOIN erp.accounts a ON a.id = b.gl_account_id WHERE b.id = $1',
         [meezan],
       ),
-    ).toEqual([{ bank: 'Meezan · Khalil (shop)', account: 'Meezan · Khalil (shop)' }]);
+    ).toEqual([{ bank: 'Meezan · One (shop)', account: 'Meezan · One (shop)' }]);
     const taken = await send('PATCH', `/api/accounting/bank-accounts/${meezan}`, 'alia', {
-      name: 'Meezan · Majid',
+      name: 'Meezan · Two',
     });
     expect(taken.statusCode).toBe(409);
     expect(
@@ -229,21 +229,21 @@ describe('bank accounts in the back office (W2-23)', () => {
   });
 
   it('an empty, unused bank is deactivated with its ledger account, leaves the lists, and comes back', async () => {
-    const majid = (await list()).find((b) => b.name === 'Meezan · Majid')!;
-    const off = await send('PATCH', `/api/accounting/bank-accounts/${majid.id}`, 'alia', { active: false });
+    const two = (await list()).find((b) => b.name === 'Meezan · Two')!;
+    const off = await send('PATCH', `/api/accounting/bank-accounts/${two.id}`, 'alia', { active: false });
     expect(off.statusCode, off.body).toBe(200);
     expect(
       await sql(
         'SELECT b.is_active AS bank, a.is_active AS account FROM erp.bank_accounts b JOIN erp.accounts a ON a.id = b.gl_account_id WHERE b.id = $1',
-        [majid.id],
+        [two.id],
       ),
     ).toEqual([{ bank: false, account: false }]);
-    expect((await list()).find((b) => b.id === majid.id)?.active).toBe(false);
+    expect((await list()).find((b) => b.id === two.id)?.active).toBe(false);
     const lookups = await send('GET', '/api/accounting/lookups', 'alia');
-    expect(lookups.json<{ banks: { id: string }[] }>().banks.map((b) => b.id)).not.toContain(majid.id);
-    const on = await send('PATCH', `/api/accounting/bank-accounts/${majid.id}`, 'alia', { active: true });
+    expect(lookups.json<{ banks: { id: string }[] }>().banks.map((b) => b.id)).not.toContain(two.id);
+    const on = await send('PATCH', `/api/accounting/bank-accounts/${two.id}`, 'alia', { active: true });
     expect(on.statusCode, on.body).toBe(200);
-    expect((await list()).find((b) => b.id === majid.id)?.active).toBe(true);
+    expect((await list()).find((b) => b.id === two.id)?.active).toBe(true);
   });
 
   it('another shop sees none of them (RLS)', async () => {

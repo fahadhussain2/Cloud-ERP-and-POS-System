@@ -12,6 +12,7 @@ import { importOpening, type LegacyTotals, type OpeningInputs } from './opening-
 import { writeOpeningReports } from './opening-reports';
 import { writeStagingReport } from './report';
 import { writeImportReports } from './reports';
+import { retireBankParties } from './retire';
 import { stageDump } from './stage';
 import { parseMapping } from './transform/mapping';
 import { parseArgs, usage } from './usage';
@@ -51,7 +52,20 @@ if (args.step === 'parse') {
 
 try {
   const url = process.env['LEGACY_DATABASE_URL'] ?? DEFAULT_URL;
-  if (args.step === 'stage') {
+  if (args.step === 'retire-bank-parties') {
+    // W2-23 (D-131): the legacy bank customers set inactive in a shop that already has them. Prints codes only.
+    const mapping = parseMapping(
+      JSON.parse(await readFile(resolve(toolDir, 'mapping', `${args.tenant}.json`), 'utf8')),
+    );
+    const r = await retireBankParties({
+      appUrl: process.env['LEGACY_TARGET_URL'] ?? DEFAULT_TARGET_URL,
+      tenantCode: args.tenant,
+      mapping,
+    });
+    console.info(`set inactive: ${r.retired.join(', ') || 'none'}`);
+    console.info(`inactive already: ${r.already.join(', ') || 'none'}`);
+    if (r.missing.length > 0) console.info(`not in the shop: ${r.missing.join(', ')}`);
+  } else if (args.step === 'stage') {
     const policy = JSON.parse(await readFile(resolve(toolDir, 'columns.json'), 'utf8')) as ColumnPolicy;
     await ensureDatabase(url);
     const report = await stageDump({

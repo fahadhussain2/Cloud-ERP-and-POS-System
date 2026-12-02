@@ -1,4 +1,5 @@
 import type { AccountingLookups, BankAccountRow } from '@erp/contracts';
+import { formatMoney } from '@erp/ui';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,6 +17,8 @@ import { BankAccountsScreen } from './BankAccountsScreen';
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const b = en.accounting.banks;
+// As the page shows it, its non-breaking space read as a space.
+const rs = (minor: number) => formatMoney(minor, MONEY).replace(/\s/g, ' ');
 
 const LOOKUPS = (chart: boolean): AccountingLookups => ({
   live: true,
@@ -119,7 +122,7 @@ describe('the Bank accounts page (W2-23)', () => {
     expect(within(hbl).getByText('Bank transfer, Raast')).toBeTruthy();
     expect(within(hbl).getByText(b.kinds.bank)).toBeTruthy();
     const soneri = within(table).getByRole('row', { name: /Bank: Soneri/ });
-    expect(within(soneri).getByText(/1,23,456/)).toBeTruthy();
+    expect(within(soneri).getByText(rs(12345600))).toBeTruthy();
     const old = within(table).getByRole('row', { name: /Old wallet/ });
     expect(within(old).getByText(en.accounting.accounts.inactive)).toBeTruthy();
     expect(within(old).getByRole('button', { name: `${b.activate} Old wallet` })).toBeTruthy();
@@ -133,13 +136,13 @@ describe('the Bank accounts page (W2-23)', () => {
     fireEvent.click(await screen.findByRole('button', { name: b.new }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(b.dialogHelp)).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText(b.name), { target: { value: 'Meezan · Khalil' } });
+    fireEvent.change(within(dialog).getByLabelText(b.name), { target: { value: 'Meezan · One' } });
     fireEvent.click(within(dialog).getByRole('button', { name: en.accounting.new.save }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'POST')).toEqual({
         method: 'POST',
         path: '/api/accounting/bank-accounts',
-        body: { name: 'Meezan · Khalil', kind: 'bank' },
+        body: { name: 'Meezan · One', kind: 'bank' },
       }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -177,10 +180,14 @@ describe('the Bank accounts page (W2-23)', () => {
     show(api);
     fireEvent.click(await screen.findByRole('button', { name: `${b.deactivate} Bank: HBL` }));
     expect(
-      await screen.findByText('Bank transfer, Raast still take money into this bank. Give them another bank first.'),
+      await screen.findByText(
+        'Bank transfer, Raast still take money into this bank. Give them another bank first.',
+      ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: `${b.deactivate} Bank: Soneri` }));
-    expect(await screen.findByText(/^This bank still holds Rs.*1,23,456.*Move it out with a transfer first\.$/)).toBeTruthy();
+    expect(
+      await screen.findByText(`This bank still holds ${rs(12345600)}. Move it out with a transfer first.`),
+    ).toBeTruthy();
   });
 
   it('reads only, without the chart permission', async () => {

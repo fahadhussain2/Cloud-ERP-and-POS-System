@@ -295,12 +295,12 @@ describe('an opening from a staged dump', () => {
   });
 
   // W2-23 (D-131): a bank customer's balance is not a receivable; it is carried in the bank's statement figure, and
-  // the customers and the bank customers together still equal the legacy Customer Outstanding.
+  // the customers and the bank customers together still equal the legacy Customer Outstanding. The checks need a
+  // draft; the next test replaces it.
   it('leaves a bank customer out of the customers and lists it on its own line', async () => {
     const r = await importOpening(
       options({
-        write: false,
-        mapping: parseMapping({ ...mappingFile, bankPartners: ['0150'] }),
+        mapping: { ...mapping, bankPartners: new Set(['0150']) },
         legacyTotals: { customerOutstanding: '4800.00' },
       }),
     );
@@ -314,7 +314,10 @@ describe('an opening from a staged dump', () => {
     expect(r.checks).toContainEqual(
       expect.objectContaining({ check: 'Customers = legacy Customer Outstanding', status: 'pass' }),
     );
-    expect(await q('SELECT 1 FROM erp.opening_balances')).toEqual([]);
+    const lines = await q<{ kind: string; amount: string }>(
+      "SELECT kind, amount::text FROM erp.opening_balance_lines WHERE kind = 'customer'",
+    );
+    expect(lines).toEqual([{ kind: 'customer', amount: '-20000' }]);
   });
 
   it('writes a draft: stock in Shop at the legacy cost, the customers and the supplier', async () => {

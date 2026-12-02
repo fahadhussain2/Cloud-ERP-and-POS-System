@@ -45,7 +45,8 @@ export interface MenuItem {
     | 'vouchers'
     | 'periods'
     | 'accounts'
-    | 'expenseCategories';
+    | 'expenseCategories'
+    | 'bankAccounts';
   href: string;
   /** Any of these permissions opens the screen. */
   needs: readonly string[];
@@ -220,6 +221,13 @@ export const MENU: readonly MenuGroup[] = [
         href: href.expenseCategories,
         needs: ['acc.chart.edit'],
         screens: ['expenseCategories'],
+      },
+      {
+        // The shop's banks, each with its ledger account (W2-23, D-131): added by whoever may edit the chart.
+        key: 'bankAccounts',
+        href: href.bankAccounts,
+        needs: ['acc.chart.edit', 'reports.financial'],
+        screens: ['bankAccounts'],
       },
       {
         key: 'periods',

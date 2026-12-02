@@ -15,7 +15,7 @@
 1. **One bank per method.** `erp.payment_methods` holds one `bank_account_id` and one row per code, so every *Bank transfer* and *Raast* payment posts to **HBL** (D-095).
 2. **Banks are made only by the setup script** (`packages/db/src/setup/tenant.ts`). The back office can't add one, so supplier payments, expenses and fund transfers can't use a new account.
 3. **Posting reads the method's *current* bank** (`packages/posting/src/db/load.ts`, `context.accounts.methods`). Changing a method's bank (the setup script can) moves every later-synced and every rebuilt sale to the new bank (rule 4 broken in practice).
-4. **The legacy chart (Nov 2026 dump) has no HBL.** It has Soneri (the shop's) and three Meezan accounts in Khalil's, Abdul Razzaq's and Majid's names. The importer still maps `10-04-0002` (Meezan, Khalil) to *1160 HBL* and leaves `10-04-0003` and `10-04-0004` unmapped.
+4. **The legacy chart (Nov 2026 dump) has no HBL.** It has Soneri (the shop's) and three Meezan accounts in three people's names. The importer still maps `10-04-0002` (the first Meezan account) to *1160 HBL* and leaves `10-04-0003` and `10-04-0004` unmapped.
 5. **The legacy "bank customers".** The three Meezan accounts are also customers (parties 0358, 0371, 0364; 0245 unused). A transfer sale is billed on account to the bank, and journal vouchers clear it later: bank customer → cash in hand → bank → suppliers. Jul–Nov 2026: 2,650 bills, Rs 16.1 M, about 16% of all bills and about 20 a day, split roughly 9 / 8 / 4 a day over the three accounts. These parties are imported as customers today.
 
 The owner (2026-12-02): don't copy the workaround; take the transfer into the right bank at the sale.
@@ -29,7 +29,7 @@ The owner (2026-12-02): don't copy the workaround; take the transfer into the ri
 - **API:** `POST /accounting/bank-accounts` and `PATCH /accounting/bank-accounts/:id` (rename, deactivate), permission `acc.chart.edit` (question 3), audited, inside `withTenant`.
 - **Effects:** every screen that already lists banks picks the new one up: supplier payments, expenses, fund transfers, the cash book, the dashboard, the money reports. So does the cash desk's *Bank deposit* list on its next sync. No POS code changes in Part A.
 - **The migration fix:**
-  - `tools/legacy-import/mapping/delux.json`: `10-04-0002/3/4` → three new ledger accounts (*Bank: Meezan (Khalil)* 1161, *(Abdul Razzaq)* 1162, *(Majid)* 1163). `10-04-0001` stays on 1150 Soneri.
+  - `tools/legacy-import/mapping/delux.json`: `10-04-0002/3/4` → three new ledger accounts (*Bank: Meezan 1* 1161, *2* 1162, *3* 1163, renamed by the owner on the Bank accounts page (people's names stay out of git)). `10-04-0001` stays on 1150 Soneri.
   - A new `bankPartners` list (like `cashPartners`): 0358, 0364, 0371, 0245 are **not imported as customers**.
   - Their legacy AR balance is shown on the reconciliation as *bank customers, carried in the bank's statement figure*, not added to receivables. The banks' opening comes from the statements, as now (§4.3).
   - `infra/db/tenants/delux.json`: the three Meezan accounts added; HBL per question 1.
@@ -61,10 +61,10 @@ The owner (2026-12-02): don't copy the workaround; take the transfer into the ri
 
   A method with one bank fills it in itself. Golden-tested, used by the POS and by the server's exception check.
 - **The POS screens:**
-  - **Method dialog** (`PaymentDialogs.tsx`): with more than one bank, a row of large buttons above the reference (*Meezan · Khalil*, *Meezan · Majid*, *Meezan · Abdul Razzaq*, *Soneri*). **None preselected**; keys 1–9 pick. *Finalize* without a bank shows "Choose the bank". With one bank, the dialog is as today.
+  - **Method dialog** (`PaymentDialogs.tsx`): with more than one bank, a row of large buttons above the reference (*Meezan 1*, *Meezan 3*, *Meezan 2*, *Soneri*). **None preselected**; keys 1–9 pick. *Finalize* without a bank shows "Choose the bank". With one bank, the dialog is as today.
   - **Split payment:** each transfer row gets the same choice (a compact select), required in the same way.
   - **Refund by transfer** and **the desk's customer collection** get the same buttons.
-  - **Receipt:** "Bank transfer · Meezan Khalil".
+  - **Receipt:** "Bank transfer · Meezan 1".
   - No change to cash, on account, any single-bank method, or the POS's sizes and layout.
 - **Reports:**
   - *Money received* shows the bank next to the method, and its by-method summary splits a multi-bank method by bank.
@@ -76,7 +76,7 @@ The owner (2026-12-02): don't copy the workaround; take the transfer into the ri
 The owner accepted every recommendation (2026-12-02).
 
 1. **HBL:** does the shop still have an HBL account? Recommended: **no**. Deactivate HBL in the tenant spec and on staging and the pilot. Any transfers the pilot already posted to HBL are moved to the right Meezan account with one fund transfer each.
-2. **Bank names the cashier sees:** recommended *Meezan · Khalil*, *Meezan · Abdul Razzaq*, *Meezan · Majid*, *Soneri*. Renaming later is allowed and changes no history.
+2. **Bank names the cashier sees:** recommended *Meezan 1*, *Meezan 2*, *Meezan 3*, *Soneri*. Renaming later is allowed and changes no history.
 3. **Who may add banks and link them to methods?** Recommended: holders of `acc.chart.edit` (the owner, and the Accountant role), as for the chart of accounts. The alternative is the owner only, with a new permission.
 4. **Which methods take several banks at go-live?** Recommended: *Bank transfer* and *Raast* → all four. Card, JazzCash and Easypaisa stay as they are.
 5. **Account numbers on the page?** Recommended: **not in this task**. The name is enough to tell them apart, and it keeps personal account numbers out of the system.
@@ -120,7 +120,7 @@ The owner accepted every recommendation (2026-12-02).
   - the Bank accounts page adds, renames and refuses a deactivate with the reason;
   - the Payment methods page ticks and orders banks.
 - **e2e:**
-  - `counter.spec`: a sale paid by bank transfer to *Meezan · Majid* shows in *Money received* under that bank and in its cash book;
+  - `counter.spec`: a sale paid by bank transfer to *Meezan 3* shows in *Money received* under that bank and in its cash book;
   - `ledger.spec`: a bank added in the back office appears in the fund transfer list and the cash desk's deposit list.
   - `pos-look` screenshots unchanged (single-bank methods in the e2e tenant), plus one new screenshot of the method dialog with several banks.
 
@@ -128,7 +128,7 @@ The owner accepted every recommendation (2026-12-02).
 
 - `pnpm check`, `pnpm test:integration`, `pnpm e2e`, output shown, for each PR.
 - **By hand on `erp_dev`:**
-  - add *Meezan · Khalil* and link it to Bank transfer;
+  - add *Meezan 1* and link it to Bank transfer;
   - sell by transfer on a counter, pick it, and see the receipt;
   - check the cash book for that bank;
   - check the trial balance balances;
@@ -180,3 +180,12 @@ The owner accepted every recommendation (2026-12-02).
 - Choosing a bank on supplier payments by cash at the desk (they're cash).
 - Card machines per bank (question 4); they can use the same mechanism later without code changes.
 - Moving the pilot's past HBL transfers. That's a fund transfer the owner makes (question 1), not code.
+
+## As built, part A (2026-12-02)
+
+- **Routes:** `GET /accounting/bank-accounts` (`acc.chart.edit` or `reports.financial`): every bank with its account code, balance and the names of the methods that take money into it. `POST` makes the account and the bank in one transaction: the account code is one after the last under 1100 (1181 for Delux), the bank's code comes from its name. `PATCH` renames both, or stops and starts both. Refusals: `name_taken` (409), `bank_in_use` with the methods (409), `bank_has_balance` with the amount (409), `no_free_code` (409).
+- **Page:** Accounting → *Bank accounts* (`#/accounting/banks`), with the kind fixed once made.
+- **People's names stay out of git** (the repo is public): the spec makes *Bank: Meezan 1, 2, 3* (1161–1163). The owner renames them on the page to the names the cashier knows (question 2). Re-running the tenant setup then reports a name drift and changes nothing.
+- **HBL stays active in part A:** Bank transfer and Raast still post to it until part B lets a method take several banks. It is stopped in part B, once no method uses it (question 1).
+- **Importer:** `bankPartners` in `mapping/delux.json`; `partyBalances` lists them as `banks`; the reconciliation's customer check adds their line; `opening/parties/bank-customers.csv`; `pnpm legacy:retire-bank-parties` (audited as `legacy-import retire-bank-parties`).
+- **To run on staging and the pilot after merging:** the tenant setup (adds 1161–1163 and the three banks), then `pnpm legacy:retire-bank-parties` against each database.

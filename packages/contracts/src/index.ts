@@ -320,6 +320,7 @@ export {
 } from './inventory';
 export {
   CreateAccountRequest,
+  CreateBankAccountRequest,
   CreateExpenseCategoryRequest,
   CustomerReceiptRequest,
   ExpenseRequest,
@@ -332,6 +333,7 @@ export {
   ReverseRequest,
   SaveVoucherRequest,
   UpdateAccountRequest,
+  UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
   VoucherDraft,
   type AccountBalanceRow,
@@ -340,6 +342,7 @@ export {
   type AccountingDocumentView,
   type AccountingLookups,
   type AccountRow,
+  type BankAccountRow,
   type JournalLineView,
   type LedgerView,
   type LockChecklist,

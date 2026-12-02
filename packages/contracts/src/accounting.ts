@@ -115,6 +115,34 @@ export const UpdateExpenseCategoryRequest = z.strictObject({
 });
 export type UpdateExpenseCategoryRequest = z.infer<typeof UpdateExpenseCategoryRequest>;
 
+/** A new bank, wallet or card clearing (W2-23, D-131): its ledger account is made with it, under Cash and bank. */
+export const CreateBankAccountRequest = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  kind: z.enum(['bank', 'wallet', 'card_clearing']),
+});
+export type CreateBankAccountRequest = z.infer<typeof CreateBankAccountRequest>;
+/** Renamed (with its ledger account), or stopped and started again; the kind never changes. */
+export const UpdateBankAccountRequest = z.strictObject({
+  name: z.string().trim().min(1).max(120).optional(),
+  active: z.boolean().optional(),
+});
+export type UpdateBankAccountRequest = z.infer<typeof UpdateBankAccountRequest>;
+
+/** A row of the Bank accounts page (W2-23): every bank, the stopped ones too. */
+export interface BankAccountRow {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'bank' | 'wallet' | 'card_clearing';
+  accountId: string;
+  accountCode: string;
+  /** Debits − credits on its ledger account, everything posted. */
+  balance: number;
+  active: boolean;
+  /** The names of the payment methods that take money into it, in their order. */
+  methods: string[];
+}
+
 export interface AccountRow {
   id: string;
   code: string;

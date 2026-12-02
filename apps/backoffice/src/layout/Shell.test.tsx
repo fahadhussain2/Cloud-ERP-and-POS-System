@@ -102,6 +102,7 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   periods: { href: href.periods, needs: ['acc.period.close', 'acc.period.reopen', 'acc.journal.post'] },
   accounts: { href: href.accounts, needs: ['reports.financial'] },
   expenseCategories: { href: href.expenseCategories, needs: ['acc.chart.edit'] },
+  bankAccounts: { href: href.bankAccounts, needs: ['acc.chart.edit', 'reports.financial'] },
 };
 
 type Props = Partial<ComponentProps<typeof Shell>>;
@@ -468,6 +469,7 @@ describe('the money pages in the menu', () => {
       'vouchers',
       'accounts',
       'expenseCategories',
+      'bankAccounts',
       'periods',
     ]);
     expect(groupOf(en.nav.customerPayments)?.getAttribute('href')).toBe(href.customerPayments);

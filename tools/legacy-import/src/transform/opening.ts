@@ -145,6 +145,8 @@ export interface PartyBalancesInput {
   customerAccount: string;
   supplierAccount: string;
   cashPartners: string[];
+  /** The legacy bank customers (W2-23, D-131): listed apart as `banks`. */
+  bankPartners?: string[];
   lines: { accountCode: Text; subAccountCode: Text; date: Text; dr: Text; cr: Text }[];
 }
 
@@ -155,8 +157,11 @@ export function partyBalances(input: PartyBalancesInput): {
   customers: Balance[];
   suppliers: Balance[];
   excluded: { role: 'customer' | 'supplier'; code: string | null; amount: number }[];
+  /** The bank customers' balances: not receivables, but carried in the bank's statement figure (W2-23). */
+  banks: { role: 'customer' | 'supplier'; code: string; amount: number }[];
 } {
   const cash = new Set(input.cashPartners.map((c) => c.trim()));
+  const bank = new Set((input.bankPartners ?? []).map((c) => c.trim()));
   const sums = { customer: new Map<string, number>(), supplier: new Map<string, number>() };
   for (const l of input.lines) {
     const account = (l.accountCode ?? '').trim();
@@ -174,9 +179,9 @@ export function partyBalances(input: PartyBalancesInput): {
       .filter(([code, amount]) => amount !== 0 && keep(code))
       .map(([code, amount]) => ({ code, amount }))
       .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
-  const isParty = (code: string) => code !== '' && !cash.has(code);
+  const isParty = (code: string) => code !== '' && !cash.has(code) && !bank.has(code);
   const excluded = (['customer', 'supplier'] as const).flatMap((role) =>
-    sorted(sums[role], (c) => !isParty(c)).map((b) => ({
+    sorted(sums[role], (c) => !isParty(c) && !bank.has(c)).map((b) => ({
       role,
       code: b.code === '' ? null : b.code,
       amount: b.amount,
@@ -186,6 +191,9 @@ export function partyBalances(input: PartyBalancesInput): {
     customers: sorted(sums.customer, isParty),
     suppliers: sorted(sums.supplier, isParty),
     excluded,
+    banks: (['customer', 'supplier'] as const).flatMap((role) =>
+      sorted(sums[role], (c) => bank.has(c)).map((b) => ({ role, code: b.code, amount: b.amount })),
+    ),
   };
 }
 
