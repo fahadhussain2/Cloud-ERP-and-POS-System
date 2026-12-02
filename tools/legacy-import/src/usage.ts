@@ -1,6 +1,14 @@
 // Pipeline steps from docs/05-LEGACY-MIGRATION.md §2 and the importer spec (W0-12 parse and stage, W0-13 the rest,
 // W1-14 the opening balances).
-export const steps = ['parse', 'stage', 'transform', 'report', 'load', 'opening'] as const;
+export const steps = [
+  'parse',
+  'stage',
+  'transform',
+  'report',
+  'load',
+  'opening',
+  'retire-bank-parties',
+] as const;
 export type Step = (typeof steps)[number];
 
 export interface Args {
@@ -29,6 +37,8 @@ export function usage(): string {
     '  opening    --as-of <YYYY-MM-DD> --date <YYYY-MM-DD> [--post]: work out the opening balances as of the',
     '             legacy cutoff, write them as a draft dated --date, and the reconciliation report; --post posts',
     '             the draft (once); --dry-run writes the reports only',
+    '  retire-bank-parties  set the bankPartners of the mapping inactive in a shop loaded before they were listed',
+    '             (W2-23); no --label needed; running it again changes nothing',
     '',
     'The label names the dump copy, e.g. dec2025. The default folder is sql_dump/ at the repo root,',
     'and the default shop is delux.',
@@ -60,7 +70,8 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     if (value === undefined) return { error: `${flag} needs a value` };
     options[flag] = value;
   }
-  const label = options['--label'];
+  // The retire step works on the shop alone, not on a staged copy (W2-23).
+  const label = options['--label'] ?? (step === 'retire-bank-parties' ? '' : undefined);
   if (label === undefined) return { error: '--label is required' };
   const args: Args = {
     step: step as Step,

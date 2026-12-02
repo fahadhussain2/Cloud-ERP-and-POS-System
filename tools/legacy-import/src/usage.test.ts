@@ -73,6 +73,13 @@ describe('arguments', () => {
     expect(parseArgs([])).toEqual({ error: 'which step?' });
     expect(parseArgs(['explode'])).toEqual({ error: 'unknown step explode' });
     expect(parseArgs(['stage'])).toEqual({ error: '--label is required' });
+    expect(parseArgs(['retire-bank-parties', '--tenant', 'delux'])).toEqual({
+      step: 'retire-bank-parties',
+      label: '',
+      dump: null,
+      tenant: 'delux',
+      dryRun: false,
+    });
     expect(parseArgs(['stage', '--label'])).toEqual({ error: '--label needs a value' });
     expect(parseArgs(['stage', '--label', 'x', '--loud'])).toEqual({ error: 'unknown option --loud' });
   });

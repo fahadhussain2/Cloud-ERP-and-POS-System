@@ -103,6 +103,9 @@ export interface OpeningResult {
     customerTotal: number;
     suppliers: number;
     supplierTotal: number;
+    /** The legacy bank customers (W2-23, D-131): not receivables; in the banks' statement figures instead. */
+    bankCustomers: number;
+    bankCustomerTotal: number;
   };
   docTypes: DocTypeCount[];
   /** The legacy periods in the dump and each stock table's date range (dates only, no values). */
@@ -137,6 +140,7 @@ export interface OpeningResult {
     unknownItems: string[];
     unknownParties: { role: string; code: string; amount: number }[];
     excluded: { role: string; code: string | null; amount: number }[];
+    bankParties: { role: string; code: string; amount: number }[];
     topCustomers: { code: string; name: string; amount: number }[];
     topSuppliers: { code: string; name: string; amount: number }[];
     legacyTrialBalance: { legacyCode: string; mapsTo: string; amount: number }[];
@@ -386,6 +390,8 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       customerTotal: 0,
       suppliers: 0,
       supplierTotal: 0,
+      bankCustomers: 0,
+      bankCustomerTotal: 0,
     },
     docTypes,
     periods: staged.periods,
@@ -401,6 +407,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       unknownItems: [],
       unknownParties: [],
       excluded: [],
+      bankParties: [],
       topCustomers: [],
       topSuppliers: [],
       legacyTrialBalance: [],
@@ -450,9 +457,16 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
     customerAccount: m.opening.customerAccount,
     supplierAccount: m.opening.supplierAccount,
     cashPartners: [...m.cashPartners],
+    bankPartners: [...m.bankPartners],
     lines: staged.glLines,
   });
   result.detail.excluded = balances.excluded;
+  result.detail.bankParties = balances.banks;
+  for (const b of balances.banks)
+    if (b.role === 'customer') {
+      result.totals.bankCustomers += 1;
+      result.totals.bankCustomerTotal += b.amount;
+    }
   const itemRows = new Map(staged.items.map((r) => [(r['itemid'] ?? '').trim(), r]));
   const recentlySold = new Map<string, number>();
   const from = daysBefore(opts.asOf, 90);
@@ -898,11 +912,15 @@ async function reconcile(
     lv === null ? null : rs(lv),
     lv === null ? null : Math.abs(lv - r.totals.stockValue) <= 100 * r.totals.stockLines,
   );
+  // The legacy report lists the bank customers among the customers (W2-23): ours plus theirs must equal it.
+  const customersAndBanks = r.totals.customerTotal + r.totals.bankCustomerTotal;
   add(
     'Customers = legacy Customer Outstanding',
-    rs(r.totals.customerTotal),
+    r.totals.bankCustomers === 0
+      ? rs(r.totals.customerTotal)
+      : `${rs(r.totals.customerTotal)} + bank customers ${rs(r.totals.bankCustomerTotal)}`,
     lc === null ? null : rs(lc),
-    lc === null ? null : lc === r.totals.customerTotal,
+    lc === null ? null : lc === customersAndBanks,
   );
   add(
     'Suppliers = legacy Supplier Outstanding',

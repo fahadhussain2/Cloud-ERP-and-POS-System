@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
-import { choose, menu, pick } from './backoffice';
+import { choose, menu, pick, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 
@@ -181,4 +181,36 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await page.getByLabel(bo.purchasing.fields.receivedOn).fill(today);
   await expect(page.getByText(locked)).toHaveCount(0);
   await office.close();
+});
+
+// W2-23 part A (D-131): the owner adds a bank on the Bank accounts page; its account is made with it, and every form
+// that takes a bank offers it at once. A bank a method still takes money into can't be stopped, saying which.
+test('a bank added on the Bank accounts page is offered in a new transfer; HBL in use is not stopped', async ({
+  page,
+}) => {
+  await signInAsOwner(page);
+  await menu(page, bo.nav.bankAccounts);
+  await page.getByRole('button', { name: a.banks.new }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(a.banks.name).fill('Meezan · E2E');
+  await dialog.getByRole('button', { name: a.new.save }).click();
+  await expect(dialog).toBeHidden();
+  const table = page.getByRole('table', { name: a.banks.title });
+  await expect(table.getByRole('row', { name: /Meezan · E2E/ })).toBeVisible();
+  expect(
+    await sql(
+      `SELECT 1 FROM erp.bank_accounts b JOIN erp.accounts g ON g.id = b.gl_account_id
+       JOIN erp.accounts p ON p.id = g.parent_id WHERE b.name = 'Meezan · E2E' AND p.code = '1100'`,
+    ),
+  ).toHaveLength(1);
+
+  await page.getByRole('button', { name: `${a.banks.deactivate} Bank: HBL` }).click();
+  await expect(page.getByText(/still take money into this bank/)).toBeVisible();
+
+  // Stock has its own Transfers in the menu, so by its address.
+  await page.goto(`${BACKOFFICE}/#/accounting/transfers`);
+  await page.getByRole('button', { name: a.lists.new.fund_transfer }).click();
+  await page.getByRole('dialog').getByRole('combobox', { name: a.fields.to, exact: true }).click();
+  await expect(page.getByRole('listbox').getByRole('option', { name: 'Meezan · E2E' })).toBeVisible();
+  await page.keyboard.press('Escape');
 });

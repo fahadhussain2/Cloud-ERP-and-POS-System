@@ -199,6 +199,13 @@ function reportsOf(r: OpeningResult): Report[] {
       header: ['Role', 'Code', 'Balance (Rs)'],
       rows: d.excluded.map((x) => [x.role, x.code ?? '(none)', rupees(x.amount)]),
     },
+    {
+      file: 'opening/parties/bank-customers.csv',
+      title: 'The legacy bank customers (not receivables)',
+      why: "A transfer sale was billed to the bank's account as a customer (W2-23, D-131). Not carried as a customer: the bank's opening comes from its statement.",
+      header: ['Role', 'Code', 'Balance (Rs)'],
+      rows: d.bankParties.map((x) => [x.role, x.code, rupees(x.amount)]),
+    },
   ];
 }
 
@@ -255,7 +262,7 @@ td,th{border:1px solid #ccc;padding:4px 8px;text-align:start}td:nth-child(n+2){f
 tr.pass td:last-child{color:#166534}tr.differs td:last-child{color:#b91c1c;font-weight:600}tr.waiting td:last-child{color:#92400e}</style></head>
 <body><h1>Opening balances: ${html(r.label)} (${r.status})</h1>
 <p>${t.stockLines} items in stock, ${units(t.stockQty)} units worth Rs ${rupees(t.stockValue)} (${t.noCost} without a cost);
-${t.customers} customers Rs ${rupees(t.customerTotal)}; ${t.suppliers} suppliers Rs ${rupees(t.supplierTotal)}.
+${t.customers} customers Rs ${rupees(t.customerTotal)}; ${t.suppliers} suppliers Rs ${rupees(t.supplierTotal)}${t.bankCustomers > 0 ? `; ${t.bankCustomers} bank customers Rs ${rupees(t.bankCustomerTotal)}, carried in the banks, not as customers` : ''}.
 ${r.status === 'unchanged' ? `Already posted: ${r.differences} lines differ from this run (nothing was changed).` : ''}</p>
 <h2>Reconciliation (migration doc §8)</h2>
 <table><tr><th>Check</th><th>This system</th><th>Legacy</th><th>Result</th></tr>${checkRows}</table>

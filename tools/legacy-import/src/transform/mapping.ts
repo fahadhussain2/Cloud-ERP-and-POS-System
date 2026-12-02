@@ -27,6 +27,11 @@ const MappingFile = z.strictObject({
   fractionUnits: z.array(z.string()),
   /** Legacy partners that are not parties (cash purchase, cash sale). */
   cashPartners: z.array(z.string()),
+  /**
+   * Legacy partners that are really bank accounts (W2-23, D-131): a transfer sale was billed on account to the bank and
+   * cleared by journal vouchers. Not imported as customers; their balance is carried in the bank's statement figure.
+   */
+  bankPartners: z.array(z.string()).optional(),
   /** Customer tier by party code (Retail when not listed). */
   partyTiers: z.record(z.string(), z.enum(['RETAIL', 'MECHANIC', 'WHOLESALE'])),
   /**
@@ -81,6 +86,7 @@ export interface Mapping {
   genericManufactures: ReadonlySet<string>;
   fractionUnits: ReadonlySet<string>;
   cashPartners: ReadonlySet<string>;
+  bankPartners: ReadonlySet<string>;
   partyTiers: ReadonlyMap<string, 'RETAIL' | 'MECHANIC' | 'WHOLESALE'>;
   /** In minor units. */
   partyCredit: ReadonlyMap<string, PartyCredit>;
@@ -146,6 +152,7 @@ export function parseMapping(raw: unknown): Mapping {
     genericManufactures: keySet(f.genericManufactures),
     fractionUnits: keySet(f.fractionUnits),
     cashPartners: new Set(f.cashPartners.map((c) => c.trim())),
+    bankPartners: new Set((f.bankPartners ?? []).map((c) => c.trim())),
     partyTiers: new Map(Object.entries(f.partyTiers).map(([k, v]) => [k.trim(), v])),
     partyCredit: new Map(Object.entries(f.partyCredit ?? {}).map(([k, v]) => [k.trim(), creditTerms(v)])),
     opening: {

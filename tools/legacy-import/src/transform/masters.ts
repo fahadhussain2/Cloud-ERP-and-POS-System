@@ -294,7 +294,7 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
   const parties: PartyCandidate[] = [];
   for (const r of s.partners) {
     const code = (r['businesspartnerid'] ?? '').trim();
-    if (code === '' || m.cashPartners.has(code)) continue;
+    if (code === '' || m.cashPartners.has(code) || m.bankPartners.has(code)) continue;
     const role = roles.get(code) ?? { customer: false, supplier: false };
     const name = cleanText(r['businesspartner']) ?? code;
     const address = [cleanText(r['bpaddress1']), cleanText(r['bpaddress2'])]
@@ -446,7 +446,7 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
 
     const supplier = cleanText(r['defaultsuppliercode']);
     let defaultSupplier: string | null = null;
-    if (supplier !== null && !m.cashPartners.has(supplier)) {
+    if (supplier !== null && !m.cashPartners.has(supplier) && !m.bankPartners.has(supplier)) {
       if (partyCodes.has(supplier)) defaultSupplier = supplier;
       else ref('DefaultSupplierCode', supplier);
     }

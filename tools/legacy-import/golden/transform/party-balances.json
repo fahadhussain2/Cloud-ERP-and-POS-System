@@ -1,5 +1,5 @@
 {
-  "description": "Customer and supplier balances (migration doc §4.2): Σ (AmountDR − AmountCR) on the customers' control account per SubAccountCode (> 0 = they owe us), and Σ (AmountCR − AmountDR) on the suppliers' (> 0 = we owe them), up to and including the cutoff date, including the legacy opening voucher. Zero balances are left out; codes in order. The cash partners and lines without a sub-account are not parties: they are listed apart for the report.",
+  "description": "Customer and supplier balances (migration doc §4.2): Σ (AmountDR − AmountCR) on the customers' control account per SubAccountCode (> 0 = they owe us), and Σ (AmountCR − AmountDR) on the suppliers' (> 0 = we owe them), up to and including the cutoff date, including the legacy opening voucher. Zero balances are left out; codes in order. The cash partners and lines without a sub-account are not parties: they are listed apart for the report. The bank customers (the legacy workaround: a Meezan account billed on account; W2-23, D-131) aren't customers either: their balance is carried in the bank's statement figure, so it is listed apart as `banks`.",
   "cases": [
     {
       "name": "invoices, payments and the opening voucher per customer and supplier",
@@ -63,7 +63,8 @@
       "expected": {
         "customers": [{ "code": "0105", "amount": 4500000 }],
         "suppliers": [{ "code": "0210", "amount": 12000000 }],
-        "excluded": []
+        "excluded": [],
+        "banks": []
       }
     },
     {
@@ -107,7 +108,8 @@
       "expected": {
         "customers": [{ "code": "0105", "amount": -200000 }],
         "suppliers": [{ "code": "0211", "amount": -500000 }],
-        "excluded": []
+        "excluded": [],
+        "banks": []
       }
     },
     {
@@ -137,7 +139,8 @@
       "expected": {
         "customers": [{ "code": "0300", "amount": 70000 }],
         "suppliers": [{ "code": "0300", "amount": 90000 }],
-        "excluded": []
+        "excluded": [],
+        "banks": []
       }
     },
     {
@@ -177,7 +180,8 @@
           { "code": "0120", "amount": 10000 }
         ],
         "suppliers": [],
-        "excluded": []
+        "excluded": [],
+        "banks": []
       }
     },
     {
@@ -225,7 +229,61 @@
           { "role": "customer", "code": null, "amount": 1500 },
           { "role": "customer", "code": "0002", "amount": 30000 },
           { "role": "supplier", "code": "0001", "amount": 20000 }
+        ],
+        "banks": []
+      }
+    },
+    {
+      "name": "a bank customer is not a customer: its balance is listed apart, for the bank's statement figure (W2-23)",
+      "input": {
+        "asOf": "2026-12-31",
+        "customerAccount": "10-03-0001",
+        "supplierAccount": "20-02-0001",
+        "cashPartners": ["0001", "0002"],
+        "bankPartners": ["0358", "0371"],
+        "lines": [
+          {
+            "accountCode": "10-03-0001",
+            "subAccountCode": "0358",
+            "date": "2026-08-01 10:00:00.000",
+            "dr": "9000.00",
+            "cr": "0.00"
+          },
+          {
+            "accountCode": "10-03-0001",
+            "subAccountCode": "0358",
+            "date": "2026-08-02 10:00:00.000",
+            "dr": "0.00",
+            "cr": "8000.00"
+          },
+          {
+            "accountCode": "10-03-0001",
+            "subAccountCode": "0371",
+            "date": "2026-08-01 10:00:00.000",
+            "dr": "500.00",
+            "cr": "0.00"
+          },
+          {
+            "accountCode": "10-03-0001",
+            "subAccountCode": "0371",
+            "date": "2026-08-03 10:00:00.000",
+            "dr": "0.00",
+            "cr": "500.00"
+          },
+          {
+            "accountCode": "10-03-0001",
+            "subAccountCode": "0105",
+            "date": "2026-08-01 10:00:00.000",
+            "dr": "250.00",
+            "cr": "0.00"
+          }
         ]
+      },
+      "expected": {
+        "customers": [{ "code": "0105", "amount": 25000 }],
+        "suppliers": [],
+        "excluded": [],
+        "banks": [{ "role": "customer", "code": "0358", "amount": 100000 }]
       }
     },
     {

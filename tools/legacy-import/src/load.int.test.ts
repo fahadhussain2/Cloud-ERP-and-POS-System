@@ -14,6 +14,7 @@ import deluxSpec from '../../../infra/db/tenants/delux.json';
 import mappingFile from '../golden/transform/mapping.json';
 import { importMasters, type ImportResult } from './load';
 import { writeImportReports } from './reports';
+import { retireBankParties } from './retire';
 import { stageDump } from './stage';
 import { parseMapping } from './transform/mapping';
 
@@ -810,6 +811,45 @@ describe('running it again', () => {
 
   it('refuses a shop that does not exist', async () => {
     await expect(run({ tenantCode: 'nope' })).rejects.toThrow('no shop nope');
+  });
+});
+
+// W2-23 (D-131): the legacy "bank customers" (a Meezan account billed on account, cleared by vouchers) are not
+// customers. A new import leaves them out; a shop that already has them sets them inactive, once, audited, so the
+// counter can't sell to them on account. Their history stays.
+describe('the legacy bank customers (W2-23)', () => {
+  const banks = parseMapping({ ...mappingFile, bankPartners: ['0150'] });
+
+  it('are not imported: the party is left out and reported as missing, not deleted', async () => {
+    const dry = await run({ mapping: banks, dryRun: true });
+    expect(dry.groups.parties).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
+    expect(dry.findings.missing).toContainEqual({ what: 'party', code: '0150' });
+    expect(dry.findings.parties.creditCustomers.map((c) => c.code)).not.toContain('0150');
+  });
+
+  it('already loaded: the retire step sets them inactive once, audited; a re-import leaves them so', async () => {
+    const audit = `SELECT count(*)::int AS n FROM erp.audit_log WHERE tenant_id = :tenant AND entity = 'parties'
+                   AND action = 'update' AND after->>'status' = 'inactive' AND request_id = 'legacy-import retire-bank-parties'`;
+    const status = "SELECT status FROM erp.parties WHERE tenant_id = :tenant AND code = '0150'";
+    const once = await retireBankParties({
+      appUrl: app.appUrl,
+      tenantCode: 'delux',
+      mapping: parseMapping({ ...mappingFile, bankPartners: ['0150', '0999'] }),
+    });
+    expect(once).toEqual({ retired: ['0150'], already: [], missing: ['0999'] });
+    expect(await q(status)).toEqual([{ status: 'inactive' }]);
+    expect(await q(audit)).toEqual([{ n: 1 }]);
+
+    const twice = await retireBankParties({ appUrl: app.appUrl, tenantCode: 'delux', mapping: banks });
+    expect(twice).toEqual({ retired: [], already: ['0150'], missing: [] });
+    expect(await q(audit)).toEqual([{ n: 1 }]);
+
+    await run();
+    expect(await q(status)).toEqual([{ status: 'inactive' }]);
+    await expect(
+      retireBankParties({ appUrl: app.appUrl, tenantCode: 'nope', mapping: banks }),
+    ).rejects.toThrow('no shop nope');
+    await admin.query(`UPDATE erp.parties SET status = 'active' WHERE code = '0150'`);
   });
 });
 

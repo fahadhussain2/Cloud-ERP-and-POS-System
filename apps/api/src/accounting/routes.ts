@@ -1,5 +1,6 @@
 import {
   CreateAccountRequest,
+  CreateBankAccountRequest,
   CreateExpenseCategoryRequest,
   CustomerReceiptRequest,
   ExpenseRequest,
@@ -9,6 +10,7 @@ import {
   ReverseRequest,
   SaveVoucherRequest,
   UpdateAccountRequest,
+  UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
   VoucherDraft,
   type AccountBalanceRow,
@@ -16,6 +18,7 @@ import {
   type AccountingDocumentView,
   type AccountingLookups,
   type AccountRow,
+  type BankAccountRow,
   type LedgerView,
   type LockChecklist,
   type MoneyDocumentKind,
@@ -60,6 +63,8 @@ import { documentOf, isMoneyKind, moneyCsv, moneyList } from './money-lists';
 //   document's journal (rule 3), once.
 // - The lock date moves forward by acc.period.close and back only by acc.period.reopen (the owner) with a reason.
 // - Account balances and ledgers need reports.financial; new accounts and categories acc.chart.edit.
+// - Banks, wallets and card clearing are added, renamed and stopped with acc.chart.edit, each with its own ledger
+//   account (W2-23 part A, D-131); the page also reads with reports.financial.
 // Nothing back-office posts on or before the lock date (D-108).
 
 interface Deps {
@@ -278,6 +283,56 @@ function plainAccount(a: AccountRow & { inUse: boolean }): AccountRow {
     active: a.active,
     role: a.role,
   };
+}
+
+/** "Cash and bank": every bank, wallet and card clearing has its ledger account under it (posting rules §2). */
+const CASH_AND_BANK = '1100';
+
+/**
+ * A new bank's ledger account code: one after the last account under Cash and bank, else the first free code in
+ * 1101–1199; null when the range is full. Codes are unique across the chart, so a code taken elsewhere is skipped.
+ */
+async function nextBankAccountCode(c: Client, parentId: string): Promise<string | null> {
+  const taken = new Set(
+    (await c.query<{ code: string }>('SELECT code FROM erp.accounts')).rows.map((r) => r.code),
+  );
+  const under = (
+    await c.query<{ code: string }>(
+      "SELECT code FROM erp.accounts WHERE parent_id = $1 AND code ~ '^11[0-9]{2}$'",
+      [parentId],
+    )
+  ).rows.map((r) => Number(r.code));
+  const start = Math.max(Number(CASH_AND_BANK), ...under) + 1;
+  for (let n = start; n <= 1199; n++) if (!taken.has(String(n))) return String(n);
+  for (let n = Number(CASH_AND_BANK) + 1; n < start; n++) if (!taken.has(String(n))) return String(n);
+  return null;
+}
+
+/** A bank's code from its name ("Meezan · One" → meezan_one), made unique with _2, _3… */
+async function freeBankCode(c: Client, name: string): Promise<string> {
+  const base =
+    name
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 30) || 'bank';
+  const taken = new Set(
+    (await c.query<{ code: string }>('SELECT code FROM erp.bank_accounts')).rows.map((r) => r.code),
+  );
+  let code = base;
+  for (let n = 2; taken.has(code); n++) code = `${base}_${n}`;
+  return code;
+}
+
+/** No two banks share a name (ignoring case and outer spaces): the cashier tells them apart by it. */
+async function bankNameFree(c: Client, name: string, except: string | null): Promise<void> {
+  const r = await c.query(
+    `SELECT 1 FROM erp.bank_accounts WHERE deleted_at IS NULL AND lower(btrim(name)) = lower(btrim($1))
+       AND ($2::uuid IS NULL OR id <> $2)`,
+    [name, except],
+  );
+  if (r.rowCount) throw new Refusal(409, { error: 'name_taken' });
 }
 
 export function registerAccounting(scope: FastifyInstance, { pool, now, requireAuth }: Deps) {
@@ -1151,6 +1206,104 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         [id, b.name ?? null, b.accountId ?? null, b.active ?? null],
       );
       if (!r.rowCount) throw new Refusal(404, { error: 'not_found' });
+      return { updated: true };
+    });
+  });
+
+  // ---- Bank accounts (W2-23 part A, D-131): added, renamed and stopped here, each with its ledger account ----
+
+  const banksRead = requireAnyPermission(requireAuth, ['acc.chart.edit', 'reports.financial']);
+
+  scope.get('/accounting/bank-accounts', { preHandler: banksRead }, async (req, reply) =>
+    run(req, reply, async (c) => {
+      const { rows } = await c.query<Row>(
+        `SELECT b.id, b.code, b.name, b.kind, b.gl_account_id, a.code AS account_code, b.is_active,
+           (SELECT coalesce(sum(l.debit - l.credit), 0) FROM erp.journal_lines l
+            WHERE l.account_id = b.gl_account_id)::text AS balance,
+           coalesce((SELECT array_agg(m.name ORDER BY m.sort, m.code) FROM erp.payment_methods m
+                     WHERE m.bank_account_id = b.id AND m.deleted_at IS NULL), '{}') AS methods
+         FROM erp.bank_accounts b JOIN erp.accounts a ON a.id = b.gl_account_id
+         WHERE b.deleted_at IS NULL ORDER BY b.is_active DESC, a.code`,
+      );
+      return rows.map((r): BankAccountRow => ({
+        id: r['id'] as string,
+        code: r['code'] as string,
+        name: r['name'] as string,
+        kind: r['kind'] as BankAccountRow['kind'],
+        accountId: r['gl_account_id'] as string,
+        accountCode: r['account_code'] as string,
+        balance: Number(r['balance']),
+        active: r['is_active'] as boolean,
+        methods: r['methods'] as string[],
+      }));
+    }),
+  );
+
+  scope.post('/accounting/bank-accounts', { preHandler: chart }, async (req, reply) => {
+    const parsed = CreateBankAccountRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    return run(req, reply, async (c) => {
+      await bankNameFree(c, b.name, null);
+      const parent = (
+        await c.query<{ id: string }>('SELECT id FROM erp.accounts WHERE code = $1 AND deleted_at IS NULL', [
+          CASH_AND_BANK,
+        ])
+      ).rows[0];
+      if (!parent) throw new Refusal(400, { error: 'invalid_request' });
+      const code = await nextBankAccountCode(c, parent.id);
+      if (code === null) throw new Refusal(409, { error: 'no_free_code' });
+      // The ledger account and the bank in this one transaction: a bank never exists without its account.
+      const account = await c.query<{ id: string }>(
+        `INSERT INTO erp.accounts (tenant_id, code, name, type, parent_id, is_postable)
+         VALUES ($1, $2, $3, 'asset', $4, true) RETURNING id`,
+        [req.auth!.tenantId, code, b.name, parent.id],
+      );
+      const made = await c.query<{ id: string }>(
+        `INSERT INTO erp.bank_accounts (tenant_id, code, name, kind, gl_account_id) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id`,
+        [req.auth!.tenantId, await freeBankCode(c, b.name), b.name, b.kind, account.rows[0]!.id],
+      );
+      return new Created({ id: made.rows[0]!.id });
+    });
+  });
+
+  scope.patch('/accounting/bank-accounts/:id', { preHandler: chart }, async (req, reply) => {
+    const parsed = UpdateBankAccountRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    const id = (req.params as { id: string }).id;
+    return run(req, reply, async (c) => {
+      const bank = (
+        await c.query<{ gl_account_id: string; is_active: boolean }>(
+          'SELECT gl_account_id, is_active FROM erp.bank_accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (!bank) throw new Refusal(404, { error: 'not_found' });
+      if (b.name !== undefined) await bankNameFree(c, b.name, id);
+      if (b.active === false && bank.is_active) {
+        // Stopped only when no method takes money into it and nothing is left in it (W2-23 plan).
+        const methods = (
+          await c.query<{ name: string }>(
+            `SELECT name FROM erp.payment_methods WHERE bank_account_id = $1 AND deleted_at IS NULL
+             ORDER BY sort, code`,
+            [id],
+          )
+        ).rows.map((r) => r.name);
+        if (methods.length > 0) throw new Refusal(409, { error: 'bank_in_use', methods });
+        const balance = (await balances(c, null)).get(bank.gl_account_id) ?? 0;
+        if (balance !== 0) throw new Refusal(409, { error: 'bank_has_balance', balance });
+      }
+      // The bank and its ledger account keep one name, and stop and start together.
+      await c.query(
+        'UPDATE erp.bank_accounts SET name = coalesce($2, name), is_active = coalesce($3, is_active) WHERE id = $1',
+        [id, b.name ?? null, b.active ?? null],
+      );
+      await c.query(
+        'UPDATE erp.accounts SET name = coalesce($2, name), is_active = coalesce($3, is_active) WHERE id = $1',
+        [bank.gl_account_id, b.name ?? null, b.active ?? null],
+      );
       return { updated: true };
     });
   });
