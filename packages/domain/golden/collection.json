@@ -1,5 +1,5 @@
 {
-  "description": "A customer collection at the desk (CSH-05, PRD W8, W1-11): the check before it is recorded. Desk D01 in branch …e1, session …51 of the cashier …a5 (testing/desk.ts); unit Rs 1 = 100. Customers: ali = C0042 Ali Autos owing Rs 12,500; bilal = C0051 Bilal Motors with Rs 1,000 in advance (balance −Rs 1,000). Methods: cash, raast (needs a reference), on_account, card (inactive). The first problem, in order: no_session, not_session_cashier, not_permitted, no_customer, invalid_method, amount_not_positive, amount_not_rounded (cash only), reference_required, reference_too_long (40), note_too_long (200).",
+  "description": "A customer collection at the desk (CSH-05, PRD W8, W1-11): the check before it is recorded. Desk D01 in branch …e1, session …51 of the cashier …a5 (testing/desk.ts); unit Rs 1 = 100. Customers: ali = C0042 Ali Autos owing Rs 12,500; bilal = C0051 Bilal Motors with Rs 1,000 in advance (balance −Rs 1,000). Methods: cash, raast (needs a reference), on_account, card (inactive). The first problem, in order: no_session, not_session_cashier, not_permitted, no_customer, invalid_method, amount_not_positive, amount_not_rounded (cash only), reference_required, reference_too_long (40), note_too_long (200). W2-23: bank_transfer takes two banks (…b1 Meezan 1, …b2 Meezan 2) and jazzcash one (…b5); after amount_not_rounded come unknown_bank then bank_required, and a valid one keeps its bank (or the only one) as bankAccountId.",
   "cases": [
     {
       "name": "Rs 5,000 in cash",
@@ -169,6 +169,66 @@
         "note": "123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901"
       },
       "expected": { "ok": false, "problem": "note_too_long" }
+    },
+    {
+      "name": "W2-23: bank transfer with two banks and none chosen",
+      "input": { "method": "bank_transfer", "amount": 500000, "reference": "TRF-5" },
+      "expected": { "ok": false, "problem": "bank_required" }
+    },
+    {
+      "name": "W2-23: bank transfer into a bank it does not take",
+      "input": {
+        "method": "bank_transfer",
+        "amount": 500000,
+        "reference": "TRF-5",
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b9"
+      },
+      "expected": { "ok": false, "problem": "unknown_bank" }
+    },
+    {
+      "name": "W2-23: the bank is asked before the reference",
+      "input": { "method": "bank_transfer", "amount": 500000 },
+      "expected": { "ok": false, "problem": "bank_required" }
+    },
+    {
+      "name": "W2-23: bank transfer into Meezan 2",
+      "input": {
+        "method": "bank_transfer",
+        "amount": 500000,
+        "reference": "TRF-5",
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+      },
+      "expected": {
+        "ok": true,
+        "amount": 500000,
+        "reference": "TRF-5",
+        "note": null,
+        "balanceAfter": 750000,
+        "advance": 0,
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+      }
+    },
+    {
+      "name": "W2-23: JazzCash has one bank: filled in",
+      "input": { "method": "jazzcash", "amount": 500000, "reference": "JZ-5" },
+      "expected": {
+        "ok": true,
+        "amount": 500000,
+        "reference": "JZ-5",
+        "note": null,
+        "balanceAfter": 750000,
+        "advance": 0,
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b5"
+      }
+    },
+    {
+      "name": "W2-23: cash naming a bank",
+      "input": {
+        "method": "cash",
+        "amount": 500000,
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+      },
+      "expected": { "ok": false, "problem": "unknown_bank" }
     }
   ]
 }

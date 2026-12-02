@@ -151,6 +151,20 @@ describe('the printed bill', () => {
     expect(screen.queryByTestId('reprint-band')).toBeNull();
   });
 
+  it('names the bank a payment went into after its method (W2-23, D-131)', () => {
+    const banked = {
+      ...document,
+      payments: document.payments.map((p) => (p.method === 'jazzcash' ? { ...p, bankAccountId: 'bj' } : p)),
+    };
+    const text = plain(show(job({ document: banked, bankNames: { bj: 'Meezan 1' } })).container.textContent);
+    expect(text).toContain('JazzCash · Meezan 1 · JC-1Rs 2,000');
+    cleanup();
+    // A bank this counter no longer knows: the method alone, as before.
+    expect(plain(show(job({ document: banked, bankNames: {} })).container.textContent)).toContain(
+      'JazzCash · JC-1Rs 2,000',
+    );
+  });
+
   it('carries the bill code as bars and as text: the number and the cash due in whole rupees', () => {
     const { container } = show(job());
     expect(screen.getByTestId('bill-code').textContent).toBe('C03-S000412 3000');

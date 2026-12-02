@@ -197,8 +197,62 @@ describe('checkout settings', () => {
     const s = checkoutSettings(db)!;
     expect(s).toMatchObject({ increment: 100, timeZone: 'Asia/Karachi', cutoffHour: 4 });
     expect(s.methods).toEqual([
-      { id: ID('m1'), code: 'cash', name: 'Cash', isCash: true, requiresReference: false, sort: 1 },
-      { id: ID('m3'), code: 'raast', name: 'Raast', isCash: false, requiresReference: true, sort: 3 },
+      {
+        id: ID('m1'),
+        code: 'cash',
+        name: 'Cash',
+        isCash: true,
+        requiresReference: false,
+        sort: 1,
+        banks: [],
+        bankOptions: [],
+      },
+      {
+        id: ID('m3'),
+        code: 'raast',
+        name: 'Raast',
+        isCash: false,
+        requiresReference: true,
+        sort: 3,
+        banks: [],
+        bankOptions: [],
+      },
+    ]);
+  });
+
+  it('give each method its active banks in the owner’s order, by name only (W2-23, D-131)', () => {
+    ready();
+    const link = (id: string, bank: string, name: string, sort: number, active = true) =>
+      row({
+        id: ID(id),
+        payment_method_id: ID('m3'),
+        bank_account_id: ID(bank),
+        bank_name: name,
+        sort,
+        is_active: active,
+      });
+    pull({
+      payment_method_banks: [
+        link('l2', 'b2', 'Meezan 2', 2),
+        link('l1', 'b1', 'Meezan 1', 1),
+        link('l3', 'b3', 'HBL', 3, false),
+      ],
+    });
+    const raast = checkoutSettings(db)!.methods.find((m) => m.code === 'raast')!;
+    expect(raast.banks).toEqual([ID('b1'), ID('b2')]);
+    expect(raast.bankOptions).toEqual([
+      { id: ID('b1'), name: 'Meezan 1' },
+      { id: ID('b2'), name: 'Meezan 2' },
+    ]);
+    // A renamed bank comes again with its new name; a link taken away goes.
+    pull({
+      payment_method_banks: [
+        link('l1', 'b1', 'Meezan (shop)', 1),
+        { ...link('l2', 'b2', 'x', 2), deleted_at: 'now' },
+      ],
+    });
+    expect(checkoutSettings(db)!.methods.find((m) => m.code === 'raast')!.bankOptions).toEqual([
+      { id: ID('b1'), name: 'Meezan (shop)' },
     ]);
   });
 

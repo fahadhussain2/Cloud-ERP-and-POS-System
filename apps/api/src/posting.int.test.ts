@@ -20,6 +20,8 @@ import {
   type SaleDocument,
 } from '@erp/domain';
 import { applyRebuild, checkRebuild, postDocument, postPending, RebuildRefused } from '@erp/posting';
+import { readFileSync } from 'node:fs';
+
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -42,6 +44,8 @@ interface Shop {
   seller: string;
   retail: string;
   items: Record<string, string>;
+  /** Bank account ids by code (W2-23). */
+  banks: Record<string, string>;
 }
 interface Counter {
   shop: Shop;
@@ -135,6 +139,11 @@ async function makeShop(code: string, raast: string | null): Promise<Shop> {
       seller,
       retail: await one("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'"),
       items: await seedCatalog(c, tenantId, ITEMS),
+      banks: Object.fromEntries(
+        (await c.query<{ code: string; id: string }>('SELECT code, id FROM erp.bank_accounts')).rows.map(
+          (b) => [b.code, b.id],
+        ),
+      ),
     };
   });
 }
@@ -194,12 +203,12 @@ interface Discount {
 
 /**
  * The counter's next sale (W1-06), at list price less any bill discount; paid in cash unless `payments` says
- * otherwise.
+ * otherwise, each row with the bank it names, if any (W2-23).
  */
 function sale(
   counter: Counter,
   lines: Line[],
-  payments?: [PaymentMethodCode, number][],
+  payments?: [PaymentMethodCode, number, string?][],
   discount?: Discount,
 ): SaleDocument {
   const billLines: Bill['lines'] = lines.map((l, i) => ({
@@ -239,10 +248,11 @@ function sale(
   return buildSaleDocument({
     bill,
     tender: {
-      payments: (payments ?? [['cash', total]]).map(([method, amount]) => ({
+      payments: (payments ?? [['cash', total]]).map(([method, amount, bankAccountId]) => ({
         method,
         amount: money(amount),
         reference: method === 'cash' ? null : 'REF123',
+        ...(bankAccountId === undefined ? {} : { bankAccountId }),
       })),
       cashReceived: null,
     },
@@ -311,6 +321,32 @@ const journalOf = (shop: Shop, documentId: string) =>
      WHERE e.source_type = 'sale' AND e.source_id = $1 ORDER BY l.line_no`,
     [documentId],
   );
+
+/**
+ * The banks a method takes money into, in order, the first one also its first bank (W2-23, D-131), as the Payment
+ * methods page saves them; written as the owner here, since the page is tested on its own.
+ */
+async function linkBanks(shop: Shop, method: PaymentMethodCode, banks: string[]) {
+  const ids = banks.map((b) => shop.banks[b]!);
+  await asOwner(
+    shop,
+    `UPDATE erp.payment_method_banks SET is_active = false
+     WHERE payment_method_id = (SELECT id FROM erp.payment_methods WHERE code = $1)`,
+    [method],
+  );
+  for (const [i, id] of ids.entries())
+    await asOwner(
+      shop,
+      `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+       SELECT tenant_id, id, $2, $3 FROM erp.payment_methods WHERE code = $1
+       ON CONFLICT (tenant_id, payment_method_id, bank_account_id) DO UPDATE SET sort = excluded.sort, is_active = true`,
+      [method, id, i + 1],
+    );
+  await asOwner(shop, 'UPDATE erp.payment_methods SET bank_account_id = $2 WHERE code = $1', [
+    method,
+    ids[0],
+  ]);
+}
 
 const exceptionsOf = (shop: Shop, documentId: string) =>
   q<{ kind: string; status: string; details: Record<string, unknown> }>(
@@ -986,7 +1022,8 @@ describe('the rebuild check (ACC-02, rule 4)', () => {
   });
 
   it('still finds none after Raast moves to Soneri: old bills stay on HBL, new ones go to Soneri', async () => {
-    await setup('rebuild', 'soneri');
+    // In the back office now (W2-23): the tenant setup no longer moves a method that has its banks.
+    await linkBanks(rebuild, 'raast', ['soneri']);
     const doc = sale(c, [{ item: 'OIL001', qty: 1000, price: 120000 }], [['raast', 120000]]);
     await push(c, [doc]);
     expect((await journalOf(rebuild, doc.id))[0]).toMatchObject({ code: '1150', debit: 120000 });
@@ -1020,5 +1057,140 @@ describe('the rebuild check (ACC-02, rule 4)', () => {
     await expect(
       applyRebuild(db.ownerUrl, rebuild.tenantId, { userId: null, now: new Date() }),
     ).rejects.toBeInstanceOf(RebuildRefused);
+  });
+});
+
+describe('a bank on each payment (W2-23, D-131)', () => {
+  let shop: Shop;
+  let c: Counter;
+  const bankOf = async (documentId: string) =>
+    (
+      await q<{ method: string; bank: string | null }>(
+        shop,
+        `SELECT m.code AS method, b.code AS bank FROM erp.sales_payments p
+         JOIN erp.payment_methods m ON m.id = p.method_id LEFT JOIN erp.bank_accounts b ON b.id = p.bank_account_id
+         WHERE p.document_id = $1 ORDER BY p.line_no`,
+        [documentId],
+      )
+    ).map((r) => [r.method, r.bank]);
+  // The new kinds only: this shop has no costs, so its sales are also flagged no_cost.
+  const bankExceptions = async (documentId: string) =>
+    (await exceptionsOf(shop, documentId)).filter((e) => e.kind.startsWith('bank_'));
+  const pushOne = async (doc: SaleDocument) => {
+    const r = (await push(c, [doc])).results[0]!;
+    expect(r.status).toBe('accepted');
+    // Recorded for the back office only: a counter that predates them can't read the new kinds (rule 7).
+    expect(r.exceptions.filter((k) => k.startsWith('bank_'))).toEqual([]);
+    return doc;
+  };
+  const oil = [{ item: 'OIL001', qty: 1000, price: 120000 }];
+
+  beforeAll(async () => {
+    shop = await makeShop('banks', 'hbl');
+    c = await enroll(shop);
+    // Bank transfer takes HBL first, then Meezan 1 and Meezan 3; Raast stays on HBL alone.
+    await linkBanks(shop, 'bank_transfer', ['hbl', 'meezan_1', 'meezan_3']);
+  });
+
+  it('a transfer into Meezan 3 is stored with its bank and posts there', async () => {
+    const doc = await pushOne(sale(c, oil, [['bank_transfer', 120000, shop.banks['meezan_3']!]]));
+    expect(await bankOf(doc.id)).toEqual([['bank_transfer', 'meezan_3']]);
+    expect((await journalOf(shop, doc.id))[0]).toMatchObject({ code: '1163', debit: 120000 });
+    expect(await bankExceptions(doc.id)).toEqual([]);
+  });
+
+  it('cash and a transfer into Meezan 1 on one bill: cash names no bank', async () => {
+    const doc = await pushOne(
+      sale(c, oil, [
+        ['cash', 20000],
+        ['bank_transfer', 100000, shop.banks['meezan_1']!],
+      ]),
+    );
+    expect(await bankOf(doc.id)).toEqual([
+      ['cash', null],
+      ['bank_transfer', 'meezan_1'],
+    ]);
+    const lines = await journalOf(shop, doc.id);
+    expect(lines.slice(0, 2)).toMatchObject([
+      { code: '1120', debit: 20000 },
+      { code: '1161', debit: 100000 },
+    ]);
+  });
+
+  it('none named on a method with several banks (an old counter): the first bank, flagged bank_missing', async () => {
+    const doc = await pushOne(sale(c, oil, [['bank_transfer', 120000]]));
+    expect(await bankOf(doc.id)).toEqual([['bank_transfer', 'hbl']]);
+    expect((await journalOf(shop, doc.id))[0]).toMatchObject({ code: '1160', debit: 120000 });
+    expect(await bankExceptions(doc.id)).toEqual([
+      {
+        kind: 'bank_missing',
+        status: 'open',
+        details: { line: 1, method: 'bank_transfer', bankAccountId: shop.banks['hbl'], bank: 'Bank: HBL' },
+      },
+    ]);
+  });
+
+  it('a bank the method doesn’t take: still stored and posted there, flagged bank_not_linked', async () => {
+    const doc = await pushOne(sale(c, oil, [['raast', 120000, shop.banks['soneri']!]]));
+    expect(await bankOf(doc.id)).toEqual([['raast', 'soneri']]);
+    expect((await journalOf(shop, doc.id))[0]).toMatchObject({ code: '1150', debit: 120000 });
+    expect(await bankExceptions(doc.id)).toEqual([
+      {
+        kind: 'bank_not_linked',
+        status: 'open',
+        details: { line: 1, method: 'raast', bankAccountId: shop.banks['soneri'], bank: 'Bank: Soneri' },
+      },
+    ]);
+  });
+
+  it('none named on a method with one bank: that bank, nothing flagged', async () => {
+    const doc = await pushOne(sale(c, oil, [['jazzcash', 120000]]));
+    expect(await bankOf(doc.id)).toEqual([['jazzcash', 'jazzcash']]);
+    expect((await journalOf(shop, doc.id))[0]).toMatchObject({ code: '1170', debit: 120000 });
+    expect(await bankExceptions(doc.id)).toEqual([]);
+  });
+
+  it('a bank that isn’t the shop’s is refused like an unknown method (unknown_reference)', async () => {
+    const doc = sale(c, oil, [['bank_transfer', 120000, uuidv7()]]);
+    const r = (await push(c, [doc])).results[0]!;
+    expect([r.status, r.error]).toEqual(['rejected', 'unknown_reference']);
+  });
+
+  it('moving the method to other banks later changes no stored payment: the rebuild check finds no difference', async () => {
+    const before = await q(shop, 'SELECT bank_account_id FROM erp.sales_payments ORDER BY id');
+    await linkBanks(shop, 'bank_transfer', ['soneri']);
+    await linkBanks(shop, 'jazzcash', ['soneri']);
+    expect(await q(shop, 'SELECT bank_account_id FROM erp.sales_payments ORDER BY id')).toEqual(before);
+    expect(await checkRebuild(pool, shop.tenantId)).toEqual({ differences: [] });
+  });
+
+  it('the migration gives a payment stored before it the bank it was posted to, not today’s; cash keeps none', async () => {
+    // As before W2-23: the JazzCash and cash payments name no bank. JazzCash was posted to its wallet (1170) and has
+    // since moved to Soneri (the test above).
+    await asOwner(
+      shop,
+      `UPDATE erp.sales_payments SET bank_account_id = NULL
+       WHERE method_id IN (SELECT id FROM erp.payment_methods WHERE code IN ('jazzcash', 'cash'))`,
+    );
+    const backfill = /-- BEGIN payment-banks\n([\s\S]*?)-- END payment-banks/.exec(
+      readFileSync(
+        new URL('../../../packages/db/migrations/0027_payment_method_banks.sql', import.meta.url),
+        'utf8',
+      ).replaceAll('\r\n', '\n'),
+    )![1]!;
+    await owner.query('BEGIN');
+    await owner.query(backfill);
+    await owner.query('COMMIT');
+    const rows = await q<{ method: string; bank: string | null }>(
+      shop,
+      `SELECT DISTINCT m.code AS method, b.code AS bank FROM erp.sales_payments p
+       JOIN erp.payment_methods m ON m.id = p.method_id LEFT JOIN erp.bank_accounts b ON b.id = p.bank_account_id
+       WHERE m.code IN ('jazzcash', 'cash') ORDER BY 1, 2`,
+    );
+    expect(rows).toEqual([
+      { method: 'cash', bank: null },
+      { method: 'jazzcash', bank: 'jazzcash' },
+    ]);
+    expect(await checkRebuild(pool, shop.tenantId)).toEqual({ differences: [] });
   });
 });

@@ -84,7 +84,23 @@ const CUSTOMER: CounterCustomer = {
   balance: money(1250000),
 };
 const LOOKUPS: DeskLookups = {
-  methods: [{ id: 'm1', code: 'cash', name: 'Cash', isCash: true, requiresReference: false, isActive: true }],
+  methods: [
+    { id: 'm1', code: 'cash', name: 'Cash', isCash: true, requiresReference: false, isActive: true },
+    // W2-23: a method that takes two banks.
+    {
+      id: 'm2',
+      code: 'bank_transfer',
+      name: 'Bank transfer',
+      isCash: false,
+      requiresReference: true,
+      isActive: true,
+      banks: ['b1', 'b2'],
+      bankOptions: [
+        { id: 'b1', name: 'Meezan 1' },
+        { id: 'b2', name: 'Meezan 2' },
+      ],
+    },
+  ],
   categories: [{ id: 'e7', name: 'General expenses', isActive: true }],
   suppliers: [],
   banks: [],
@@ -141,7 +157,12 @@ function fakeDesk(state: Partial<DeskState> = {}) {
         lastCollection: null,
       }),
     receiveCollection: (req) => {
-      deskCalls.push(`collect C0042 ${req.amount} ${req.methodId === 'm1' ? 'cash' : req.methodId}`);
+      // The worker's check (W2-23): a method with several banks needs one.
+      if (req.methodId === 'm2' && !req.bankAccountId)
+        return Promise.reject(new DomainError('bank_required', 'no bank'));
+      deskCalls.push(
+        `collect C0042 ${req.amount} ${req.methodId === 'm1' ? 'cash' : req.methodId}${req.bankAccountId ? ` into ${req.bankAccountId}` : ''}`,
+      );
       return Promise.resolve({
         number: 'D01-R000001',
         amount: req.amount,
@@ -485,6 +506,36 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     await screen.findByText(/Received Rs\.?\s?5,000(\.00)? from Ali Autos · D01-R000001/);
     expect(f.desk()).toEqual(['collect C0042 500000 cash']);
     expect(f.printed()).toEqual(['collection D01-R000001']);
+  });
+
+  it('W2-23: a payment by bank transfer names the bank it went into', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await screen.findByText('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
+    fireEvent.change(
+      await screen.findByRole('combobox', { name: 'Name, phone or code' }, { timeout: 5000 }),
+      { target: { value: 'ali autos' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose customer' }));
+    await screen.findByText('Ali Autos (C0042)');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount received' }), { target: { value: '5000' } });
+    expect(screen.queryByRole('group', { name: 'Bank' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank transfer' }));
+    const banks = screen.getByRole('group', { name: 'Bank' });
+    expect(
+      within(banks)
+        .getAllByRole('radio')
+        .map((r) => (r as HTMLInputElement).checked),
+    ).toEqual([false, false]);
+    fireEvent.change(screen.getByRole('textbox', { name: /Reference/ }), { target: { value: 'TRF-5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
+    expect(await screen.findByText('Choose the bank it went into.')).toBeTruthy();
+    fireEvent.click(within(banks).getByRole('radio', { name: 'Meezan 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
+    await screen.findByText(/D01-R000001/);
+    expect(f.desk()).toEqual(['collect C0042 500000 m2 into b2']);
   });
 
   it('asks before paying out more than the drawer should hold, then pays on the second Enter', async () => {

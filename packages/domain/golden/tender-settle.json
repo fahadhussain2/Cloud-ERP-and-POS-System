@@ -1,5 +1,5 @@
 {
-  "description": "A valid tender as the document keeps it: each payment with cash received and change (cash only) and its trimmed reference, the cash due at the cash desk and the change (POS spec §12, data model §5, D-047). Delux methods, increment Rs 1.",
+  "description": "A valid tender as the document keeps it: each payment with cash received and change (cash only) and its trimmed reference, the cash due at the cash desk and the change (POS spec §12, data model §5, D-047). Delux methods, increment Rs 1. With banked (W2-23): each non-cash row keeps its bank, or its method's only bank; a row with neither has no bankAccountId.",
   "cases": [
     {
       "name": "exact cash: no cash received recorded, no change",
@@ -142,6 +142,135 @@
       "name": "an invalid tender is refused",
       "input": { "total": 432000, "tender": { "payments": [], "cashReceived": null } },
       "error": "invalid_tender"
+    },
+    {
+      "name": "W2-23: bank transfer into Meezan 3 keeps its bank",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 432000,
+              "reference": " TRF-77 ",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b3"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": {
+        "payments": [
+          {
+            "method": "bank_transfer",
+            "amount": 432000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": "TRF-77",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b3"
+          }
+        ],
+        "cashDue": 0,
+        "change": 0
+      }
+    },
+    {
+      "name": "W2-23: JazzCash with one bank: filled in",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "jazzcash", "amount": 432000, "reference": "JZ-1" }],
+          "cashReceived": null
+        }
+      },
+      "expected": {
+        "payments": [
+          {
+            "method": "jazzcash",
+            "amount": 432000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": "JZ-1",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b5"
+          }
+        ],
+        "cashDue": 0,
+        "change": 0
+      }
+    },
+    {
+      "name": "W2-23: Easypaisa with no bank linked: none recorded",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "easypaisa", "amount": 432000, "reference": "EP-1" }],
+          "cashReceived": null
+        }
+      },
+      "expected": {
+        "payments": [
+          {
+            "method": "easypaisa",
+            "amount": 432000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": "EP-1"
+          }
+        ],
+        "cashDue": 0,
+        "change": 0
+      }
+    },
+    {
+      "name": "W2-23: split cash, Meezan 1 and Meezan 2: each row its own bank, cash none",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            { "method": "cash", "amount": 32000, "reference": null },
+            {
+              "method": "bank_transfer",
+              "amount": 200000,
+              "reference": "TRF-1",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            },
+            {
+              "method": "raast",
+              "amount": 200000,
+              "reference": "RST-2",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+            }
+          ],
+          "cashReceived": 50000
+        }
+      },
+      "expected": {
+        "payments": [
+          { "method": "cash", "amount": 32000, "cashReceived": 50000, "changeDue": 18000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "amount": 200000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": "TRF-1",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+          },
+          {
+            "method": "raast",
+            "amount": 200000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": "RST-2",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+          }
+        ],
+        "cashDue": 32000,
+        "change": 18000
+      }
     }
   ]
 }
