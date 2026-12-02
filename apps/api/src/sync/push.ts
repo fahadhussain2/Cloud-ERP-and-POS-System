@@ -18,6 +18,7 @@ import {
   verifyCanonical,
   type ExceptionKind,
   type PushDocument,
+  type RecordedExceptionKind,
   type PushEvent,
   type PushRequest,
   type PushResponse,
@@ -31,6 +32,7 @@ import {
   cashKnownOf,
   money,
   onAccountAmount,
+  paymentBank,
   qty,
   reviewCredit,
   reviewDeskDocument,
@@ -50,6 +52,7 @@ import {
   type DeviceKind,
   type HandoverFinding,
   type ItemPolicy,
+  type MethodBanks,
   type ReturnDocument,
   type ReturnFinding,
   type ReturnReviewOriginal,
@@ -117,6 +120,10 @@ interface Setting {
   lastRevokedAt: Date | null;
   reenabledAt: Date | null;
   methods: (PaymentMethodInfo & { id: string })[];
+  /** Each method's banks (W2-23, D-131), by code; kept apart from `methods` so the re-check never asks for a bank. */
+  banks: Map<PaymentMethodCode, MethodBanks>;
+  /** Every bank of the shop, stopped ones too, to its name: a bank named on a document must be one of them. */
+  bankNames: Map<string, string>;
   shopLocation: string | null;
   /** Where a defective returned line goes (W1-13, D-008); SHOP when the branch has none. */
   damagedLocation: string | null;
@@ -129,7 +136,7 @@ interface Setting {
 /** 5 minutes either way (architecture §4.4). */
 const MAX_SKEW_MS = 5 * 60_000;
 
-const SEVERITY: Partial<Record<ExceptionKind, 'low' | 'medium' | 'high'>> = {
+const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>> = {
   bad_signature: 'high',
   document_inconsistent: 'high',
   revoked_device_doc: 'high',
@@ -159,6 +166,9 @@ const SEVERITY: Partial<Record<ExceptionKind, 'low' | 'medium' | 'high'>> = {
   void_cash_without_handover: 'high',
   void_cash_not_voided: 'medium',
   void_cash_amount_mismatch: 'medium',
+  // W2-23 (D-131): money posted to a bank that may be the wrong one; the owner moves it with a fund transfer.
+  bank_missing: 'medium',
+  bank_not_linked: 'medium',
 };
 
 const sha256 = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest();
@@ -251,7 +261,13 @@ async function loadSetting(c: pg.ClientBase, device: Device): Promise<Setting> {
     code: PaymentMethodCode;
     is_cash: boolean;
     requires_reference: boolean;
-  }>('SELECT id, code, is_cash, requires_reference FROM erp.payment_methods');
+    bank_account_id: string | null;
+  }>('SELECT id, code, is_cash, requires_reference, bank_account_id FROM erp.payment_methods');
+  const links = await c.query<{ method: string; bank: string }>(
+    `SELECT payment_method_id AS method, bank_account_id AS bank FROM erp.payment_method_banks
+     WHERE is_active AND deleted_at IS NULL ORDER BY payment_method_id, sort, bank_account_id`,
+  );
+  const banks = await c.query<{ id: string; name: string }>('SELECT id, name FROM erp.bank_accounts');
   const tax = await c.query<{ id: string }>(
     'SELECT id FROM erp.tax_codes WHERE is_default AND deleted_at IS NULL',
   );
@@ -277,6 +293,17 @@ async function loadSetting(c: pg.ClientBase, device: Device): Promise<Setting> {
       isCash: r.is_cash,
       requiresReference: r.requires_reference,
     })),
+    banks: new Map(
+      m.rows.map((r) => [
+        r.code,
+        {
+          code: r.code,
+          first: r.bank_account_id,
+          active: links.rows.filter((l) => l.method === r.id).map((l) => l.bank),
+        },
+      ]),
+    ),
+    bankNames: new Map(banks.rows.map((b) => [b.id, b.name])),
     shopLocation: shop.rows[0]?.id ?? null,
     damagedLocation: damaged.rows[0]?.id ?? shop.rows[0]?.id ?? null,
     returnWindowDays: t.rows[0]!.return_window_days,
@@ -350,7 +377,7 @@ async function pushOne(
       // A duplicate is kept for review and never posted (it would count the cash twice).
       if (!stored.duplicate) post = 'cash_handover';
     } else if (t.family === 'R') {
-      result = await acceptCollection(c, device, t.doc, doc, received);
+      result = await acceptCollection(c, device, s, t.doc, doc, received);
       post = 'payment';
     } else if (t.family === 'M') {
       const stored = await acceptMovement(c, device, t.doc, doc, received);
@@ -437,7 +464,11 @@ async function trusted(c: pg.ClientBase, device: Device, s: Setting, doc: PushDo
     [[...new Set(users)], [...new Set(items)], d.tierId, d.customerId],
   );
   const k = known.rows[0]!;
-  const methodsKnown = d.payments.every((p) => s.methods.some((m) => m.code === p.method));
+  const methodsKnown = d.payments.every(
+    (p) =>
+      s.methods.some((m) => m.code === p.method) &&
+      (p.bankAccountId === undefined || s.bankNames.has(p.bankAccountId)),
+  );
   if (
     k.users !== new Set(users).size ||
     k.items !== new Set(items).size ||
@@ -530,7 +561,11 @@ async function trustedCollection(c: pg.ClientBase, device: Device, s: Setting, d
   const r = parsed.data as unknown as CustomerCollectionDocument;
   sameRow(r, doc, device);
   const known = await c.query('SELECT 1 FROM erp.users WHERE id = $1', [r.cashierId]);
-  if (known.rowCount !== 1 || !s.methods.some((m) => m.id === r.methodId))
+  if (
+    known.rowCount !== 1 ||
+    !s.methods.some((m) => m.id === r.methodId) ||
+    (r.bankAccountId !== undefined && !s.bankNames.has(r.bankAccountId))
+  )
     throw new Rejected('unknown_reference');
   await seqTaken(c, device, doc);
   return r;
@@ -642,6 +677,10 @@ async function accept(
     const { kind, ...details } = f;
     exceptions.push({ kind, details });
   }
+  // Each payment's bank and its exception (W2-23, D-131): stored, posted and recorded, but never sent back (see
+  // RECORDED_ONLY_KINDS).
+  const banked = d.payments.map((p, i) => bankFinding(s, p.method, p.bankAccountId, { line: i + 1 }));
+  const recorded = banked.flatMap((b) => (b.exception === null ? [] : [b.exception]));
   const cash = d.payments.find((p) => p.method === 'cash');
   const returnOf = d.version === 2 ? (d.returnOf ?? null) : null;
   const noReceipt = d.version === 2 && d.noReceipt !== undefined;
@@ -681,7 +720,7 @@ async function accept(
       sha256(doc.payload),
       Buffer.from(fromBase64Url(doc.signature!)),
       d.clientVersion,
-      exceptions.length,
+      exceptions.length + recorded.length,
       // What the cash desk's queue shows (W1-10): the salesman's cash received and the change.
       cash?.cashReceived ?? null,
       cash?.changeDue ?? null,
@@ -738,8 +777,8 @@ async function accept(
   for (const [i, p] of d.payments.entries())
     await c.query(
       `INSERT INTO erp.sales_payments (tenant_id, document_id, line_no, method_id, amount, cash_received, change_due,
-         reference)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         reference, bank_account_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         device.tenantId,
         d.id,
@@ -749,6 +788,7 @@ async function accept(
         p.cashReceived,
         p.changeDue,
         p.reference,
+        banked[i]!.bankAccountId,
       ],
     );
   for (const o of d.overrides)
@@ -769,7 +809,7 @@ async function accept(
         o.at,
       ],
     );
-  for (const e of exceptions)
+  for (const e of [...exceptions, ...recorded])
     await addException(c, device, {
       kind: e.kind,
       documentId: d.id,
@@ -1382,17 +1422,21 @@ async function acceptSession(
 async function acceptCollection(
   c: pg.ClientBase,
   device: Device,
+  s: Setting,
   r: CustomerCollectionDocument,
   doc: PushDocument,
   received: Date,
 ): Promise<PushResult> {
   const grants = await grantsOf(c, [r.cashierId]);
   const findings = reviewDeskDocument(r, { grants: grants[r.cashierId] ?? [], branchId: r.branchId });
+  // Its bank (W2-23): as on a sale; the exception is recorded, never sent back.
+  const banked = bankFinding(s, r.methodCode, r.bankAccountId, {});
   await c.query(
     `INSERT INTO erp.payments (id, tenant_id, branch_id, device_id, number, seq, direction, party_id, method_id,
        amount, reference, note, session_id, cashier_user_id, at_device, business_date, received_at, payload,
-       payload_hash, signature, client_version, exception_count)
-     VALUES ($1, $2, $3, $4, $5, $6, 'in', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+       payload_hash, signature, client_version, exception_count, bank_account_id)
+     VALUES ($1, $2, $3, $4, $5, $6, 'in', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
+       $22)`,
     [
       r.id,
       device.tenantId,
@@ -1414,9 +1458,19 @@ async function acceptCollection(
       sha256(doc.payload),
       Buffer.from(fromBase64Url(doc.signature!)),
       r.clientVersion,
-      findings.length,
+      findings.length + (banked.exception === null ? 0 : 1),
+      banked.bankAccountId,
     ],
   );
+  if (banked.exception !== null)
+    await addException(c, device, {
+      kind: banked.exception.kind,
+      documentType: 'payment',
+      documentId: r.id,
+      userId: r.cashierId,
+      businessDate: r.businessDate,
+      details: { ...banked.exception.details, number: r.number },
+    });
   for (const f of findings)
     await addCashException(
       c,
@@ -1684,6 +1738,34 @@ async function creditFindings(
   });
 }
 
+/**
+ * A payment's bank as stored and posted, and its exception with the figures the back office shows (W2-23, D-131,
+ * domain `paymentBank`): the bank named, or the method's first.
+ */
+function bankFinding(
+  s: Setting,
+  method: PaymentMethodCode,
+  named: string | undefined,
+  where: { line?: number },
+): { bankAccountId: string | null; exception: { kind: RecordedExceptionKind; details: object } | null } {
+  const banks = s.banks.get(method) ?? { code: method, first: null, active: [] };
+  const { bankAccountId, exception } = paymentBank(banks, named);
+  if (exception === null) return { bankAccountId, exception: null };
+  const bank = named ?? bankAccountId;
+  return {
+    bankAccountId,
+    exception: {
+      kind: exception,
+      details: {
+        ...where,
+        method,
+        bankAccountId: bank,
+        bank: bank === null ? null : (s.bankNames.get(bank) ?? null),
+      },
+    },
+  };
+}
+
 const detailsOf = (f: SaleFinding) =>
   f.kind === 'document_inconsistent'
     ? { code: f.code, lineNo: f.lineNo, problem: f.problem }
@@ -1693,7 +1775,7 @@ async function addException(
   c: pg.ClientBase,
   device: Pick<Device, 'tenantId' | 'deviceId'>,
   e: {
-    kind: ExceptionKind;
+    kind: RecordedExceptionKind;
     /** Defaults to a sale. */
     documentType?:
       'sales_document' | 'cash_handover' | 'payment' | 'cash_movement' | 'cash_session' | 'sales_void';

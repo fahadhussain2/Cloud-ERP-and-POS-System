@@ -1,5 +1,11 @@
 // @vitest-environment node
-import { CASH_DESK_COLUMNS, CATALOG_COLUMNS, CATALOG_DATASETS, CUSTOMER_COLUMNS } from '@erp/contracts';
+import {
+  CASH_DESK_COLUMNS,
+  CATALOG_COLUMNS,
+  CATALOG_DATASETS,
+  CHECKOUT_COLUMNS,
+  CUSTOMER_COLUMNS,
+} from '@erp/contracts';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -330,6 +336,27 @@ describe('migrations', () => {
     const columns = db.selectObjects('PRAGMA table_info(held_bills)').map((r) => String(r['name']));
     expect(columns).toEqual(['id', 'user_id', 'held_at', 'business_date', 'label', 'bill']);
     expect(db.selectValue('SELECT count(*) FROM held_bills')).toBe(0);
+  });
+
+  it("schema 15 adds the banks each method takes (W2-23), and keeps a W1-27 counter's unsynced bills", () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 14));
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    db.exec("INSERT INTO sync_state (key, value) VALUES ('cursor', 'c-1')");
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(15);
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    // The pull cursor is kept: the new dataset starts from the beginning on the next pull.
+    expect(db.selectValue("SELECT value FROM sync_state WHERE key = 'cursor'")).toBe('c-1');
+    const columns = db.selectObjects('PRAGMA table_info(payment_method_banks)').map((r) => String(r['name']));
+    expect(columns).toEqual([
+      ...Object.keys(CHECKOUT_COLUMNS.payment_method_banks),
+      'row_version',
+      'deleted_at',
+    ]);
   });
 
   it('roll back a migration that fails and leave the previous schema', () => {

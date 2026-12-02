@@ -11,6 +11,7 @@ import {
 import { money, type Money } from './money';
 import { BRANCH, CASHIER, CONTEXT, grantsOf, RS, SESSION } from './testing/desk';
 import { runGolden, type GoldenFile } from './testing/golden';
+import { BANK } from './testing/methods';
 
 const CUSTOMERS: Record<string, CollectionCustomer> = {
   ali: {
@@ -56,6 +57,23 @@ const METHODS: Record<string, CollectionMethod> = {
     requiresReference: true,
     isActive: false,
   },
+  // W2-23: a method with several banks, and one with a single bank.
+  bank_transfer: {
+    id: '019a1000-0000-7000-8000-000000000105',
+    code: 'bank_transfer',
+    isCash: false,
+    requiresReference: true,
+    isActive: true,
+    banks: [BANK.meezan1, BANK.meezan2],
+  },
+  jazzcash: {
+    id: '019a1000-0000-7000-8000-000000000106',
+    code: 'jazzcash',
+    isCash: false,
+    requiresReference: true,
+    isActive: true,
+    banks: [BANK.jazzcash],
+  },
 };
 
 interface Case {
@@ -66,6 +84,8 @@ interface Case {
   amount: Money;
   reference?: string;
   note?: string;
+  /** W2-23: the bank it was paid into. */
+  bankAccountId?: string;
 }
 
 const inputOf = (i: Case): CollectionInput => {
@@ -82,6 +102,7 @@ const inputOf = (i: Case): CollectionInput => {
     amount: i.amount,
     reference: i.reference ?? null,
     note: i.note ?? null,
+    ...(i.bankAccountId === undefined ? {} : { bankAccountId: i.bankAccountId }),
   };
 };
 

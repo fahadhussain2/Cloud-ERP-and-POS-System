@@ -2661,6 +2661,383 @@
           }
         }
       }
+    },
+    {
+      "name": "W2-23: a bank transfer into Meezan 3 posts to that bank, not to the method's",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-meezan-3" }]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1163", "partyId": null, "debit": 435000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-23: bank transfer into Meezan 1 and Raast into Meezan 2: one debit per bank, in payment order",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [
+            { "method": "bank_transfer", "amount": 300000, "bankAccountId": "bank-meezan-1" },
+            { "method": "raast", "amount": 135000, "bankAccountId": "bank-meezan-2" }
+          ]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1161", "partyId": null, "debit": 300000, "credit": 0 },
+              { "accountId": "1162", "partyId": null, "debit": 135000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-23: a payment that names no bank (stored before W2-23): the method's account",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": null }]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1160", "partyId": null, "debit": 435000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-23: the method has moved to another bank since: a stored payment still posts to its own (a rebuild changes nothing)",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-meezan-3" }]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        },
+        "context": { "methods": { "bank_transfer": "1150" } }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1163", "partyId": null, "debit": 435000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-23: a cash row is cash in transit whatever bank it names",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [{ "method": "cash", "amount": 435000, "bankAccountId": "bank-meezan-1" }]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 435000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-23: a context recorded before W2-23 has no account for the bank: the method’s, as it was posted (a rebuild)",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-gone" }]
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
+          "balances": { "loc-shop": { "item-pads": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              { "accountId": "1160", "partyId": null, "debit": 435000, "credit": 0 },
+              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
+            "balances": { "loc-shop": { "item-pads": 1000 } }
+          }
+        }
+      }
     }
   ]
 }

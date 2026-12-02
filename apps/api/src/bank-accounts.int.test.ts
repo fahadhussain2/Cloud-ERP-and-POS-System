@@ -1,4 +1,4 @@
-import { TenantSpec, type BankAccountRow } from '@erp/contracts';
+import { TenantSpec, type BankAccountRow, type PaymentMethodRow } from '@erp/contracts';
 import { setupTenant, withTenant } from '@erp/db';
 import { createTenant, createTestDatabase, type TestDatabase } from '@erp/db/testing';
 import { ROLE_TEMPLATES, type RoleTemplateKey } from '@erp/domain';
@@ -48,7 +48,7 @@ async function addUser(username: string, template: RoleTemplateKey, tenantId = t
   });
 }
 
-const send = (method: 'GET' | 'POST' | 'PATCH', url: string, who: string, payload?: unknown) =>
+const send = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, who: string, payload?: unknown) =>
   app().inject({
     method,
     url,
@@ -254,5 +254,139 @@ describe('bank accounts in the back office (W2-23)', () => {
     expect(
       (await send('PATCH', `/api/accounting/bank-accounts/${meezan}`, 'otto', { name: 'Mine' })).statusCode,
     ).toBe(404);
+  });
+});
+// The Payment methods page (W2-23 part B, D-131): each non-cash method takes money into one or more banks, in the
+// order the cashier sees them; the first is also the method's own bank, for documents that name none (owner answer 6).
+describe('payment methods and their banks (W2-23)', () => {
+  const methods = async (who = 'alia') => {
+    const r = await send('GET', '/api/accounting/payment-methods', who);
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json<PaymentMethodRow[]>();
+  };
+  const byCode = async (code: string) => (await methods()).find((m) => m.code === code)!;
+  const put = async (code: string, banks: string[], who = 'alia') =>
+    send('PUT', `/api/accounting/payment-methods/${(await byCode(code)).id}/banks`, who, { banks });
+
+  it('lists every method with its banks in order; cash and on account take none', async () => {
+    const rows = await methods();
+    expect(rows.map((m) => [m.code, m.takesBanks, m.banks.map((b) => b.code)])).toEqual([
+      ['cash', false, []],
+      ['bank_transfer', true, ['hbl']],
+      ['raast', true, ['hbl']],
+      ['jazzcash', true, ['jazzcash']],
+      ['easypaisa', true, ['easypaisa']],
+      ['card', true, ['card']],
+      ['on_account', false, []],
+    ]);
+    expect(rows[1]).toMatchObject({ name: 'Bank transfer', active: true });
+    expect(rows[1]!.banks[0]).toEqual({
+      id: bank['hbl'],
+      code: 'hbl',
+      name: 'Bank: HBL',
+      kind: 'bank',
+    });
+    expect((await send('GET', '/api/accounting/payment-methods', 'maria')).statusCode).toBe(403);
+  });
+
+  it('sets a method’s banks and their order: the first becomes its own bank, audited', async () => {
+    const r = await put('bank_transfer', [
+      bank['meezan_1']!,
+      bank['meezan_3']!,
+      bank['meezan_2']!,
+      bank['soneri']!,
+    ]);
+    expect(r.statusCode, r.body).toBe(200);
+    const m = await byCode('bank_transfer');
+    expect(m.banks.map((b) => b.code)).toEqual(['meezan_1', 'meezan_3', 'meezan_2', 'soneri']);
+    expect(
+      await sql<{ first: string }>(
+        `SELECT b.code AS first FROM erp.payment_methods m JOIN erp.bank_accounts b ON b.id = m.bank_account_id
+         WHERE m.code = 'bank_transfer'`,
+      ),
+    ).toEqual([{ first: 'meezan_1' }]);
+    // HBL stays as an inactive link: which banks the method took is kept.
+    expect(
+      await sql(
+        `SELECT b.code, l.is_active AS active FROM erp.payment_method_banks l
+         JOIN erp.bank_accounts b ON b.id = l.bank_account_id
+         JOIN erp.payment_methods m ON m.id = l.payment_method_id WHERE m.code = 'bank_transfer' AND b.code = 'hbl'`,
+      ),
+    ).toEqual([{ code: 'hbl', active: false }]);
+    const audit = await sql<{ n: number }>(
+      "SELECT count(*)::int AS n FROM erp.audit_log WHERE entity = 'payment_method_banks' AND action = 'create'",
+    );
+    expect(audit[0]!.n).toBeGreaterThanOrEqual(4);
+    // The bank list says which methods take money into each bank.
+    expect((await list()).find((b) => b.code === 'meezan_3')?.methods).toEqual(['Bank transfer']);
+  });
+
+  it('putting a bank back keeps one row for it, in its new place', async () => {
+    const all = [bank['meezan_1']!, bank['meezan_2']!, bank['meezan_3']!, bank['soneri']!];
+    expect((await put('raast', [bank['soneri']!, bank['hbl']!])).statusCode).toBe(200);
+    expect((await put('raast', all)).statusCode).toBe(200);
+    expect((await put('raast', all)).statusCode).toBe(200);
+    expect((await byCode('raast')).banks.map((b) => b.code)).toEqual([
+      'meezan_1',
+      'meezan_2',
+      'meezan_3',
+      'soneri',
+    ]);
+    expect(
+      await sql(
+        `SELECT count(*)::int AS n FROM erp.payment_method_banks l
+         JOIN erp.payment_methods m ON m.id = l.payment_method_id
+         WHERE m.code = 'raast' AND l.bank_account_id = $1`,
+        [bank['soneri']],
+      ),
+    ).toEqual([{ n: 1 }]);
+  });
+
+  it('refuses no bank, a bank twice, a stopped or unknown bank, cash, and anyone without the chart permission', async () => {
+    const none = await put('jazzcash', []);
+    expect([none.statusCode, none.json()]).toEqual([409, { error: 'bank_required' }]);
+    expect((await put('jazzcash', [bank['jazzcash']!, bank['jazzcash']!])).statusCode).toBe(400);
+    expect((await put('jazzcash', ['019a8000-0000-7000-8000-000000000000'])).statusCode).toBe(400);
+    const cash = await put('cash', [bank['soneri']!]);
+    expect([cash.statusCode, cash.json()]).toEqual([409, { error: 'no_banks' }]);
+    expect((await put('jazzcash', [bank['jazzcash']!], 'maria')).statusCode).toBe(403);
+    const two = (await list()).find((b) => b.name === 'Meezan · Two')!;
+    await send('PATCH', `/api/accounting/bank-accounts/${two.id}`, 'alia', {
+      active: false,
+    });
+    const stopped = await put('jazzcash', [two.id]);
+    expect([stopped.statusCode, stopped.json()]).toEqual([409, { error: 'bank_inactive' }]);
+    await send('PATCH', `/api/accounting/bank-accounts/${two.id}`, 'alia', {
+      active: true,
+    });
+  });
+
+  it('a bank no method takes any more can be stopped (HBL, owner answer 1)', async () => {
+    expect((await list()).find((b) => b.code === 'hbl')?.methods).toEqual([]);
+    const off = await send('PATCH', `/api/accounting/bank-accounts/${bank['hbl']}`, 'alia', {
+      active: false,
+    });
+    expect(off.statusCode, off.body).toBe(200);
+    // A bank in use, even as a later choice, is still refused.
+    const soneri = await send('PATCH', `/api/accounting/bank-accounts/${bank['soneri']}`, 'alia', {
+      active: false,
+    });
+    expect(soneri.json()).toEqual({
+      error: 'bank_in_use',
+      methods: ['Bank transfer', 'Raast'],
+    });
+  });
+
+  it('another shop sees none of it (RLS)', async () => {
+    const theirs = await send('GET', '/api/accounting/payment-methods', 'otto');
+    expect(theirs.statusCode).toBe(200);
+    expect(theirs.json<PaymentMethodRow[]>().flatMap((m) => m.banks.map((b) => b.id))).not.toContain(
+      bank['meezan_1'],
+    );
+    const mine = await byCode('jazzcash');
+    const r = await send('PUT', `/api/accounting/payment-methods/${mine.id}/banks`, 'otto', {
+      banks: [bank['jazzcash']],
+    });
+    expect(r.statusCode).toBe(404);
   });
 });

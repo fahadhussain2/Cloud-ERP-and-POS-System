@@ -1,5 +1,6 @@
 import { add, money, negate, qty, sub, sum, type Money, type PaymentMethodCode, type Qty } from '@erp/domain';
 
+import { bankAccount } from './build';
 import { averageAfterReceipt, costOf, shortfallCorrection } from './cost';
 import { addDays, entryDateOf } from './dates';
 import type {
@@ -72,9 +73,11 @@ function post(sale: PostingSale, context: PostingContext, state: LedgerState) {
     if (id === undefined) throw new Unpostable({ code: 'role_unmapped', role: r });
     return id;
   };
-  const methodAccount = (m: PaymentMethodCode): string => {
+  const methodAccount = (m: PaymentMethodCode, bank: string | null = null): string => {
     if (m === 'cash') return role('CASH_IN_TRANSIT');
     if (m === 'on_account') return role('AR_CONTROL');
+    const banked = bankAccount(context, bank);
+    if (banked !== null) return banked;
     const id = context.accounts.methods[m];
     if (id === undefined || id === null) throw new Unpostable({ code: 'method_unmapped', method: m });
     return id;
@@ -95,7 +98,7 @@ function post(sale: PostingSale, context: PostingContext, state: LedgerState) {
     if (p.method === 'on_account') {
       if (sale.customerId === null) throw new Unpostable({ code: 'on_account_without_customer' });
       entry.add(methodAccount(p.method), p.amount, sale.customerId);
-    } else entry.add(methodAccount(p.method), p.amount);
+    } else entry.add(methodAccount(p.method, p.bankAccountId ?? null), p.amount);
   }
   const onAccount = sum(sale.payments.filter((p) => p.method === 'on_account').map((p) => p.amount));
   if (onAccount !== 0)

@@ -50,6 +50,9 @@ export type DomainErrorCode =
   | 'reference_required'
   | 'reference_too_long'
   | 'note_too_long'
+  // A collection's bank (W2-23, D-131): one the method doesn't take, or none on a method with several.
+  | 'unknown_bank'
+  | 'bank_required'
   | 'missing_target'
   | 'extra_target'
   | 'over_drawer'

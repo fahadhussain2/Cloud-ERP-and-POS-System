@@ -31,6 +31,8 @@ const METHODS: Partial<Record<PaymentMethodCode, string | null>> = {
   card: '1180',
   on_account: null,
 };
+// The banks a refund by transfer names (W2-23, D-131).
+const TARGETS: Record<string, string> = { 'bank-meezan-2': '1162' };
 
 interface Input {
   sale: PostingSale;
@@ -39,7 +41,7 @@ interface Input {
 }
 
 const contextOf = (o: Input['context'] = {}): PostingContext => ({
-  accounts: { roles: ROLES, methods: METHODS },
+  accounts: { roles: ROLES, methods: METHODS, targets: TARGETS },
   lockDate: null,
   customer: o.customer ?? null,
 });

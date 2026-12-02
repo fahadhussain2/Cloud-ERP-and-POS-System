@@ -310,6 +310,19 @@ export const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    // A bank on each payment (W2-23, D-131, POS spec §12): the banks each method takes money into, in order, with the
+    // bank's name, exactly the pulled columns. A new table only (rule 9); the dataset starts from the beginning on the
+    // next pull, and until then the methods look as they did.
+    version: 15,
+    statements: [
+      `CREATE TABLE payment_method_banks (
+        id TEXT PRIMARY KEY, payment_method_id TEXT NOT NULL, bank_account_id TEXT NOT NULL, bank_name TEXT NOT NULL,
+        sort INTEGER NOT NULL, is_active INTEGER NOT NULL, row_version TEXT NOT NULL, deleted_at TEXT
+      )`,
+      'CREATE INDEX payment_method_banks_method ON payment_method_banks (payment_method_id, sort)',
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

@@ -139,6 +139,8 @@ Each handover posts `Dr CASH_DRAWER / Cr CASH_IN_TRANSIT` (a payout the reverse)
 
 A collection for a customer, or a cash-out naming a category, supplier or bank the server doesn't have, is stored and fails to post (`posting_failed`, D-095) until it can.
 
+**A collection's bank** (W2-23, D-131): a method that takes several banks asks which one it went into; the collection carries `bankAccountId`, stored and posted there. Recorded by the server, never sent back to the desk: `bank_missing` (medium: several banks, none named, posted to the method's first) and `bank_not_linked` (medium: a bank the method doesn't take, posted there). A bank that isn't the shop's is refused as `unknown_reference`.
+
 **Cash given back for a voided bill** (W1-23) posts `Dr CASH_IN_TRANSIT / Cr CASH_DRAWER` and sets the bill's `cash_given_back_number`, so the bill leaves every desk's section. Findings, never refusals:
 
 | Exception | Severity | When |

@@ -64,6 +64,7 @@ Each dataset lists its columns explicitly. **A column not listed never leaves th
 | Dataset | Table | Scope | Columns |
 |---|---|---|---|
 | `payment_methods` | `payment_methods` | the tenant | `id, code, name, is_cash, requires_reference, is_active, sort, row_version, deleted_at`. **Never `bank_account_id`** (posting only). |
+| `payment_method_banks` | `payment_method_banks` | the tenant | `id, payment_method_id, bank_account_id, bank_name, sort, is_active, row_version, deleted_at`: the banks each method takes money into, in order, by **name** only, never their ledger accounts (W2-23, D-131). Local schema 15. A bank renamed sends its links again. |
 | `print_profiles` | `print_profiles` | the tenant | `id, name, paper_format, code_type, copies, template_options, is_tenant_default, row_version, deleted_at` |
 | `device` | `devices` | **only the calling device's own row** | `id, code, print_profile_id, status, row_version, deleted_at`. **Never `public_key`** or who enrolled or revoked it. |
 
@@ -157,7 +158,7 @@ What a counter writes to `local_documents` and the `outbox` when a bill is final
 | `customerId`, `walkinPhone` | the customer's party id, or `null` for a walk-in; the walk-in's phone through `normalizePhone`, only without a customer, else `null` (W1-09) |
 | `lines[]` | `lineNo` (1…), `itemId`, `qty`, `listPrice` (null without one), `floorPrice` (null = unknown), `unitPrice`, `lineDiscount` (list amount − amount; negative above list), `billShare` (its part of the bill discount), `lineTotal` (amount − bill share) |
 | `amounts` | `subtotal` (sum of list amounts), `lineDiscountTotal`, `billDiscount`, `rounding`, `taxTotal` (0), `total`. Always `subtotal − lineDiscountTotal − billDiscount + rounding = total` |
-| `payments[]` | `method` (payment method code), `amount`, `cashReceived` and `changeDue` (cash only, else null), `reference` (null when none). Amounts add up to `total` |
+| `payments[]` | `method` (payment method code), `amount`, `cashReceived` and `changeDue` (cash only, else null), `reference` (null when none), and optional `bankAccountId`: the bank it went into, named when the method takes several (W2-23, D-131; absent from a counter from before). Amounts add up to `total`. The server stores the bank named, else the method's first bank; `bank_missing` (several banks, none named) and `bank_not_linked` (a bank the method doesn't take) are recorded but **never sent back in the push result**, which old counters read with the closed list of kinds. A bank that isn't the shop's is `unknown_reference` |
 | `cashDue`, `handoverStatus` | the cash amount (0 without cash); `'pending'` when above 0, else `'not_applicable'` |
 | `overrides[]` | each approval on the bill (POS spec §10, §15): `kind` (`below_list` \| `below_floor` \| `credit_limit` \| `offline_cap`), `lineNo` (null for the bill discount and for credit), `requestedBy`, `approvedBy`, `reason`, `note`, `at`, `values` (a line: `list`, `floor`, `price`; the bill: `billDiscount` and `lines` as `lineNo`, `qty`, `unitPrice`; `credit_limit`: `limit`, `balance`, `unsynced`, `amount`; `offline_cap`: `cap`, `offlineToday`, `amount`) |
 | `credit` | optional, only on a bill with an on-account payment (W1-09): `offline`, `balance`, `balanceAsOf`, `unsynced`, `offlineToday`, what the counter saw when it decided (POS spec §15) |

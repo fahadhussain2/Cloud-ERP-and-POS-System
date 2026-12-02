@@ -5,7 +5,7 @@ import { DomainError } from './errors';
 import { money, sub, type Money } from './money';
 import { can, type Permission, type RoleGrant } from './permissions';
 import { documentNumber } from './sale-document';
-import { MAX_REFERENCE_LENGTH, type PaymentMethodCode } from './tender';
+import { MAX_REFERENCE_LENGTH, needsBankChoice, type PaymentMethodCode } from './tender';
 
 // Customer collections at the desk (CSH-05, PRD W8, cash desk spec, W1-11): a customer pays what they owe, in cash or
 // by any active method with its reference, and gets a printed receipt. A collection is its own document (family R),
@@ -27,6 +27,8 @@ export interface CollectionMethod {
   isCash: boolean;
   requiresReference: boolean;
   isActive: boolean;
+  /** Its active banks in order (W2-23, D-131); absent on a desk that hasn't pulled them. */
+  banks?: readonly string[];
 }
 
 export interface CollectionInput {
@@ -41,6 +43,8 @@ export interface CollectionInput {
   amount: Money;
   reference: string | null;
   note: string | null;
+  /** The bank it was paid into (W2-23); a method with one bank needs none. */
+  bankAccountId?: string | null;
 }
 
 export type CollectionProblem =
@@ -51,6 +55,8 @@ export type CollectionProblem =
   | 'invalid_method'
   | 'amount_not_positive'
   | 'amount_not_rounded'
+  | 'unknown_bank'
+  | 'bank_required'
   | 'reference_required'
   | 'reference_too_long'
   | 'note_too_long';
@@ -65,6 +71,8 @@ export type CollectionCheck =
       balanceAfter: Money;
       /** The part of the amount beyond what was owed. */
       advance: Money;
+      /** The bank it went into (W2-23): the one named, or the method's only bank; absent when neither. */
+      bankAccountId?: string;
     }
   | { ok: false; problem: Exclude<CollectionProblem, 'not_permitted'> }
   | { ok: false; problem: 'not_permitted'; permission: Permission };
@@ -83,6 +91,13 @@ export function checkCollection(input: CollectionInput): CollectionCheck {
     return { ok: false, problem: 'invalid_method' };
   if (amount <= 0) return { ok: false, problem: 'amount_not_positive' };
   if (method.isCash && amount % input.increment !== 0) return { ok: false, problem: 'amount_not_rounded' };
+  const named = input.bankAccountId ?? null;
+  const banks = method.banks;
+  if (named !== null && (method.isCash || (banks !== undefined && !banks.includes(named))))
+    return { ok: false, problem: 'unknown_bank' };
+  if (named === null && banks !== undefined && needsBankChoice({ ...method, banks }))
+    return { ok: false, problem: 'bank_required' };
+  const bank = named ?? (banks?.length === 1 ? banks[0]! : null);
   const reference = trimmedOrNull(input.reference);
   if (method.requiresReference && reference === null) return { ok: false, problem: 'reference_required' };
   if (reference !== null && reference.length > MAX_REFERENCE_LENGTH)
@@ -97,6 +112,7 @@ export function checkCollection(input: CollectionInput): CollectionCheck {
     note,
     balanceAfter: sub(customer.balance, amount),
     advance: amount > owed ? sub(amount, owed) : money(0),
+    ...(bank === null ? {} : { bankAccountId: bank }),
   };
 }
 
@@ -117,6 +133,8 @@ export interface CustomerCollectionDocument {
   customerName: string;
   methodId: string;
   methodCode: PaymentMethodCode;
+  /** The bank it went into (W2-23, D-131); absent from a desk from before, or a method with no bank. */
+  bankAccountId?: string;
   /** The posted figure (positive). */
   amount: Money;
   reference: string | null;
@@ -153,6 +171,7 @@ export function buildCollectionDocument(
     customerName: customer.name,
     methodId: method.id,
     methodCode: method.code,
+    ...(check.bankAccountId === undefined ? {} : { bankAccountId: check.bankAccountId }),
     amount: check.amount,
     reference: check.reference,
     note: check.note,

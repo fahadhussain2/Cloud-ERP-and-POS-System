@@ -40,6 +40,8 @@ const Payment = z.strictObject({
   cashReceived: NonNegativeMoney.nullable(),
   changeDue: NonNegativeMoney.nullable(),
   reference: z.string().min(1).max(40).nullable(),
+  /** The bank it went into, or a refund came from (W2-23, D-131); absent from a counter from before W2-23. */
+  bankAccountId: z.uuid().optional(),
 });
 
 const approvalFields = {
@@ -220,6 +222,8 @@ const ReturnPayment = z.strictObject({
   cashReceived: NonNegativeMoney.nullable(),
   changeDue: NonNegativeMoney.nullable(),
   reference: z.string().min(1).max(40).nullable(),
+  /** The bank it went into, or a refund came from (W2-23, D-131); absent from a counter from before W2-23. */
+  bankAccountId: z.uuid().optional(),
 });
 
 /**
@@ -454,6 +458,8 @@ export const CustomerCollectionV1 = z.strictObject({
   customerName: z.string().min(1),
   methodId: z.uuid(),
   methodCode: PaymentMethod.exclude(['on_account']),
+  /** The bank it went into, or a refund came from (W2-23, D-131); absent from a counter from before W2-23. */
+  bankAccountId: z.uuid().optional(),
   amount: z.int().positive(),
   reference: Reference,
   note: Note,

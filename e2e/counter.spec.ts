@@ -940,3 +940,62 @@ test('a customer added in the back office buys on account at a counter; credit o
   await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
   await expect(billLines(page)).toHaveCount(0);
 });
+
+// W2-23 part B (D-131): the owner gives Bank transfer two Meezan banks after HBL on the Payment methods page; after its
+// next pull the counter asks which bank, key 3 picks the third, the receipt names it, and the money is in that bank.
+test('the owner gives Bank transfer three banks; the salesman picks Meezan 3 by key and the money lands there', async ({
+  page,
+  browser,
+}) => {
+  const p = bo.accounting.paymentMethods;
+  const office = await browser.newContext();
+  const bop = await office.newPage();
+  await signIn(bop, OWNER.username, OWNER_PASSWORD);
+  await menu(bop, bo.nav.paymentMethods);
+  await bop.getByRole('button', { name: `${p.edit} Bank transfer` }).click();
+  const dialog = bop.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: 'Bank: Meezan 1' }).click();
+  await dialog.getByRole('checkbox', { name: 'Bank: Meezan 3' }).click();
+  await dialog.getByRole('button', { name: bo.accounting.new.save }).click();
+  await expect(bop.getByRole('row', { name: /Bank transfer/ })).toContainText(
+    '1. Bank: HBL, 2. Bank: Meezan 1, 3. Bank: Meezan 3',
+  );
+
+  await recordPrints(page);
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await addToBill(page, 'brpd001');
+  const banks = payDialog(page).getByRole('radiogroup', { name: pos.pay.bank });
+  // The banks arrive with the next pull (the nudge makes it seconds).
+  await expect(async () => {
+    await billPanel(page)
+      .getByRole('group', { name: pos.pay.pad })
+      .getByRole('button', { name: 'Bank transfer' })
+      .click();
+    try {
+      await expect(banks).toBeVisible({ timeout: 1000 });
+    } catch (err) {
+      await page.keyboard.press('Escape');
+      throw err;
+    }
+  }).toPass({ timeout: 15_000 });
+  await expect(banks).toBeFocused();
+  await page.keyboard.press('3');
+  await expect(banks.getByRole('radio', { name: /Meezan 3/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(payDialog(page).getByLabel(pos.pay.reference.bank_transfer)).toBeFocused();
+  await page.keyboard.type('TRF-7001');
+  await page.keyboard.press('Enter');
+  await expect(notice(page)).toHaveText(/printed · paid by Bank transfer$/);
+  expect((await printed(page))[0]).toContain('Bank transfer · Bank: Meezan 3 · TRF-7001');
+  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+
+  // Posted to Meezan 3's account: its balance on Bank accounts.
+  await menu(bop, bo.nav.bankAccounts);
+  await expect(async () => {
+    await bop.reload();
+    await expect(bop.getByRole('row', { name: /Bank: Meezan 3/ })).toContainText(/Rs\s?4,500/, {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15_000 });
+  await office.close();
+});

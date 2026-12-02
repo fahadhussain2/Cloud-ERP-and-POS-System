@@ -180,6 +180,8 @@ POS-06, POS-13, POS-15, POS-17, PRD W1 and W3, D-047, D-053. The rules are in `p
 
 **Method popup** (a non-cash button): the amount (the whole total) and one reference field, labelled for the method: *Transfer reference* (bank transfer), *Raast or IBFT ID*, *JazzCash transaction ID*, *Easypaisa transaction ID*, *Card slip number or approval code*. Required when the method `requires_reference`.
 
+**The bank** (W2-23, D-131): a method that takes more than one bank (set on the back office's Payment methods page) shows them above the reference as large numbered buttons in the owner's order, **none chosen**, with the focus on them; keys 1–9 pick one and move to the reference. *Finalize* without one says *Choose the bank*. A method with one bank looks as before (its bank is filled in when the bill is finalized). Split payment gives such a row a bank list; a refund by transfer and the desk's customer collection ask the same way. The receipt prints *Bank transfer · Meezan 3* where the cashier chose the bank.
+
 **Split popup** (`Shift+F9`): one row per active method (cash first) with an amount and, for non-cash, a reference; cash is prefilled with the total; *Cash received* belongs to the cash row. Under the rows: *Rs X still to cover*, *Rs X too much* or *Fully covered*, and the change. Every tender can be paid from here with the keyboard alone (POS-03).
 
 Every popup ends with *Cancel (Esc)* and *Finalize & print (Enter)* (D-053). Esc leaves the bill as it was.

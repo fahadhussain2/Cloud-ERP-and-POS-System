@@ -896,6 +896,111 @@
           "role": "CASH_SHORT_OVER"
         }
       }
+    },
+    {
+      "name": "W2-23: Rs 12,500 by Raast into Meezan 1: Dr that bank / Cr AR",
+      "input": {
+        "collection": {
+          "id": "r-2",
+          "number": "D01-R000002",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "partyId": "cust-ali",
+          "method": "raast",
+          "amount": 1250000,
+          "bankAccountId": "bank-meezan-1"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D01-R000002",
+            "lines": [
+              { "accountId": "1161", "partyId": null, "debit": 1250000, "credit": 0 },
+              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    },
+    {
+      "name": "W2-23: a context recorded before W2-23 has no account for the bank: the method’s, as it was posted",
+      "input": {
+        "collection": {
+          "id": "r-2",
+          "number": "D01-R000002",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "partyId": "cust-ali",
+          "method": "raast",
+          "amount": 1250000,
+          "bankAccountId": "bank-gone"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D01-R000002",
+            "lines": [
+              { "accountId": "1160", "partyId": null, "debit": 1250000, "credit": 0 },
+              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    },
+    {
+      "name": "W2-23: a collection that names no bank (stored before W2-23): the method's account",
+      "input": {
+        "collection": {
+          "id": "r-2",
+          "number": "D01-R000002",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "partyId": "cust-ali",
+          "method": "raast",
+          "amount": 1250000,
+          "bankAccountId": null
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D01-R000002",
+            "lines": [
+              { "accountId": "1160", "partyId": null, "debit": 1250000, "credit": 0 },
+              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
     }
   ]
 }

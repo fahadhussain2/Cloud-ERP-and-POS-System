@@ -218,7 +218,7 @@ describe('running it again', () => {
   });
 });
 
-describe('moving a payment method to another bank (ACC-08, owner answer 1 to W1-08)', () => {
+describe('a payment method’s banks are set in the back office (W2-23, D-131; was owner answer 1 to W1-08)', () => {
   const withRaast = (bankAccount: string | null) =>
     TenantSpec.parse({
       ...deluxSpec,
@@ -231,45 +231,61 @@ describe('moving a payment method to another bank (ACC-08, owner answer 1 to W1-
          WHERE pm.tenant_id = :tenant AND pm.code = 'raast'`,
       )
     )[0]!.bank;
+  const raastLinks = async () =>
+    (
+      await q<{ bank: string }>(
+        `SELECT b.code AS bank FROM erp.payment_method_banks l JOIN erp.payment_methods pm ON pm.id = l.payment_method_id
+         JOIN erp.bank_accounts b ON b.id = l.bank_account_id WHERE l.tenant_id = :tenant AND pm.code = 'raast'
+         ORDER BY l.sort`,
+      )
+    ).map((r) => r.bank);
   const audits = () =>
-    q<{ before: { bank_account_id: string | null }; after: { bank_account_id: string | null } }>(
-      `SELECT before, after FROM erp.audit_log
-       WHERE tenant_id = :tenant AND entity = 'payment_methods' AND action = 'update' ORDER BY at, id`,
+    q(
+      `SELECT 1 FROM erp.audit_log
+       WHERE tenant_id = :tenant AND entity IN ('payment_methods', 'payment_method_banks') AND action = 'update'`,
     );
+  const run = (s: TenantSpec) =>
+    setupTenant(db.ownerUrl, s, { ownerPasswordHash: 'x', mustChangePassword: true });
 
-  it('applies the new bank from the spec, says so, and writes it to the audit log', async () => {
-    const report = await setupTenant(db.ownerUrl, withRaast('soneri'), {
-      ownerPasswordHash: 'x',
-      mustChangePassword: true,
-    });
-    expect(report.updated).toEqual(['payment method raast bank account: hbl → soneri']);
-    expect(report.drift).toEqual([]);
-    expect(await raastBank()).toBe('soneri');
-    expect(await audits()).toHaveLength(1);
-  });
-
-  it('changes nothing when the spec already says so', async () => {
-    const report = await setupTenant(db.ownerUrl, withRaast('soneri'), {
-      ownerPasswordHash: 'x',
-      mustChangePassword: true,
-    });
+  it('no longer moves a method that has its banks: the other bank is reported as drift, nothing changes', async () => {
+    const report = await run(withRaast('soneri'));
     expect(report.updated).toEqual([]);
-    expect(await audits()).toHaveLength(1);
-  });
-
-  it('can take a method off its bank again, which then needs attention', async () => {
-    const report = await setupTenant(db.ownerUrl, withRaast(null), {
-      ownerPasswordHash: 'x',
-      mustChangePassword: true,
-    });
-    expect(report.updated).toEqual(['payment method raast bank account: soneri → none']);
-    expect(report.needsAttention).toEqual(['payment method raast has no account yet']);
-    expect(await raastBank()).toBeNull();
-  });
-
-  it('puts it back on HBL', async () => {
-    await setupTenant(db.ownerUrl, spec, { ownerPasswordHash: 'x', mustChangePassword: true });
+    expect(report.drift).toEqual(['payment method raast bank account: database hbl, spec soneri']);
     expect(await raastBank()).toBe('hbl');
+    expect(await raastLinks()).toEqual(['hbl']);
+    expect(await audits()).toHaveLength(0);
+  });
+
+  it('nor takes it off its bank', async () => {
+    const report = await run(withRaast(null));
+    expect(report.updated).toEqual([]);
+    expect(report.drift).toEqual(['payment method raast bank account: database hbl, spec none']);
+    expect(report.needsAttention).toEqual([]);
+    expect(await raastBank()).toBe('hbl');
+  });
+
+  it('gives a method with no bank yet the spec’s, as its first bank, and says so', async () => {
+    // As before W2-23 (a synced table refuses a delete, so round its triggers).
+    await q('SET session_replication_role = replica');
+    await q(`DELETE FROM erp.payment_method_banks WHERE tenant_id = :tenant AND payment_method_id =
+               (SELECT id FROM erp.payment_methods WHERE tenant_id = :tenant AND code = 'raast')`);
+    await q('SET session_replication_role = origin');
+    await q(
+      `UPDATE erp.payment_methods SET bank_account_id = NULL WHERE tenant_id = :tenant AND code = 'raast'`,
+    );
+    expect((await run(withRaast(null))).needsAttention).toEqual(['payment method raast has no account yet']);
+    const report = await run(withRaast('soneri'));
+    expect(report.updated).toEqual(['payment method raast bank account: none → soneri']);
+    expect(report.needsAttention).toEqual([]);
+    expect(await raastBank()).toBe('soneri');
+    expect(await raastLinks()).toEqual(['soneri']);
+  });
+
+  it('the Delux spec again: drift only, the back office’s choice stays', async () => {
+    const report = await run(spec);
+    expect(report.updated).toEqual([]);
+    expect(report.drift).toEqual(['payment method raast bank account: database soneri, spec hbl']);
+    expect(await raastBank()).toBe('soneri');
   });
 });
 

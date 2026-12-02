@@ -25,7 +25,8 @@ const ROLES: Partial<Record<PostingRole, string>> = {
   CASH_SHORT_OVER: '6500',
 };
 const METHODS: Partial<Record<PaymentMethodCode, string | null>> = { cash: null, raast: '1160' };
-const TARGETS: Record<string, string> = { 'cat-tea': '6310', 'bank-soneri': '1150' };
+// A collection's bank (W2-23, D-131) is looked up like a deposit's.
+const TARGETS: Record<string, string> = { 'cat-tea': '6310', 'bank-soneri': '1150', 'bank-meezan-1': '1161' };
 
 interface Input {
   collection?: PostingCollection;

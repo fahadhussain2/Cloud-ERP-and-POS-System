@@ -585,6 +585,12 @@ export function CounterScreen({
         items,
         sellerName: nameOf(document.sellerId),
         methodNames: Object.fromEntries((using?.methods ?? []).map((x) => [x.code, x.name])),
+        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
+        bankNames: Object.fromEntries(
+          (using?.methods ?? [])
+            .filter((x) => x.bankOptions.length > 1)
+            .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
+        ),
         money,
         timeZone: using?.timeZone ?? tenantZone(),
         reprint,

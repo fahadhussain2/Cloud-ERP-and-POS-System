@@ -26,6 +26,12 @@ const METHODS: Partial<Record<PaymentMethodCode, string | null>> = {
   card: '1180',
   on_account: null,
 };
+// The banks a payment names (W2-23, D-131): Meezan 1–3 by their ids, to their own accounts.
+const TARGETS: Record<string, string> = {
+  'bank-meezan-1': '1161',
+  'bank-meezan-2': '1162',
+  'bank-meezan-3': '1163',
+};
 
 interface Input {
   sale: PostingSale;
@@ -42,7 +48,7 @@ function contextOf(o: Input['context'] = {}): PostingContext {
   const roles = { ...ROLES };
   for (const r of o.withoutRoles ?? []) delete roles[r];
   return {
-    accounts: { roles, methods: { ...METHODS, ...o.methods } },
+    accounts: { roles, methods: { ...METHODS, ...o.methods }, targets: TARGETS },
     lockDate: o.lockDate ?? null,
     customer: o.customer ?? null,
   };

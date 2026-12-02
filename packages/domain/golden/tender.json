@@ -1,5 +1,5 @@
 {
-  "description": "Which tenders are valid (POS spec §12, POS-06, PRD W1, W3): the first problem found, or null. The methods are Delux's (cash; bank transfer, Raast, JazzCash, Easypaisa and card need a reference; on account), the increment Rs 1 unless a case says otherwise.",
+  "description": "Which tenders are valid (POS spec §12, POS-06, PRD W1, W3): the first problem found, or null. The methods are Delux's (cash; bank transfer, Raast, JazzCash, Easypaisa and card need a reference; on account), the increment Rs 1 unless a case says otherwise. With banked, the methods carry their banks (testing/methods.ts BANKED_METHODS, W2-23, D-131): after amount_not_rounded, unknown_bank (a row names a bank its method does not take) then bank_required (a method with several banks and none named); without, as the server checks, banks are not looked at.",
   "cases": [
     {
       "name": "exact cash, nothing typed",
@@ -287,6 +287,182 @@
         }
       },
       "error": "invalid_increment"
+    },
+    {
+      "name": "W2-23: bank transfer with several banks and none chosen",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "bank_transfer", "amount": 432000, "reference": "TRF-77" }],
+          "cashReceived": null
+        }
+      },
+      "expected": "bank_required"
+    },
+    {
+      "name": "W2-23: bank transfer into Meezan 3, one of its banks",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 432000,
+              "reference": "TRF-77",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b3"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-23: bank transfer into a bank the method does not take",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 432000,
+              "reference": "TRF-77",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b5"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": "unknown_bank"
+    },
+    {
+      "name": "W2-23: the bank is asked before the reference",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "raast", "amount": 432000, "reference": null }],
+          "cashReceived": null
+        }
+      },
+      "expected": "bank_required"
+    },
+    {
+      "name": "W2-23: JazzCash has one bank, so naming none is fine",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "jazzcash", "amount": 432000, "reference": "JZ-1" }],
+          "cashReceived": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-23: Easypaisa has no bank linked; naming one is refused",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "easypaisa",
+              "amount": 432000,
+              "reference": "EP-1",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": "unknown_bank"
+    },
+    {
+      "name": "W2-23: a cash row naming a bank",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 432000,
+              "reference": null,
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": "unknown_bank"
+    },
+    {
+      "name": "W2-23: split cash, bank transfer into Meezan 1 and Raast into Meezan 2",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            { "method": "cash", "amount": 32000, "reference": null },
+            {
+              "method": "bank_transfer",
+              "amount": 200000,
+              "reference": "TRF-1",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            },
+            {
+              "method": "raast",
+              "amount": 200000,
+              "reference": "RST-2",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-23: split where the Raast row names no bank",
+      "input": {
+        "total": 432000,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 232000,
+              "reference": "TRF-1",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            },
+            { "method": "raast", "amount": 200000, "reference": "RST-2" }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": "bank_required"
+    },
+    {
+      "name": "W2-23: the server checks a tender without the banks, so any bank passes here",
+      "input": {
+        "total": 432000,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 432000,
+              "reference": "TRF-77",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b9"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": null
     }
   ]
 }

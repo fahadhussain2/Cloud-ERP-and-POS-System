@@ -587,8 +587,11 @@ export function deskCustomer(db: SqlDb, partyId: string, nowMs = Date.now()): De
 }
 
 export interface DeskLookups {
-  /** Active methods a customer can pay by: not on account. */
-  methods: (CollectionMethod & { name: string })[];
+  /**
+   * Active methods a customer can pay by: not on account. `bankOptions`: its banks with their names, in order
+   * (W2-23, D-131); the cashier chooses when there are several.
+   */
+  methods: (CollectionMethod & { name: string; bankOptions?: { id: string; name: string }[] })[];
   categories: MovementCategory[];
   suppliers: (MovementSupplier & { balance: Money })[];
   /** Banks a deposit can go to. */
@@ -598,6 +601,14 @@ export interface DeskLookups {
 
 /** What the collection and cash-out dialogs offer (sync spec §3: the desk's own datasets). */
 export function deskLookups(db: SqlDb): DeskLookups {
+  const links = db.selectObjects(
+    `SELECT payment_method_id, bank_account_id, bank_name FROM payment_method_banks
+     WHERE is_active = 1 AND deleted_at IS NULL ORDER BY sort, bank_name`,
+  );
+  const bankOptions = (methodId: string) =>
+    links
+      .filter((l) => String(l['payment_method_id']) === methodId)
+      .map((l) => ({ id: String(l['bank_account_id']), name: String(l['bank_name']) }));
   return {
     methods: db
       .selectObjects(
@@ -611,7 +622,11 @@ export function deskLookups(db: SqlDb): DeskLookups {
         isCash: Number(r['is_cash']) === 1,
         requiresReference: Number(r['requires_reference']) === 1,
         isActive: true,
-      })),
+      }))
+      .map((m) => {
+        const options = bankOptions(m.id);
+        return { ...m, banks: options.map((b) => b.id), bankOptions: options };
+      }),
     categories: db
       .selectObjects('SELECT id, name FROM expense_categories WHERE is_active = 1 ORDER BY name')
       .map((r) => ({ id: String(r['id']), name: String(r['name']), isActive: true })),
@@ -649,6 +664,8 @@ export interface CollectionRequest extends DeskRequest {
   amount: Money;
   reference: string | null;
   note: string | null;
+  /** The bank it went into (W2-23), chosen when the method takes several. */
+  bankAccountId?: string | null;
 }
 
 /** Records a customer's payment (CSH-05): refused with the check's problem as a DomainError. */
@@ -667,6 +684,7 @@ export function receiveCollection(db: SqlDb, req: CollectionRequest): CustomerCo
       amount: req.amount,
       reference: req.reference,
       note: req.note,
+      bankAccountId: req.bankAccountId ?? null,
       context: contextOf(r, nextDeskSeq(db, 'R'), req),
     });
     store(db, doc, 'collection');

@@ -1130,10 +1130,46 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   });
   describe('paying and printing (W1-06, POS spec §12–§13)', () => {
     const METHODS: PaymentMethodRow[] = [
-      { id: 'pm1', code: 'cash', name: 'Cash', isCash: true, requiresReference: false, sort: 1 },
-      { id: 'pm3', code: 'raast', name: 'Raast', isCash: false, requiresReference: true, sort: 3 },
-      { id: 'pm4', code: 'jazzcash', name: 'JazzCash', isCash: false, requiresReference: true, sort: 4 },
-      { id: 'pm7', code: 'on_account', name: 'On account', isCash: false, requiresReference: false, sort: 7 },
+      {
+        id: 'pm1',
+        code: 'cash',
+        name: 'Cash',
+        isCash: true,
+        requiresReference: false,
+        sort: 1,
+        banks: [],
+        bankOptions: [],
+      },
+      {
+        id: 'pm3',
+        code: 'raast',
+        name: 'Raast',
+        isCash: false,
+        requiresReference: true,
+        sort: 3,
+        banks: [],
+        bankOptions: [],
+      },
+      {
+        id: 'pm4',
+        code: 'jazzcash',
+        name: 'JazzCash',
+        isCash: false,
+        requiresReference: true,
+        sort: 4,
+        banks: [],
+        bankOptions: [],
+      },
+      {
+        id: 'pm7',
+        code: 'on_account',
+        name: 'On account',
+        isCash: false,
+        requiresReference: false,
+        sort: 7,
+        banks: [],
+        bankOptions: [],
+      },
     ];
     const SETTINGS: CheckoutSettings = {
       increment: 100 as Money,
