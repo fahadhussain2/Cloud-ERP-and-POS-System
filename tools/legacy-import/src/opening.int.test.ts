@@ -294,6 +294,29 @@ describe('an opening from a staged dump', () => {
     expect(await q('SELECT 1 FROM erp.opening_balances')).toEqual([]);
   });
 
+  // W2-23 (D-131): a bank customer's balance is not a receivable; it is carried in the bank's statement figure, and
+  // the customers and the bank customers together still equal the legacy Customer Outstanding.
+  it('leaves a bank customer out of the customers and lists it on its own line', async () => {
+    const r = await importOpening(
+      options({
+        write: false,
+        mapping: parseMapping({ ...mappingFile, bankPartners: ['0150'] }),
+        legacyTotals: { customerOutstanding: '4800.00' },
+      }),
+    );
+    expect(r.totals).toMatchObject({
+      customers: 1,
+      customerTotal: -20000,
+      bankCustomers: 1,
+      bankCustomerTotal: 500000,
+    });
+    expect(r.detail.bankParties).toEqual([{ role: 'customer', code: '0150', amount: 500000 }]);
+    expect(r.checks).toContainEqual(
+      expect.objectContaining({ check: 'Customers = legacy Customer Outstanding', status: 'pass' }),
+    );
+    expect(await q('SELECT 1 FROM erp.opening_balances')).toEqual([]);
+  });
+
   it('writes a draft: stock in Shop at the legacy cost, the customers and the supplier', async () => {
     draft = await importOpening(options());
     expect(draft.status).toBe('draft');
@@ -309,6 +332,8 @@ describe('an opening from a staged dump', () => {
       customerTotal: 500000 - 20000,
       suppliers: 1,
       supplierTotal: 1200000,
+      bankCustomers: 0,
+      bankCustomerTotal: 0,
     });
     expect(draft.detail.negative).toEqual([{ code: 'BBCD001', qty: -3000 }]);
     expect(draft.detail.zeroWithSales).toEqual([{ code: 'ABEA002', sold: 1 }]);
@@ -440,6 +465,7 @@ describe('an opening from a staged dump', () => {
         'cost-compare.csv',
         'summary.json',
         join('parties', 'top-customers.csv'),
+        join('parties', 'bank-customers.csv'),
       ]),
     );
     const summary = await readFile(join(outDir, 'reports', 'opening', 'summary.json'), 'utf8');

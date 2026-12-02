@@ -15,6 +15,26 @@ describe('the mapping file', () => {
     expect(() => parseMapping(real)).not.toThrow();
   });
 
+  // W2-23 (D-131): the three Meezan accounts are banks of their own, and the legacy "bank customers" aren't customers.
+  it('maps the Meezan accounts to their own banks and lists the bank customers', () => {
+    const real = parseMapping(
+      JSON.parse(readFileSync(join(import.meta.dirname, '../../mapping/delux.json'), 'utf8')),
+    );
+    expect(real.accounts.template.get('10-04-0001')).toBe('1150');
+    expect(real.accounts.template.get('10-04-0002')).toBe('1161');
+    expect(real.accounts.template.get('10-04-0003')).toBe('1162');
+    expect(real.accounts.template.get('10-04-0004')).toBe('1163');
+    expect([...real.bankPartners].sort()).toEqual(['0245', '0358', '0364', '0371']);
+    // Each one is a bank in the shop's spec, so the import finds its account.
+    const spec = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../../../infra/db/tenants/delux.json'), 'utf8'),
+    ) as { bankAccounts: { name: string; kind: string; accountCode: string }[] };
+    const banks = new Map(spec.bankAccounts.map((b) => [b.accountCode, b]));
+    for (const code of ['1150', '1161', '1162', '1163']) expect(banks.get(code)?.kind).toBe('bank');
+    expect(parseMapping(mappingFile).bankPartners.size).toBe(0);
+    expect(parseMapping({ ...mappingFile, bankPartners: [' 0358 '] }).bankPartners.has('0358')).toBe(true);
+  });
+
   it('upper-cases its keys, so lookups ignore case', () => {
     const m = parseMapping({ ...mappingFile, countryBrands: { 'made in uae': 'United Arab Emirates' } });
     expect(m.countryBrands.get('MADE IN UAE')).toBe('United Arab Emirates');
