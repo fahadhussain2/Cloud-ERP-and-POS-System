@@ -201,6 +201,17 @@ The owner accepted every recommendation (2026-12-03).
 - **The value is `cost.value`**, inside `cost`, which only comes with `cost.view`.
 - **The back office's `catalogRefusal`** reads the new `{ code, at }` problems, so today's new-item screen keeps working until Part B. That is the only back-office change in Part A.
 
+**Part B (the screens):**
+
+- **Two files.** `catalog/ItemPage.tsx` is the page; `catalog/ItemForm.tsx` holds the one form for Edit (`#/catalog/items/<id>/edit`) and New item. The old `ItemScreen.tsx` and `NewItemScreen.tsx` are gone.
+- **The form checks before it sends**, with the same `itemSaveCheck` the API runs. Each problem shows at its field, and the cursor goes to the first one. A stale save, or a problem with no field, shows in a toast and keeps what was typed.
+- **Prices go only when they changed and the person may price.** A manager's save sends none (D-136's trade-off).
+- **New item's first number row is the item's code**, shown as typed and locked. The form doesn't send it; the server adds it, as before. A problem with it shows at the code. The item's own floor is set on Edit only; a new item's floor comes from cost or Retail until then.
+- **Leaving with unsaved changes:** a link or Cancel asks *Discard your changes?*. Closing or reloading the tab gets the browser's own leave prompt.
+- **+ Add** in the brand, origin and make lists, for whoever may edit items.
+- **Removed:** the four part routes (`PATCH /catalog/items/:id`, `PUT …/identifiers`, `…/vehicles`, `…/prices`), their contracts, and the words only the old screens used. Their integration tests now go through the one Save, and a test checks the routes answer 404.
+- **The e2e flow is `e2e/items.spec.ts`**, not `catalog.spec.ts`: it needs the owner's own password, which `counter.spec` sets, and the flows run in name order. `counter.spec`'s price change and new item now go through Edit and the new form.
+
 ## Decision
 
 [D-136](../../../06-DECISION-LOG.md) (accepted with this plan).

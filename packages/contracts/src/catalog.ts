@@ -62,27 +62,12 @@ export const CreateItemRequest = z
   .required({ code: true, name: true, categoryId: true, unitId: true });
 export type CreateItemRequest = z.infer<typeof CreateItemRequest>;
 
-/** The details of an item; the code never changes, so it is refused here (a strict object). */
-export const UpdateItemRequest = z
-  .strictObject({ rowVersion: RowVersion, ...ItemFields })
-  .partial()
-  .required({ rowVersion: true });
-export type UpdateItemRequest = z.infer<typeof UpdateItemRequest>;
-
-export const SetIdentifiersRequest = z.strictObject({ rowVersion: RowVersion, identifiers: Identifiers });
-export type SetIdentifiersRequest = z.infer<typeof SetIdentifiersRequest>;
-
-export const SetVehiclesRequest = z.strictObject({ rowVersion: RowVersion, vehicles: Vehicles });
-export type SetVehiclesRequest = z.infer<typeof SetVehiclesRequest>;
-
 const Prices = {
   tiers: z.record(z.string(), Paisa),
   floor: Paisa,
   reason: z.string().max(40).nullable().optional(),
   note: z.string().max(200).nullable().optional(),
 };
-export const SetPricesRequest = z.strictObject({ rowVersion: RowVersion, ...Prices });
-export type SetPricesRequest = z.infer<typeof SetPricesRequest>;
 
 /**
  * The whole item in one Save, one transaction (W2-24, D-136): every detail but the code and the status, the

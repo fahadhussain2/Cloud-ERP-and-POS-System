@@ -11,11 +11,11 @@ import { DocumentScreen } from './accounting/MoneyScreen';
 import { PeriodsScreen } from './accounting/PeriodsScreen';
 import { VoucherScreen } from './accounting/VoucherScreen';
 import { CategoriesScreen } from './catalog/CategoriesScreen';
-import { ItemScreen } from './catalog/ItemScreen';
+import { ItemEditScreen, NewItemScreen } from './catalog/ItemForm';
+import { ItemPage } from './catalog/ItemPage';
 import { ItemsScreen } from './catalog/ItemsScreen';
 import { DashboardScreen } from './dashboard/DashboardScreen';
 import { LabelsScreen } from './catalog/LabelsScreen';
-import { NewItemScreen } from './catalog/NewItemScreen';
 import { AdjustmentScreen, AdjustmentsScreen } from './inventory/AdjustmentScreen';
 import { StockCardScreen, StockSettingsScreen, TransferNeededScreen } from './inventory/StockScreens';
 import { TransferScreen, TransfersScreen } from './inventory/TransferScreen';
@@ -270,7 +270,9 @@ export function App({ api }: { api: Api }) {
           ) : shown.screen === 'items' ? (
             <ItemsScreen api={api} />
           ) : shown.screen === 'item' ? (
-            <ItemScreen key={shown.id} api={api} id={shown.id} />
+            <ItemPage key={shown.id} api={api} id={shown.id} />
+          ) : shown.screen === 'itemEdit' ? (
+            <ItemEditScreen key={shown.id} api={api} id={shown.id} />
           ) : shown.screen === 'newItem' ? (
             <NewItemScreen api={api} />
           ) : shown.screen === 'categories' ? (
