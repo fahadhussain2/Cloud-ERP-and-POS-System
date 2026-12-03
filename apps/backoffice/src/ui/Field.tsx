@@ -8,6 +8,9 @@ import { useId, type ComponentProps, type ReactNode } from 'react';
 /** The label of a kit field, for a group or a control that isn't a text box. */
 export const FIELD_LABEL = 'text-[13px] font-semibold text-ink';
 
+/** A field the form needs (W2-24): a star after its label, drawn by CSS, so it is no part of the label's words. */
+export const REQUIRED = "after:ms-0.5 after:text-bad after:content-['*']";
+
 /** The box of a kit field, for a native control that needs the same look. In dark mode a faint fill of its own, so a
  * box stands out on its panel (owner, 2026-11-28): set here, not left to the shared Input, so the controls drawn as a
  * field (the item field, a dropdown) have it too. */

@@ -66,6 +66,12 @@ export async function pick(scope: Page | Locator, label: string, text: string): 
   await box.press('Enter');
 }
 
+/**
+ * A form field's name, whole: a needed field's label ends in its star ("Code*", W2-24). A plain `getByLabel('Code')`
+ * would also find "Barcodes and part numbers".
+ */
+export const field = (label: string): RegExp => new RegExp(`^${label}\\*?$`);
+
 /** The account's button at the foot of the side menu, whoever is signed in. */
 export const account = (page: Page) =>
   page.getByRole('button', { name: new RegExp(`^${bo.nav.account.replace('{{name}}', '')}`) });

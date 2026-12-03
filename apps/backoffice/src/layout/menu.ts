@@ -119,7 +119,7 @@ export const MENU: readonly MenuGroup[] = [
         key: 'items',
         href: href.items,
         needs: ['cat.item.edit', 'cat.price.edit'],
-        screens: ['items', 'item', 'newItem'],
+        screens: ['items', 'item', 'itemEdit', 'newItem'],
       },
       {
         key: 'categories',

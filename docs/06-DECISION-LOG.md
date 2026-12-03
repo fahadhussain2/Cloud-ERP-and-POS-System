@@ -1401,3 +1401,8 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - The reason for a save per part went away once problems show at their field (owner answer 6 to W2-12).
 - **Trade-off:** a manager's save sends no prices, and a price refusal holds the whole save until it is fixed.
 - **Status:** Accepted (owner, 2026-12-03, questions 1–3 as recommended). Supersedes W1-15's save per part and the status field in the item form (D-104). [Plan](modules/catalog/plans/W2-24-item-pages.md).
+- **As built (2026-12-03):**
+  - **Part A, the API:** one check, `itemSaveCheck` in `packages/domain`; `code_taken` and `barcode_taken` are placed problems in the same 400 answer; a save never fails on the item's code.
+  - **Part B, the screens:** the form runs the same check before it sends; prices go only when changed and allowed; closing the tab with unsaved changes gets the browser's leave prompt.
+  - **Removed:** the four part routes and their contracts.
+  - [Plan, as built](modules/catalog/plans/W2-24-item-pages.md#as-built).

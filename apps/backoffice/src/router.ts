@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Screen addresses in the hash (W1-04 plan): a reload or the back button keeps your place, and the back-office host
 // needs no server change. A dozen screens don't need a router library.
@@ -53,6 +53,8 @@ export type Route =
   | { screen: 'bill'; number: string }
   | { screen: 'items' }
   | { screen: 'item'; id: string }
+  /** The item's edit page (W2-24): every field, one Save. */
+  | { screen: 'itemEdit'; id: string }
   | { screen: 'newItem' }
   | { screen: 'categories' }
   | { screen: 'labels'; source: { receipt: string } | { items: string[] } | null }
@@ -135,6 +137,7 @@ export const href = {
   trace: (number?: string) => (number ? `#/support/trace/${encodeURIComponent(number)}` : '#/support/trace'),
   items: '#/catalog',
   item: (id: string) => `#/catalog/items/${encodeURIComponent(id)}`,
+  itemEdit: (id: string) => `#/catalog/items/${encodeURIComponent(id)}/edit`,
   newItem: '#/catalog/new',
   categories: '#/catalog/categories',
   labels: '#/catalog/labels',
@@ -257,7 +260,9 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'support' && parts[1] === 'trace')
     return { screen: 'trace', number: parts[2] ? decodeURIComponent(parts[2]) : null };
   if (parts[0] === 'catalog' && parts[1] === 'items' && parts[2])
-    return { screen: 'item', id: decodeURIComponent(parts[2]) };
+    return parts[3] === 'edit'
+      ? { screen: 'itemEdit', id: decodeURIComponent(parts[2]) }
+      : { screen: 'item', id: decodeURIComponent(parts[2]) };
   if (parts[0] === 'catalog' && parts[1] === 'new') return { screen: 'newItem' };
   if (parts[0] === 'catalog' && parts[1] === 'categories') return { screen: 'categories' };
   if (parts[0] === 'catalog' && parts[1] === 'labels') {
@@ -325,15 +330,70 @@ export function parseHash(hash: string): Route {
   return { screen: 'home' };
 }
 
-/** The current screen, following the address. */
+// A form with unsaved changes holds the page (W2-24, question 1): going to another address asks first. The address
+// is put back at once (the browser has no way to refuse a hash change) and the form asks; Discard goes on.
+let holding: ((to: string) => boolean) | null = null;
+
+/** The current screen, following the address; held while a form has unsaved changes. */
 export function useRoute(): Route {
   const [hash, setHash] = useState(() => window.location.hash);
+  const shown = useRef(hash);
   useEffect(() => {
-    const follow = () => setHash(window.location.hash);
+    const follow = () => {
+      const to = window.location.hash;
+      if (to !== shown.current && holding?.(to)) {
+        const { pathname, search } = window.location;
+        window.history.replaceState(window.history.state, '', `${pathname}${search}${shown.current}`);
+        return;
+      }
+      shown.current = to;
+      setHash(to);
+    };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
   return parseHash(hash);
+}
+
+/**
+ * For a form (W2-24): while `dirty`, leaving asks first — another address (a link, the menu, Back) opens the
+ * question with `asking` = where to; closing the tab gets the browser's own question. `leave(to)` goes without asking
+ * (after a save, or Discard); `ask(to)` asks first when there are changes (Cancel).
+ */
+export function useLeaveGuard(dirty: boolean) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const state = useRef({ dirty, leaving: false });
+  useLayoutEffect(() => {
+    state.current.dirty = dirty;
+  }, [dirty]);
+  useEffect(() => {
+    const hold = (to: string) => {
+      if (!state.current.dirty || state.current.leaving) return false;
+      setAsking(to);
+      return true;
+    };
+    holding = hold;
+    return () => {
+      if (holding === hold) holding = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  const leave = (to: string) => {
+    state.current.leaving = true;
+    setAsking(null);
+    window.location.hash = to;
+  };
+  return {
+    asking,
+    stay: () => setAsking(null),
+    leave,
+    ask: (to: string) => (state.current.dirty ? setAsking(to) : leave(to)),
+  };
 }
 
 /** Goes to another screen (the address changes, the route follows), with a refusal for it to show when it opens. */

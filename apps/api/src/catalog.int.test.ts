@@ -83,6 +83,32 @@ type Detail = {
 };
 const detail = async (id: string, who = 'owner') =>
   (await send('GET', `/api/catalog/items/${id}`, who)).json<Detail>();
+const full = async (id: string) =>
+  (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>();
+/** The save the form sends for the item as it is. */
+const asIs = (d: ItemDetail) => {
+  const { item: i } = d;
+  return {
+    rowVersion: i.rowVersion,
+    details: {
+      name: i.name,
+      categoryId: i.categoryId,
+      unitId: i.unitId,
+      brandId: i.brandId,
+      originId: i.originId,
+      variant: i.variant,
+      spec: i.spec,
+      binLocation: i.binLocation,
+      defaultSupplierId: i.defaultSupplierId,
+      minQty: i.minQty,
+      maxQty: i.maxQty,
+      excludeFromReorder: i.excludeFromReorder,
+    },
+    identifiers: d.identifiers.map(({ kind, value }) => ({ kind, value })),
+    vehicles: d.vehicles,
+  };
+};
+const save = (id: string, who: string, body: unknown) => send('PUT', `/api/catalog/items/${id}`, who, body);
 const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await admin.query<T>(sql, params)).rows;
 
@@ -230,75 +256,83 @@ describe('an item', () => {
     expect((await detail(items['ABEA001']!, 'maria')).cost).toBeUndefined();
   });
 
+  // The checks of the part routes (W1-15), on the one Save that replaced them (W2-24, D-136).
   it('saves its details, upper-casing nothing but the code, and refuses a stale row version', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'maria', {
-      rowVersion: d.item.rowVersion,
-      name: 'Adjuster bearing Every 20mm',
-      binLocation: 'R3-07',
-      minQty: 2000,
-      maxQty: 10000,
-      status: 'active',
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
+      details: {
+        ...asIs(d).details,
+        name: 'Adjuster bearing Every 20mm',
+        binLocation: 'R3-07',
+        minQty: 2000,
+        maxQty: 10000,
+      },
     });
     expect(res.statusCode).toBe(200);
     const after = await detail(items['ABEA002']!);
     expect(after.item).toMatchObject({ name: 'Adjuster bearing Every 20mm', binLocation: 'R3-07' });
     // The same row version again: someone saved in between.
-    const stale = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      name: 'Something else',
+    const stale = await save(items['ABEA002']!, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: 'Something else' },
     });
     expect(stale.statusCode).toBe(409);
     expect(stale.json()).toMatchObject({ error: 'stale', by: 'Maria' });
   });
 
   it('refuses details that break the rules, with the problems', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      name: ' ',
-      minQty: 1500,
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: ' ', minQty: 1500 },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'invalid', problems: ['name_required', 'qty_fraction'] });
+    expect(res.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'name_required', at: 'details.name' },
+        { code: 'qty_fraction', at: 'details.minQty' },
+      ],
+    });
   });
 
   it('never changes its code', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      code: 'ABEA099',
-    });
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'owner', { ...asIs(d), code: 'ABEA099' });
     expect(res.statusCode).toBe(400);
     expect((await detail(items['ABEA002']!)).item.code).toBe('ABEA002');
   });
 
   it('replaces its codes and vehicle tags; a barcode used by another item is refused', async () => {
-    let d = await detail(items['ABEA002']!);
-    const ok = await send('PUT', `/api/catalog/items/${items['ABEA002']}/identifiers`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    let d = await full(items['ABEA002']!);
+    const ok = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       identifiers: [
         { kind: 'barcode', value: 'ABEA002' },
         { kind: 'oem', value: '17540-63R30' },
       ],
     });
     expect(ok.statusCode).toBe(200);
-    d = await detail(items['ABEA002']!);
+    d = await full(items['ABEA002']!);
     expect(d.identifiers.map((i) => `${i.kind}:${i.value}`).sort()).toEqual([
       'barcode:ABEA002',
       'oem:17540-63R30',
     ]);
-    const taken = await send('PUT', `/api/catalog/items/${items['ABEA002']}/identifiers`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    const taken = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       identifiers: [
         { kind: 'barcode', value: 'ABEA002' },
         { kind: 'barcode', value: 'abea-001' },
       ],
     });
-    expect(taken.statusCode).toBe(409);
-    expect(taken.json()).toMatchObject({ error: 'barcode_taken', code: 'ABEA001' });
-    const vehicles = await send('PUT', `/api/catalog/items/${items['ABEA002']}/vehicles`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    expect(taken.statusCode).toBe(400);
+    expect(taken.json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'barcode_taken', at: 'identifiers.1', item: 'ABEA001' }],
+    });
+    const vehicles = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       vehicles: [{ makeId: null, model: 'EVERY', yearFrom: 2005, yearTo: null, note: null }],
     });
     expect(vehicles.statusCode).toBe(200);
@@ -306,47 +340,64 @@ describe('an item', () => {
       expect.objectContaining({ model: 'EVERY', yearFrom: 2005, yearTo: null }),
     ]);
   });
+
+  it('the part routes are gone: everything goes through the one Save (W2-24)', async () => {
+    const d = await full(items['ABEA002']!);
+    for (const [method, path] of [
+      ['PATCH', ''],
+      ['PUT', '/identifiers'],
+      ['PUT', '/vehicles'],
+      ['PUT', '/prices'],
+    ] as const) {
+      const res = await send(method, `/api/catalog/items/${items['ABEA002']}${path}`, 'owner', {
+        rowVersion: d.item.rowVersion,
+      });
+      expect(res.statusCode).toBe(404);
+    }
+  });
 });
 
 describe('prices (only the owner, owner answer 3)', () => {
   it('a manager may not change prices', async () => {
-    const d = await detail(items['ABEA001']!);
-    const res = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'maria', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 },
-      floor: null,
+    const d = await full(items['ABEA001']!);
+    const res = await save(items['ABEA001']!, 'maria', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 }, floor: null },
     });
     expect(res.statusCode).toBe(403);
   });
 
   it('the owner changes them; each changed price is kept in the history with who and why', async () => {
-    let d = await detail(items['ABEA001']!);
-    const up = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 },
-      floor: null,
+    let d = await full(items['ABEA001']!);
+    const up = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 }, floor: null },
     });
     expect(up.statusCode).toBe(200);
-    d = await detail(items['ABEA001']!);
-    const down = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
-      floor: 330000,
+    d = await full(items['ABEA001']!);
+    const down = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 }, floor: 330000 },
     });
     expect(down.statusCode).toBe(400);
-    expect(down.json()).toMatchObject({ error: 'invalid', problems: ['reason_required'] });
-    const withReason = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
-      floor: 330000,
-      reason: 'market_price',
+    expect(down.json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'reason_required', at: 'prices.reason' }],
+    });
+    const withReason = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: {
+        tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
+        floor: 330000,
+        reason: 'market_price',
+      },
     });
     expect(withReason.statusCode).toBe(200);
-    d = await detail(items['ABEA001']!);
-    expect(d.prices).toEqual({ RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 });
-    expect(d.floor).toEqual({ own: 330000, fromCost: 315000, effective: 330000, source: 'item' });
+    const after = await detail(items['ABEA001']!);
+    expect(after.prices).toEqual({ RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 });
+    expect(after.floor).toEqual({ own: 330000, fromCost: 315000, effective: 330000, source: 'item' });
     // Newest first.
-    expect(d.history).toEqual([
+    expect(after.history).toEqual([
       expect.objectContaining({
         target: 'floor',
         old: null,
@@ -490,32 +541,6 @@ describe('the whole item in one Save (W2-24, D-136)', () => {
     expect(res.statusCode).toBe(201);
     return res.json<{ id: string }>().id;
   };
-  const full = async (id: string) =>
-    (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>();
-  /** The save the form sends for the item as it is. */
-  const asIs = (d: ItemDetail) => {
-    const { item: i } = d;
-    return {
-      rowVersion: i.rowVersion,
-      details: {
-        name: i.name,
-        categoryId: i.categoryId,
-        unitId: i.unitId,
-        brandId: i.brandId,
-        originId: i.originId,
-        variant: i.variant,
-        spec: i.spec,
-        binLocation: i.binLocation,
-        defaultSupplierId: i.defaultSupplierId,
-        minQty: i.minQty,
-        maxQty: i.maxQty,
-        excludeFromReorder: i.excludeFromReorder,
-      },
-      identifiers: d.identifiers.map(({ kind, value }) => ({ kind, value })),
-      vehicles: d.vehicles,
-    };
-  };
-  const save = (id: string, who: string, body: unknown) => send('PUT', `/api/catalog/items/${id}`, who, body);
 
   it('changes the details, numbers, vehicles and prices together, with one new row version and a history row per changed price', async () => {
     const id = await newItem();

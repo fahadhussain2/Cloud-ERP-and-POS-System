@@ -37,20 +37,16 @@ const rowOf = (at: string) => {
 export function catalogRefusal(t: TFunction, exists: (key: string) => boolean, body: unknown): string {
   const b = body as {
     error?: string;
-    problems?: (
-      | string
-      | { problem: string; row: number | null }
-      // W2-24: each problem at its place; `code_taken` and `barcode_taken` (with the item that has it) too.
-      | { code: string; at: string; item?: string }
-    )[];
+    // W2-24: each problem at its place; `code_taken` and `barcode_taken` (with the item that has it) too.
+    problems?: (string | { code: string; at: string; item?: string })[];
     by?: string;
     code?: string;
   } | null;
   if (b?.error === 'invalid' && b.problems?.length)
     return b.problems
       .map((p) => {
-        const code = typeof p === 'string' ? p : 'problem' in p ? p.problem : p.code;
-        const at = typeof p === 'string' ? null : 'problem' in p ? p.row : rowOf(p.at);
+        const code = typeof p === 'string' ? p : p.code;
+        const at = typeof p === 'string' ? null : rowOf(p.at);
         const row = at === null ? null : at + 1;
         const item = typeof p === 'object' && 'item' in p ? p.item : undefined;
         const text = exists(`catalog.problems.${code}`)
