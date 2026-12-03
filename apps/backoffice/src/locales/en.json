@@ -133,7 +133,8 @@
     "userActivity": "User activity",
     "cashFlow": "Cash flow",
     "bills": "Bills",
-    "returns": "Returns"
+    "returns": "Returns",
+    "aiConnections": "AI connections"
   },
   "home": {
     "nothing": "There is nothing here for your role yet."
@@ -2256,7 +2257,11 @@
       "methods": "Payments by",
       "deactivate": "Stop using",
       "activate": "Use again",
-      "kinds": { "bank": "Bank", "wallet": "Wallet", "card_clearing": "Card settlement" }
+      "kinds": {
+        "bank": "Bank",
+        "wallet": "Wallet",
+        "card_clearing": "Card settlement"
+      }
     },
     "paymentMethods": {
       "title": "Payment methods",
@@ -2768,5 +2773,54 @@
       "refunded": "Refunded"
     },
     "truncated": "Only the first 2,000 are shown, but the total and the CSV count them all. Narrow the dates or search."
+  },
+  "connect": {
+    "title": "Connect an AI app",
+    "help": "{{app}} ({{host}}) asks to read your shop as you. Sign in with your back-office account to allow it.",
+    "mayRead": "It may read prices, stock, sales, purchases, customers and the financial reports.",
+    "asYou": "It sees only what you may see here.",
+    "noChanges": "It can’t change anything: no prices, stock, bills or settings.",
+    "endAnyTime": "You can end it any time under Settings → AI connections.",
+    "allow": "Allow {{app}}",
+    "cancel": "Cancel",
+    "off": "AI connections are turned off for this shop. Ask the owner to turn them on.",
+    "notAllowed": "Your role may not connect AI apps. Ask the owner.",
+    "passwordChange": "Change your password in the back office first, then connect again.",
+    "invalid": "This connection request isn’t valid. Start again from your AI app."
+  },
+  "ai": {
+    "title": "AI connections",
+    "help": "Let ChatGPT or Claude read this shop for you: prices, stock, sales and reports. Read only: an AI app can’t change anything.",
+    "addressHelp": "In ChatGPT or Claude, add a custom connector with this address, then sign in with your back-office account when asked.",
+    "copy": "Copy address",
+    "copied": "Address copied.",
+    "notCopied": "Couldn’t copy: select the address and copy it.",
+    "enabled": "Allow AI connections for this shop",
+    "enabledHelp": "Off: no AI app can connect, and connected ones stop at once. The roles with “Connect AI apps” may connect.",
+    "turnedOn": "AI connections are on.",
+    "turnedOff": "AI connections are off.",
+    "none": "No AI app has been connected yet.",
+    "columns": {
+      "app": "AI app",
+      "person": "Person",
+      "connected": "Connected",
+      "lastUsed": "Last used",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "active": "Connected",
+    "ended": {
+      "disconnected": "Disconnected",
+      "sessions_ended": "Ended (sign-in changed)",
+      "refresh_reused": "Ended (security)",
+      "code_reused": "Ended (security)",
+      "expired": "Expired"
+    },
+    "disconnect": "Disconnect",
+    "confirmTitle": "Disconnect {{app}}?",
+    "confirmHelp": "It stops reading the shop at once. To use it again, connect it again from the AI app.",
+    "disconnected": "{{app}} is disconnected.",
+    "notSaved": "Not saved. Try again.",
+    "refused": "You can’t open AI connections."
   }
 }

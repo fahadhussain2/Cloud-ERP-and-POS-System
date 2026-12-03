@@ -1385,6 +1385,32 @@ describe('the Bills and Returns lists (W2-11, D-126)', () => {
     expect((await listOfBills(`${ALL()}&method=jazzcash`)).rows).toEqual([]);
   });
 
+  it('filters by the counter that made the bill and by the total between two amounts (AIC-08)', async () => {
+    const all = (await listOfBills()).rows.map((x) => x.number);
+    const byCounter = (await listOfBills(`${ALL()}&counterId=${counter.deviceId}`)).rows.map((x) => x.number);
+    expect(byCounter.length).toBeGreaterThan(0);
+    expect(byCounter.every((n) => all.includes(n))).toBe(true);
+    expect((await listOfBills(`${ALL()}&counterId=${uuidv7()}`)).rows).toEqual([]);
+    const exact = (await listOfBills(`${ALL()}&amountMin=145000&amountMax=145000`)).rows;
+    expect(exact.map((x) => x.number)).toContain(bills['b2']);
+    expect(exact.every((x) => x.total === 145000)).toBe(true);
+    expect((await listOfBills(`${ALL()}&amountMin=99999999`)).rows).toEqual([]);
+    expect((await send('GET', `/api/sales/bills?${ALL()}&amountMin=1.5`, 'fahad')).statusCode).toBe(400);
+    expect((await send('GET', `/api/sales/bills?${ALL()}&counterId=C01`, 'fahad')).statusCode).toBe(400);
+    // The sales reports take the counter too; the choices list it.
+    const choices = await view<SalesChoicesView>('/api/reports/sales-choices');
+    expect(choices.counters?.map((x) => x.id)).toContain(counter.deviceId);
+    const period = `from=${daysAgo(40)}&to=${today()}&group=day&compare=none`;
+    const whole = await view<SalesProfitView>(`/api/reports/sales-profit?${period}`);
+    const mine = await view<SalesProfitView>(
+      `/api/reports/sales-profit?${period}&counterId=${counter.deviceId}`,
+    );
+    const none = await view<SalesProfitView>(`/api/reports/sales-profit?${period}&counterId=${uuidv7()}`);
+    expect(mine.total.cells.sales).toBeGreaterThan(0);
+    expect(mine.total.cells.sales).toBeLessThanOrEqual(whole.total.cells.sales);
+    expect(none.rows).toEqual([]);
+  });
+
   it('Returns lists returns and exchanges: type, original bill, units back, reason, refund, refund paid', async () => {
     const r = await listOfReturns();
     const row = (n: string) => r.rows.find((x) => x.number === n)!;

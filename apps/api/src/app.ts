@@ -5,6 +5,9 @@ import type pg from 'pg';
 
 import { registerAdmin } from './admin/routes';
 import { registerShopSettings } from './admin/shop-settings';
+import { registerMcp } from './mcp/server';
+import { DEFAULT_CLIENT_HOSTS, fetchDocumentOverHttp, type FetchDocument } from './oauth/clients';
+import { registerAiConnect, registerOAuth, registerOAuthChecks } from './oauth/routes';
 import { registerUsers } from './admin/users';
 import { registerAuth } from './auth/routes';
 import { registerLabels } from './catalog/labels';
@@ -38,6 +41,8 @@ export interface AppOptions extends FastifyServerOptions {
   testErrors?: boolean;
   /** Called with every unexpected error and its request ID (Sentry, D-086). */
   reportError?: (err: unknown, requestId: string) => void;
+  /** The AI connector (D-133): the hosts whose client documents are trusted, and how they're fetched (tests). */
+  ai?: { clientHosts?: readonly string[]; fetchDocument?: FetchDocument };
 }
 
 export function buildApp({
@@ -46,6 +51,7 @@ export function buildApp({
   now = () => new Date(),
   testErrors = false,
   reportError,
+  ai = {},
   ...options
 }: AppOptions = {}) {
   // Behind Caddy (the only way in), so the client IP comes from X-Forwarded-For.
@@ -86,6 +92,18 @@ export function buildApp({
   app.get('/api/health', () => ({ status: 'ok', version }));
 
   if (pool) {
+    const oauth = registerOAuthChecks({
+      pool,
+      now,
+      clientHosts: ai.clientHosts ?? DEFAULT_CLIENT_HOSTS,
+      fetchDocument: ai.fetchDocument ?? fetchDocumentOverHttp,
+    });
+    // The AI connector's public side (D-135): /mcp, /oauth/* and the OAuth metadata, outside /api (no cookies, no
+    // same-origin check: ChatGPT's and Claude's servers call these).
+    void app.register(async (open) => {
+      await registerOAuth(open, oauth);
+      registerMcp(open, { pool, now, version });
+    });
     // Every /api route lives in this scope: cookies, the origin check and rate limits apply to all of them.
     void app.register(
       async (api) => {
@@ -115,6 +133,7 @@ export function buildApp({
         registerCustomers(api, { pool, requireAuth });
         registerInventory(api, { pool, now, requireAuth });
         registerAccounting(api, { pool, now, requireAuth });
+        registerAiConnect(api, oauth, requireAuth);
       },
       { prefix: '/api' },
     );

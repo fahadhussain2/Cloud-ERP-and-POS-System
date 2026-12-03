@@ -84,6 +84,12 @@ export const KEPT_TABLES = [
   'roles',
   'user_roles',
   'sessions',
+  // The AI connector (AIC-1, D-133): the shop's switch, sign-ins and the journal, kept like sessions and the audit.
+  'ai_settings',
+  'ai_connections',
+  'ai_auth_codes',
+  'ai_tokens',
+  'ai_tool_calls',
   'audit_log',
   'devices',
   'device_enrollment_codes',

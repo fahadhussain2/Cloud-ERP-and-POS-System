@@ -1322,3 +1322,71 @@ export const journalVoucherLines = erp.table('journal_voucher_lines', {
   credit: bigint('credit', { mode: 'number' }).notNull(),
   memo: text('memo'),
 });
+
+// The AI connector (AIC-1 plan; D-133, D-134): not synced; codes and tokens stored as SHA-256 only.
+export const aiSettings = erp.table('ai_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  enabled: boolean('enabled').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  updatedByUserId: uuid('updated_by_user_id'),
+});
+
+export const aiConnections = erp.table('ai_connections', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  scope: text('scope').notNull(),
+  resource: text('resource').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  endReason: text('end_reason', {
+    enum: ['disconnected', 'sessions_ended', 'refresh_reused', 'code_reused'],
+  }),
+  endedByUserId: uuid('ended_by_user_id'),
+});
+
+export const aiAuthCodes = erp.table('ai_auth_codes', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  codeHash: bytea('code_hash').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  resource: text('resource').notNull(),
+  scope: text('scope').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  connectionId: uuid('connection_id'),
+});
+
+export const aiTokens = erp.table('ai_tokens', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  connectionId: uuid('connection_id').notNull(),
+  kind: text('kind', { enum: ['access', 'refresh'] }).notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+});
+
+export const aiToolCalls = erp.table('ai_tool_calls', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  connectionId: uuid('connection_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+  tool: text('tool').notNull(),
+  arguments: jsonb('arguments').notNull(),
+  status: smallint('status'),
+  outcome: text('outcome', { enum: ['ok', 'refused', 'invalid', 'error'] }).notNull(),
+  durationMs: integer('duration_ms').notNull(),
+  requestId: text('request_id'),
+});

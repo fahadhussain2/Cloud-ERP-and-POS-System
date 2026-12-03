@@ -8,7 +8,11 @@ import { defineConfig } from 'vite';
 const sentryToken = process.env['SENTRY_AUTH_TOKEN'];
 // The API on the same origin, as behind the edge proxy (D-065); locally and in E2E it runs on its own port.
 // The Host header is kept, as Caddy keeps it: the API checks Origin against it (CSRF defence).
-const api = { '/api': { target: process.env['API_URL'] ?? 'http://127.0.0.1:3000', changeOrigin: false } };
+const target = process.env['API_URL'] ?? 'http://127.0.0.1:3000';
+// The AI connector's paths too (D-135): its MCP endpoint, OAuth server and metadata are the API's.
+const api = Object.fromEntries(
+  ['/api', '/mcp', '/oauth', '/.well-known'].map((path) => [path, { target, changeOrigin: false }]),
+);
 
 export default defineConfig({
   plugins: [

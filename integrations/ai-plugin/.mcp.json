@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "zorbix-erp": {
+      "type": "http",
+      "url": "https://app.zorbixtechnologies.com/mcp"
+    }
+  }
+}

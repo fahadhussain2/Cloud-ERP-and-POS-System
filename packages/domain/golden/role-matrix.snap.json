@@ -47,7 +47,8 @@
     "admin.users": true,
     "admin.roles": true,
     "admin.settings": true,
-    "admin.devices": true
+    "admin.devices": true,
+    "ai.connect": true
   },
   "manager": {
     "pos.sale.create": true,
@@ -97,7 +98,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": true
+    "admin.devices": true,
+    "ai.connect": true
   },
   "cashier": {
     "pos.sale.create": true,
@@ -147,7 +149,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": false
   },
   "salesman": {
     "pos.sale.create": true,
@@ -197,7 +200,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": false
   },
   "purchaser": {
     "pos.sale.create": false,
@@ -247,7 +251,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": true
   },
   "accountant": {
     "pos.sale.create": false,
@@ -297,6 +302,7 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": true
   }
 }

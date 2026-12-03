@@ -1,5 +1,6 @@
 # Edge proxy: TLS, security headers, and routing to each environment's containers (W0-03, W0-04).
 #   /api/*        → erp-<env>-api:3000
+#   /mcp, /oauth/*, /.well-known/* on the back-office origins → erp-<env>-api:3000 (the AI connector, D-135)
 #   everything else → erp-<env>-web:8080 (POS) or :8081 (back office)
 # An environment that isn't deployed answers 503.
 {
@@ -37,6 +38,15 @@
 	}
 }
 
+# ai <env>: the AI connector (D-135) on the back-office origin only, never the POS one: the MCP endpoint, the OAuth
+# server and its metadata are the API's. Imported before `app`, so these paths win over the back office's page.
+(ai) {
+	@ai path /mcp /oauth/* /.well-known/*
+	handle @ai {
+		reverse_proxy erp-{args[0]}-api:3000
+	}
+}
+
 (staging) {
 	header X-Robots-Tag "noindex, nofollow"
 }
@@ -46,6 +56,7 @@ pos.zorbixtechnologies.com {
 }
 
 app.zorbixtechnologies.com {
+	import ai prod
 	import app prod 8081
 }
 
@@ -55,6 +66,7 @@ staging-pos.zorbixtechnologies.com {
 }
 
 staging-app.zorbixtechnologies.com {
+	import ai staging
 	import app staging 8081
 	import staging
 }

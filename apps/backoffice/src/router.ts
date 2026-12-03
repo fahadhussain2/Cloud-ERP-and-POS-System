@@ -17,6 +17,10 @@ export type Route =
   | { screen: 'person'; id: string }
   | { screen: 'counters' }
   | { screen: 'shopSettings' }
+  /** AI connections (AIC-1): the address, the owner's switch, the connections. */
+  | { screen: 'aiConnections' }
+  /** The AI connector's sign-in and consent (D-133): outside the signed-in back office. */
+  | { screen: 'connect' }
   | { screen: 'dayReconciliation' }
   | { screen: 'cashVariance' }
   | { screen: 'salesRegister' }
@@ -89,6 +93,7 @@ export const href = {
   person: (id: string) => `#/staff/${encodeURIComponent(id)}`,
   counters: '#/counters',
   shopSettings: '#/shop',
+  aiConnections: '#/ai',
   dayReconciliation: '#/reports/day',
   cashVariance: '#/reports/variance',
   // The Reports home and the financial statements (W2-01, D-116); their filters follow a `?` (reportHref).
@@ -214,6 +219,8 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'staff') return { screen: 'staff' };
   if (parts[0] === 'counters') return { screen: 'counters' };
   if (parts[0] === 'shop' && parts.length === 1) return { screen: 'shopSettings' };
+  if (parts[0] === 'ai' && parts.length === 1) return { screen: 'aiConnections' };
+  if (parts[0] === 'connect' && parts.length === 1) return { screen: 'connect' };
   if (parts[0] === 'reports' && parts.length === 1) return { screen: 'reportsHome' };
   if (parts[0] === 'reports' && parts[1] === 'trial-balance') return { screen: 'trialBalance' };
   if (parts[0] === 'reports' && parts[1] === 'profit-loss') return { screen: 'profitLoss' };

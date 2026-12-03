@@ -30,6 +30,8 @@ export interface SalesChoicesView {
   /** Everyone who has made a bill, by name. */
   salesmen: { id: string; name: string }[];
   customers: { id: string; code: string; name: string }[];
+  /** The counters and cash desks that have made a bill (the counter filter, AIC-08). */
+  counters?: { id: string; code: string; name: string | null }[];
 }
 
 export interface ChangeView {

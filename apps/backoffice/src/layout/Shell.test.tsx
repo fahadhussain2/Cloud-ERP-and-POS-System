@@ -72,6 +72,7 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   staff: { href: href.staff, needs: ['admin.users', 'admin.devices'] },
   counters: { href: href.counters, needs: ['admin.devices'] },
   shopSettings: { href: href.shopSettings, needs: ['admin.settings'] },
+  aiConnections: { href: href.aiConnections, needs: ['ai.connect', 'admin.settings'] },
   // Every report on one page (W2-01, owner answer 1): anyone who may open one of them.
   reports: {
     href: href.reports,
@@ -418,7 +419,7 @@ describe('the search for screens', () => {
     show();
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: en.nav.search }));
     type('settings');
-    expect(options()).toHaveLength(4);
+    expect(options()).toHaveLength(5);
     fireEvent.click(screen.getAllByRole('option')[2]!);
     expect(window.location.hash).toBe(href.shopSettings);
   });

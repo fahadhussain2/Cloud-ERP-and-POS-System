@@ -113,7 +113,7 @@ const MAKES = `mk AS (
  */
 const LINES = `
   docs AS (
-    SELECT d.id, d.business_date, d.created_at_device, d.salesperson_user_id, d.customer_party_id
+    SELECT d.id, d.business_date, d.created_at_device, d.salesperson_user_id, d.customer_party_id, d.device_id
     FROM erp.sales_documents d
     WHERE d.status = 'finalized' AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
   ),
@@ -123,8 +123,8 @@ const LINES = `
   ),
   ${MAKES},
   ln AS (
-    SELECT d.id AS doc_id, d.business_date, d.created_at_device, l.item_id, l.location_id, i.category_id,
-      i.brand_id, mk.make_id,
+    SELECT d.id AS doc_id, d.business_date, d.created_at_device, d.device_id, l.item_id, l.location_id,
+      i.category_id, i.brand_id, mk.make_id,
       CASE WHEN l.qty < 0 AND od.id IS NOT NULL THEN od.salesperson_user_id ELSE d.salesperson_user_id END
         AS salesman_id,
       CASE WHEN l.qty < 0 AND od.id IS NOT NULL THEN od.customer_party_id ELSE d.customer_party_id END
@@ -153,7 +153,10 @@ export const KEYS: Record<SalesGroup, string> = {
   month: `to_char(business_date, 'YYYY-MM')`,
 };
 
-/** The filters on the lines (category, brand, make, salesman, customer or walk-in, location, item, words). */
+/**
+ * The filters on the lines (category, brand, make, salesman, customer or walk-in, location, item, the counter that
+ * made the bill (AIC-08), words).
+ */
 function filtersOf(q: Query, params: unknown[]): string {
   const add = (v: unknown) => {
     params.push(v);
@@ -167,6 +170,7 @@ function filtersOf(q: Query, params: unknown[]): string {
     ['salesmanId', 'salesman_id'],
     ['locationId', 'location_id'],
     ['itemId', 'item_id'],
+    ['counterId', 'device_id'],
   ] as const) {
     const v = idOf(q, key);
     if (v) where.push(`${column} = ${add(v)}`);
@@ -248,10 +252,10 @@ export async function sumsBy(
 /**
  * Stock sold before it arrived, settled when it came in (D-124, owner answer 1 to W2-09): each item's cost corrections
  * (the stock movements with no quantity) dated in the period, the period the stock came in, under the item filters. A
- * voided bill's, like the bill, is left out. None with a salesman or customer filter: a correction belongs to neither.
+ * voided bill's, like the bill, is left out. None with a salesman, customer or counter filter: a correction belongs to none.
  */
 export async function correctionsOf(c: Client, p: Period, q: Query): Promise<SalesCorrections['items']> {
-  if (q['salesmanId'] || q['customerId']) return [];
+  if (q['salesmanId'] || q['customerId'] || q['counterId']) return [];
   const params: unknown[] = [p.from, p.to];
   const where = filtersOf(q, params);
   const { rows } = await c.query<{ item_id: string; code: string; name: string; cost: string }>(
@@ -525,7 +529,13 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
            WHERE p.deleted_at IS NULL ORDER BY lower(p.name), p.code`,
         )
       ).rows;
-      return { salesmen, customers };
+      const counters = (
+        await c.query<{ id: string; code: string; name: string | null }>(
+          `SELECT v.id, v.code, v.name FROM erp.devices v
+           WHERE EXISTS (SELECT 1 FROM erp.sales_documents d WHERE d.device_id = v.id) ORDER BY v.code`,
+        )
+      ).rows;
+      return { salesmen, customers, counters };
     }),
   );
 

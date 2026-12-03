@@ -1263,3 +1263,114 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** the cashier makes one more choice on about 1 bill in 6; the strict sync schemas mean the server ships before the counters (as always); the pilot's past HBL transfers are moved by hand with fund transfers.
 - **Status:** Accepted (owner, 2026-12-02, questions 1–6 as recommended). Replaces D-095's "Raast and bank transfer on HBL". [Plan](modules/accounting/plans/W2-23-bank-accounts.md).
 - **As built (part B):** `bank_missing` and `bank_not_linked` are recorded by the server only, never in a push result (a counter from before reads the result with the closed list of kinds and would refuse it). A posting context recorded before W2-23 has no account for a payment's bank, so a rebuild posts that payment to the method's account, as it did. The migration gives each stored payment the bank its posting used (else the method's bank of today).
+
+### D-132 A read-only connector for the shop's own ChatGPT or Claude; no AI inside the app (2026-12-02)
+- **Context:** PRD §9 lists AI agents for a later phase, and architecture §10 planned agents inside the product that write only proposals for a human to approve. On 2026-12-02 the owner asked for something different. There should be no agent in the app. People use their own ChatGPT or Claude, and the ERP gives those apps a connector. A first draft also let AI apps make changes (prices, stock, documents). The owner then chose **reading only**, with rich filters (date ranges, counters, price ranges and more), and dropped the harder write work. Details: [the AI connector spec](modules/ai-connector/spec.md).
+- **Decision:**
+  - **One remote MCP server** in the API, for every shop.
+  - **The AI app reads as the signed-in person.** Each tool runs the back office's own `/api` GET routes in-process, with the same permissions, hiding of cost and date caps. The adapter adds no business rule (rule 2).
+  - **About 55 read tools:** prices and availability, sales, stock, purchases, receivables, the financial statements and the control reports.
+  - **One filter vocabulary across the tools.** Missing filters are added to the report routes themselves: counter, category and brand on sales, and price, sold-price and amount ranges.
+  - **No tool changes anything.** The tool registry accepts read-only tools only, and the in-process principal reaches GET routes only.
+  - **Skills** (prices and stock, sales analytics, stock analysis, finance, receivables) ship in one plugin for Claude and ChatGPT.
+- **Alternatives:**
+  - an assistant inside the back office (not wanted by the owner);
+  - changes through the connector (the first draft; about 7 more days and the harder risks, so left for later, spec §18);
+  - a separate app calling the public REST API with the token (the API would accept tokens issued for another resource, against RFC 8707);
+  - a generic "call any endpoint" or SQL tool (rejected by both directories; it bypasses per-route permissions and the hiding of cost).
+- **Why:**
+  - It reuses what people already pay for and know.
+  - The rules and figures come from one place.
+  - Reading only means an AI app's mistake is a wrong answer, never wrong books.
+- **Trade-off:**
+  - People still make every change in the back office.
+  - Data leaves for OpenAI or Anthropic under the person's account, so the connector is off until the owner turns it on.
+- **Status:** Accepted (owner, 2026-12-03). Supersedes architecture §10's agent plan and schedules PRD §9's "AI agents" in this form.
+- **As built (AIC-1, the first working version, 2026-12-03):** [plan](modules/ai-connector/plans/AIC-1-working-version.md).
+  - **39 read tools**, each on existing GET routes. The routes' JSON is returned as it is.
+  - **Money stays in integer minor units**, with the route's own `money` block, and quantities stay in thousandths. The
+    tool descriptions and skills say so.
+    - This departs from AIC-12's decimal strings: a conversion by field name would misread counts and quantities, and
+      the views don't mark their money fields.
+  - **New filters:**
+    - the counter (`counterId`) on the sales reports and the bills list;
+    - the bills' total between two amounts (`amountMin`/`amountMax`);
+    - the Retail price between two amounts on the item search (`priceMin`/`priceMax`).
+
+    The counters are in the sales choices.
+  - **Left for later:**
+    - grouping by counter;
+    - the sold-price range;
+    - filtering returns by counter.
+  - **Nothing is pending on the server during a sign-in.**
+    - `/oauth/authorize` checks the request and hands it to the connect page.
+    - `/api/ai/connect` checks it all again before the password.
+    - So the spec's two cross-tenant tables (`oauth_pending`, `oauth_client_documents`) aren't needed. Client documents
+      are cached in memory.
+
+### D-133 Connecting signs in with the back-office account, through our own OAuth 2.1 server (2026-12-02)
+- **Context:** the MCP authorization spec (revision 2026-07-28) makes an MCP server an OAuth resource server. ChatGPT and Claude find the authorization server from its metadata and run the code flow with PKCE. The owner wants the same sign-in as the ERP.
+- **Decision:**
+  - **The API is the authorization server.**
+    - Issuer: `https://app.zorbixtechnologies.com` (`/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, RFC 8414 metadata).
+    - Connect page: the back office's `/connect`.
+  - **Always a fresh sign-in on the connect page:**
+    - shop code, username and password, with D-081's Argon2id, lock, rate limit and audit (`channel: oauth`);
+    - never a PIN;
+    - never the back-office cookie (`SameSite=Strict`, not sent from ChatGPT or Claude).
+  - **Consent** to read access follows the sign-in. There is one scope, `erp.read`.
+  - **Clients by Client ID Metadata Documents only**, from allow-listed hosts (chatgpt.com, claude.ai, Claude Code's). No Dynamic Client Registration (deprecated in 2026-07-28).
+  - **Protocol:**
+    - PKCE S256 only;
+    - `iss` on every authorization response (RFC 9207);
+    - `resource` must be the MCP URL, which is the token's audience (RFC 8707);
+    - public clients (`none`).
+  - **Tokens:**
+    - opaque, as D-081: `<tenant id>.<random>`, with only the SHA-256 stored and looked up under RLS;
+    - access 1 hour;
+    - refresh rotated on every use, and reusing a spent one ends the connection;
+    - a connection ends after 30 days unused or 90 in all.
+  - **A connection ends wherever back-office sessions end** (deactivation, password changes, losing `ai.connect`), or when the person or the owner disconnects it.
+- **Alternatives:**
+  - a hosted identity provider (a second user store or a bridge, a monthly cost, and shop data with another vendor);
+  - a general OAuth library (a wide surface we don't need, with client metadata document support unclear);
+  - JWT access tokens (no instant revocation);
+  - Dynamic Client Registration (deprecated; an open registration endpoint);
+  - reusing the back-office session (the cookie isn't sent cross-site, and standing access deserves a password).
+- **Why:**
+  - One account and one password per person.
+  - The same lockout and audit as the back office.
+  - Instant revocation.
+  - A small surface: one grant type, public clients, two known client hosts.
+- **Trade-off:**
+  - We run a security-sensitive OAuth server ourselves. It is narrow and fully tested (spec §13).
+  - Supporting another AI app means adding its host and testing it.
+  - People sign in again every 90 days.
+- **Status:** Accepted (owner, 2026-12-03; spec §15 questions 3 and 4 as recommended: access 1 h, 30/90 days, a password change ends connections).
+
+### D-134 A connected AI app reads what the person may read, nothing more (2026-12-02)
+- **Decision:**
+  - **What a connection reads** = the shop's switch ∩ the new permission **`ai.connect`** ∩ the person's live role permissions ∩ each route's own checks (the hiding of cost, the date caps).
+  - **Off by default per shop.** The owner turns it on and chooses who may connect through `ai.connect` in the roles.
+  - **Read only, enforced twice:**
+    - every tool is registered read-only (`readOnlyHint: true`), and the registry refuses any other;
+    - the in-process principal reaches only the GET routes its tool declares.
+  - **Every tool call is journaled** (`erp.ai_tool_calls`): person, AI app, tool, filters, outcome.
+- **Why:**
+  - The owner decides whether shop data goes to AI apps at all, and for whom.
+  - A person can never see more through an AI app than in the back office.
+  - With nothing writable, prompt injection can at worst produce a wrong answer.
+- **Trade-off:** every change stays a back-office task. Adding changes later needs a new decision (spec §18).
+- **Status:** Accepted (owner, 2026-12-03; `ai.connect` in the Owner, Manager, Accountant and Purchaser templates, spec §15 question 2).
+
+### D-135 The connector's address never changes: `app.zorbixtechnologies.com/mcp` (2026-12-02, amended 2026-12-03)
+- **Decision:**
+  - The MCP endpoint and OAuth resource is `https://app.zorbixtechnologies.com/mcp` (staging: `staging-app.zorbixtechnologies.com/mcp`): the path `/mcp` on the back-office origin, served by the API, which is also the OAuth issuer.
+  - Never on the POS origin (D-065). It reads no cookies; the back-office cookie (path `/api`, `SameSite=Strict`) is not sent to it.
+  - Like the POS origin, **it must never change**.
+- **Why:**
+  - Every person's connection in ChatGPT and Claude, and their tokens, are keyed to this exact URL.
+  - OpenAI doesn't allow a plugin's server origin to change between versions.
+- **Alternatives:** its own subdomain `mcp.zorbixtechnologies.com` (the first proposal: one more DNS record and certificate per environment, and a second origin for the same API; the owner chose the existing origin, 2026-12-03).
+- **Trade-off:** the path `/mcp` and the well-known OAuth paths on the back-office origin are reserved for the API; the back office may never use them as screens.
+- **Status:** Accepted (owner, 2026-12-03). Amends D-065's table of addresses and architecture §9.0.

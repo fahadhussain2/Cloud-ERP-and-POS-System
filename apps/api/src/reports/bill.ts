@@ -324,6 +324,12 @@ function sharedFilters(q: Query, s: Shop) {
   if (text.length > 80) throw new BadRequest('bad_request');
   return { p, params: [p.from, p.to, text === '' ? null : `%${likeEscape(text)}%`, salesman] as unknown[] };
 }
+/** An optional amount in minor units (a whole number, maybe negative); a bad one is refused. */
+function minorOf(v: string | undefined): string | null {
+  if (v === undefined || v === '') return null;
+  if (!/^-?\d{1,15}$/.test(v)) throw new BadRequest('bad_request');
+  return v;
+}
 function choice<T extends string>(q: Query, key: string, choices: readonly T[]): T | null {
   const v = q[key] || null;
   if (v !== null && !(choices as readonly string[]).includes(v)) throw new BadRequest('bad_request');
@@ -346,6 +352,11 @@ async function billsOf(c: Client, q: Query, s: Shop) {
   const method = q['method'] || null;
   if (method !== null && !/^[a-z_]{1,30}$/.test(method)) throw new BadRequest('bad_request');
   const status = choice(q, 'status', ['finalized', 'voided'] as const);
+  // The counter that made the bill, and the bill's total between two amounts in minor units (AIC-08).
+  const counter = q['counterId'] || null;
+  if (counter !== null && !UUID.test(counter)) throw new BadRequest('bad_request');
+  const amountMin = minorOf(q['amountMin']);
+  const amountMax = minorOf(q['amountMax']);
   const { rows } = await c.query<{
     id: string;
     number: string;
@@ -372,8 +383,10 @@ async function billsOf(c: Client, q: Query, s: Shop) {
          JOIN erp.payment_methods pm ON pm.id = sp.method_id
          WHERE sp.document_id = d.id AND sp.deleted_at IS NULL AND pm.code = $5))
        AND ($6::text IS NULL OR d.status = $6)
+       AND ($7::uuid IS NULL OR d.device_id = $7)
+       AND ($8::bigint IS NULL OR d.total >= $8) AND ($9::bigint IS NULL OR d.total <= $9)
      ORDER BY d.business_date DESC, d.created_at_device DESC, d.number DESC`,
-    [...params, method, status],
+    [...params, method, status, counter, amountMin, amountMax],
   );
   const all: BillListRow[] = rows.map((r) => ({
     id: r.id,

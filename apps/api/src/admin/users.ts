@@ -13,6 +13,7 @@ import type pg from 'pg';
 
 import { hashPassword, passwordProblem } from '../auth/password';
 import { requireAnyPermission, requirePermission, type AuthContext } from '../auth/routes';
+import { endAiConnections } from '../oauth/tokens';
 
 // Staff and user admin (W1-04 plan; PLT-04, PLT-05, PLT-08; D-081, D-083, D-091). People are managed with
 // admin.users (Owner by template); the list is also open to admin.devices, for temporary PINs. Guards:
@@ -149,8 +150,14 @@ async function checkOwnerRemains(c: Client) {
   if (rows[0]!.n === 0) throw new Refusal(409, { error: 'last_owner' });
 }
 
-const endSessions = (c: Client, userId: string, at: Date) =>
-  c.query('UPDATE erp.sessions SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL', [at, userId]);
+/** Ends the person's back-office sessions and their AI connections (D-081, D-133). */
+const endSessions = async (c: Client, userId: string, at: Date) => {
+  await c.query('UPDATE erp.sessions SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL', [
+    at,
+    userId,
+  ]);
+  await endAiConnections(c, userId, at);
+};
 
 const audit = (c: Client, req: FastifyRequest, action: string, userId: string, at: Date) =>
   c.query(

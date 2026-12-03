@@ -24,9 +24,11 @@ import { ReturnScreen, ReturnsScreen } from './purchasing/ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './purchasing/SuppliersScreen';
 import { CustomerScreen, CustomersScreen } from './customers/CustomersScreen';
 import { allowed, MENU, needsOf, Shell } from './layout/Shell';
-import { navigate, useRoute, type Route } from './router';
+import { navigate, queryOf, useRoute, type Route } from './router';
 import { CountersScreen } from './screens/CountersScreen';
 import { ShopSettingsScreen } from './screens/ShopSettingsScreen';
+import { AiConnectionsScreen } from './screens/AiConnectionsScreen';
+import { ConnectScreen } from './screens/ConnectScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { PasswordScreen } from './screens/PasswordScreen';
 import {
@@ -143,6 +145,8 @@ export function App({ api }: { api: Api }) {
   }, [theme]);
   const [themeNotSaved, setThemeNotSaved] = useState(false);
 
+  // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
+  if (route.screen === 'connect') return <ConnectScreen api={api} params={queryOf(window.location.hash)} />;
   if (me === undefined) return <p className="p-6 text-muted-foreground">{t('app.loading')}</p>;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
   // from before signing out; a reload while signed in keeps its place.
@@ -205,6 +209,8 @@ export function App({ api }: { api: Api }) {
             <PersonScreen key={shown.id} api={api} id={shown.id} permissions={me.permissions} />
           ) : shown.screen === 'counters' ? (
             <CountersScreen api={api} />
+          ) : shown.screen === 'aiConnections' ? (
+            <AiConnectionsScreen api={api} permissions={me.permissions} />
           ) : shown.screen === 'shopSettings' ? (
             <ShopSettingsScreen api={api} />
           ) : shown.screen === 'dayReconciliation' ? (

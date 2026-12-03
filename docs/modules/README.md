@@ -14,4 +14,5 @@ One folder per module ([delivery process](../07-DELIVERY-PROCESS.md) §2).
 | [Reports](reports/README.md) | `RPT` | 17 |
 | [Sync and offline](sync/README.md) | `SYN` | 6 |
 | [Legacy migration](migration/README.md) | `MIG` | 4 |
+| [AI connector](ai-connector/README.md) (post-MVP, building) | `AIC` | 12 |
 | [DevOps, hosting and observability](devops/README.md) | — | non-functional |

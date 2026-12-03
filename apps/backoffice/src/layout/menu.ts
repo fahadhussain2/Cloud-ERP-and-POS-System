@@ -23,6 +23,7 @@ export interface MenuItem {
     | 'staff'
     | 'counters'
     | 'shopSettings'
+    | 'aiConnections'
     | 'reports'
     | 'items'
     | 'categories'
@@ -266,6 +267,13 @@ export const MENU: readonly MenuGroup[] = [
       },
       { key: 'counters', href: href.counters, needs: ['admin.devices'], screens: ['counters'] },
       { key: 'shopSettings', href: href.shopSettings, needs: ['admin.settings'], screens: ['shopSettings'] },
+      // The AI connector (AIC-1, D-134): whoever may connect, and the owner who turns it on.
+      {
+        key: 'aiConnections',
+        href: href.aiConnections,
+        needs: ['ai.connect', 'admin.settings'],
+        screens: ['aiConnections'],
+      },
       {
         key: 'stockSettings',
         href: href.stockSettings,
