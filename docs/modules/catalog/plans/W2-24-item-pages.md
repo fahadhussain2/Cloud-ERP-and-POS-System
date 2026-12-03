@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #256 |
 | **Module** | catalog: the catalog API and the back office's item screens; **not** `apps/pos` or `packages/ui` |
-| **Status** | Draft, for the owner's review |
+| **Status** | Accepted by the owner (2026-12-03), questions 1–3 as recommended; D-136 |
 | **Refs** | CAT-01…CAT-05, CAT-07; [W1-15 plan](W1-15-catalog-maintenance.md) (D-104); D-127 (the back office's own controls, owner answer 6: problems at the field, outcomes in a toast); rule 3 (nothing finalized is deleted) |
 | **Mockup** | The "Item" page of the back-office canvas (approved by the owner, 2026-12-03) |
 | **Depends on** | nothing |
@@ -169,13 +169,15 @@ Clicking an item in the list opens `#/catalog/items/<id>`, now a page to read:
 7. The old part routes and their screen code removed.
 8. e2e.
 9. Docs:
-   - D-132;
+   - as-built notes under D-136;
    - the catalog README's status;
    - "as built" notes here.
 
 Each part: one branch off `staging`.
 
 ## Questions for the owner
+
+The owner accepted every recommendation (2026-12-03).
 
 1. **Leaving with unsaved changes:** ask *Discard your changes?* first? **Recommended: yes**, on the edit and new item pages only.
 2. **After Save:** back to the item page, or stay on the edit page? **Recommended: back to the item page**, so you see the item as saved; *Create and add another* stays on the form.
@@ -189,6 +191,6 @@ Each part: one branch off `staging`.
 - Images of items, CSV import and export (CAT-09, its own task).
 - The items list itself (W1-26), apart from opening the new item page.
 
-## Decision on acceptance (D-132, draft)
+## Decision
 
-The back office shows an item on a page to read, and edits it on its own page with one Save that sends the whole item in one transaction (superseding W1-15's save per part). New item uses the same form with every field. Status changes only by Deactivate / Make active again; a dormant or discontinued item still sells at the counter, as today.
+[D-136](../../../06-DECISION-LOG.md) (accepted with this plan).
