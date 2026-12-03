@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { choose, menu, pick } from './backoffice';
+import { choose, field, menu, pick } from './backoffice';
 import { expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
@@ -824,20 +824,21 @@ test('the owner changes a price and adds an item in the back office; the counter
   await expect(bop.getByText(/legacy app/i)).toHaveCount(0); // no go-live notice (D-113)
   await bop.getByLabel(bo.catalog.items.search, { exact: true }).fill('enol001');
   await bop.getByRole('link', { name: 'ENOL001' }).click();
+  await bop.getByRole('link', { name: bo.catalog.page.edit, exact: true }).click();
   await bop.getByLabel('Retail').fill('7200');
-  await bop.getByRole('button', { name: bo.catalog.item.savePrices }).click();
-  await expect(bop.getByRole('status').filter({ hasText: bo.catalog.item.savedPrices })).toBeVisible();
-  await expect(bop.getByRole('table', { name: bo.catalog.item.history })).toContainText(/Rs\s?7,200/);
+  await bop.getByRole('button', { name: bo.catalog.form.save, exact: true }).click();
+  await expect(bop.getByRole('status').filter({ hasText: 'ENOL001 saved.' })).toBeVisible();
+  await expect(bop.getByRole('list', { name: bo.catalog.item.history })).toContainText(/Rs\s?7,200/);
 
   await bop.getByRole('link', { name: `← ${bo.catalog.item.back}` }).click();
   await bop.getByRole('link', { name: bo.catalog.items.add }).click();
-  await bop.getByLabel(bo.catalog.fields.code).fill('abea050');
-  await bop.getByLabel(bo.catalog.fields.name).fill('ADJUSTER BEARING VITZ');
+  await bop.getByRole('textbox', { name: field(bo.catalog.fields.code) }).fill('abea050');
+  await bop.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('ADJUSTER BEARING VITZ');
   await pick(bop, bo.catalog.fields.category, 'BRPD');
   await choose(bop, bo.catalog.fields.unit, 'PCS');
   await bop.getByLabel('Retail').fill('3950');
   await expect(bop.getByLabel('Mechanic')).toHaveValue('3753');
-  await bop.getByRole('button', { name: bo.catalog.newItem.create }).click();
+  await bop.getByRole('button', { name: bo.catalog.form.create, exact: true }).click();
   await expect(bop.getByRole('heading', { name: /ABEA050/ })).toBeVisible();
   await office.close();
 
