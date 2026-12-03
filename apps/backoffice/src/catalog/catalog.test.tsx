@@ -78,7 +78,17 @@ const DETAIL: ItemDetail = {
     lastCost: 310000,
     lastSupplier: 'Naveed Glass',
     lastReceiptAt: '2026-11-03T05:00:00.000Z',
+    value: 3600000,
   },
+  stock: {
+    locations: [
+      { id: 'l-shop', name: 'Shop', qty: 8000 },
+      { id: 'l-godown', name: 'Godown', qty: 4000 },
+    ],
+    total: 12000,
+    level: 'ok',
+  },
+  statusSince: null,
   history: [
     {
       target: 'RETAIL',
@@ -405,6 +415,39 @@ describe('a new item', () => {
       unitId: 'u1',
       prices: { RETAIL: 395000, MECHANIC: 375300, WHOLESALE: 355500 },
     });
+  });
+
+  it("says the server's problems in words: a code another item has, a number at its row (W2-24)", async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/catalog/items': {
+        status: 400,
+        body: {
+          error: 'invalid',
+          problems: [
+            { code: 'code_taken', at: 'code' },
+            { code: 'duplicate', at: 'identifiers.1' },
+            { code: 'barcode_taken', at: 'identifiers.2', item: 'ABEA002' },
+            { code: 'year_range', at: 'vehicles.0.yearTo' },
+            { code: 'something_new', at: 'details.name' },
+          ],
+        },
+      },
+    });
+    show(<NewItemScreen api={f.api} />);
+    fireEvent.change(await screen.findByLabelText(en.catalog.fields.code), { target: { value: 'ABEA001' } });
+    fireEvent.change(screen.getByLabelText(en.catalog.fields.name), { target: { value: 'X' } });
+    const category = screen.getByRole('combobox', { name: en.catalog.fields.category });
+    fireEvent.change(category, { target: { value: 'abea' } });
+    fireEvent.keyDown(category, { key: 'Enter' });
+    await chooseOption(en.catalog.fields.unit, 'PCS');
+    fireEvent.change(screen.getByLabelText('Retail'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.newItem.create }));
+    expect(
+      await screen.findByText(
+        'An item has this code already. Row 2: This number is there twice. Row 3: Item ABEA002 has this barcode. ' +
+          'Row 1: The years are the wrong way round. something_new',
+      ),
+    ).toBeDefined();
   });
 
   it('marks every wrong field at once and puts focus on the first; sends nothing (owner answer 6)', async () => {
