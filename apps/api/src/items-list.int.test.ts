@@ -71,6 +71,7 @@ async function login(username: string, code = SHOP) {
 }
 
 interface Row {
+  id: string;
   code: string;
   unit: string;
   fraction: boolean;
@@ -335,6 +336,43 @@ describe('the items list with its stock (W1-26)', () => {
     expect(await can('perry')).toBe(true);
     expect(await can('maria')).toBe(true); // through transfers and adjustments
     expect(await can('pete')).toBe(false);
+  });
+
+  it('gives the item page the same stock as the list: every location, the total and the level; the value with cost.view (W2-24)', async () => {
+    type Detail = {
+      stock: { locations: { id: string; name: string; qty: number }[]; total: number; level: string };
+      cost?: { value: number };
+    };
+    const detail = async (code: string, who = 'owner') => {
+      const res = await send(`/api/catalog/items/${(await row(code)).id}`, who);
+      expect(res.statusCode).toBe(200);
+      return res.json<Detail>();
+    };
+    for (const code of ['PAD001', 'FLT001', 'FLT002', 'LMP001', 'PLG001', 'HOS001', 'NOC001']) {
+      const r = await row(code);
+      const d = await detail(code);
+      // Every shown location, even at 0; the list leaves those out.
+      expect(d.stock.locations.map((l) => l.id)).toEqual([shop, godown]);
+      expect(
+        Object.fromEntries(d.stock.locations.filter((l) => l.qty !== 0).map((l) => [l.id, l.qty])),
+      ).toEqual(r.stock);
+      expect(d.stock.total).toBe(Object.values(r.stock).reduce((a, b) => a + b, 0));
+      expect(d.stock.level).toBe(r.level);
+      expect(d.cost?.value).toBe(r.value);
+    }
+    expect((await detail('PAD001')).stock).toEqual({
+      locations: [
+        { id: shop, name: 'Shop', qty: 8000 },
+        { id: godown, name: 'Godown', qty: 4000 },
+      ],
+      total: 12000,
+      level: 'ok',
+    });
+    expect((await detail('PAD001')).cost?.value).toBe(PAD_VALUE);
+    // Without cost.view: the stock, but no value.
+    const d = await detail('PAD001', 'maria');
+    expect(d.stock.total).toBe(12000);
+    expect(d.cost).toBeUndefined();
   });
 
   it("never shows another shop's stock or locations", async () => {

@@ -1,0 +1,246 @@
+{
+  "description": "A whole item saved at once (W2-24, D-136): today's checks of the details, the identifiers and vehicles and the prices, all together, each problem with its place on the form (`at`), so the form marks the field. Places: code; details.<field>; identifiers (the item's own barcode) or identifiers.<row>; vehicles.<row>[.yearFrom|.yearTo]; prices.<tier>, prices.floor, prices.reason, prices.note. Without prices the save leaves them as they are.",
+  "cases": [
+    {
+      "name": "a good item: no problems; the code upper case, the name trimmed, the price changes for the history",
+      "input": {
+        "item": {
+          "code": " abea001 ",
+          "name": " ADJUSTER BEARING SALOON ",
+          "categoryId": "c1",
+          "unitId": "u1",
+          "allowsFraction": false,
+          "minQty": 2000,
+          "maxQty": 10000
+        },
+        "thisYear": 2026,
+        "identifiers": [
+          { "kind": "barcode", "value": "ABEA001" },
+          { "kind": "oem", "value": "16620-22010" }
+        ],
+        "vehicles": [{ "makeId": "m1", "model": "COROLLA", "yearFrom": 2008, "yearTo": 2014, "note": null }],
+        "prices": {
+          "before": { "tiers": { "RETAIL": 400000, "MECHANIC": 380000 }, "floor": null },
+          "after": { "tiers": { "RETAIL": 420000, "MECHANIC": 380000 }, "floor": null },
+          "reason": null,
+          "note": null
+        }
+      },
+      "expected": {
+        "code": "ABEA001",
+        "name": "ADJUSTER BEARING SALOON",
+        "problems": [],
+        "prices": { "changes": [{ "target": "RETAIL", "old": 400000, "new": 420000 }], "warnings": [] }
+      }
+    },
+    {
+      "name": "without prices: none checked, none changed",
+      "input": {
+        "item": {
+          "code": "ABEA001",
+          "name": "X",
+          "categoryId": "c1",
+          "unitId": "u1",
+          "allowsFraction": false,
+          "minQty": null,
+          "maxQty": null
+        },
+        "thisYear": 2026,
+        "identifiers": [{ "kind": "barcode", "value": "ABEA001" }],
+        "vehicles": [],
+        "prices": null
+      },
+      "expected": { "code": "ABEA001", "name": "X", "problems": [], "prices": null }
+    },
+    {
+      "name": "problems in every section come back together, each at its field",
+      "input": {
+        "item": {
+          "code": "ABEA001",
+          "name": " ",
+          "categoryId": null,
+          "unitId": "u1",
+          "allowsFraction": false,
+          "minQty": 1500,
+          "maxQty": 1000
+        },
+        "thisYear": 2026,
+        "identifiers": [
+          { "kind": "barcode", "value": "ABEA001" },
+          { "kind": "oem", "value": "" },
+          { "kind": "oem", "value": "16620-22010" },
+          { "kind": "oem", "value": "1662022010" }
+        ],
+        "vehicles": [
+          { "makeId": null, "model": null, "yearFrom": null, "yearTo": null, "note": "x" },
+          { "makeId": "m1", "model": null, "yearFrom": 2008, "yearTo": 2099, "note": null },
+          { "makeId": "m1", "model": null, "yearFrom": 1900, "yearTo": 2010, "note": null },
+          { "makeId": "m1", "model": null, "yearFrom": 2014, "yearTo": 2008, "note": null }
+        ],
+        "prices": {
+          "before": { "tiers": { "RETAIL": 400000, "MECHANIC": 380000 }, "floor": null },
+          "after": { "tiers": { "RETAIL": 400000, "MECHANIC": 370000 }, "floor": null },
+          "reason": null,
+          "note": null
+        }
+      },
+      "expected": {
+        "code": "ABEA001",
+        "name": "",
+        "problems": [
+          { "code": "name_required", "at": "details.name" },
+          { "code": "category_required", "at": "details.categoryId" },
+          { "code": "qty_fraction", "at": "details.minQty" },
+          { "code": "min_above_max", "at": "details.maxQty" },
+          { "code": "value_required", "at": "identifiers.1" },
+          { "code": "duplicate", "at": "identifiers.3" },
+          { "code": "tag_empty", "at": "vehicles.0" },
+          { "code": "year_out_of_range", "at": "vehicles.1.yearTo" },
+          { "code": "year_out_of_range", "at": "vehicles.2.yearFrom" },
+          { "code": "year_range", "at": "vehicles.3.yearTo" },
+          { "code": "reason_required", "at": "prices.reason" }
+        ],
+        "prices": { "changes": [{ "target": "MECHANIC", "old": 380000, "new": 370000 }], "warnings": [] }
+      }
+    },
+    {
+      "name": "the code's problems; the item's own barcode missing; a fraction in the max only; a negative min",
+      "input": {
+        "item": {
+          "code": "AB EA",
+          "name": "X",
+          "categoryId": "c1",
+          "unitId": null,
+          "allowsFraction": false,
+          "minQty": -1000,
+          "maxQty": 2500
+        },
+        "thisYear": 2026,
+        "identifiers": [{ "kind": "oem", "value": "16620" }],
+        "vehicles": [],
+        "prices": null
+      },
+      "expected": {
+        "code": "AB EA",
+        "name": "X",
+        "problems": [
+          { "code": "code_format", "at": "code" },
+          { "code": "unit_required", "at": "details.unitId" },
+          { "code": "qty_negative", "at": "details.minQty" },
+          { "code": "qty_fraction", "at": "details.maxQty" },
+          { "code": "code_barcode_missing", "at": "identifiers" }
+        ],
+        "prices": null
+      }
+    },
+    {
+      "name": "prices: Retail missing, a price not valid (the first one), a note for Other, a warning for a floor above Retail",
+      "input": {
+        "item": {
+          "code": "",
+          "name": "X",
+          "categoryId": "c1",
+          "unitId": "u1",
+          "allowsFraction": true,
+          "minQty": -500,
+          "maxQty": null
+        },
+        "thisYear": 2026,
+        "identifiers": [{ "kind": "barcode", "value": "" }],
+        "vehicles": [],
+        "prices": {
+          "before": { "tiers": { "RETAIL": 400000, "MECHANIC": 380000 }, "floor": null },
+          "after": { "tiers": { "RETAIL": null, "MECHANIC": -5 }, "floor": 1.5 },
+          "reason": "other",
+          "note": " "
+        }
+      },
+      "expected": {
+        "code": "",
+        "name": "X",
+        "problems": [
+          { "code": "code_required", "at": "code" },
+          { "code": "qty_negative", "at": "details.minQty" },
+          { "code": "value_required", "at": "identifiers.0" },
+          { "code": "retail_required", "at": "prices.RETAIL" },
+          { "code": "price_invalid", "at": "prices.MECHANIC" },
+          { "code": "note_required", "at": "prices.note" }
+        ],
+        "prices": {
+          "changes": [
+            { "target": "RETAIL", "old": 400000, "new": null },
+            { "target": "MECHANIC", "old": 380000, "new": -5 },
+            { "target": "floor", "old": null, "new": 1.5 }
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "name": "a floor that is not valid, an unknown reason, a floor above Retail warns",
+      "input": {
+        "item": {
+          "code": "X1",
+          "name": "X",
+          "categoryId": "c1",
+          "unitId": "u1",
+          "allowsFraction": false,
+          "minQty": 1000,
+          "maxQty": -1000
+        },
+        "thisYear": 2026,
+        "identifiers": [{ "kind": "barcode", "value": "X1" }],
+        "vehicles": [],
+        "prices": {
+          "before": { "tiers": { "RETAIL": 100000 }, "floor": null },
+          "after": { "tiers": { "RETAIL": 100000 }, "floor": -1 },
+          "reason": "cheaper",
+          "note": null
+        }
+      },
+      "expected": {
+        "code": "X1",
+        "name": "X",
+        "problems": [
+          { "code": "qty_negative", "at": "details.maxQty" },
+          { "code": "min_above_max", "at": "details.maxQty" },
+          { "code": "price_invalid", "at": "prices.floor" },
+          { "code": "reason_unknown", "at": "prices.reason" }
+        ],
+        "prices": { "changes": [{ "target": "floor", "old": null, "new": -1 }], "warnings": [] }
+      }
+    },
+    {
+      "name": "a floor above Retail is a warning, not a problem",
+      "input": {
+        "item": {
+          "code": "X1",
+          "name": "X",
+          "categoryId": "c1",
+          "unitId": "u1",
+          "allowsFraction": false,
+          "minQty": null,
+          "maxQty": null
+        },
+        "thisYear": 2026,
+        "identifiers": [{ "kind": "barcode", "value": "X1" }],
+        "vehicles": [],
+        "prices": {
+          "before": { "tiers": { "RETAIL": 100000 }, "floor": null },
+          "after": { "tiers": { "RETAIL": 100000 }, "floor": 120000 },
+          "reason": null,
+          "note": null
+        }
+      },
+      "expected": {
+        "code": "X1",
+        "name": "X",
+        "problems": [],
+        "prices": {
+          "changes": [{ "target": "floor", "old": null, "new": 120000 }],
+          "warnings": ["floor_above_retail"]
+        }
+      }
+    }
+  ]
+}
