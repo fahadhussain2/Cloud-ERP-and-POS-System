@@ -21,6 +21,8 @@ export const PERMISSIONS = [
   'cash.movement.create',
   'cash.session.close',
   'cash.variance.approve',
+  // Acknowledges the variance of one's own session too (W2-22, D-130): the owner's only (through '*').
+  'cash.variance.approve_own',
   // Customers (W1-22, D-109): add and edit customers (owner, manager, accountant)…
   'cust.edit',
   // …and set a customer's price tier and credit terms: the owner's only (owner answer 2), as for prices (D-104).
@@ -65,6 +67,8 @@ export const PERMISSIONS = [
   'admin.roles',
   'admin.settings',
   'admin.devices',
+  // Connects an AI app (ChatGPT, Claude) that reads the shop as this person (D-134): owner, manager, accountant, purchaser.
+  'ai.connect',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -123,6 +127,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'reports.view',
       'exceptions.review',
       'admin.devices',
+      'ai.connect',
     ],
     limits: { maxDiscountBp: 10_000, voidWindow: 'same_day_before_handover' },
   },
@@ -150,6 +155,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'inv.count',
       'cost.view',
       'reports.view',
+      'ai.connect',
     ],
     limits: { maxDiscountBp: 0, voidWindow: 'none' },
   },
@@ -165,6 +171,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'cost.view',
       'reports.view',
       'reports.financial',
+      'ai.connect',
     ],
     limits: { maxDiscountBp: 0, voidWindow: 'none' },
   },

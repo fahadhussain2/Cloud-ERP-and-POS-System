@@ -115,6 +115,57 @@ export const UpdateExpenseCategoryRequest = z.strictObject({
 });
 export type UpdateExpenseCategoryRequest = z.infer<typeof UpdateExpenseCategoryRequest>;
 
+/** A new bank, wallet or card clearing (W2-23, D-131): its ledger account is made with it, under Cash and bank. */
+export const CreateBankAccountRequest = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  kind: z.enum(['bank', 'wallet', 'card_clearing']),
+});
+export type CreateBankAccountRequest = z.infer<typeof CreateBankAccountRequest>;
+/** Renamed (with its ledger account), or stopped and started again; the kind never changes. */
+export const UpdateBankAccountRequest = z.strictObject({
+  name: z.string().trim().min(1).max(120).optional(),
+  active: z.boolean().optional(),
+});
+export type UpdateBankAccountRequest = z.infer<typeof UpdateBankAccountRequest>;
+
+/**
+ * A method's banks, in the order the cashier sees them (W2-23 part B, D-131); the first is also the bank a document
+ * that names none goes into. At least one; each once (an empty list is refused as `bank_required`).
+ */
+export const UpdatePaymentMethodBanksRequest = z.strictObject({
+  banks: z
+    .array(z.uuid())
+    .max(20)
+    .refine((b) => new Set(b).size === b.length, { message: 'a bank is listed once' }),
+});
+export type UpdatePaymentMethodBanksRequest = z.infer<typeof UpdatePaymentMethodBanksRequest>;
+
+/** A row of the Payment methods page (W2-23): every method in its order; cash and on account take no bank. */
+export interface PaymentMethodRow {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  takesBanks: boolean;
+  /** Its active banks in order. */
+  banks: { id: string; code: string; name: string; kind: 'bank' | 'wallet' | 'card_clearing' }[];
+}
+
+/** A row of the Bank accounts page (W2-23): every bank, the stopped ones too. */
+export interface BankAccountRow {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'bank' | 'wallet' | 'card_clearing';
+  accountId: string;
+  accountCode: string;
+  /** Debits − credits on its ledger account, everything posted. */
+  balance: number;
+  active: boolean;
+  /** The names of the payment methods that take money into it, in their order. */
+  methods: string[];
+}
+
 export interface AccountRow {
   id: string;
   code: string;
@@ -167,14 +218,73 @@ export interface PartyHit {
 
 export type AccountingDocumentType = ReversibleType;
 
-/** One row of the money list: every receipt, expense, transfer, supplier payment and voucher. */
-export interface AccountingDocumentRow {
-  type: AccountingDocumentType;
+/**
+ * The money lists (W2-21, D-129): one page per kind of document, each with the cash desk's records of that kind. The
+ * list a document belongs to is its `AccountingDocumentType`.
+ */
+export const MONEY_LISTS = REVERSIBLE_TYPES;
+
+/**
+ * What a row is, and so what its details page reads: a back-office document, a desk's customer collection (`payment`)
+ * or a desk's cash out or safe move (`cash_movement`).
+ */
+export const MONEY_DOCUMENT_KINDS = [...REVERSIBLE_TYPES, 'payment', 'cash_movement'] as const;
+export type MoneyDocumentKind = (typeof MONEY_DOCUMENT_KINDS)[number];
+
+/** Where a row came from: the back office, or a cash desk (read only here, D-129). */
+export type MoneySource = 'office' | 'desk';
+
+/** One row of a money list. Places are names: a bank, the safe or the cash drawer, as their accounts are named. */
+export interface MoneyListRow {
+  kind: MoneyDocumentKind;
   id: string;
   /** null for a voucher still a draft. */
   number: string | null;
   date: string;
-  status: 'draft' | 'posted';
+  /** `not_posted`: a desk record the server holds with no posting yet (rule 7: never refused). */
+  status: 'draft' | 'posted' | 'not_posted';
+  amount: number;
+  /** The customer or the supplier. */
+  party: string | null;
+  category: string | null;
+  /** Paid from: a bank, the safe or the cash drawer. */
+  from: string | null;
+  /** Received into: a bank, the safe, the drawer, or a desk collection's method (Cash, Bank transfer…). */
+  to: string | null;
+  reference: string | null;
+  /** The note; a voucher's narration. */
+  note: string | null;
+  source: MoneySource;
+  /** Who saved it in the back office, or the desk's cashier. */
+  by: string | null;
+  /** A desk record's branch and desk (its code); null in the back office. */
+  branch: string | null;
+  desk: string | null;
+  reversedBy: { id: string; number: string } | null;
+  reverses: { type: AccountingDocumentType; id: string; number: string } | null;
+}
+
+export interface MoneyListView {
+  money: { currency: string; minorUnits: number; locale: string };
+  from: string;
+  to: string;
+  /** The first 2,000; the total and the CSV count them all. */
+  rows: MoneyListRow[];
+  truncated: boolean;
+  /** Drafts and reversed documents are listed and left out. */
+  total: { count: number; amount: number };
+}
+
+/** A document's header, as its details page shows it. */
+export interface AccountingDocumentRow {
+  type: MoneyDocumentKind;
+  /** The list it belongs to. */
+  list: AccountingDocumentType;
+  id: string;
+  /** null for a voucher still a draft. */
+  number: string | null;
+  date: string;
+  status: 'draft' | 'posted' | 'not_posted';
   amount: number;
   /** The customer, supplier, category, route or narration. */
   description: string;
@@ -196,9 +306,24 @@ export interface AccountingDocumentView extends AccountingDocumentRow {
   note: string | null;
   createdBy: string | null;
   createdAt: string;
-  /** Its posting as stored; empty for a draft voucher. */
+  /** Its posting as stored; empty for a draft voucher or a desk record not posted. */
   journal: { number: string | null; entryDate: string | null; lines: JournalLineView[] };
   canReverse: boolean;
+  source: MoneySource;
+  /** A desk record's where, who and when (W2-21); null in the back office. */
+  desk: {
+    branch: string;
+    desk: string;
+    cashier: string | null;
+    /** On the desk's clock. */
+    at: string;
+    /** `collection`, or the cash movement's kind. */
+    kind: 'collection' | 'expense' | 'supplier_payment' | 'bank_deposit' | 'to_safe' | 'from_safe';
+    from: string | null;
+    to: string | null;
+  } | null;
+  /** Why a desk record isn't posted, when an open exception says. */
+  exception: { kind: string; code: string | null } | null;
 }
 
 export interface VoucherView {

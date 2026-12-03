@@ -206,6 +206,14 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
       (sort !== 'code' && sort !== 'value' && !UUID.test(sort))
     )
       return reply.code(400).send({ error: 'invalid_request' });
+    // The Retail price between two amounts in minor units (AIC-08); an item with no Retail price is left out.
+    const priceMin = qs['priceMin'] || null;
+    const priceMax = qs['priceMax'] || null;
+    if (
+      (priceMin !== null && !/^\d{1,15}$/.test(priceMin)) ||
+      (priceMax !== null && !/^\d{1,15}$/.test(priceMax))
+    )
+      return reply.code(400).send({ error: 'invalid_request' });
     const values = allowed(req, 'cost.view');
     const words = text
       .split(/\s+/)
@@ -268,7 +276,8 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
                  WHERE x.item_id = i.id AND x.deleted_at IS NULL AND x.normalized_value LIKE $5 || '%')))
          ), matched AS (
            SELECT * FROM base
-           WHERE $9::text IS NULL OR ($9 = 'below' AND below) OR level = $9
+           WHERE ($9::text IS NULL OR ($9 = 'below' AND below) OR level = $9)
+             AND ($10::bigint IS NULL OR retail >= $10) AND ($11::bigint IS NULL OR retail <= $11)
          )
          -- One row even past the last page, so the count and the total value always come back.
          SELECT t.total, t.total_value, r.*
@@ -285,6 +294,8 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
           (page - 1) * pageSize,
           sortLocation,
           level,
+          priceMin,
+          priceMax,
         ],
       );
       const out: ItemList = {

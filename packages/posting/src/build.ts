@@ -32,6 +32,12 @@ export const bankOf = (context: PostingContext, id: string): string => {
   if (account === undefined) throw new Unposted({ code: 'target_unmapped', targetId: id });
   return account;
 };
+/**
+ * A payment's bank, to its account (W2-23, D-131), or null: no bank, or a context recorded before W2-23 that has none
+ * for it. The payment then posts to its method's account, as it always did, so a rebuild reproduces the old entry.
+ */
+export const bankAccount = (context: PostingContext, id: string | null): string | null =>
+  id === null ? null : (context.accounts.targets?.[id] ?? null);
 export const debit = (accountId: string, partyId: string | null, amount: Money): JournalLine => ({
   accountId,
   partyId,

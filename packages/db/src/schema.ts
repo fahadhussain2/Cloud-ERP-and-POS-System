@@ -281,6 +281,19 @@ export const paymentMethods = erp.table('payment_methods', {
   ...auditColumns,
 });
 
+/** The banks a payment method takes money into, in order (W2-23, D-131); 0027. The bank's name is copied by a trigger. */
+export const paymentMethodBanks = erp.table('payment_method_banks', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  paymentMethodId: uuid('payment_method_id').notNull(),
+  bankAccountId: uuid('bank_account_id').notNull(),
+  bankName: text('bank_name').notNull(),
+  sort: smallint('sort').notNull(),
+  isActive: boolean('is_active').notNull(),
+  ...syncColumns,
+  ...auditColumns,
+});
+
 export const priceTiers = erp.table('price_tiers', {
   id: uuid('id').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
@@ -619,6 +632,8 @@ export const salesPayments = erp.table('sales_payments', {
   cashReceived: bigint('cash_received', { mode: 'number' }),
   changeDue: bigint('change_due', { mode: 'number' }),
   reference: text('reference'),
+  /** The bank it went into (W2-23); 0027. */
+  bankAccountId: uuid('bank_account_id'),
   ...syncColumns,
   ...auditColumns,
 });
@@ -1173,6 +1188,8 @@ export const payments = erp.table('payments', {
   amount: bigint('amount', { mode: 'number' }).notNull(),
   reference: text('reference'),
   note: text('note'),
+  /** The bank it went into (W2-23); 0027. */
+  bankAccountId: uuid('bank_account_id'),
   sessionId: uuid('session_id').notNull(),
   cashierUserId: uuid('cashier_user_id').notNull(),
   atDevice: timestamp('at_device', { withTimezone: true }).notNull(),
@@ -1304,4 +1321,72 @@ export const journalVoucherLines = erp.table('journal_voucher_lines', {
   debit: bigint('debit', { mode: 'number' }).notNull(),
   credit: bigint('credit', { mode: 'number' }).notNull(),
   memo: text('memo'),
+});
+
+// The AI connector (AIC-1 plan; D-133, D-134): not synced; codes and tokens stored as SHA-256 only.
+export const aiSettings = erp.table('ai_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  enabled: boolean('enabled').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  updatedByUserId: uuid('updated_by_user_id'),
+});
+
+export const aiConnections = erp.table('ai_connections', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  scope: text('scope').notNull(),
+  resource: text('resource').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  endReason: text('end_reason', {
+    enum: ['disconnected', 'sessions_ended', 'refresh_reused', 'code_reused'],
+  }),
+  endedByUserId: uuid('ended_by_user_id'),
+});
+
+export const aiAuthCodes = erp.table('ai_auth_codes', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  codeHash: bytea('code_hash').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  resource: text('resource').notNull(),
+  scope: text('scope').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  connectionId: uuid('connection_id'),
+});
+
+export const aiTokens = erp.table('ai_tokens', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  connectionId: uuid('connection_id').notNull(),
+  kind: text('kind', { enum: ['access', 'refresh'] }).notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+});
+
+export const aiToolCalls = erp.table('ai_tool_calls', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  connectionId: uuid('connection_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+  tool: text('tool').notNull(),
+  arguments: jsonb('arguments').notNull(),
+  status: smallint('status'),
+  outcome: text('outcome', { enum: ['ok', 'refused', 'invalid', 'error'] }).notNull(),
+  durationMs: integer('duration_ms').notNull(),
+  requestId: text('request_id'),
 });

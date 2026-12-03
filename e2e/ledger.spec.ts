@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
-import { choose, menu, pick } from './backoffice';
+import { choose, menu, pick, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 
@@ -52,12 +52,13 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   const office = await browser.newContext();
   const page = await office.newPage();
   await signIn(page);
-  await menu(page, bo.nav.money);
+  // Each money document on its own page (W2-21, D-129): customer payments under Sales.
+  await menu(page, bo.nav.customerPayments);
   await expect(page.getByText(/legacy app/i)).toHaveCount(0); // no go-live notice (D-113)
 
   // A Rs 25,000 bank receipt from Rehman Autos into HBL.
   const before = await owes();
-  await page.getByRole('button', { name: a.money.newReceipt }).click();
+  await page.getByRole('button', { name: a.lists.new.customer_receipt }).click();
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: a.fields.customer }).fill('Rehman');
   await dialog.getByRole('option', { name: /Rehman Autos/ }).click();
@@ -67,9 +68,11 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   // A toast, found by its words: another may still be showing (W2-15).
   await expect(page.getByRole('status').filter({ hasText: 'CR000001 is posted.' })).toBeVisible();
   expect(await owes()).toBe(before - 2_500_000);
+  await expect(page.getByRole('table', { name: bo.nav.customerPayments })).toContainText('CR000001');
 
   // The electricity bill, Rs 18,500 from Soneri.
-  await page.getByRole('button', { name: a.money.newExpense }).click();
+  await menu(page, bo.nav.expenses);
+  await page.getByRole('button', { name: a.lists.new.expense }).click();
   dialog = page.getByRole('dialog');
   await choose(dialog, a.fields.category, 'Utilities');
   await choose(dialog, a.fields.paidFrom, 'Bank: Soneri');
@@ -79,7 +82,8 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await expect(page.getByRole('status').filter({ hasText: 'EX000001 is posted.' })).toBeVisible();
 
   // Partners' drawings by journal voucher: Dr 3110 / Cr HBL Rs 5,000.
-  await page.getByRole('button', { name: a.money.newVoucher }).click();
+  await menu(page, bo.nav.vouchers);
+  await page.getByRole('button', { name: a.lists.new.journal_voucher }).click();
   // Nothing typed is nothing to save, and a new voucher has no draft to delete (owner's review of W1-19).
   await expect(page.getByRole('button', { name: a.voucher.delete })).toHaveCount(0);
   await page.getByRole('button', { name: a.voucher.save }).click();
@@ -100,7 +104,7 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await expect(page.getByRole('table')).toContainText('3110');
 
   // The bill was typed on the wrong account: reversed, once.
-  await menu(page, bo.nav.money);
+  await menu(page, bo.nav.expenses);
   await page.getByRole('link', { name: 'EX000001' }).click();
   await page.getByRole('button', { name: a.document.reverse }).click();
   await page.getByRole('dialog').getByRole('button', { name: a.document.reverse }).click();
@@ -124,8 +128,8 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await expect
     .poll(async () => (await sql<{ d: string }>('SELECT lock_date::text AS d FROM erp.tenants'))[0]!.d)
     .toBe(lockDate);
-  await menu(page, bo.nav.money);
-  await page.getByRole('button', { name: a.money.newReceipt }).click();
+  await menu(page, bo.nav.customerPayments);
+  await page.getByRole('button', { name: a.lists.new.customer_receipt }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: a.fields.customer }).fill('Rehman');
   await dialog.getByRole('option', { name: /Rehman Autos/ }).click();
@@ -177,4 +181,36 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await page.getByLabel(bo.purchasing.fields.receivedOn).fill(today);
   await expect(page.getByText(locked)).toHaveCount(0);
   await office.close();
+});
+
+// W2-23 part A (D-131): the owner adds a bank on the Bank accounts page; its account is made with it, and every form
+// that takes a bank offers it at once. A bank a method still takes money into can't be stopped, saying which.
+test('a bank added on the Bank accounts page is offered in a new transfer; HBL in use is not stopped', async ({
+  page,
+}) => {
+  await signInAsOwner(page);
+  await menu(page, bo.nav.bankAccounts);
+  await page.getByRole('button', { name: a.banks.new }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(a.banks.name).fill('Meezan · E2E');
+  await dialog.getByRole('button', { name: a.new.save }).click();
+  await expect(dialog).toBeHidden();
+  const table = page.getByRole('table', { name: a.banks.title });
+  await expect(table.getByRole('row', { name: /Meezan · E2E/ })).toBeVisible();
+  expect(
+    await sql(
+      `SELECT 1 FROM erp.bank_accounts b JOIN erp.accounts g ON g.id = b.gl_account_id
+       JOIN erp.accounts p ON p.id = g.parent_id WHERE b.name = 'Meezan · E2E' AND p.code = '1100'`,
+    ),
+  ).toHaveLength(1);
+
+  await page.getByRole('button', { name: `${a.banks.deactivate} Bank: HBL` }).click();
+  await expect(page.getByText(/still take money into this bank/)).toBeVisible();
+
+  // Stock has its own Transfers in the menu, so by its address.
+  await page.goto(`${BACKOFFICE}/#/accounting/transfers`);
+  await page.getByRole('button', { name: a.lists.new.fund_transfer }).click();
+  await page.getByRole('dialog').getByRole('combobox', { name: a.fields.to, exact: true }).click();
+  await expect(page.getByRole('listbox').getByRole('option', { name: 'Meezan · E2E' })).toBeVisible();
+  await page.keyboard.press('Escape');
 });

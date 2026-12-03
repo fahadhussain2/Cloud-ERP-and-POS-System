@@ -22,6 +22,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import type pg from 'pg';
 
 import { hashPassword, needsRehash, passwordProblem, verifyPassword } from './password';
+import { endAiConnections } from '../oauth/tokens';
+import { PRINCIPAL_HEADER, takePrincipal } from './principal';
 import {
   hashToken,
   LOCK_AFTER_FAILURES,
@@ -68,7 +70,90 @@ const hostOf = (origin: string): string | null => {
   }
 };
 
-type Audit = (action: string, userId: string | null, detail?: Record<string, unknown>) => Promise<unknown>;
+export type Audit = (
+  action: string,
+  userId: string | null,
+  detail?: Record<string, unknown>,
+) => Promise<unknown>;
+
+export interface CheckedUser {
+  id: string;
+  username: string;
+  full_name: string;
+  must_change_password: boolean;
+}
+
+/**
+ * A back-office password check (D-081), shared by the login and the AI connect page (D-133): the person by username
+ * in the current tenant, the lock after repeated failures, a rehash when the parameters changed, and the audit events.
+ * The PIN is never consulted. Null when the sign-in fails.
+ */
+export async function checkPassword(
+  c: pg.ClientBase,
+  {
+    tenantId,
+    username,
+    password,
+    at: t,
+    audit,
+  }: { tenantId: string; username: string; password: string; at: Date; audit: Audit },
+): Promise<CheckedUser | null> {
+  const { rows } = await c.query<{
+    id: string;
+    username: string;
+    full_name: string;
+    password_hash: string | null;
+    must_change_password: boolean;
+    status: string;
+    failed_logins: number | null;
+    locked_until: Date | null;
+  }>(
+    `SELECT u.id, u.username, u.full_name, u.password_hash, u.must_change_password, u.status,
+     s.failed_logins, s.locked_until
+   FROM erp.users u LEFT JOIN erp.user_login_state s ON s.user_id = u.id
+   WHERE lower(u.username) = lower($1) AND u.deleted_at IS NULL
+   FOR UPDATE OF u`,
+    [username],
+  );
+  const user = rows[0];
+  if (!user || user.status !== 'active') {
+    await verifyPassword(null, password);
+    await audit('login.failed', user?.id ?? null);
+    return null;
+  }
+  if (user.locked_until && user.locked_until > t) {
+    await verifyPassword(null, password);
+    await audit('login.refused_locked', user.id);
+    return null;
+  }
+  const setState = (failedLogins: number, lockedUntil: Date | null, lastLoginAt: Date | null) =>
+    c.query(
+      `INSERT INTO erp.user_login_state (user_id, tenant_id, failed_logins, locked_until, last_login_at)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id) DO UPDATE SET failed_logins = EXCLUDED.failed_logins,
+       locked_until = EXCLUDED.locked_until,
+       last_login_at = coalesce(EXCLUDED.last_login_at, erp.user_login_state.last_login_at)`,
+      [user.id, tenantId, failedLogins, lockedUntil, lastLoginAt],
+    );
+
+  // The PIN is never consulted here: a PIN can't log in to the back office (D-081).
+  if (!(await verifyPassword(user.password_hash, password))) {
+    const count = (user.failed_logins ?? 0) + 1;
+    const lock = count >= LOCK_AFTER_FAILURES;
+    await setState(lock ? 0 : count, lock ? new Date(t.getTime() + LOCK_MS) : null, null);
+    await audit(lock ? 'login.locked' : 'login.failed', user.id);
+    return null;
+  }
+
+  await setState(0, null, t);
+  if (user.password_hash && needsRehash(user.password_hash)) {
+    await c.query('UPDATE erp.users SET password_hash = $1 WHERE id = $2', [
+      await hashPassword(password),
+      user.id,
+    ]);
+  }
+  return user;
+}
 
 /** A person's roles, as a request's grants (also checked for a manager who sends a counter's diagnostics, W1-20). */
 export async function loadGrants(c: pg.ClientBase, userId: string): Promise<RoleGrant[]> {
@@ -117,6 +202,14 @@ export async function registerAuth(
 
   // A valid session, whether or not the password must be changed: only me, logout and the change itself use it.
   const requireSession: preHandlerAsyncHookHandler = async (req, reply) => {
+    // A connected AI app's tool call, in-process (D-134): the person checked by /mcp, for this one GET only.
+    const key = req.headers[PRINCIPAL_HEADER];
+    if (key !== undefined) {
+      req.auth = typeof key === 'string' ? takePrincipal(key, req.method, req.routeOptions.url) : null;
+      if (!req.auth) return reply.code(401).send({ error: 'unauthenticated' });
+      setContext({ tenantId: req.auth.tenantId, userId: req.auth.userId });
+      return;
+    }
     const parsed = parseSessionCookie(req.cookies[SESSION_COOKIE]);
     if (!parsed) return reply.code(401).send({ error: 'unauthenticated' });
     const t = now();
@@ -189,60 +282,8 @@ export async function registerAuth(
            VALUES ($1, $2, $3, $4, 'session', $2, $5, $6)`,
             [tenantId, userId, req.id, action, { username, ...detail }, req.ip],
           );
-        const { rows } = await c.query<{
-          id: string;
-          username: string;
-          full_name: string;
-          password_hash: string | null;
-          must_change_password: boolean;
-          status: string;
-          failed_logins: number | null;
-          locked_until: Date | null;
-        }>(
-          `SELECT u.id, u.username, u.full_name, u.password_hash, u.must_change_password, u.status,
-           s.failed_logins, s.locked_until
-         FROM erp.users u LEFT JOIN erp.user_login_state s ON s.user_id = u.id
-         WHERE lower(u.username) = lower($1) AND u.deleted_at IS NULL
-         FOR UPDATE OF u`,
-          [username],
-        );
-        const user = rows[0];
-        if (!user || user.status !== 'active') {
-          await verifyPassword(null, password);
-          await audit('login.failed', user?.id ?? null);
-          return null;
-        }
-        if (user.locked_until && user.locked_until > t) {
-          await verifyPassword(null, password);
-          await audit('login.refused_locked', user.id);
-          return null;
-        }
-        const setState = (failedLogins: number, lockedUntil: Date | null, lastLoginAt: Date | null) =>
-          c.query(
-            `INSERT INTO erp.user_login_state (user_id, tenant_id, failed_logins, locked_until, last_login_at)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (user_id) DO UPDATE SET failed_logins = EXCLUDED.failed_logins,
-             locked_until = EXCLUDED.locked_until,
-             last_login_at = coalesce(EXCLUDED.last_login_at, erp.user_login_state.last_login_at)`,
-            [user.id, tenantId, failedLogins, lockedUntil, lastLoginAt],
-          );
-
-        // The PIN is never consulted here: a PIN can't log in to the back office (D-081).
-        if (!(await verifyPassword(user.password_hash, password))) {
-          const count = (user.failed_logins ?? 0) + 1;
-          const lock = count >= LOCK_AFTER_FAILURES;
-          await setState(lock ? 0 : count, lock ? new Date(t.getTime() + LOCK_MS) : null, null);
-          await audit(lock ? 'login.locked' : 'login.failed', user.id);
-          return null;
-        }
-
-        await setState(0, null, t);
-        if (user.password_hash && needsRehash(user.password_hash)) {
-          await c.query('UPDATE erp.users SET password_hash = $1 WHERE id = $2', [
-            await hashPassword(password),
-            user.id,
-          ]);
-        }
+        const user = await checkPassword(c, { tenantId, username, password, at: t, audit });
+        if (!user) return null;
         const token = newToken();
         await c.query(
           `INSERT INTO erp.sessions (tenant_id, user_id, token_hash, created_at, expires_at, last_seen_at, ip, user_agent)
@@ -362,6 +403,8 @@ export async function registerAuth(
             'UPDATE erp.sessions SET revoked_at = $1 WHERE user_id = $2 AND id <> $3 AND revoked_at IS NULL',
             [t, a.userId, a.sessionId],
           );
+          // An AI app connected as you ends too (D-133, spec §15 question 4).
+          await endAiConnections(c, a.userId, t);
           await c.query(
             `INSERT INTO erp.audit_log (tenant_id, user_id, request_id, action, entity, entity_id, ip)
              VALUES ($1, $2, $3, 'password.changed', 'user', $2, $4)`,

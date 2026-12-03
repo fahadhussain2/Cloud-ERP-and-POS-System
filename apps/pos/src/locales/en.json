@@ -44,6 +44,7 @@
     "managerSubmit": "Unlock this person",
     "managerDone": "{{name}} is unlocked. Enter your PIN.",
     "notAllowed": "This person can't unlock others on this counter. Ask a manager.",
+    "noManager": "No one on this counter can unlock others. The owner can give a new temporary PIN in the back office.",
     "managerLocked": "This manager is locked on this counter too. Ask another manager, or the owner can give a new temporary PIN in the back office.",
     "notLocked": "This person isn't locked."
   },
@@ -237,6 +238,7 @@
     "wrong_other": "Wrong PIN. {{count}} tries left before this person is locked on this counter.",
     "locked": "This person is locked on this counter. Ask another approver.",
     "notAllowed": "This person can’t approve this. Ask a manager.",
+    "nobody": "No one with a PIN on this counter may approve this.",
     "noteRequired": "Write a note for “Other”.",
     "credit_limit": "Over this customer’s credit limit: someone who may approve credit over the limit approves.",
     "offline_cap": "Over today’s offline credit for this customer on this counter: someone who may approve credit over the limit approves.",
@@ -326,6 +328,9 @@
       "other": "Reference"
     },
     "optional": "{{label}} (optional)",
+    "bank": "Bank",
+    "chooseBank": "Which bank?",
+    "bankOf": "{{method}} bank",
     "splitTitle": "Split payment",
     "amountOf": "{{method}} amount",
     "referenceOf": "{{method}}: {{label}}",
@@ -343,6 +348,8 @@
     "duplicate_method": "Each payment method can be used once.",
     "amount_not_positive": "Every amount must be more than 0.",
     "amount_not_rounded": "Amounts are whole rupees.",
+    "unknown_bank": "That bank doesn't take this payment method. Choose one of its banks.",
+    "bank_required": "Choose the bank",
     "reference_required": "Enter the reference for this payment.",
     "reference_too_long": "A reference has at most 40 characters.",
     "sum_mismatch": "The payments must add up exactly to the total.",
@@ -473,6 +480,7 @@
     "wrong_other": "Wrong PIN. {{count}} tries left before this manager is locked.",
     "locked": "This manager is locked on this counter.",
     "notAllowed": "Only a manager who gives PINs (admin.devices) can do this.",
+    "nobody": "No manager who gives PINs has a PIN on this counter.",
     "retried": "Bill {{number}} will be sent again.",
     "close": "Close",
     "diagnostics": {
@@ -599,6 +607,7 @@
       "after": "Owes after this",
       "amount": "Amount received",
       "method": "Paid by",
+      "bank": "Bank",
       "reference": "Reference (transaction ID or slip)",
       "action": "Receive & print",
       "done": "Received {{amount}} from {{name}} · {{number}}"
@@ -653,6 +662,7 @@
       "pin": "{{name}}’s PIN",
       "later": "Acknowledge later (in the back office)",
       "ackNeeded": "A manager enters their PIN, or tick Acknowledge later.",
+      "nobody": "No one on this counter can acknowledge it. It will wait for the back office.",
       "notAcknowledger": "That person can’t acknowledge a variance on this session.",
       "acknowledgedBy": "Acknowledged by {{name}}",
       "left": "Stays in the drawer for the next session (the rest goes to the safe)",
@@ -692,6 +702,8 @@
     "invalid_method": "Choose how they paid.",
     "amount_not_positive": "Type the amount received.",
     "amount_not_rounded": "Cash is whole rupees.",
+    "unknown_bank": "That bank doesn't take this method.",
+    "bank_required": "Choose the bank it went into.",
     "reference_required": "This method needs its reference.",
     "reference_too_long": "The reference is at most 40 characters.",
     "note_too_long": "The note is at most 200 characters."

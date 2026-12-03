@@ -84,6 +84,18 @@ export const CHECKOUT_COLUMNS = {
     is_active: 'bool',
     sort: 'int',
   },
+  /**
+   * The banks each method takes money into, in order (W2-23, D-131), with the bank's name: the cashier chooses one
+   * when there are several. Never the bank's ledger account.
+   */
+  payment_method_banks: {
+    id: 'text',
+    payment_method_id: 'text',
+    bank_account_id: 'text',
+    bank_name: 'text',
+    sort: 'int',
+    is_active: 'bool',
+  },
   print_profiles: {
     id: 'text',
     name: 'text',

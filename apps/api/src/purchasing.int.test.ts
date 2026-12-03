@@ -641,3 +641,32 @@ describe("a supplier's bill, posted once (W2-18)", () => {
     expect(codes).toEqual([200, 409]);
   });
 });
+
+// W2-20 (owner, 2026-11-29): a new supplier's code is suggested, as a new customer's is (owner answer 4 to W1-22),
+// with an S: one past the highest S number of any party, deleted and typed ones too.
+describe("a new supplier's code (W2-20)", () => {
+  const next = async (who = 'maria') => send('GET', '/api/purchasing/suppliers/next-code', who);
+  const add = async (code: string) =>
+    (await send('POST', '/api/purchasing/suppliers', 'maria', { code, name: `Supplier ${code}` })).json<{
+      id: string;
+    }>().id;
+
+  it('is S0001 while no party has an S code', async () => {
+    const res = await next();
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ code: 'S0001' });
+  });
+
+  it('is one past the highest S number, even once that supplier is deleted, and counts a typed one', async () => {
+    const id = await add('s0041');
+    expect((await next()).json()).toEqual({ code: 'S0042' });
+    expect((await send('DELETE', `/api/purchasing/suppliers/${id}`, 'maria')).statusCode).toBe(200);
+    expect((await next()).json()).toEqual({ code: 'S0042' });
+    await add('S900');
+    expect((await next()).json()).toEqual({ code: 'S0901' });
+  });
+
+  it('is for those who may add a supplier', async () => {
+    expect((await next('sara')).statusCode).toBe(403);
+  });
+});

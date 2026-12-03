@@ -1,5 +1,6 @@
 import {
   can,
+  canAcknowledgeVariance,
   canApprove,
   canApproveReturn,
   canVoid,
@@ -10,13 +11,76 @@ import {
   type RoleGrant,
 } from '@erp/domain';
 
-import { unlockableStaff, type StaffUser } from './unlock';
+import { unlockableStaff, unlockers, type ApproverRule, type StaffUser } from './unlock';
+
+export type { ApproverRule } from './unlock';
 
 // An approval on the same screen (POS spec §10, PLT-07): the approver's own PIN, checked offline against their verifier
 // like the manager unlock (§5). Wrong PINs count towards the approver's own lock. The seller may approve their own
 // price when they hold the permission (owner answer 2 to W1-05).
 
 export type ApproverResult = 'approved' | 'wrong' | 'approver_locked' | 'not_allowed';
+
+// Who may approve, one rule per approval (W2-22): the PIN check below uses it, and so does the list the dialog offers,
+// so the list never shows someone whose PIN would only end in "not allowed".
+
+/** A price past the seller's limit, or below the floor (`canApprove`). The seller too, when they may (D-092). */
+export const priceApprovers =
+  (branchId: string | null, need: ApprovalKind, discountBp: number | null): ApproverRule =>
+  (_, grants) =>
+    canApprove(grants, branchId, need, discountBp);
+
+/** Over a customer's credit limit or the offline cap: `pos.credit.over_limit`. */
+export const creditApprovers =
+  (branchId: string | null): ApproverRule =>
+  (_, grants) =>
+    can(grants, 'pos.credit.over_limit', branchId);
+
+/** A void: `pos.void` with a window other than `none` (`canVoid`). */
+export const voidApprovers =
+  (branchId: string): ApproverRule =>
+  (_, grants) =>
+    canVoid(grants, branchId) === null;
+
+/** A return's approvals: every permission its needs take (`canApproveReturn`). */
+export const returnApprovers =
+  (branchId: string, kinds: readonly ReturnApprovalKind[]): ApproverRule =>
+  (_, grants) =>
+    canApproveReturn(grants, branchId, kinds);
+
+/** A manager's *Try again* on a refused bill: `admin.devices`. */
+export const pinManagers =
+  (branchId: string | null): ApproverRule =>
+  (_, grants) =>
+    can(grants, 'admin.devices', branchId);
+
+/** A drawer variance: `canAcknowledgeVariance`; the session's own cashier only when they may (the owner, D-130). */
+export const varianceApprovers =
+  (branchId: string | null, sessionCashierId: string): ApproverRule =>
+  (approver, grants) =>
+    canAcknowledgeVariance(grants, branchId, approver.id === sessionCashierId);
+
+/** Cash given back for a voided bill: `pos.void`, never the session's cashier (D-111). */
+export const voidCashApprovers =
+  (branchId: string | null, sessionCashierId: string): ApproverRule =>
+  (approver, grants) =>
+    approver.id !== sessionCashierId && can(grants, 'pos.void', branchId);
+
+/**
+ * The people an approval offers: those with a PIN of their own (not a temporary one) whom `rule` lets approve, with
+ * their grants on this counter (offline). Empty: nobody here may.
+ */
+export async function approversAmong(
+  staff: readonly StaffUser[],
+  grantsOf: (userId: string) => Promise<readonly RoleGrant[]>,
+  rule: ApproverRule,
+): Promise<StaffUser[]> {
+  const people = unlockableStaff(staff).filter((u) => !u.pinMustChange);
+  const grants = await Promise.all(people.map((u) => grantsOf(u.id)));
+  return people.filter((u, i) => rule(u, grants[i]!));
+}
+
+export { unlockers };
 
 export async function checkApprover(opts: {
   approver: StaffUser;
@@ -30,7 +94,7 @@ export async function checkApprover(opts: {
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
   return checkStaffPin({
     ...opts,
-    allowed: (grants) => canApprove(grants, opts.branchId, opts.need, opts.discountBp),
+    rule: priceApprovers(opts.branchId, opts.need, opts.discountBp),
   });
 }
 
@@ -43,7 +107,7 @@ export function checkCreditApprover(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({ ...opts, allowed: (grants) => can(grants, 'pos.credit.over_limit', opts.branchId) });
+  return checkStaffPin({ ...opts, rule: creditApprovers(opts.branchId) });
 }
 
 /** A void (POS spec §18, W1-12): `pos.void` here with a window other than `none` (`canVoid`). */
@@ -55,7 +119,7 @@ export function checkVoidApprover(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({ ...opts, allowed: (grants) => canVoid(grants, opts.branchId) === null });
+  return checkStaffPin({ ...opts, rule: voidApprovers(opts.branchId) });
 }
 
 /**
@@ -71,7 +135,7 @@ export function checkReturnApprover(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({ ...opts, allowed: (grants) => canApproveReturn(grants, opts.branchId, opts.kinds) });
+  return checkStaffPin({ ...opts, rule: returnApprovers(opts.branchId, opts.kinds) });
 }
 
 /** A manager's *Try again* on a refused bill (POS spec §14, owner answer 4 to W1-07): `admin.devices` here. */
@@ -83,12 +147,12 @@ export function checkManager(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({ ...opts, allowed: (grants) => can(grants, 'admin.devices', opts.branchId) });
+  return checkStaffPin({ ...opts, rule: pinManagers(opts.branchId) });
 }
 
 /**
  * A manager acknowledging a drawer variance at the close (CSH-07, owner answer 1 to W1-11): `cash.variance.approve`,
- * and never the session's own cashier (PRD §4).
+ * and never the session's own cashier (PRD §4), unless the owner (W2-22, D-130).
  */
 export function checkVarianceApprover(opts: {
   approver: StaffUser;
@@ -99,11 +163,7 @@ export function checkVarianceApprover(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({
-    ...opts,
-    allowed: (grants) =>
-      opts.approver.id !== opts.sessionCashierId && can(grants, 'cash.variance.approve', opts.branchId),
-  });
+  return checkStaffPin({ ...opts, rule: varianceApprovers(opts.branchId, opts.sessionCashierId) });
 }
 
 /**
@@ -119,17 +179,14 @@ export function checkVoidCashApprover(opts: {
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
-  return checkStaffPin({
-    ...opts,
-    allowed: (grants) => opts.approver.id !== opts.sessionCashierId && can(grants, 'pos.void', opts.branchId),
-  });
+  return checkStaffPin({ ...opts, rule: voidCashApprovers(opts.branchId, opts.sessionCashierId) });
 }
 
 async function checkStaffPin(opts: {
   approver: StaffUser;
   approverState: PinState;
   approverGrants: readonly RoleGrant[];
-  allowed: (grants: readonly RoleGrant[]) => boolean;
+  rule: ApproverRule;
   pin: string;
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
@@ -144,7 +201,7 @@ async function checkStaffPin(opts: {
   if (checked.result === 'wrong') return { result: 'wrong', approverState: checked.state };
   if (checked.result === 'locked') return { result: 'approver_locked', approverState: checked.state };
   // A right PIN, but not someone who may: a temporary PIN not yet replaced, or no permission in this branch.
-  if (approver.pinMustChange || !opts.allowed(opts.approverGrants))
+  if (approver.pinMustChange || !opts.rule(approver, opts.approverGrants))
     return { result: 'not_allowed', approverState: checked.state };
   return { result: 'approved', approverState: checked.state };
 }

@@ -20,6 +20,11 @@ export interface PrintJob {
   customer: { code: string; name: string } | null;
   /** Payment methods as the tenant names them, by code. */
   methodNames: Record<string, string>;
+  /**
+   * The banks the cashier chooses from, by id (W2-23, D-131): a payment into one prints its name after the method. A
+   * method with one bank, or a bank this counter doesn't know, prints the method alone, as before.
+   */
+  bankNames?: Record<string, string>;
   money: MoneyFormat;
   timeZone: string;
   /** A reprint carries a band with when and who (owner answer 3 to W1-06). */

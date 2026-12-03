@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from './api';
 import { AccountsScreen, ExpenseCategoriesScreen, LedgerScreen } from './accounting/AccountsScreens';
-import { DocumentScreen, MoneyScreen } from './accounting/MoneyScreen';
+import { BankAccountsScreen } from './accounting/BankAccountsScreen';
+import { PaymentMethodsScreen } from './accounting/PaymentMethodsScreen';
+import { MoneyListScreen } from './accounting/MoneyListScreens';
+import { DocumentScreen } from './accounting/MoneyScreen';
 import { PeriodsScreen } from './accounting/PeriodsScreen';
 import { VoucherScreen } from './accounting/VoucherScreen';
 import { CategoriesScreen } from './catalog/CategoriesScreen';
@@ -21,9 +24,11 @@ import { ReturnScreen, ReturnsScreen } from './purchasing/ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './purchasing/SuppliersScreen';
 import { CustomerScreen, CustomersScreen } from './customers/CustomersScreen';
 import { allowed, MENU, needsOf, Shell } from './layout/Shell';
-import { navigate, useRoute, type Route } from './router';
+import { navigate, queryOf, useRoute, type Route } from './router';
 import { CountersScreen } from './screens/CountersScreen';
 import { ShopSettingsScreen } from './screens/ShopSettingsScreen';
+import { AiConnectionsScreen } from './screens/AiConnectionsScreen';
+import { ConnectScreen } from './screens/ConnectScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { PasswordScreen } from './screens/PasswordScreen';
 import {
@@ -140,6 +145,8 @@ export function App({ api }: { api: Api }) {
   }, [theme]);
   const [themeNotSaved, setThemeNotSaved] = useState(false);
 
+  // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
+  if (route.screen === 'connect') return <ConnectScreen api={api} params={queryOf(window.location.hash)} />;
   if (me === undefined) return <p className="p-6 text-muted-foreground">{t('app.loading')}</p>;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
   // from before signing out; a reload while signed in keeps its place.
@@ -202,10 +209,12 @@ export function App({ api }: { api: Api }) {
             <PersonScreen key={shown.id} api={api} id={shown.id} permissions={me.permissions} />
           ) : shown.screen === 'counters' ? (
             <CountersScreen api={api} />
+          ) : shown.screen === 'aiConnections' ? (
+            <AiConnectionsScreen api={api} permissions={me.permissions} />
           ) : shown.screen === 'shopSettings' ? (
             <ShopSettingsScreen api={api} />
           ) : shown.screen === 'dayReconciliation' ? (
-            <DayReconciliationScreen api={api} permissions={me.permissions} />
+            <DayReconciliationScreen api={api} />
           ) : shown.screen === 'cashVariance' ? (
             <CashVarianceScreen api={api} />
           ) : shown.screen === 'salesRegister' ? (
@@ -319,8 +328,16 @@ export function App({ api }: { api: Api }) {
             <TransferNeededScreen api={api} />
           ) : shown.screen === 'stockSettings' ? (
             <StockSettingsScreen api={api} />
-          ) : shown.screen === 'money' ? (
-            <MoneyScreen api={api} />
+          ) : shown.screen === 'customerPayments' ? (
+            <MoneyListScreen key="customer_receipt" api={api} list="customer_receipt" />
+          ) : shown.screen === 'supplierPayments' ? (
+            <MoneyListScreen key="supplier_payment" api={api} list="supplier_payment" />
+          ) : shown.screen === 'expenses' ? (
+            <MoneyListScreen key="expense" api={api} list="expense" />
+          ) : shown.screen === 'fundTransfers' ? (
+            <MoneyListScreen key="fund_transfer" api={api} list="fund_transfer" />
+          ) : shown.screen === 'vouchers' ? (
+            <MoneyListScreen key="journal_voucher" api={api} list="journal_voucher" />
           ) : shown.screen === 'accountingDocument' ? (
             <DocumentScreen key={`${shown.type}/${shown.id}`} api={api} type={shown.type} id={shown.id} />
           ) : shown.screen === 'voucher' ? (
@@ -333,6 +350,10 @@ export function App({ api }: { api: Api }) {
             <LedgerScreen key={shown.id} api={api} id={shown.id} />
           ) : shown.screen === 'expenseCategories' ? (
             <ExpenseCategoriesScreen api={api} />
+          ) : shown.screen === 'bankAccounts' ? (
+            <BankAccountsScreen api={api} />
+          ) : shown.screen === 'paymentMethods' ? (
+            <PaymentMethodsScreen api={api} />
           ) : (
             <StaffScreen api={api} permissions={me.permissions} />
           )}

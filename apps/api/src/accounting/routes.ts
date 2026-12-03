@@ -1,26 +1,31 @@
 import {
   CreateAccountRequest,
+  CreateBankAccountRequest,
   CreateExpenseCategoryRequest,
   CustomerReceiptRequest,
   ExpenseRequest,
   FundTransferRequest,
   LockRequest,
   PostVoucherRequest,
-  REVERSIBLE_TYPES,
   ReverseRequest,
   SaveVoucherRequest,
   UpdateAccountRequest,
+  UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
+  UpdatePaymentMethodBanksRequest,
   VoucherDraft,
   type AccountBalanceRow,
-  type AccountingDocumentRow,
   type AccountingDocumentType,
   type AccountingDocumentView,
   type AccountingLookups,
   type AccountRow,
+  type BankAccountRow,
   type LedgerView,
   type LockChecklist,
+  type MoneyDocumentKind,
+  type MoneyListView,
   type PartyHit,
+  type PaymentMethodRow,
   type PeriodsView,
   type VoucherView,
 } from '@erp/contracts';
@@ -49,7 +54,9 @@ import type pg from 'pg';
 
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { lockedOn, shopDay } from '../lock';
+import { BadRequest } from '../reports/financial';
 import { csv, moneyOf, sendCsv, type Cell } from '../reports/routes';
+import { documentOf, isMoneyKind, moneyCsv, moneyList } from './money-lists';
 
 // Back-office accounting (W1-19 plan; ACC-04, ACC-05, ACC-06, part of ACC-07; owner answers 1–6; D-108).
 // - Customer receipts by bank (acc.receipt.create), expenses (acc.expense.create) and transfers between banks, wallets,
@@ -58,6 +65,8 @@ import { csv, moneyOf, sendCsv, type Cell } from '../reports/routes';
 //   document's journal (rule 3), once.
 // - The lock date moves forward by acc.period.close and back only by acc.period.reopen (the owner) with a reason.
 // - Account balances and ledgers need reports.financial; new accounts and categories acc.chart.edit.
+// - Banks, wallets and card clearing are added, renamed and stopped with acc.chart.edit, each with its own ledger
+//   account (W2-23 part A, D-131); the page also reads with reports.financial.
 // Nothing back-office posts on or before the lock date (D-108).
 
 interface Deps {
@@ -69,6 +78,8 @@ interface Deps {
 class Created {
   constructor(readonly body: unknown) {}
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class Refusal extends Error {
   constructor(
@@ -126,81 +137,8 @@ const param = (req: FastifyRequest, key: string) => {
 
 const safeOf = (end: string) => (end === 'safe' ? null : end);
 
-/**
- * Every back-office money document as one list (the money screen): receipts, expenses, transfers, supplier payments
- * and vouchers, each with what reversed it or what it reverses. The safe's name is its account's.
- */
-const DOCUMENTS = `
-  WITH safe AS (SELECT name FROM erp.accounts WHERE system_role = 'CASH_SAFE'),
-  docs AS (
-    SELECT 'customer_receipt' AS type, r.id, r.number, r.business_date, 'posted' AS status, r.amount,
-      p.name AS description, r.reference, r.note, r.created_by_user_id, r.created_at, NULL::text AS rtype,
-      NULL::uuid AS rid
-    FROM erp.customer_receipts r JOIN erp.parties p ON p.id = r.customer_party_id
-    UNION ALL
-    SELECT 'expense', e.id, e.number, e.business_date, 'posted', e.amount,
-      k.name || ' · ' || coalesce(b.name, (SELECT name FROM safe)), e.reference, e.note, e.created_by_user_id,
-      e.created_at, NULL, NULL
-    FROM erp.expenses e JOIN erp.expense_categories k ON k.id = e.expense_category_id
-    LEFT JOIN erp.bank_accounts b ON b.id = e.paid_from_bank_account_id
-    UNION ALL
-    SELECT 'fund_transfer', f.id, f.number, f.business_date, 'posted', f.amount,
-      coalesce(fb.name, (SELECT name FROM safe)) || ' → ' || coalesce(tb.name, (SELECT name FROM safe)), f.reference,
-      f.note, f.created_by_user_id, f.created_at, NULL, NULL
-    FROM erp.fund_transfers f LEFT JOIN erp.bank_accounts fb ON fb.id = f.from_bank_account_id
-    LEFT JOIN erp.bank_accounts tb ON tb.id = f.to_bank_account_id
-    UNION ALL
-    SELECT 'supplier_payment', s.id, s.number, s.business_date, 'posted', s.amount, p.name, s.reference, NULL,
-      s.created_by_user_id, s.created_at, NULL, NULL
-    FROM erp.supplier_payments s JOIN erp.parties p ON p.id = s.supplier_party_id
-    UNION ALL
-    SELECT 'journal_voucher', v.id, v.number, v.business_date, v.status,
-      CASE WHEN v.status = 'posted' THEN coalesce((
-        SELECT sum(l.debit) FROM erp.postings x JOIN erp.journal_entries j ON j.posting_seq = x.seq
-        JOIN erp.journal_lines l ON l.entry_id = j.id
-        WHERE x.source_type = 'journal_voucher' AND x.source_id = v.id), 0)
-      ELSE coalesce((SELECT sum(l.debit) FROM erp.journal_voucher_lines l WHERE l.voucher_id = v.id), 0) END,
-      coalesce(v.narration, ''), NULL, NULL, v.created_by_user_id, v.created_at, v.reverses_type, v.reverses_id
-    FROM erp.journal_vouchers v
-  )
-  SELECT d.type, d.id, d.number, d.business_date::text AS date, d.status, d.amount::text AS amount, d.description,
-    d.reference, d.note, u.full_name AS created_by, d.created_at, rv.id AS reversed_by_id,
-    rv.number AS reversed_by_number, d.rtype, d.rid,
-    (SELECT number FROM erp.customer_receipts WHERE id = d.rid UNION ALL SELECT number FROM erp.expenses WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.fund_transfers WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.supplier_payments WHERE id = d.rid
-     UNION ALL SELECT number FROM erp.journal_vouchers WHERE id = d.rid LIMIT 1) AS rnumber
-  FROM docs d
-  LEFT JOIN erp.journal_vouchers rv ON rv.reverses_type = d.type AND rv.reverses_id = d.id
-  LEFT JOIN erp.users u ON u.id = d.created_by_user_id`;
-
-function documentRow(r: Row): AccountingDocumentRow {
-  return {
-    type: r['type'] as AccountingDocumentType,
-    id: r['id'] as string,
-    number: (r['number'] as string | null) ?? null,
-    date: r['date'] as string,
-    status: r['status'] as 'draft' | 'posted',
-    amount: Number(r['amount']),
-    description: (r['description'] as string | null) ?? '',
-    reference: (r['reference'] as string | null) ?? null,
-    reversedBy:
-      r['reversed_by_id'] === null
-        ? null
-        : { id: r['reversed_by_id'] as string, number: r['reversed_by_number'] as string },
-    reverses:
-      r['rid'] === null
-        ? null
-        : {
-            type: r['rtype'] as AccountingDocumentType,
-            id: r['rid'] as string,
-            number: r['rnumber'] as string,
-          },
-  };
-}
-
 /** A document's journal as it was posted, with account and party names. */
-async function journalOf(c: Client, type: AccountingDocumentType, id: string) {
+async function journalOf(c: Client, type: MoneyDocumentKind, id: string) {
   const { rows } = await c.query<Row>(
     `SELECT j.number AS journal, x.entry_date::text AS entry_date, l.account_id, a.code, a.name, p.name AS party,
        l.debit::text AS debit, l.credit::text AS credit
@@ -349,6 +287,56 @@ function plainAccount(a: AccountRow & { inUse: boolean }): AccountRow {
     active: a.active,
     role: a.role,
   };
+}
+
+/** "Cash and bank": every bank, wallet and card clearing has its ledger account under it (posting rules §2). */
+const CASH_AND_BANK = '1100';
+
+/**
+ * A new bank's ledger account code: one after the last account under Cash and bank, else the first free code in
+ * 1101–1199; null when the range is full. Codes are unique across the chart, so a code taken elsewhere is skipped.
+ */
+async function nextBankAccountCode(c: Client, parentId: string): Promise<string | null> {
+  const taken = new Set(
+    (await c.query<{ code: string }>('SELECT code FROM erp.accounts')).rows.map((r) => r.code),
+  );
+  const under = (
+    await c.query<{ code: string }>(
+      "SELECT code FROM erp.accounts WHERE parent_id = $1 AND code ~ '^11[0-9]{2}$'",
+      [parentId],
+    )
+  ).rows.map((r) => Number(r.code));
+  const start = Math.max(Number(CASH_AND_BANK), ...under) + 1;
+  for (let n = start; n <= 1199; n++) if (!taken.has(String(n))) return String(n);
+  for (let n = Number(CASH_AND_BANK) + 1; n < start; n++) if (!taken.has(String(n))) return String(n);
+  return null;
+}
+
+/** A bank's code from its name ("Meezan · One" → meezan_one), made unique with _2, _3… */
+async function freeBankCode(c: Client, name: string): Promise<string> {
+  const base =
+    name
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 30) || 'bank';
+  const taken = new Set(
+    (await c.query<{ code: string }>('SELECT code FROM erp.bank_accounts')).rows.map((r) => r.code),
+  );
+  let code = base;
+  for (let n = 2; taken.has(code); n++) code = `${base}_${n}`;
+  return code;
+}
+
+/** No two banks share a name (ignoring case and outer spaces): the cashier tells them apart by it. */
+async function bankNameFree(c: Client, name: string, except: string | null): Promise<void> {
+  const r = await c.query(
+    `SELECT 1 FROM erp.bank_accounts WHERE deleted_at IS NULL AND lower(btrim(name)) = lower(btrim($1))
+       AND ($2::uuid IS NULL OR id <> $2)`,
+    [name, except],
+  );
+  if (r.rowCount) throw new Refusal(409, { error: 'name_taken' });
 }
 
 export function registerAccounting(scope: FastifyInstance, { pool, now, requireAuth }: Deps) {
@@ -518,42 +506,50 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
 
   // ---- The money list and a document ----
 
+  // The money lists (W2-21, D-129): one kind per list, with the cash desk's records of that kind; CSV on request.
   scope.get('/accounting/documents', { preHandler: read }, async (req, reply) => {
-    const q = req.query as { type?: string; from?: string; to?: string };
-    const type = q.type && (REVERSIBLE_TYPES as readonly string[]).includes(q.type) ? q.type : null;
-    const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const q = req.query as Record<string, string | undefined>;
     return run(req, reply, async (c) => {
-      const { rows } = await c.query<Row>(
-        `${DOCUMENTS}
-         WHERE ($1::text IS NULL OR d.type = $1) AND ($2::date IS NULL OR d.business_date >= $2)
-           AND ($3::date IS NULL OR d.business_date <= $3)
-         ORDER BY d.status = 'draft' DESC, d.business_date DESC, d.number DESC NULLS FIRST, d.created_at DESC
-         LIMIT 300`,
-        [type, day(q.from), day(q.to)],
-      );
-      return rows.map(documentRow);
+      try {
+        const { period, all, view } = await moneyList(c, q, now());
+        if (q['format'] === 'csv')
+          return sendCsv(
+            reply,
+            `${q['type']}-${period.from}-${period.to}.csv`,
+            csv(moneyCsv.header, all.map(moneyCsv.row)),
+          );
+        const out: MoneyListView = { money: await moneyOf(c), ...view };
+        return out;
+      } catch (err) {
+        if (err instanceof BadRequest) throw new Refusal(400, { error: err.error });
+        throw err;
+      }
     });
   });
 
+  // A document, back office's or desk's: its header, its journal as posted and, for a desk record, where and who.
   scope.get('/accounting/documents/:type/:id', { preHandler: read }, async (req, reply) => {
     const { type, id } = req.params as { type: string; id: string };
-    if (!(REVERSIBLE_TYPES as readonly string[]).includes(type))
-      return reply.code(404).send({ error: 'not_found' });
+    if (!isMoneyKind(type)) return reply.code(404).send({ error: 'not_found' });
     return run(req, reply, async (c) => {
-      const r = (await c.query<Row>(`${DOCUMENTS} WHERE d.type = $1 AND d.id = $2`, [type, id])).rows[0];
-      if (!r) throw new Refusal(404, { error: 'not_found' });
-      const row = documentRow(r);
+      const d = await documentOf(c, type, id);
+      if (!d) throw new Refusal(404, { error: 'not_found' });
       const view: AccountingDocumentView = {
-        ...row,
-        note: (r['note'] as string | null) ?? null,
-        createdBy: (r['created_by'] as string | null) ?? null,
-        createdAt: (r['created_at'] as Date).toISOString(),
-        journal: await journalOf(c, row.type, row.id),
+        ...d.head,
+        note: d.note,
+        createdBy: d.createdBy,
+        createdAt: d.createdAt,
+        journal: await journalOf(c, type, id),
+        // A desk record is final and corrected at the desk; reversal is the back office's own (D-108).
         canReverse:
+          d.source === 'office' &&
           allowed(req, 'acc.journal.post') &&
-          row.status === 'posted' &&
-          row.reversedBy === null &&
-          row.reverses === null,
+          d.head.status === 'posted' &&
+          d.head.reversedBy === null &&
+          d.head.reverses === null,
+        source: d.source,
+        desk: d.desk,
+        exception: d.exception,
       };
       return view;
     });
@@ -1214,6 +1210,179 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         [id, b.name ?? null, b.accountId ?? null, b.active ?? null],
       );
       if (!r.rowCount) throw new Refusal(404, { error: 'not_found' });
+      return { updated: true };
+    });
+  });
+
+  // ---- Bank accounts (W2-23 part A, D-131): added, renamed and stopped here, each with its ledger account ----
+
+  const banksRead = requireAnyPermission(requireAuth, ['acc.chart.edit', 'reports.financial']);
+
+  scope.get('/accounting/bank-accounts', { preHandler: banksRead }, async (req, reply) =>
+    run(req, reply, async (c) => {
+      const { rows } = await c.query<Row>(
+        `SELECT b.id, b.code, b.name, b.kind, b.gl_account_id, a.code AS account_code, b.is_active,
+           (SELECT coalesce(sum(l.debit - l.credit), 0) FROM erp.journal_lines l
+            WHERE l.account_id = b.gl_account_id)::text AS balance,
+           coalesce((SELECT array_agg(m.name ORDER BY m.sort, m.code) FROM erp.payment_methods m
+                     WHERE m.deleted_at IS NULL AND (m.bank_account_id = b.id OR EXISTS (SELECT 1 FROM erp.payment_method_banks l
+                       WHERE l.payment_method_id = m.id AND l.bank_account_id = b.id AND l.is_active))), '{}') AS methods
+         FROM erp.bank_accounts b JOIN erp.accounts a ON a.id = b.gl_account_id
+         WHERE b.deleted_at IS NULL ORDER BY b.is_active DESC, a.code`,
+      );
+      return rows.map((r): BankAccountRow => ({
+        id: r['id'] as string,
+        code: r['code'] as string,
+        name: r['name'] as string,
+        kind: r['kind'] as BankAccountRow['kind'],
+        accountId: r['gl_account_id'] as string,
+        accountCode: r['account_code'] as string,
+        balance: Number(r['balance']),
+        active: r['is_active'] as boolean,
+        methods: r['methods'] as string[],
+      }));
+    }),
+  );
+
+  scope.post('/accounting/bank-accounts', { preHandler: chart }, async (req, reply) => {
+    const parsed = CreateBankAccountRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    return run(req, reply, async (c) => {
+      await bankNameFree(c, b.name, null);
+      const parent = (
+        await c.query<{ id: string }>('SELECT id FROM erp.accounts WHERE code = $1 AND deleted_at IS NULL', [
+          CASH_AND_BANK,
+        ])
+      ).rows[0];
+      if (!parent) throw new Refusal(400, { error: 'invalid_request' });
+      const code = await nextBankAccountCode(c, parent.id);
+      if (code === null) throw new Refusal(409, { error: 'no_free_code' });
+      // The ledger account and the bank in this one transaction: a bank never exists without its account.
+      const account = await c.query<{ id: string }>(
+        `INSERT INTO erp.accounts (tenant_id, code, name, type, parent_id, is_postable)
+         VALUES ($1, $2, $3, 'asset', $4, true) RETURNING id`,
+        [req.auth!.tenantId, code, b.name, parent.id],
+      );
+      const made = await c.query<{ id: string }>(
+        `INSERT INTO erp.bank_accounts (tenant_id, code, name, kind, gl_account_id) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id`,
+        [req.auth!.tenantId, await freeBankCode(c, b.name), b.name, b.kind, account.rows[0]!.id],
+      );
+      return new Created({ id: made.rows[0]!.id });
+    });
+  });
+
+  scope.patch('/accounting/bank-accounts/:id', { preHandler: chart }, async (req, reply) => {
+    const parsed = UpdateBankAccountRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    const id = (req.params as { id: string }).id;
+    return run(req, reply, async (c) => {
+      const bank = (
+        await c.query<{ gl_account_id: string; is_active: boolean }>(
+          'SELECT gl_account_id, is_active FROM erp.bank_accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (!bank) throw new Refusal(404, { error: 'not_found' });
+      if (b.name !== undefined) await bankNameFree(c, b.name, id);
+      if (b.active === false && bank.is_active) {
+        // Stopped only when no method takes money into it and nothing is left in it (W2-23 plan).
+        const methods = (
+          await c.query<{ name: string }>(
+            `SELECT m.name FROM erp.payment_methods m WHERE m.deleted_at IS NULL AND (m.bank_account_id = $1 OR EXISTS (SELECT 1 FROM erp.payment_method_banks l
+                       WHERE l.payment_method_id = m.id AND l.bank_account_id = $1 AND l.is_active))
+             ORDER BY m.sort, m.code`,
+            [id],
+          )
+        ).rows.map((r) => r.name);
+        if (methods.length > 0) throw new Refusal(409, { error: 'bank_in_use', methods });
+        const balance = (await balances(c, null)).get(bank.gl_account_id) ?? 0;
+        if (balance !== 0) throw new Refusal(409, { error: 'bank_has_balance', balance });
+      }
+      // The bank and its ledger account keep one name, and stop and start together.
+      await c.query(
+        'UPDATE erp.bank_accounts SET name = coalesce($2, name), is_active = coalesce($3, is_active) WHERE id = $1',
+        [id, b.name ?? null, b.active ?? null],
+      );
+      await c.query(
+        'UPDATE erp.accounts SET name = coalesce($2, name), is_active = coalesce($3, is_active) WHERE id = $1',
+        [bank.gl_account_id, b.name ?? null, b.active ?? null],
+      );
+      return { updated: true };
+    });
+  });
+
+  // ---- Payment methods (W2-23 part B, D-131): the banks each method takes money into, in the cashier's order ----
+
+  scope.get('/accounting/payment-methods', { preHandler: banksRead }, async (req, reply) =>
+    run(req, reply, async (c) => {
+      const methods = await c.query<{ id: string; code: string; name: string; is_active: boolean }>(
+        'SELECT id, code, name, is_active FROM erp.payment_methods WHERE deleted_at IS NULL ORDER BY sort, code',
+      );
+      const links = await c.query<{ method: string } & PaymentMethodRow['banks'][number]>(
+        `SELECT l.payment_method_id AS method, b.id, b.code, b.name, b.kind FROM erp.payment_method_banks l
+         JOIN erp.bank_accounts b ON b.id = l.bank_account_id
+         WHERE l.is_active AND l.deleted_at IS NULL ORDER BY l.sort, b.code`,
+      );
+      return methods.rows.map((m): PaymentMethodRow => ({
+        id: m.id,
+        code: m.code,
+        name: m.name,
+        active: m.is_active,
+        takesBanks: m.code !== 'cash' && m.code !== 'on_account',
+        banks: links.rows
+          .filter((l) => l.method === m.id)
+          .map((l) => ({ id: l.id, code: l.code, name: l.name, kind: l.kind })),
+      }));
+    }),
+  );
+
+  scope.put('/accounting/payment-methods/:id/banks', { preHandler: chart }, async (req, reply) => {
+    const parsed = UpdatePaymentMethodBanksRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const banks = parsed.data.banks;
+    const id = (req.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' });
+    return run(req, reply, async (c) => {
+      const method = (
+        await c.query<{ code: string }>(
+          'SELECT code FROM erp.payment_methods WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (!method) throw new Refusal(404, { error: 'not_found' });
+      if (method.code === 'cash' || method.code === 'on_account')
+        throw new Refusal(409, { error: 'no_banks' });
+      if (banks.length === 0) throw new Refusal(409, { error: 'bank_required' });
+      const known = await c.query<{ id: string; is_active: boolean }>(
+        'SELECT id, is_active FROM erp.bank_accounts WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL',
+        [banks],
+      );
+      if (known.rowCount !== banks.length) throw new Refusal(400, { error: 'invalid_request' });
+      if (known.rows.some((b) => !b.is_active)) throw new Refusal(409, { error: 'bank_inactive' });
+      // A bank taken off stays as an inactive link (which banks the method took is kept); one put back is the same
+      // row again. Each row's audit trigger records the change.
+      await c.query(
+        `UPDATE erp.payment_method_banks SET is_active = false
+         WHERE payment_method_id = $1 AND is_active AND NOT bank_account_id = ANY($2::uuid[])`,
+        [id, banks],
+      );
+      for (const [i, bank] of banks.entries())
+        await c.query(
+          `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (tenant_id, payment_method_id, bank_account_id) DO UPDATE SET sort = EXCLUDED.sort,
+             is_active = true, deleted_at = NULL
+           WHERE (erp.payment_method_banks.sort, erp.payment_method_banks.is_active) IS DISTINCT FROM (EXCLUDED.sort, true)`,
+          [req.auth!.tenantId, id, bank, i + 1],
+        );
+      // The first bank is the one a document that names none goes into (owner answer 6).
+      await c.query(
+        'UPDATE erp.payment_methods SET bank_account_id = $2 WHERE id = $1 AND bank_account_id IS DISTINCT FROM $2',
+        [id, banks[0]],
+      );
       return { updated: true };
     });
   });

@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import type { Tier } from '../search/search-index';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { StaffPicker } from './StaffPicker';
+import { ApproverPicker, useApprovers } from './ApproverPicker';
 
 // The counter's bill dialogs (POS spec §10–§11). Each ends with the D-053 bar: Cancel (Esc) and a main button named
 // after its action, which does exactly what Enter does.
@@ -232,7 +232,7 @@ export type ApprovalAttempt<R extends string = string> = (
 export function ApprovalDialog<R extends string>({
   description,
   facts,
-  staff,
+  approvers: findApprovers,
   reasons = OVERRIDE_REASONS as unknown as readonly R[],
   onApprove,
   onClose,
@@ -240,13 +240,15 @@ export function ApprovalDialog<R extends string>({
   /** What needs the approval, already in words. */
   description: string;
   facts: readonly (readonly [string, ReactNode])[];
-  staff: StaffUser[];
+  /** Who may approve it (`approversAmong` with the approval's rule, W2-22): only they are offered. */
+  approvers: () => Promise<StaffUser[]>;
   /** The reasons to choose from, shown as `override.reason.<r>`; the first is preselected. None: no reason asked. */
   reasons?: readonly R[];
   onApprove: ApprovalAttempt<R>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const approvers = useApprovers(findApprovers);
   const [approver, setApprover] = useState<StaffUser | null>(null);
   const [pin, setPin] = useState('');
   const [reason, setReason] = useState<R>(reasons[0] ?? ('' as R));
@@ -285,7 +287,7 @@ export function ApprovalDialog<R extends string>({
       {approver === null ? (
         <div className="flex flex-col gap-2">
           <p className="m-0 text-muted-foreground">{t('approval.who')}</p>
-          <StaffPicker staff={staff} onPick={setApprover} shortCodeLabel={t('unlock.shortCode')} />
+          <ApproverPicker approvers={approvers} nobody={t('approval.nobody')} onPick={setApprover} />
         </div>
       ) : (
         <>

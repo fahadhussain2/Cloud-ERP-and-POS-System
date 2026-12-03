@@ -86,10 +86,16 @@ import type { DeskCheck } from '../sync/bills';
 import type { PrintJob } from '../print/print-job';
 import type { BillItem, SearchResult, StockQty, Vehicle } from '../search/search-index';
 import {
+  approversAmong,
   checkApprover,
   checkCreditApprover,
   checkReturnApprover,
   checkVoidApprover,
+  creditApprovers,
+  priceApprovers,
+  returnApprovers,
+  voidApprovers,
+  type ApproverRule,
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog, ConfirmDialog, EntryDialog, TierDialog, type ApprovalAttempt } from './BillDialogs';
@@ -579,6 +585,12 @@ export function CounterScreen({
         items,
         sellerName: nameOf(document.sellerId),
         methodNames: Object.fromEntries((using?.methods ?? []).map((x) => [x.code, x.name])),
+        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
+        bankNames: Object.fromEntries(
+          (using?.methods ?? [])
+            .filter((x) => x.bankOptions.length > 1)
+            .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
+        ),
         money,
         timeZone: using?.timeZone ?? tenantZone(),
         reprint,
@@ -1118,6 +1130,9 @@ export function CounterScreen({
     staff.find((u) => u.id === id)?.fullName ?? (id === user.id ? user.fullName : id);
   const lineOf = (id: string) => openBill?.bill.lines.find((l) => l.id === id);
 
+  /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
+  const among = (rule: ApproverRule) => () => approversAmong(staff, (id) => counter.grants(id), rule);
+
   const attempt =
     (p: PendingApproval): ApprovalAttempt<OverrideReason> =>
     async (approver, pin, reason, note) => {
@@ -1642,7 +1657,7 @@ export function CounterScreen({
                 ],
             ),
           ]}
-          staff={staff}
+          approvers={among(voidApprovers(branchId ?? ''))}
           reasons={VOID_REASONS}
           onApprove={(...args) => attemptVoid(dialog.bill, dialog.desk, dialog.answers, ...args)}
           onClose={() => setDialog(null)}
@@ -1719,7 +1734,7 @@ export function CounterScreen({
         <ApprovalDialog
           description={t(`approval.${dialog.pending.need}`)}
           facts={approvalFacts(dialog.pending)}
-          staff={staff}
+          approvers={among(priceApprovers(branchId, dialog.pending.need, dialog.pending.discountBp))}
           onApprove={attempt(dialog.pending)}
           onClose={() => setDialog(null)}
         />
@@ -1785,7 +1800,7 @@ export function CounterScreen({
             ),
             [t('approval.seller'), user.fullName],
           ]}
-          staff={staff}
+          approvers={among(returnApprovers(branchId ?? '', dialog.needs))}
           reasons={RETURN_APPROVAL_REASONS}
           onApprove={(...args) =>
             attemptReturn(
@@ -1829,7 +1844,7 @@ export function CounterScreen({
             [t('refund.method'), methodName(dialog.tender.payments[0]?.method ?? '')],
             [t('approval.seller'), user.fullName],
           ]}
-          staff={staff}
+          approvers={among(returnApprovers(branchId ?? '', ['refund_transfer']))}
           reasons={RETURN_APPROVAL_REASONS}
           onApprove={(...args) =>
             attemptReturn(
@@ -1876,7 +1891,7 @@ export function CounterScreen({
               : []),
             [t('approval.seller'), user.fullName],
           ]}
-          staff={staff}
+          approvers={among(creditApprovers(branchId))}
           reasons={CREDIT_REASONS}
           onApprove={approveCredit}
           onClose={() => setDialog(null)}

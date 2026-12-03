@@ -218,7 +218,7 @@ Held bills are **device-local only** and never sent to the server.
 
 **expense_categories:** `code, name, gl_account_id (a postable expense account), is_active`
 
-**bank_accounts:** `code, name, kind (bank|wallet|card_clearing), gl_account_id (its own asset account under 1100 Cash and bank), is_active`
+**bank_accounts:** `code, name, kind (bank|wallet|card_clearing), gl_account_id (its own asset account under 1100 Cash and bank), is_active`. Made by the tenant setup, or on the back office's *Bank accounts* page (W2-23, D-131, `acc.chart.edit`) together with its account, in one transaction (code from the name, the next free account code under 1100). Renaming renames its account; stopping stops both, refused while a payment method uses it or it has a balance.
 - Delux: Soneri (1150), HBL (1160), JazzCash (1170), Easypaisa (1171), card settlement clearing (1180).
 
 **day_reconciliations**†: `branch_id, business_date, status (provisional|final), summary jsonb (missing handovers, variances, exceptions), computed_at`

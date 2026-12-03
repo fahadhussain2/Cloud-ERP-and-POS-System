@@ -53,6 +53,16 @@ const EVERYTHING = [
   'cost.view',
 ];
 
+/** Who opened the Money page, and so each money page (W2-21). */
+const MONEY_NEEDS = [
+  'acc.receipt.create',
+  'acc.payment.create',
+  'acc.expense.create',
+  'acc.journal.post',
+  'acc.period.close',
+  'reports.financial',
+];
+
 /**
  * The menu's entries with their addresses and permissions (W1-04 to W1-25): the regrouping changed none of them, and the
  * nine reports moved onto the Reports home with theirs (W2-01, MOVED).
@@ -62,6 +72,7 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   staff: { href: href.staff, needs: ['admin.users', 'admin.devices'] },
   counters: { href: href.counters, needs: ['admin.devices'] },
   shopSettings: { href: href.shopSettings, needs: ['admin.settings'] },
+  aiConnections: { href: href.aiConnections, needs: ['ai.connect', 'admin.settings'] },
   // Every report on one page (W2-01, owner answer 1): anyone who may open one of them.
   reports: {
     href: href.reports,
@@ -82,20 +93,18 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   stockCard: { href: href.stockCards, needs: ['inv.transfer', 'inv.adjust', 'cost.view'] },
   transferNeeded: { href: href.transferNeeded, needs: ['inv.transfer', 'inv.transfer.post'] },
   stockSettings: { href: href.stockSettings, needs: ['admin.settings'] },
-  money: {
-    href: href.money,
-    needs: [
-      'acc.receipt.create',
-      'acc.payment.create',
-      'acc.expense.create',
-      'acc.journal.post',
-      'acc.period.close',
-      'reports.financial',
-    ],
-  },
+  // The money documents' own pages (W2-21, D-129), for whoever opened Money: customer payments under Sales, supplier
+  // payments under Purchasing, the rest under Accounting.
+  customerPayments: { href: href.customerPayments, needs: MONEY_NEEDS },
+  supplierPayments: { href: href.supplierPayments, needs: MONEY_NEEDS },
+  expenses: { href: href.expenses, needs: MONEY_NEEDS },
+  fundTransfers: { href: href.fundTransfers, needs: MONEY_NEEDS },
+  vouchers: { href: href.vouchers, needs: MONEY_NEEDS },
   periods: { href: href.periods, needs: ['acc.period.close', 'acc.period.reopen', 'acc.journal.post'] },
   accounts: { href: href.accounts, needs: ['reports.financial'] },
   expenseCategories: { href: href.expenseCategories, needs: ['acc.chart.edit'] },
+  bankAccounts: { href: href.bankAccounts, needs: ['acc.chart.edit', 'reports.financial'] },
+  paymentMethods: { href: href.paymentMethods, needs: ['acc.chart.edit', 'reports.financial'] },
 };
 
 type Props = Partial<ComponentProps<typeof Shell>>;
@@ -187,9 +196,9 @@ describe('the menu', () => {
     fireEvent.click(group(en.nav.groups.catalog));
     expect(link(en.nav.items)).toBeNull();
 
-    rerender(shellOf({ route: { screen: 'money' } }));
-    expect(link(en.nav.transfers)).not.toBeNull();
-    expect(link(en.nav.money)?.getAttribute('aria-current')).toBe('page');
+    rerender(shellOf({ route: { screen: 'expenses' } }));
+    expect(link(en.nav.adjustments)).not.toBeNull();
+    expect(link(en.nav.expenses)?.getAttribute('aria-current')).toBe('page');
 
     cleanup();
     show({ route: { screen: 'customers' } });
@@ -394,9 +403,11 @@ describe('the search for screens', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(screen.getByRole('dialog', { name: en.nav.searchTitle })).toBeDefined();
     type('trans');
+    // Two screens called Transfers, told apart by their group (W2-21: Accounting's moves money).
     expect(options()).toEqual([
       `${en.nav.transfers}${en.nav.groups.stock}`,
       `${en.nav.transferNeeded}${en.nav.groups.stock}`,
+      `${en.nav.fundTransfers}${en.nav.groups.accounting}`,
     ]);
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     fireEvent.keyDown(box(), { key: 'Enter' });
@@ -408,7 +419,7 @@ describe('the search for screens', () => {
     show();
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: en.nav.search }));
     type('settings');
-    expect(options()).toHaveLength(4);
+    expect(options()).toHaveLength(5);
     fireEvent.click(screen.getAllByRole('option')[2]!);
     expect(window.location.hash).toBe(href.shopSettings);
   });
@@ -433,5 +444,56 @@ describe('the search for screens', () => {
       `${en.nav.items}${en.nav.groups.catalog}`,
       `${en.nav.categories}${en.nav.groups.catalog}`,
     ]);
+  });
+});
+
+// W2-21 (D-129): the money documents sit where their work belongs; a document's details light up its own list.
+describe('the money pages in the menu', () => {
+  const groupOf = (name: string) => {
+    show({ route: { screen: 'customers' } });
+    for (const g of [en.nav.groups.sales, en.nav.groups.purchasing, en.nav.groups.accounting])
+      if (group(g).getAttribute('aria-expanded') === 'false') fireEvent.click(group(g));
+    return link(name);
+  };
+
+  it('Customer payments under Sales, Supplier payments under Purchasing, the rest under Accounting', () => {
+    const where = Object.fromEntries(MENU.flatMap((g) => g.items.map((i) => [i.key, g.group])));
+    expect(where).toMatchObject({
+      customerPayments: 'sales',
+      supplierPayments: 'purchasing',
+      expenses: 'accounting',
+      fundTransfers: 'accounting',
+      vouchers: 'accounting',
+    });
+    expect(MENU.find((g) => g.group === 'accounting')!.items.map((i) => i.key)).toEqual([
+      'expenses',
+      'fundTransfers',
+      'vouchers',
+      'accounts',
+      'expenseCategories',
+      'bankAccounts',
+      'paymentMethods',
+      'periods',
+    ]);
+    expect(groupOf(en.nav.customerPayments)?.getAttribute('href')).toBe(href.customerPayments);
+  });
+
+  it('a manager sees none of them, under Sales or Purchasing', () => {
+    show({ permissions: ['cust.edit', 'reports.view', 'pur.receive'], route: { screen: 'customers' } });
+    for (const g of [en.nav.groups.sales, en.nav.groups.purchasing])
+      if (group(g).getAttribute('aria-expanded') === 'false') fireEvent.click(group(g));
+    expect(link(en.nav.customerPayments)).toBeNull();
+    expect(link(en.nav.supplierPayments)).toBeNull();
+    expect(link(en.nav.customers)).not.toBeNull();
+  });
+
+  it("a document's details light up its list: a desk's supplier payment, Supplier payments", () => {
+    show({
+      route: { screen: 'accountingDocument', type: 'cash_movement', id: 'm3', list: 'supplier_payment' },
+    });
+    expect(link(en.nav.supplierPayments)?.getAttribute('aria-current')).toBe('page');
+    cleanup();
+    show({ route: { screen: 'voucher', id: 'new' } });
+    expect(link(en.nav.vouchers)?.getAttribute('aria-current')).toBe('page');
   });
 });

@@ -389,10 +389,16 @@ export async function moneyRegister(c: Client, side: RegisterSide, p: Period): P
     amount: string;
   }>(
     side === 'received'
-      ? `SELECT x.business_date::text AS date, 'payment' AS kind, x.id, x.number, p.id AS party_id, p.code, p.name,
-           m.name AS how, coalesce(d.name, d.code) AS counter, u.full_name AS by, x.reference, x.amount::text
+      ? // The bank too (W2-23, D-131) when the method takes several, or it isn't the method's own: "Raast · Meezan 2".
+        `SELECT x.business_date::text AS date, 'payment' AS kind, x.id, x.number, p.id AS party_id, p.code, p.name,
+           CASE WHEN bk.id IS NOT NULL AND (bk.id IS DISTINCT FROM m.bank_account_id
+                  OR (SELECT count(*) FROM erp.payment_method_banks l
+                      WHERE l.payment_method_id = m.id AND l.is_active AND l.deleted_at IS NULL) > 1)
+             THEN m.name || ' · ' || bk.name ELSE m.name END AS how,
+           coalesce(d.name, d.code) AS counter, u.full_name AS by, x.reference, x.amount::text
          FROM erp.payments x JOIN erp.parties p ON p.id = x.party_id
-         JOIN erp.payment_methods m ON m.id = x.method_id LEFT JOIN erp.devices d ON d.id = x.device_id
+         JOIN erp.payment_methods m ON m.id = x.method_id LEFT JOIN erp.bank_accounts bk ON bk.id = x.bank_account_id
+         LEFT JOIN erp.devices d ON d.id = x.device_id
          LEFT JOIN erp.users u ON u.id = x.cashier_user_id
          WHERE x.direction = 'in' AND x.deleted_at IS NULL AND x.business_date BETWEEN $1 AND $2
          UNION ALL

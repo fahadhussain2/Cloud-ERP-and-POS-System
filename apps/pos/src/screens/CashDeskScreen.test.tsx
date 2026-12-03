@@ -84,7 +84,23 @@ const CUSTOMER: CounterCustomer = {
   balance: money(1250000),
 };
 const LOOKUPS: DeskLookups = {
-  methods: [{ id: 'm1', code: 'cash', name: 'Cash', isCash: true, requiresReference: false, isActive: true }],
+  methods: [
+    { id: 'm1', code: 'cash', name: 'Cash', isCash: true, requiresReference: false, isActive: true },
+    // W2-23: a method that takes two banks.
+    {
+      id: 'm2',
+      code: 'bank_transfer',
+      name: 'Bank transfer',
+      isCash: false,
+      requiresReference: true,
+      isActive: true,
+      banks: ['b1', 'b2'],
+      bankOptions: [
+        { id: 'b1', name: 'Meezan 1' },
+        { id: 'b2', name: 'Meezan 2' },
+      ],
+    },
+  ],
   categories: [{ id: 'e7', name: 'General expenses', isActive: true }],
   suppliers: [],
   banks: [],
@@ -141,7 +157,12 @@ function fakeDesk(state: Partial<DeskState> = {}) {
         lastCollection: null,
       }),
     receiveCollection: (req) => {
-      deskCalls.push(`collect C0042 ${req.amount} ${req.methodId === 'm1' ? 'cash' : req.methodId}`);
+      // The worker's check (W2-23): a method with several banks needs one.
+      if (req.methodId === 'm2' && !req.bankAccountId)
+        return Promise.reject(new DomainError('bank_required', 'no bank'));
+      deskCalls.push(
+        `collect C0042 ${req.amount} ${req.methodId === 'm1' ? 'cash' : req.methodId}${req.bankAccountId ? ` into ${req.bankAccountId}` : ''}`,
+      );
       return Promise.resolve({
         number: 'D01-R000001',
         amount: req.amount,
@@ -487,6 +508,36 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(f.printed()).toEqual(['collection D01-R000001']);
   });
 
+  it('W2-23: a payment by bank transfer names the bank it went into', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await screen.findByText('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
+    fireEvent.change(
+      await screen.findByRole('combobox', { name: 'Name, phone or code' }, { timeout: 5000 }),
+      { target: { value: 'ali autos' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose customer' }));
+    await screen.findByText('Ali Autos (C0042)');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount received' }), { target: { value: '5000' } });
+    expect(screen.queryByRole('group', { name: 'Bank' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank transfer' }));
+    const banks = screen.getByRole('group', { name: 'Bank' });
+    expect(
+      within(banks)
+        .getAllByRole('radio')
+        .map((r) => (r as HTMLInputElement).checked),
+    ).toEqual([false, false]);
+    fireEvent.change(screen.getByRole('textbox', { name: /Reference/ }), { target: { value: 'TRF-5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
+    expect(await screen.findByText('Choose the bank it went into.')).toBeTruthy();
+    fireEvent.click(within(banks).getByRole('radio', { name: 'Meezan 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
+    await screen.findByText(/D01-R000001/);
+    expect(f.desk()).toEqual(['collect C0042 500000 m2 into b2']);
+  });
+
   it('asks before paying out more than the drawer should hold, then pays on the second Enter', async () => {
     const f = fakeDesk();
     show(f.counter);
@@ -550,8 +601,10 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     await screen.findAllByText('Receive payment');
     fireEvent.click(section.getByRole('button', { name: /Give back .*1,000/ }));
     const approval = within(await screen.findByRole('dialog'));
-    // The session's cashier isn't offered as the approver.
+    // Only who may void is offered, never the session's cashier (W2-22).
+    await approval.findByRole('button', { name: /Imran/ });
     expect(approval.queryByRole('button', { name: /^Ali/ })).toBeNull();
+    expect(approval.queryByRole('button', { name: /Bilal/ })).toBeNull();
     fireEvent.click(approval.getByRole('button', { name: /Imran/ }));
     fireEvent.change(approval.getByLabelText(/PIN/), { target: { value: '1234' } });
     fireEvent.submit(approval.getByLabelText(/PIN/).closest('form')!);
@@ -561,7 +614,69 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(screen.queryByRole('region', { name: 'Cash taken for voided bills' })).toBeNull();
   });
 
-  it('a short count needs its reason, then Acknowledge later closes it', async () => {
+  it('a short count lists only who may acknowledge it: the manager, not the salesman (W2-22)', async () => {
+    const f = fakeDesk();
+    const MANAGER: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['cash.variance.approve'] }];
+    const SALESMAN: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['pos.sale.create'] }];
+    f.counter.grants = (id) =>
+      Promise.resolve(id === 'bilal' ? MANAGER : id === 'imran' ? SALESMAN : CASHIER);
+    show(f.counter);
+    await screen.findByText('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'x', altKey: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
+      target: { value: '4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
+    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByRole('button', { name: /Bilal/ })).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /Imran/ })).toBeNull();
+    expect(dialog.queryByRole('button', { name: /^Ali/ })).toBeNull();
+  });
+
+  const countShort = async () => {
+    await screen.findByText('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'x', altKey: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
+      target: { value: '4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
+    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Not known' }));
+    return within(screen.getByRole('dialog'));
+  };
+
+  it('the owner closing their own drawer short acknowledges it with their own PIN (W2-22, D-130)', async () => {
+    const f = fakeDesk();
+    const OWNER: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['*'] }];
+    f.counter.grants = (id) => Promise.resolve(id === 'ali' ? OWNER : CASHIER);
+    f.counter.verifyPin = () => Promise.resolve(true);
+    show(f.counter);
+    const dialog = await countShort();
+    fireEvent.click(await dialog.findByRole('button', { name: /^Ali/ }));
+    fireEvent.change(dialog.getByLabelText(/Ali’s PIN/), { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
+    expect(await screen.findByText('Acknowledged by Ali')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
+    await screen.findByText(/closed, variance/);
+    expect(f.sessions).toEqual(['close {"100000":4} unknown ali 400000']);
+  });
+
+  it("a manager closing their own drawer short isn't offered; another manager is (D-130)", async () => {
+    const f = fakeDesk();
+    const MANAGER: RoleGrant[] = [
+      { ...CASHIER[0]!, permissions: ['cash.session.close', 'cash.variance.approve'] },
+    ];
+    f.counter.grants = (id) => Promise.resolve(id === 'ali' || id === 'bilal' ? MANAGER : CASHIER);
+    show(f.counter);
+    const dialog = await countShort();
+    expect(await dialog.findByRole('button', { name: /Bilal/ })).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /^Ali/ })).toBeNull();
+  });
+
+  it('a short count needs its reason; with nobody here to acknowledge it, Acknowledge later is ticked (W2-22)', async () => {
     const f = fakeDesk();
     show(f.counter);
     await screen.findByText('C03-S000412');
@@ -576,9 +691,11 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
     expect(await screen.findByText('Choose why the drawer is short or over.')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'Not known' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
-    expect(await screen.findByText(/A manager enters their PIN, or tick Acknowledge later/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Acknowledge later/ }));
+    // Only cashiers on this counter: nobody may acknowledge, so it waits for the back office.
+    expect(await screen.findByText(/No one on this counter can acknowledge it/)).toBeTruthy();
+    const later = screen.getByRole<HTMLInputElement>('checkbox', { name: /Acknowledge later/ });
+    expect(later.checked).toBe(true);
+    expect(later.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
     await screen.findByText(/closed, variance/);
     expect(f.sessions).toEqual(['close {"100000":4} unknown - 400000']);

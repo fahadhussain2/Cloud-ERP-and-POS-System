@@ -16,6 +16,7 @@
     "cash.movement.create": true,
     "cash.session.close": true,
     "cash.variance.approve": true,
+    "cash.variance.approve_own": true,
     "cust.edit": true,
     "cust.terms.edit": true,
     "cat.item.edit": true,
@@ -46,7 +47,8 @@
     "admin.users": true,
     "admin.roles": true,
     "admin.settings": true,
-    "admin.devices": true
+    "admin.devices": true,
+    "ai.connect": true
   },
   "manager": {
     "pos.sale.create": true,
@@ -65,6 +67,7 @@
     "cash.movement.create": false,
     "cash.session.close": false,
     "cash.variance.approve": true,
+    "cash.variance.approve_own": false,
     "cust.edit": true,
     "cust.terms.edit": false,
     "cat.item.edit": true,
@@ -95,7 +98,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": true
+    "admin.devices": true,
+    "ai.connect": true
   },
   "cashier": {
     "pos.sale.create": true,
@@ -114,6 +118,7 @@
     "cash.movement.create": true,
     "cash.session.close": true,
     "cash.variance.approve": false,
+    "cash.variance.approve_own": false,
     "cust.edit": false,
     "cust.terms.edit": false,
     "cat.item.edit": false,
@@ -144,7 +149,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": false
   },
   "salesman": {
     "pos.sale.create": true,
@@ -163,6 +169,7 @@
     "cash.movement.create": false,
     "cash.session.close": false,
     "cash.variance.approve": false,
+    "cash.variance.approve_own": false,
     "cust.edit": false,
     "cust.terms.edit": false,
     "cat.item.edit": false,
@@ -193,7 +200,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": false
   },
   "purchaser": {
     "pos.sale.create": false,
@@ -212,6 +220,7 @@
     "cash.movement.create": false,
     "cash.session.close": false,
     "cash.variance.approve": false,
+    "cash.variance.approve_own": false,
     "cust.edit": false,
     "cust.terms.edit": false,
     "cat.item.edit": true,
@@ -242,7 +251,8 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": true
   },
   "accountant": {
     "pos.sale.create": false,
@@ -261,6 +271,7 @@
     "cash.movement.create": false,
     "cash.session.close": false,
     "cash.variance.approve": false,
+    "cash.variance.approve_own": false,
     "cust.edit": true,
     "cust.terms.edit": false,
     "cat.item.edit": false,
@@ -291,6 +302,7 @@
     "admin.users": false,
     "admin.roles": false,
     "admin.settings": false,
-    "admin.devices": false
+    "admin.devices": false,
+    "ai.connect": true
   }
 }

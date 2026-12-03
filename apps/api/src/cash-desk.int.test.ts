@@ -1,11 +1,13 @@
 import {
   CASH_DESK_COLUMNS,
+  CHECKOUT_COLUMNS,
   exportPublicKey,
   generateDeviceKey,
   signCanonical,
   TenantSpec,
   uuidv7,
   type CashVarianceResponse,
+  type CollectionsView,
   type DayReconciliationResponse,
   type DocumentFamily,
   type PullResponse,
@@ -692,8 +694,9 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
 
   function collect(
     amount: number,
-    method: 'cash' | 'raast',
+    method: 'cash' | 'raast' | 'bank_transfer',
     cashierId = shop.cashier,
+    bankAccountId?: string,
   ): CustomerCollectionDocument {
     return buildCollectionDocument({
       session: { ...current, cashierId },
@@ -712,6 +715,7 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
       amount: money(amount),
       reference: method === 'cash' ? null : 'TX-55120',
       note: null,
+      ...(bankAccountId === undefined ? {} : { bankAccountId }),
       context: context(desk, 'R'),
     });
   }
@@ -757,6 +761,38 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
     expect((await pull(counter, 'expense_categories')).statusCode).toBe(403);
   });
 
+  it('W2-23: sends every counter and desk the banks each method takes, by name, never their accounts', async () => {
+    const columns = [
+      ...Object.keys(CHECKOUT_COLUMNS.payment_method_banks),
+      'row_version',
+      'deleted_at',
+    ].sort();
+    expect(columns).not.toContain('gl_account_id');
+    for (const device of [counter, desk]) {
+      const res = await pull(device, 'payment_method_banks');
+      expect(res.statusCode, res.body).toBe(200);
+      const rows = res.json<PullResponse>().changes.payment_method_banks!;
+      for (const r of rows) expect(Object.keys(r).sort()).toEqual(columns);
+      expect(
+        rows
+          .filter((r) => r['payment_method_id'] === methods['raast'])
+          .map((r) => [r['bank_name'], r['sort'], r['is_active']]),
+      ).toEqual([['Bank: HBL', 1, true]]);
+    }
+    // A renamed bank reaches the counters with its new name (the link row changes with it).
+    const first = await pull(counter, 'payment_method_banks');
+    const cursor = first.json<PullResponse>().cursor;
+    await q("UPDATE erp.bank_accounts SET name = 'HBL main' WHERE code = 'hbl'");
+    const next = await pull(counter, 'payment_method_banks', cursor);
+    expect(
+      next
+        .json<PullResponse>()
+        .changes.payment_method_banks!.map((r) => r['bank_name'])
+        .sort(),
+    ).toEqual(['HBL main', 'HBL main']);
+    await q("UPDATE erp.bank_accounts SET name = 'Bank: HBL' WHERE code = 'hbl'");
+  });
+
   it('opens with the float that stayed: nothing posts', async () => {
     const z = open(500000, 500000);
     expect((await push(desk, [z])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
@@ -787,6 +823,55 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
     const r = collect(1250000, 'raast');
     expect((await push(desk, [r])).results[0]).toMatchObject({ status: 'accepted' });
     expect((await journal('payment', r.id)).map((l) => l.code)).toEqual(['1160', '1200']);
+  });
+
+  // W2-23 (D-131): a collection names the bank it was paid into, as a sale's payment does.
+  const bankOf = async (id: string) =>
+    (
+      await q<{ code: string | null }>(
+        'SELECT b.code FROM erp.payments p LEFT JOIN erp.bank_accounts b ON b.id = p.bank_account_id WHERE p.id = $1',
+        [id],
+      )
+    )[0]!.code;
+  const bankId = async (code: string) =>
+    (await q<{ id: string }>('SELECT id FROM erp.bank_accounts WHERE code = $1', [code]))[0]!.id;
+
+  it('W2-23: a Raast collection into Meezan 2, which Raast doesn’t take: stored and posted there, flagged', async () => {
+    const r = collect(300000, 'raast', shop.cashier, await bankId('meezan_2'));
+    // The desk hears of no new kind: one that predates W2-23 couldn't read it.
+    expect((await push(desk, [r])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
+    expect(await bankOf(r.id)).toBe('meezan_2');
+    expect((await journal('payment', r.id)).map((l) => l.code)).toEqual(['1162', '1200']);
+    expect(await exceptionsOf(r.id)).toEqual([
+      {
+        kind: 'bank_not_linked',
+        document_type: 'payment',
+        details: {
+          method: 'raast',
+          bankAccountId: await bankId('meezan_2'),
+          bank: 'Bank: Meezan 2',
+          number: r.number,
+        },
+      },
+    ]);
+  });
+
+  it('W2-23: by bank transfer naming no bank while it takes two (an old desk): the first bank, flagged', async () => {
+    await q(
+      `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+       SELECT tenant_id, id, $1, 2 FROM erp.payment_methods WHERE code = 'bank_transfer'`,
+      [await bankId('meezan_1')],
+    );
+    const r = collect(200000, 'bank_transfer');
+    expect((await push(desk, [r])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
+    expect(await bankOf(r.id)).toBe('hbl');
+    expect((await journal('payment', r.id)).map((l) => l.code)).toEqual(['1160', '1200']);
+    expect((await exceptionsOf(r.id)).map((e) => e.kind)).toEqual(['bank_missing']);
+    const named = collect(200000, 'bank_transfer', shop.cashier, await bankId('meezan_1'));
+    await push(desk, [named]);
+    expect(await bankOf(named.id)).toBe('meezan_1');
+    expect((await journal('payment', named.id)).map((l) => l.code)).toEqual(['1161', '1200']);
+    expect(await exceptionsOf(named.id)).toEqual([]);
   });
 
   it('flags a collection by someone the server says may not take one, and keeps it', async () => {
@@ -1055,6 +1140,69 @@ describe('the day reconciliation and the cash variance (W1-11)', () => {
     expect(audit.map((a) => a.action)).toEqual(['cash.variance.acknowledged']);
   });
 
+  it("lets the owner acknowledge their own session's variance; never a manager theirs (W2-22, D-130)", async () => {
+    // Two closed sessions, short, waiting: one counted by the owner, one by a manager. Copies of a counted close.
+    const owner = (await q<{ id: string }>("SELECT id FROM erp.users WHERE username = 'fahad'"))[0]!.id;
+    const manager = (
+      await q<{ id: string }>(
+        `INSERT INTO erp.users (tenant_id, username, full_name, email, password_hash)
+         VALUES ($1, 'tariq', 'tariq', 'tariq@example.test', $2) RETURNING id`,
+        [shop.tenantId, await hashPassword(PASSWORD)],
+      )
+    )[0]!.id;
+    await q(
+      `INSERT INTO erp.user_roles (tenant_id, user_id, role_id, branch_id)
+       SELECT $1, $2, id, NULL FROM erp.roles WHERE template_key = 'manager'`,
+      [shop.tenantId, manager],
+    );
+    const cols = (
+      await q<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_schema = 'erp' AND table_name = 'cash_sessions'
+           AND column_name NOT IN ('id', 'number', 'close_number', 'cashier_user_id', 'acknowledged_by_user_id',
+                                   'acknowledged_at')`,
+      )
+    )
+      .map((c) => c.column_name)
+      .join(', ');
+    const copy = async (cashierId: string, number: string) =>
+      (
+        await q<{ id: string }>(
+          `INSERT INTO erp.cash_sessions (id, number, close_number, cashier_user_id, ${cols})
+           SELECT gen_random_uuid(), $2::text, $2::text || '-C', $1::uuid, ${cols} FROM erp.cash_sessions
+           WHERE status = 'closed' AND variance < 0 ORDER BY closed_at LIMIT 1
+           RETURNING id`,
+          [cashierId, number],
+        )
+      )[0]!.id;
+    const ownersOwn = await copy(owner, 'D09-Z000001');
+    const managersOwn = await copy(manager, 'D09-Z000002');
+    const acknowledge = (id: string, as: string) =>
+      httpPost(`/api/reports/cash-sessions/${id}/acknowledge`, {}, as);
+    const tariq = await login('tariq');
+    // The day reconciliation says, per viewer, where Acknowledge shows.
+    const may = async (as: string) =>
+      Object.fromEntries(
+        (await get(`/api/reports/day-reconciliation?branchId=${shop.branchId}&date=${today()}`, as))
+          .json<DayReconciliationResponse>()
+          .sessions.filter((x) => x.id === ownersOwn || x.id === managersOwn)
+          .map((x) => [x.id === ownersOwn ? 'owner' : 'manager', x.mayAcknowledge]),
+      );
+    expect(await may(cookie)).toEqual({ owner: true, manager: true });
+    expect(await may(tariq)).toEqual({ owner: true, manager: false });
+    expect((await acknowledge(managersOwn, tariq)).json()).toEqual({ error: 'own_variance' });
+    expect((await acknowledge(ownersOwn, cookie)).statusCode).toBe(200);
+    expect((await acknowledge(managersOwn, cookie)).statusCode).toBe(200);
+    const rows = await q<{ id: string; acknowledged_by_user_id: string }>(
+      'SELECT id, acknowledged_by_user_id FROM erp.cash_sessions WHERE id = ANY($1) ORDER BY number',
+      [[ownersOwn, managersOwn]],
+    );
+    expect(rows).toEqual([
+      { id: ownersOwn, acknowledged_by_user_id: owner },
+      { id: managersOwn, acknowledged_by_user_id: owner },
+    ]);
+  });
+
   it('refuses a request without a date, and someone without reports.view', async () => {
     expect((await get(`/api/reports/day-reconciliation?branchId=${shop.branchId}`)).statusCode).toBe(400);
     expect(
@@ -1065,5 +1213,24 @@ describe('the day reconciliation and the cash variance (W1-11)', () => {
         )
       ).statusCode,
     ).toBe(403);
+  });
+
+  it('W2-23: Money received names the bank when the method takes several or it isn’t the method’s own; by how splits them', async () => {
+    const res = await get(`/api/reports/collections?from=${today()}&to=${today()}`);
+    expect(res.statusCode, res.body).toBe(200);
+    const r = res.json<CollectionsView>();
+    const how = [...new Set(r.rows.map((x) => x.how))].sort();
+    expect(how).toEqual(
+      expect.arrayContaining([
+        'Bank transfer · Bank: HBL',
+        'Bank transfer · Bank: Meezan 1',
+        'Cash',
+        'Raast',
+        'Raast · Bank: Meezan 2',
+      ]),
+    );
+    const byHow = Object.fromEntries(r.byMethod.map((t) => [t.name, t.count]));
+    expect(byHow['Bank transfer · Bank: HBL']).toBe(1);
+    expect(byHow['Bank transfer · Bank: Meezan 1']).toBe(1);
   });
 });

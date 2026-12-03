@@ -105,11 +105,14 @@ export function ReportPage({
   csv,
   error,
   loading,
+  actions,
   children,
 }: {
   title: string;
   help: string;
   eyebrow?: ReactNode;
+  /** A list's own buttons at the top right, before CSV and Print (W2-21: a money page's New button). */
+  actions?: ReactNode;
   filters: ReactNode;
   /** The filters in words, for the printed header. */
   printFilters: string;
@@ -146,6 +149,7 @@ export function ReportPage({
           help={help}
           actions={
             <>
+              {actions}
               {csv && (
                 <a href={csv} className={buttonClass('outline')}>
                   <Download aria-hidden="true" className="size-4" />

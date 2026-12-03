@@ -26,7 +26,14 @@ import type { Counter } from '../counter';
 import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import type { DeskSlip } from '../print/DeskSlipPrint';
-import { checkVarianceApprover, checkVoidCashApprover } from '../unlock/approve';
+import {
+  approversAmong,
+  checkVarianceApprover,
+  checkVoidCashApprover,
+  varianceApprovers,
+  voidCashApprovers,
+  type ApproverRule,
+} from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog, ConfirmDialog, EntryDialog, type ApprovalAttempt } from './BillDialogs';
 import {
@@ -328,10 +335,14 @@ export function CashDeskScreen({
   const receive = async (input: CollectionInputUi): Promise<string | null> => {
     try {
       const doc = await counter.receiveCollection({ userId: user.id, ...input });
-      const methodName =
-        (dialog?.kind === 'collect'
-          ? dialog.lookups.methods.find((x) => x.id === doc.methodId)?.name
-          : undefined) ?? doc.methodCode;
+      const method =
+        dialog?.kind === 'collect' ? dialog.lookups.methods.find((x) => x.id === doc.methodId) : undefined;
+      // The bank too when the cashier chose it (W2-23): "Bank transfer · Meezan 2".
+      const bank =
+        (method?.bankOptions?.length ?? 0) > 1
+          ? method?.bankOptions?.find((b) => b.id === doc.bankAccountId)?.name
+          : undefined;
+      const methodName = (method?.name ?? doc.methodCode) + (bank === undefined ? '' : ` · ${bank}`);
       await written(
         t('desk.collect.done', { amount: rs(doc.amount), name: doc.customerName, number: doc.number }),
       );
@@ -357,6 +368,9 @@ export function CashDeskScreen({
       return problemOf('cashOut', err);
     }
   };
+
+  /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
+  const among = (rule: ApproverRule) => () => approversAmong(staff, (id) => counter.grants(id), rule);
 
   const acknowledge: AcknowledgeAttempt = async (approver, pin) => {
     const [before, grants] = await Promise.all([
@@ -696,7 +710,7 @@ export function CashDeskScreen({
           denominations={denominations(dialog.currency)}
           expected={open.expected}
           money={fmt}
-          staff={staff.filter((s) => s.id !== open.cashierId)}
+          approvers={among(varianceApprovers(branchId, open.cashierId))}
           onAcknowledge={acknowledge}
           onCloseSession={closeSession}
           onClose={() => setDialog(null)}
@@ -760,7 +774,7 @@ export function CashDeskScreen({
             [t('desk.voidCash.void'), dialog.row.voidNumber ?? '—'],
             [t('desk.voidCash.amount'), rs(dialog.row.amount)],
           ]}
-          staff={staff.filter((s) => s.id !== (open?.cashierId ?? user.id))}
+          approvers={among(voidCashApprovers(branchId, open?.cashierId ?? user.id))}
           reasons={[]}
           onApprove={giveBack(dialog.row)}
           onClose={() => setDialog(null)}

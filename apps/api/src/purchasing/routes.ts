@@ -278,6 +278,19 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     });
   });
 
+  // A new supplier's code is suggested (W2-20, as a customer's C code, owner answer 4 to W1-22): one past the highest
+  // S number of any party, deleted and typed ones too, so a code is never handed out twice.
+  scope.get('/purchasing/suppliers/next-code', { preHandler: receive }, async (req, reply) =>
+    run(req, reply, async (c) => {
+      const top = (
+        await c.query<{ n: string | null }>(
+          `SELECT max(substring(code FROM 2)::bigint)::text AS n FROM erp.parties WHERE code ~* '^S[0-9]{1,12}$'`,
+        )
+      ).rows[0]!.n;
+      return { code: `S${String(Number(top ?? 0) + 1).padStart(4, '0')}` };
+    }),
+  );
+
   scope.get('/purchasing/suppliers/:id', { preHandler: read }, async (req, reply) => {
     const { id } = req.params as { id: string };
     return run(req, reply, async (c) => {

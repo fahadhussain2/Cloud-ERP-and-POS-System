@@ -1,0 +1,155 @@
+{
+  "description": "The bank a synced payment is stored and posted with, and its exception (W2-23, D-131, owner answer 6): the bank the document names, even one not linked to the method (bank_not_linked); else the method's first bank, flagged bank_missing when the method takes several. Cash and on account take none. Never a refusal (rule 7). Banks as in testing/methods.ts: …b1 Meezan 1, …b2 Meezan 2, …b3 Meezan 3, …b4 Soneri, …b5 the JazzCash wallet, …b6 card clearing, …b9 a bank linked to no method. `first` is the method's first bank (payment_methods.bank_account_id), `active` its active linked banks in order.",
+  "cases": [
+    {
+      "name": "a bank the method takes: stored as named",
+      "input": {
+        "method": {
+          "code": "bank_transfer",
+          "first": "019a8000-0000-7000-8000-0000000000b1",
+          "active": [
+            "019a8000-0000-7000-8000-0000000000b1",
+            "019a8000-0000-7000-8000-0000000000b3",
+            "019a8000-0000-7000-8000-0000000000b2",
+            "019a8000-0000-7000-8000-0000000000b4"
+          ]
+        },
+        "named": "019a8000-0000-7000-8000-0000000000b3"
+      },
+      "expected": {
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b3",
+        "exception": null
+      }
+    },
+    {
+      "name": "a bank the method no longer takes, or never did: still posted there, flagged",
+      "input": {
+        "method": {
+          "code": "bank_transfer",
+          "first": "019a8000-0000-7000-8000-0000000000b1",
+          "active": [
+            "019a8000-0000-7000-8000-0000000000b1",
+            "019a8000-0000-7000-8000-0000000000b3",
+            "019a8000-0000-7000-8000-0000000000b2",
+            "019a8000-0000-7000-8000-0000000000b4"
+          ]
+        },
+        "named": "019a8000-0000-7000-8000-0000000000b9"
+      },
+      "expected": {
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b9",
+        "exception": "bank_not_linked"
+      }
+    },
+    {
+      "name": "none named on a method with several banks (an old counter): the first bank, flagged",
+      "input": {
+        "method": {
+          "code": "bank_transfer",
+          "first": "019a8000-0000-7000-8000-0000000000b1",
+          "active": [
+            "019a8000-0000-7000-8000-0000000000b1",
+            "019a8000-0000-7000-8000-0000000000b3",
+            "019a8000-0000-7000-8000-0000000000b2",
+            "019a8000-0000-7000-8000-0000000000b4"
+          ]
+        },
+        "named": null
+      },
+      "expected": {
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b1",
+        "exception": "bank_missing"
+      }
+    },
+    {
+      "name": "none named on a method with one bank: that bank, nothing to flag",
+      "input": {
+        "method": {
+          "code": "jazzcash",
+          "first": "019a8000-0000-7000-8000-0000000000b5",
+          "active": ["019a8000-0000-7000-8000-0000000000b5"]
+        },
+        "named": null
+      },
+      "expected": {
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b5",
+        "exception": null
+      }
+    },
+    {
+      "name": "none named, the method has no active link left: its first bank as before",
+      "input": {
+        "method": {
+          "code": "card",
+          "first": "019a8000-0000-7000-8000-0000000000b6",
+          "active": []
+        },
+        "named": null
+      },
+      "expected": {
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b6",
+        "exception": null
+      }
+    },
+    {
+      "name": "a non-cash method with no bank at all: none (posting says method_unmapped)",
+      "input": {
+        "method": {
+          "code": "easypaisa",
+          "first": null,
+          "active": []
+        },
+        "named": null
+      },
+      "expected": {
+        "bankAccountId": null,
+        "exception": null
+      }
+    },
+    {
+      "name": "cash takes no bank",
+      "input": {
+        "method": {
+          "code": "cash",
+          "first": null,
+          "active": []
+        },
+        "named": null
+      },
+      "expected": {
+        "bankAccountId": null,
+        "exception": null
+      }
+    },
+    {
+      "name": "cash naming a bank: none stored, flagged",
+      "input": {
+        "method": {
+          "code": "cash",
+          "first": null,
+          "active": []
+        },
+        "named": "019a8000-0000-7000-8000-0000000000b1"
+      },
+      "expected": {
+        "bankAccountId": null,
+        "exception": "bank_not_linked"
+      }
+    },
+    {
+      "name": "on account naming a bank: none stored, flagged",
+      "input": {
+        "method": {
+          "code": "on_account",
+          "first": null,
+          "active": []
+        },
+        "named": "019a8000-0000-7000-8000-0000000000b1"
+      },
+      "expected": {
+        "bankAccountId": null,
+        "exception": "bank_not_linked"
+      }
+    }
+  ]
+}

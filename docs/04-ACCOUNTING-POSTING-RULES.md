@@ -31,9 +31,11 @@ New tenants get this tree. Delux's legacy accounts are mapped into it ([migratio
 | 1140 | Cheques in hand | asset | |
 | 1150 | Bank: Soneri | asset | (bank_accounts) |
 | 1160 | Bank: HBL | asset | (bank_accounts) |
+| 1161–1163 | Bank: Meezan 1, 2, 3 (Delux; the legacy `10-04-0002/3/4`, W2-23) | asset | (bank_accounts) |
 | 1170 | Wallet: JazzCash | asset | (bank_accounts) |
 | 1171 | Wallet: Easypaisa | asset | (bank_accounts) |
 | 1180 | Card settlement clearing | asset | (bank_accounts) |
+| 1181… | A bank, wallet or card clearing added on the back office's *Bank accounts* page (W2-23, D-131): the next free code under 1100 | asset | (bank_accounts) |
 | 1190 | Posting suspense (differences of bills that don't add up, cleared by journal voucher) | asset | `SUSPENSE` |
 | 1200 | Accounts receivable (customers) | asset | `AR_CONTROL` |
 | 1300 | Inventory | asset | `INVENTORY` |
@@ -76,7 +78,7 @@ Note: the legacy "Purchases" account sat under Liabilities. Purchases now go **i
 | Bill discount | `Dr SALES_DISCOUNT`: bill_discount |
 | Rounding | `Dr/Cr ROUNDING`: rounding difference |
 | Cash tender | `Dr CASH_IN_TRANSIT`: cash portion (net of change) |
-| Non-cash tender | `Dr <method's bank/wallet/card account>`: amount, per payment line |
+| Non-cash tender | `Dr <the payment's bank/wallet/card account>`: amount, per payment line. The bank is the one stored on the payment (W2-23, D-131), never the method's current one; a payment stored before W2-23, whose recorded context has no account for it, posts to the method's account as it did |
 | On account | `Dr AR_CONTROL (party)`: remainder put on the customer's account; party ledger due date = date + terms |
 | Cost | `Dr COGS / Cr INVENTORY`: Σ qty × avg cost (stock movement out of SHOP) |
 | Tax (future) | `Cr TAX_PAYABLE`: tax_total |
@@ -109,7 +111,7 @@ A reversing journal entry with every line of the original entry swapped, dated t
 | Cash taken for a voided bill, given back (cash movement `void_cash`, W1-23, D-111) | `Dr CASH_IN_TRANSIT / Cr CASH_DRAWER`: the amount the desk took; undoes that bill's handover, so cash in transit comes back to 0. A second give-back of one bill is kept and never posted |
 | Sale on the cash desk device itself | Posted as §4.1; the desk writes its automatic handover (`method = auto`) in the same local transaction, which posts as a handover in (W1-10, D-097) |
 | Customer collection, cash | `Dr CASH_DRAWER / Cr AR_CONTROL (party)` |
-| Customer collection, non-cash | `Dr <bank/wallet account> / Cr AR_CONTROL (party)` |
+| Customer collection, non-cash | `Dr <the collection's bank/wallet account> / Cr AR_CONTROL (party)` (its stored bank, W2-23) |
 | Supplier payment from the drawer | `Dr AP_CONTROL (party) / Cr CASH_DRAWER` |
 | Expense from the drawer | `Dr <expense category account> / Cr CASH_DRAWER` |
 | Bank deposit | `Dr <bank account> / Cr CASH_DRAWER` |

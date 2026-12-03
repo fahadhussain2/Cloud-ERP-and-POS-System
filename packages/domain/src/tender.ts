@@ -15,6 +15,11 @@ export interface PaymentMethodInfo {
   code: PaymentMethodCode;
   isCash: boolean;
   requiresReference: boolean;
+  /**
+   * The active banks money by this method goes into, in the order the cashier sees them (W2-23, D-131). Absent: the
+   * banks aren't checked, as in the server's re-check, which records a bank problem as an exception instead.
+   */
+  banks?: readonly string[];
 }
 
 /** One row of what the customer pays: a method and its amount, with a reference for non-cash methods. */
@@ -22,6 +27,8 @@ export interface TenderLine {
   method: string;
   amount: Money;
   reference: string | null;
+  /** The bank it was paid into, or refunded from (W2-23); a method with one bank needs none. */
+  bankAccountId?: string | null;
 }
 
 export interface Tender {
@@ -38,6 +45,9 @@ export type TenderProblem =
   | 'duplicate_method'
   | 'amount_not_positive'
   | 'amount_not_rounded'
+  // A bank on each payment (W2-23, D-131): a bank the method doesn't take; none, on a method with several.
+  | 'unknown_bank'
+  | 'bank_required'
   | 'reference_required'
   | 'reference_too_long'
   | 'sum_mismatch'
@@ -62,6 +72,8 @@ export interface SettledPayment {
   changeDue: Money | null;
   /** Trimmed; null when there is none. */
   reference: string | null;
+  /** The bank it went into (W2-23): the one named, or the method's only bank; absent when neither is known. */
+  bankAccountId?: string;
 }
 
 export interface Settlement {
@@ -75,6 +87,37 @@ const isCashRow = (methods: readonly PaymentMethodInfo[], line: TenderLine) =>
   methods.some((m) => m.code === line.method && m.isCash);
 
 const trimmed = (reference: string | null) => reference?.trim() ?? '';
+
+/** Does the cashier choose the bank (W2-23)? Only for a method with more than one. */
+export const needsBankChoice = (method: PaymentMethodInfo): boolean => (method.banks?.length ?? 0) > 1;
+
+/** A row's bank problem against its method's banks, or null; none when the banks aren't known (the server). */
+function bankProblem(method: PaymentMethodInfo, line: TenderLine): 'unknown_bank' | 'bank_required' | null {
+  if (method.banks === undefined) return null;
+  const named = line.bankAccountId ?? null;
+  if (named !== null) return method.banks.includes(named) ? null : 'unknown_bank';
+  return needsBankChoice(method) ? 'bank_required' : null;
+}
+
+/** The first bank problem of the rows, a stranger before a missing one, or null. */
+function banksProblem(rows: readonly TenderLine[], info: readonly PaymentMethodInfo[]): TenderProblem | null {
+  const problems = rows.map((r, i) => bankProblem(info[i]!, r));
+  return problems.includes('unknown_bank')
+    ? 'unknown_bank'
+    : problems.includes('bank_required')
+      ? 'bank_required'
+      : null;
+}
+
+/** The bank a settled row keeps: the one named, else the method's only bank; undefined when neither. */
+function bankOf(methods: readonly PaymentMethodInfo[], line: TenderLine): string | undefined {
+  if (line.bankAccountId) return line.bankAccountId;
+  const banks = methods.find((m) => m.code === line.method)?.banks;
+  return banks?.length === 1 ? banks[0] : undefined;
+}
+
+const withBank = (payment: SettledPayment, bank: string | undefined): SettledPayment =>
+  bank === undefined ? payment : { ...payment, bankAccountId: bank };
 
 interface TenderInput {
   total: Money;
@@ -103,6 +146,8 @@ export function checkTender(input: TenderInput): TenderProblem | null {
   if (new Set(rows.map((r) => r.method)).size !== rows.length) return 'duplicate_method';
   if (rows.some((r) => r.amount <= 0)) return 'amount_not_positive';
   if (rows.some((r) => r.amount % increment !== 0)) return 'amount_not_rounded';
+  const bank = banksProblem(rows, info as PaymentMethodInfo[]);
+  if (bank !== null) return bank;
   if (rows.some((r, i) => info[i]!.requiresReference && trimmed(r.reference) === ''))
     return 'reference_required';
   // A reference on a cash row is dropped, so only the others count.
@@ -133,6 +178,8 @@ function checkRefund(input: TenderInput): TenderProblem | null {
   if (info === undefined) return 'unknown_method';
   if (row.method === 'on_account' && input.hasCustomerAccount !== true) return 'refund_needs_account';
   if (row.amount % increment !== 0) return 'amount_not_rounded';
+  const bank = bankProblem(info, row);
+  if (bank !== null) return bank;
   if (info.requiresReference && trimmed(row.reference) === '') return 'reference_required';
   if (!info.isCash && trimmed(row.reference).length > MAX_REFERENCE_LENGTH) return 'reference_too_long';
   if (row.amount !== total) return 'sum_mismatch';
@@ -150,13 +197,14 @@ export function settleTender(input: TenderInput): Settlement {
     const payments = tender.payments.map((r): SettledPayment => {
       const cash = isCashRow(methods, r);
       const reference = cash ? '' : trimmed(r.reference);
-      return {
+      const payment: SettledPayment = {
         method: r.method as PaymentMethodCode,
         amount: r.amount,
         cashReceived: null,
         changeDue: null,
         reference: reference || null,
       };
+      return cash ? payment : withBank(payment, bankOf(methods, r));
     });
     const cash = payments.find((p) =>
       isCashRow(methods, { method: p.method, amount: p.amount, reference: null }),
@@ -169,7 +217,10 @@ export function settleTender(input: TenderInput): Settlement {
     const method = r.method as PaymentMethodCode;
     if (!isCashRow(methods, r)) {
       const reference = trimmed(r.reference);
-      return { method, amount: r.amount, cashReceived: null, changeDue: null, reference: reference || null };
+      return withBank(
+        { method, amount: r.amount, cashReceived: null, changeDue: null, reference: reference || null },
+        bankOf(methods, r),
+      );
     }
     cashDue = r.amount;
     change = tender.cashReceived === null ? money(0) : sub(tender.cashReceived, r.amount);
@@ -200,4 +251,35 @@ export function quickCash(total: Money, unit: Money): Money[] {
   const topUp = QUICK_CASH_TOP_UP * BigInt(unit);
   while (picked.length < 3) picked.push((picked.at(-1)! / topUp + 1n) * topUp);
   return picked.map((a) => toSafeNumber(a) as Money);
+}
+
+/** A method's banks as the server holds them (W2-23, D-131). */
+export interface MethodBanks {
+  code: PaymentMethodCode;
+  /** Its first bank (`payment_methods.bank_account_id`): for a payment that names none. */
+  first: string | null;
+  /** Its active linked banks, in order. */
+  active: readonly string[];
+}
+
+export type PaymentBankException = 'bank_missing' | 'bank_not_linked';
+
+export interface PaymentBank {
+  bankAccountId: string | null;
+  exception: PaymentBankException | null;
+}
+
+/**
+ * The bank a synced payment is stored and posted with, and its exception (W2-23, D-131, owner answer 6): the bank the
+ * document names, even one the method doesn't take (`bank_not_linked`); else the method's first bank, flagged
+ * `bank_missing` when it takes several (a counter from before W2-23). Cash and on account take none. Never a refusal
+ * (rule 7): the owner moves a wrong one with a fund transfer.
+ */
+export function paymentBank(method: MethodBanks, named: string | null | undefined): PaymentBank {
+  const bank = named ?? null;
+  if (method.code === 'cash' || method.code === 'on_account')
+    return { bankAccountId: null, exception: bank === null ? null : 'bank_not_linked' };
+  if (bank !== null)
+    return { bankAccountId: bank, exception: method.active.includes(bank) ? null : 'bank_not_linked' };
+  return { bankAccountId: method.first, exception: method.active.length > 1 ? 'bank_missing' : null };
 }

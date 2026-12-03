@@ -1,8 +1,8 @@
 import type {
-  AccountingDocumentRow,
   AccountingDocumentView,
   AccountingLookups,
   LockChecklist,
+  MoneyListView,
   PeriodsView,
 } from '@erp/contracts';
 import { formatMoney } from '@erp/ui';
@@ -14,8 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
+import { PrintProvider } from '../reports/frame/ReportFrame';
 import { href, parseHash } from '../router';
-import { DocumentScreen, MoneyScreen } from './MoneyScreen';
+import { MoneyListScreen } from './MoneyListScreens';
+import { DocumentScreen } from './MoneyScreen';
 import { PeriodsScreen } from './PeriodsScreen';
 import { VoucherScreen } from './VoucherScreen';
 import { notify, Toaster } from '../ui';
@@ -92,17 +94,49 @@ const lookups = (over: Partial<AccountingLookups> = {}): AccountingLookups => ({
   ...over,
 });
 
-const ROW: AccountingDocumentRow = {
-  type: 'expense',
+const ROW = {
+  type: 'expense' as const,
+  list: 'expense' as const,
   id: 'e1',
   number: 'EX000001',
   date: '2026-11-08',
-  status: 'posted',
+  status: 'posted' as const,
   amount: 1850000,
   description: 'Utilities · Bank: Soneri',
   reference: null,
   reversedBy: null,
   reverses: null,
+};
+
+/** Each money list (W2-21) with one expense in it. */
+const LIST: MoneyListView = {
+  money: MONEY,
+  from: '2026-11-01',
+  to: '2026-11-30',
+  rows: [
+    {
+      kind: 'expense',
+      id: 'e1',
+      number: 'EX000001',
+      date: '2026-11-08',
+      status: 'posted',
+      amount: 1850000,
+      party: null,
+      category: 'Utilities',
+      from: 'Bank: Soneri',
+      to: null,
+      reference: null,
+      note: null,
+      source: 'office',
+      by: 'Alia',
+      branch: null,
+      desk: null,
+      reversedBy: null,
+      reverses: null,
+    },
+  ],
+  truncated: false,
+  total: { count: 1, amount: 1850000 },
 };
 
 function fakeApi(l: AccountingLookups, answers: Record<string, { status: number; body: unknown }[]> = {}) {
@@ -113,7 +147,7 @@ function fakeApi(l: AccountingLookups, answers: Record<string, { status: number;
     const queue = answers[key];
     if (queue?.length) return Promise.resolve(queue.length > 1 ? queue.shift()! : queue[0]!);
     if (key === 'GET /api/accounting/lookups') return Promise.resolve({ status: 200, body: l });
-    if (key === 'GET /api/accounting/documents') return Promise.resolve({ status: 200, body: [ROW] });
+    if (key === 'GET /api/accounting/documents') return Promise.resolve({ status: 200, body: LIST });
     return Promise.resolve({ status: 200, body: {} });
   };
   return { api, calls };
@@ -123,8 +157,10 @@ function fakeApi(l: AccountingLookups, answers: Record<string, { status: number;
 const show = (ui: ReactElement) =>
   render(
     <I18nextProvider i18n={i18n}>
-      {ui}
-      <Toaster />
+      <PrintProvider value={{ shopName: 'Delux City Auto Corner', userName: 'Alia' }}>
+        {ui}
+        <Toaster />
+      </PrintProvider>
     </I18nextProvider>,
   );
 afterEach(() => {
@@ -135,11 +171,12 @@ const a = en.accounting;
 
 describe('the accounting addresses', () => {
   it('open the accounting screens', () => {
-    expect(parseHash(href.money)).toEqual({ screen: 'money' });
+    expect(parseHash(href.expenses)).toEqual({ screen: 'expenses' });
     expect(parseHash(href.accountingDocument('expense', 'e1'))).toEqual({
       screen: 'accountingDocument',
       type: 'expense',
       id: 'e1',
+      list: 'expense',
     });
     expect(parseHash(href.voucher('new'))).toEqual({ screen: 'voucher', id: 'new' });
     expect(parseHash(href.periods)).toEqual({ screen: 'periods' });
@@ -149,8 +186,9 @@ describe('the accounting addresses', () => {
   });
 });
 
-describe('the money list', () => {
-  it('lists what is recorded and posts a bank receipt; a duplicate is saved only on Save anyway', async () => {
+// The money documents' forms, now opened from their own pages (W2-21, D-129).
+describe('the money forms', () => {
+  it('posts a customer payment by bank; a duplicate is saved only on Save anyway', async () => {
     const { api, calls } = fakeApi(lookups(), {
       'GET /api/accounting/parties': [
         {
@@ -173,9 +211,9 @@ describe('the money list', () => {
         { status: 201, body: { id: 'r2', number: 'CR000002' } },
       ],
     });
-    show(<MoneyScreen api={api} />);
+    show(<MoneyListScreen api={api} list="customer_receipt" />);
     expect(await screen.findByText('EX000001')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: a.money.newReceipt }));
+    fireEvent.click(screen.getByRole('button', { name: a.lists.new.customer_receipt }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByRole('combobox', { name: a.fields.customer }), {
       target: { value: 'khan' },
@@ -199,15 +237,21 @@ describe('the money list', () => {
 
   it('shows only what this person may start', async () => {
     const { api } = fakeApi(lookups({ can: { ...CAN, receipt: false, transfer: false } }));
-    show(<MoneyScreen api={api} />);
-    await screen.findByText('EX000001');
-    expect(screen.queryByRole('button', { name: a.money.newReceipt })).toBeNull();
-    expect(screen.queryByRole('button', { name: a.money.newTransfer })).toBeNull();
-    expect(screen.getByRole('button', { name: a.money.newExpense })).toBeTruthy();
+    for (const [list, label, shown] of [
+      ['customer_receipt', a.lists.new.customer_receipt, false],
+      ['fund_transfer', a.lists.new.fund_transfer, false],
+      ['supplier_payment', a.lists.new.supplier_payment, false],
+      ['expense', a.lists.new.expense, true],
+    ] as const) {
+      show(<MoneyListScreen api={api} list={list} />);
+      await screen.findByText('EX000001');
+      expect(screen.queryByRole('button', { name: label }) !== null).toBe(shown);
+      cleanup();
+    }
   });
 
   it('shows no go-live notice during the pilot (D-113)', async () => {
-    show(<MoneyScreen api={fakeApi(lookups({ live: false })).api} />);
+    show(<MoneyListScreen api={fakeApi(lookups({ live: false })).api} list="expense" />);
     await screen.findByText('EX000001');
     expect(screen.queryByText(/legacy app/i)).toBeNull();
   });
@@ -341,6 +385,9 @@ describe('a posted document', () => {
         ],
       },
       canReverse: true,
+      source: 'office',
+      desk: null,
+      exception: null,
     };
     const { api, calls } = fakeApi(lookups(), {
       'GET /api/accounting/documents/expense/e1': [{ status: 200, body: view }],
@@ -447,14 +494,17 @@ describe("the shop's business date (W2-05)", () => {
   };
 
   it('a receipt, an expense and a transfer are dated on it, and no later', async () => {
-    show(<MoneyScreen api={fakeApi(lookups()).api} />);
-    await screen.findByText('EX000001');
-    for (const start of [a.money.newReceipt, a.money.newExpense, a.money.newTransfer]) {
+    for (const [list, start] of [
+      ['customer_receipt', a.lists.new.customer_receipt],
+      ['expense', a.lists.new.expense],
+      ['fund_transfer', a.lists.new.fund_transfer],
+    ] as const) {
+      show(<MoneyListScreen api={fakeApi(lookups()).api} list={list} />);
+      await screen.findByText('EX000001');
       fireEvent.click(screen.getByRole('button', { name: start }));
       const dialog = await screen.findByRole('dialog');
       onToday(within(dialog).getByLabelText<HTMLInputElement>(a.fields.date));
-      fireEvent.keyDown(dialog, { key: 'Escape' });
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      cleanup();
     }
   });
 

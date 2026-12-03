@@ -87,6 +87,7 @@ Allow-list for vehicle makes: Toyota, Suzuki, Honda, Daihatsu, Nissan, Hyundai, 
 | Legacy | → New | Rule |
 |---|---|---|
 | Partner `0001 CASH PURCHASE`, `0002 CASH SALE` | none | Not parties. Cash sales = walk-in; cash purchases = goods receipt with `payment_mode = cash`. |
+| The bank customers (`bankPartners` in the mapping: the three Meezan accounts and an unused one) | none | **Not parties** (W2-23, D-131). Legacy billed a transfer sale on account to the bank as a customer and cleared it by journal vouchers; the new system takes the transfer into the bank at the sale. Their balance isn't a receivable: it shows on the reconciliation's own line (`bank-customers.csv`) and is carried in the bank's statement figure (§4.3). A shop loaded before they were listed sets them inactive with `pnpm legacy:retire-bank-parties` (once, audited; history kept). |
 | Each other partner | `parties` | One party per `BusinessPartnerID`. `code` = legacy ID. |
 | Selection type 1 (Supplier) | `supplier_accounts` | |
 | Selection type 2 (Customer) | `customer_accounts` | Tier = Retail (owner reassigns mechanics to the Mechanic tier during review). Credit allowed = yes for existing credit customers. Limit = PRD Q6. |
@@ -106,7 +107,8 @@ The tenant gets the [template CoA](04-ACCOUNTING-POSTING-RULES.md#2-default-char
 | `10-01-0002` Cheque in hand, `10-01-0003` Cash memo, `10-01-0004` Cash for payment | **Not migrated.** They have no transactions and a zero balance in the legacy data, and customers don't pay by cheque (PRD Q8). The final run re-checks them: any account holding a balance on 31 Dec is migrated as an asset account under 1100 and flagged. |
 | `10-02-0001` Cash sale (control) | **Retired.** Cash sales go through 1120 Cash in transit. |
 | `10-03-0001` Customers | 1200 AR control (sub-ledger by party) |
-| `10-04-0001` Soneri bank, `10-04-0002` HBL | 1150 / 1160 + `bank_accounts` rows |
+| `10-04-0001` Soneri bank | 1150 + its `bank_accounts` row |
+| `10-04-0002`, `10-04-0003`, `10-04-0004` Meezan accounts (Nov 2026 copy; `10-04-0002` was HBL in the Dec 2025 copy) | 1161 / 1162 / 1163 *Bank: Meezan 1, 2, 3* + their `bank_accounts` rows (W2-23). The owner gives them the names the cashier knows on the *Bank accounts* page; people's names stay out of git. |
 | `20-01-0001` Purchases (under Liabilities) | **Retired.** Replaced by 1300 Inventory + 5100 COGS. |
 | `20-02-0001` Suppliers | 2100 AP control |
 | `20-03-0001` Cash purchase | **Retired** |
@@ -134,6 +136,7 @@ Expense accounts used for cash-out at the desk become `expense_categories` (PRD 
 
 ### 4.2 Customer and supplier balances
 - Balance per party = Σ (`AmountDR − AmountCR`) on GL lines for the control account (`10-03-0001` customers, `20-02-0001` suppliers) **grouped by `SubAccountCode`** (= party ID), including the legacy opening-balance voucher (doctype 10).
+- The bank customers (§3.4) are left out: their balance is listed apart and carried in the bank's statement figure (W2-23).
 - Each non-zero balance becomes **one opening party-ledger entry** dated 2027-01-01. Ageing starts at go-live. Older invoice-level ageing is not reconstructed.
 - Reference (Dec 2025 copy): customers ≈ Rs 0.68 M across 131 accounts, suppliers ≈ Rs 5.79 M across 281 accounts. The owner confirms the top 20 balances of each before go-live.
 
@@ -181,7 +184,7 @@ Built in W1-14 (`reports/opening/reconciliation.html`): each check below is read
 |---|---|
 | Item count loaded = legacy item count | Exact |
 | Σ opening stock qty and Σ value vs legacy Closing Stock report | Exact qty; value within Rs 1 per item for rounding |
-| Σ customer balances and Σ supplier balances vs legacy Customer/Supplier Outstanding reports | Exact |
+| Σ customer balances (plus the bank customers' line, W2-23) and Σ supplier balances vs legacy Customer/Supplier Outstanding reports | Exact |
 | Top 20 customer and supplier balances confirmed by the owner | Signed off |
 | Opening journal balances (Dr = Cr) | Exact |
 

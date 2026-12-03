@@ -52,6 +52,24 @@
       "accountCode": "1160"
     },
     {
+      "code": "meezan_1",
+      "name": "Bank: Meezan 1",
+      "kind": "bank",
+      "accountCode": "1161"
+    },
+    {
+      "code": "meezan_2",
+      "name": "Bank: Meezan 2",
+      "kind": "bank",
+      "accountCode": "1162"
+    },
+    {
+      "code": "meezan_3",
+      "name": "Bank: Meezan 3",
+      "kind": "bank",
+      "accountCode": "1163"
+    },
+    {
       "code": "jazzcash",
       "name": "Wallet: JazzCash",
       "kind": "wallet",

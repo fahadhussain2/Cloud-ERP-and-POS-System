@@ -1,7 +1,22 @@
 import { ROLE_TEMPLATES, type RoleGrant, type RoleTemplateKey } from '@erp/domain';
 import { describe, expect, it } from 'vitest';
 
-import { checkApprover, checkCreditApprover, checkManager } from './approve';
+import {
+  approversAmong,
+  checkApprover,
+  checkCreditApprover,
+  checkManager,
+  checkVarianceApprover,
+  creditApprovers,
+  pinManagers,
+  priceApprovers,
+  returnApprovers,
+  unlockers,
+  varianceApprovers,
+  voidApprovers,
+  voidCashApprovers,
+  type ApproverRule,
+} from './approve';
 import type { StaffUser } from './unlock';
 
 // An approver's PIN on the same screen (POS spec §10, PLT-07), checked offline like the manager unlock (§5).
@@ -139,5 +154,85 @@ describe('going over a credit limit or the offline cap (POS spec §15, W1-09)', 
 
   it('a wrong PIN counts towards the approver’s own lock', async () => {
     expect((await credit({ pin: '0000' })).approverState).toEqual({ failures: 1, locked: false });
+  });
+});
+
+// W2-22: each approval offers only who may approve it, by the same rule as its PIN check.
+describe('who an approval offers (W2-22)', () => {
+  const OWNER = person({ id: 'o1', fullName: 'Owner' });
+  const MANAGER = person({ id: 'm1', fullName: 'Manager' });
+  const CASHIER = person({ id: 'c1', fullName: 'Cashier' });
+  const SALESMAN = person({ id: 's1', fullName: 'Salesman' });
+  const ROLES: Record<string, RoleGrant[]> = {
+    o1: [role('owner')],
+    m1: [role('manager')],
+    c1: [role('cashier')],
+    s1: [role('salesman')],
+  };
+  const everyone = [OWNER, MANAGER, CASHIER, SALESMAN];
+  const offered = async (rule: ApproverRule, staff = everyone) =>
+    (await approversAmong(staff, (id) => Promise.resolve(ROLES[id] ?? []), rule)).map((u) => u.fullName);
+
+  it('below the floor, credit over the limit, a void, a no-receipt return and a refund by transfer: owner and manager', async () => {
+    for (const rule of [
+      priceApprovers('b1', 'below_floor', null),
+      creditApprovers('b1'),
+      voidApprovers('b1'),
+      returnApprovers('b1', ['no_receipt_return']),
+      returnApprovers('b1', ['refund_transfer']),
+      pinManagers('b1'),
+    ])
+      expect(await offered(rule)).toEqual(['Manager', 'Owner']);
+  });
+
+  it('past the seller’s limit: whoever has pos.override.approve and a limit that covers it, the seller too', async () => {
+    const small: RoleGrant = { ...role('manager'), limits: { maxDiscountBp: 500, voidWindow: 'none' } };
+    const roles: Record<string, RoleGrant[]> = { ...ROLES, m1: [small] };
+    const among = async (discountBp: number) =>
+      (
+        await approversAmong(
+          everyone,
+          (id) => Promise.resolve(roles[id] ?? []),
+          priceApprovers('b1', 'below_list', discountBp),
+        )
+      ).map((u) => u.fullName);
+    expect(await among(400)).toEqual(['Manager', 'Owner']);
+    expect(await among(1000)).toEqual(['Owner']);
+  });
+
+  it('a drawer variance: the owner on their own session too, a manager only on someone else’s (D-130)', async () => {
+    expect(await offered(varianceApprovers('b1', 'c1'))).toEqual(['Manager', 'Owner']);
+    expect(await offered(varianceApprovers('b1', 'm1'))).toEqual(['Owner']);
+    expect(await offered(varianceApprovers('b1', 'o1'))).toEqual(['Manager', 'Owner']);
+  });
+
+  it('cash given back for a voided bill and a manager unlock: never the session’s cashier, or the locked person', async () => {
+    expect(await offered(voidCashApprovers('b1', 'o1'))).toEqual(['Manager']);
+    expect(await offered(unlockers('b1', 'm1'))).toEqual(['Owner']);
+  });
+
+  it('nobody: an empty list; a temporary PIN or no PIN is never offered', async () => {
+    expect(await offered(creditApprovers('b1'), [CASHIER, SALESMAN])).toEqual([]);
+    expect(
+      await offered(creditApprovers('b1'), [
+        person({ id: 'm1', pinMustChange: true }),
+        person({ id: 'o1', pinVerifier: null }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("the owner's PIN acknowledges their own session's variance; a manager's is refused (D-130)", async () => {
+    const own = (approver: StaffUser) =>
+      checkVarianceApprover({
+        approver,
+        approverState: open,
+        approverGrants: ROLES[approver.id]!,
+        branchId: 'b1',
+        sessionCashierId: approver.id,
+        pin: '4321',
+        verify,
+      });
+    expect((await own(OWNER)).result).toBe('approved');
+    expect((await own(MANAGER)).result).toBe('not_allowed');
   });
 });

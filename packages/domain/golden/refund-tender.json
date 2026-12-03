@@ -1,5 +1,5 @@
 {
-  "description": "Settling a bill with returned lines (POS spec §12, §19, POS-17, PRD W7, D-007, owner answer 1 to W1-13): the same rules as a sale when the total is above 0; one refund row when it is below 0 (cash at the desk, on account for a customer with a customer account, or a transfer to a bank or wallet method with its reference); no row at all for an even exchange. Delux's methods, Rs 1 rounding. A cash refund records no cash received or change; its cash due is negative (a payout at the desk). The first problem, for a refund: no_payment, refund_one_method, unknown_method, refund_needs_account, amount_not_rounded, reference_required, reference_too_long, sum_mismatch, cash_received_on_refund; for an even exchange: even_takes_no_payment. `settlement` is settleTender's result when there is no problem.",
+  "description": "Settling a bill with returned lines (POS spec §12, §19, POS-17, PRD W7, D-007, owner answer 1 to W1-13): the same rules as a sale when the total is above 0; one refund row when it is below 0 (cash at the desk, on account for a customer with a customer account, or a transfer to a bank or wallet method with its reference); no row at all for an even exchange. Delux's methods, Rs 1 rounding. A cash refund records no cash received or change; its cash due is negative (a payout at the desk). The first problem, for a refund: no_payment, refund_one_method, unknown_method, refund_needs_account, amount_not_rounded, reference_required, reference_too_long, sum_mismatch, cash_received_on_refund; for an even exchange: even_takes_no_payment. `settlement` is settleTender's result when there is no problem. With banked (W2-23): a refund by transfer names the bank it is paid from, as a sale does (unknown_bank, bank_required after amount_not_rounded).",
   "cases": [
     {
       "name": "a refund in cash at the desk",
@@ -367,6 +367,96 @@
       "expected": {
         "problem": "on_account_needs_customer",
         "settlement": null
+      }
+    },
+    {
+      "name": "W2-23: a refund by bank transfer from Meezan 2",
+      "input": {
+        "total": -435000,
+        "banked": true,
+        "payments": [
+          {
+            "method": "bank_transfer",
+            "amount": -435000,
+            "reference": "TRF-9",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+          }
+        ],
+        "cashReceived": null,
+        "hasCustomerAccount": false
+      },
+      "expected": {
+        "problem": null,
+        "settlement": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": -435000,
+              "cashReceived": null,
+              "changeDue": null,
+              "reference": "TRF-9",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+            }
+          ],
+          "cashDue": 0,
+          "change": 0
+        }
+      }
+    },
+    {
+      "name": "W2-23: a refund by bank transfer naming no bank",
+      "input": {
+        "total": -435000,
+        "banked": true,
+        "payments": [{ "method": "bank_transfer", "amount": -435000, "reference": "TRF-9" }],
+        "cashReceived": null,
+        "hasCustomerAccount": false
+      },
+      "expected": { "problem": "bank_required", "settlement": null }
+    },
+    {
+      "name": "W2-23: a refund from a bank the method does not take",
+      "input": {
+        "total": -435000,
+        "banked": true,
+        "payments": [
+          {
+            "method": "bank_transfer",
+            "amount": -435000,
+            "reference": "TRF-9",
+            "bankAccountId": "019a8000-0000-7000-8000-0000000000b9"
+          }
+        ],
+        "cashReceived": null,
+        "hasCustomerAccount": false
+      },
+      "expected": { "problem": "unknown_bank", "settlement": null }
+    },
+    {
+      "name": "W2-23: a refund by JazzCash: its one bank filled in",
+      "input": {
+        "total": -435000,
+        "banked": true,
+        "payments": [{ "method": "jazzcash", "amount": -435000, "reference": "JZ-9" }],
+        "cashReceived": null,
+        "hasCustomerAccount": false
+      },
+      "expected": {
+        "problem": null,
+        "settlement": {
+          "payments": [
+            {
+              "method": "jazzcash",
+              "amount": -435000,
+              "cashReceived": null,
+              "changeDue": null,
+              "reference": "JZ-9",
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b5"
+            }
+          ],
+          "cashDue": 0,
+          "change": 0
+        }
       }
     }
   ]

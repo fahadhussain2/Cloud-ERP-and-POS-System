@@ -292,6 +292,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Consequence:** the legacy app already prints graphics-mode output (TrueType fonts and an image) on this printer, so browser printing should be about as fast as today. Barcode scannability on this printer is already proven. The Wave 1 print test stays, now as a confirmation.
 - **Still open (PRD Q7):** printer model, paper type, label printer and label size.
 - **Status:** Accepted
+- **W2-19 (owner, 2026-11-28): the bill prints right.** The owner's scanner couldn't read a printed bill's barcode, which was squeezed into 62 mm (narrowest bars 0.20–0.22 mm). The bill code's narrowest bar is now **1/75 inch (0.339 mm)**, the wide 2.5 times that, and the barcode is as wide as its code needs (about 95 mm). The **8 mm margin is inside each page**, so the print dialog's *Margins: None* can't drop it, and it repeats on every page of a long bill. The page prints **white** with black ink. Desk slips get the same page. The code's content is unchanged. [Plan](modules/pos/plans/W2-19-bill-print-fixes.md).
 
 ### D-056 Business day: 04:00 date cutoff, 20:00 closing time (2026-10-21)
 - **Decision:** the business-date cutoff stays at **04:00**, and a separate **closing time of 20:00** is added for the day-close reminder and auto-locking idle counters. Supersedes the "Proposed" status of D-046.
@@ -745,6 +746,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Every below-floor sale gets a reason, including a manager's own (RPT-10).
   - A lock or a reload must never lose a half-built bill (POS spec §6).
 - **Status:** Accepted (with the W1-05 plan, owner answers 1–4)
+- **W2-22 (owner, 2026-11-30):** an approval **offers only the people who may approve it**, by the same rule as its PIN check (D-130). The seller stays in the list when they may approve their own price.
 
 ### D-093 Finalize and print: one rounded total, number taken in the saving transaction, A5 bill with Code 39, reprint without a PIN (2026-10-27)
 - **Decision:**
@@ -846,6 +848,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Without the safe, the drawer's account would drift from the drawer every time the cash left it at night.
   - A report computed from the documents can't go stale when a counter syncs late.
 - **Status:** Accepted (with the W1-11 plan, owner answers 1–5)
+- **W2-22 (owner, 2026-11-30):** **the owner may acknowledge the variance of their own session** (`cash.variance.approve_own`); everyone else still can't. With nobody on the counter who may acknowledge, *Acknowledge later* is ticked (D-130).
 
 ### D-099 Hold and void: held bills stay on the counter per person, a void is its own document of family V, never after the handover (2026-11-03)
 - **Decision:**
@@ -933,6 +936,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Owner review (2026-11-07):** a supplier is deactivated (only when nothing is owed) or, if never used anywhere, deleted (marked deleted); the forms open as dialogs; a receipt line takes the item's last purchase cost.
 - **Status:** Accepted (with the W1-16 plan, owner answers 1–5)
 - **W2-18 (owner, 2026-11-28): a supplier's bill is posted once.** A goods receipt can't be posted while another posted receipt of the same supplier has the same bill number, compared ignoring case and spaces (`billNoKey`; dashes and slashes still count). A draft with it still saves; another draft with it is only a warning; another supplier may use the same number. Post checks again under a lock per supplier (409 `bill_no_taken`). No database constraint: posted duplicates may already exist and posted receipts never change (rule 3). [Plan](modules/purchasing/plans/W2-18-bill-no-once.md).
+- **W2-20 (owner, 2026-11-29): a new supplier's code is suggested,** `S0001`, `S0002`…, as a new customer's `C` code is (owner answer 4 to W1-22): one past the highest `S` number of any party, deleted and typed ones too. It can be changed before saving and never after; uniqueness across all parties is unchanged. [Plan](modules/purchasing/plans/W2-20-supplier-code.md).
 
 ### D-106 Item labels: the legacy 40 × 28 mm roll label, every piece of a receipt, a shop setting for the maker's barcode (2026-11-07)
 - **Evidence:** the owner's photos and a legacy label PDF: a Zebra GX420t thermal-transfer printer with a roll of single 40 × 28 mm labels; on each label the shop's abbreviation (DCAC, Delux City Auto Corner) top left, the supplier's abbreviation top right, the item code as a Code 39 barcode with the code under it, and the item name on one line.
@@ -987,6 +991,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** each kind of money movement posts the same way every time; the books, the stock ledger and the drawer can't drift apart through a voucher; a closed month stays closed unless the owner says otherwise.
 - **Trade-off:** a typing mistake costs a reversal and a new entry instead of an edit; a voucher needs no second pair of eyes, so the owner relies on the list and the audit log.
 - **Status:** Accepted (with the W1-19 plan, owner answers 1–6)
+- **W2-21 (owner, 2026-11-29): each money document on its own page.** The Money page gave way to *Customer payments* (Sales), *Supplier payments* (Purchasing), *Expenses*, *Transfers* and *Journal vouchers* (Accounting), each with the cash desk's records of its kind, read only (D-129). The forms, reversal and the lock date are unchanged; a desk record is never reversed here. [Plan](modules/accounting/plans/W2-21-money-pages.md).
 
 ### D-109 Customers in the back office: managers add them, only the owner sets tier and credit, codes `C0001`, deactivate only at zero (2026-11-09)
 - **Context:** W1-22 (POS-05, POS-07, CAT-04, PUR-01, ACC-03). A new shop had no way to get customers: only the legacy import and the e2e seed created them. W1-09 left them to the mapping file "until a back-office customer screen exists" (D-096).
@@ -1208,3 +1213,164 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** an auto-parts bill is far below Rs 1 crore, so anything above it is a typing mistake; catching it at the box is cheaper than a return or a voucher after posting (rule 3).
 - **Trade-off:** one limit for every shop and both documents; a shop that really buys more than Rs 1 crore on one bill would need it raised (or made a setting) first. Other money forms (expenses, vouchers, payments, prices) keep their own checks.
 - **Status:** Accepted (owner, 2026-11-28). [Plan](modules/purchasing/plans/W2-17-receipt-fixes.md).
+
+### D-129 Each money document has its own page, with what the cash desk records; Money leaves the menu (2026-11-29)
+- **Context:** the owner's staging test: a petrol expense paid out at the cash desk posted, but the Money page didn't list it; the page lists only the back office's own documents and has no date filter (the newest 300). The owner also asked for the New buttons on the right, then for a page per document with customer payments under Sales and supplier payments under Purchasing.
+- **Decision:**
+  - **Pages:** *Customer payments* (Sales, `#/sales/payments`), *Supplier payments* (Purchasing, `#/purchasing/payments`), and *Expenses*, *Transfers*, *Journal vouchers* (Accounting), each on the report frame: up to 92 days, opening on this month (owner answer 1), a search on the server, *From* (all / back office / cash desk), CSV and print, and its own New button at the top right. *Expenses* also filters by category. **Money leaves the menu;** its address opens *Customer payments*.
+  - **Desk records listed:** each page except vouchers also lists the cash desk's records of its kind: collections (`erp.payments`) under customer payments; cash movements by kind, a shop expense under expenses, a supplier paid in cash under supplier payments, a bank deposit and cash to or from the safe under transfers. They are read only, marked *Cash desk* with the branch, the desk and the cashier, and show *Not posted yet* while they have no posting. A desk record's details page (owner answer 2) shows where, who, when and its journal, or the open exception that says why it isn't posted, with no Reverse.
+  - **Totals:** drafts and reversed documents are listed and left out; a desk record not posted is counted, as the cash left the drawer.
+  - **Left out:** cash given back for a voided bill (`void_cash`): it belongs to its bill.
+  - **Permissions:** the pages open for whoever opened Money (`acc.receipt.create`, `acc.payment.create`, `acc.expense.create`, `acc.journal.post`, `acc.period.close`, `reports.financial`); each New button needs what its form needs.
+- **Alternatives:**
+  - one Money page with tabs per type;
+  - all five pages under Accounting;
+  - desk expenses only;
+  - a separate *Cash desk payouts* report.
+- **Why:** documents are found where the work belongs (taking money is selling, paying is buying), as the rest of the back office does; each kind gets the columns it needs; cash leaving the drawer can be read through, not only totalled.
+- **Trade-off:** five menu entries where Money was one; the manual test rows that name Money are rewritten.
+- **Status:** Accepted (owner, 2026-11-29). Amends D-108 (the Money page). [Plan](modules/accounting/plans/W2-21-money-pages.md).
+
+### D-130 Approvals offer only who may approve; the owner may acknowledge their own drawer variance (2026-11-30)
+- **Context:** the owner's test on a cash desk, signed in with the Owner, Manager and Cashier roles: closing the day short asked for a manager, but the list held only the salesmen, and the close couldn't go on. A price below the floor listed the salesmen too. Every approval dialog listed the whole staff list, while its PIN check let only some of them approve; and "never the session's own cashier" (PRD §4, D-098) applied to the owner too, so an owner working the desk could never have their variance acknowledged, on the counter or in the back office.
+- **Decision:**
+  - **Each approval offers only the people who may approve it** (price, credit, void, return, refund by transfer, drawer variance, cash given back for a voided bill, *Try again*, manager unlock). One rule per approval in `apps/pos/src/unlock/approve.ts` is used both by its list (`approversAmong`) and by its PIN check. The seller stays in the list when they may approve their own price (D-092). A person with a temporary PIN isn't offered.
+  - **Nobody may approve:** the dialog says so in one line in place of the list. For a drawer variance, *Acknowledge later* is ticked and the close goes through; the variance waits for the back office.
+  - **A new permission, `cash.variance.approve_own`:** acknowledge one's own session's variance. Only the Owner's template holds it (through `*`); nothing else does today. `canAcknowledgeVariance` in `packages/domain` (`cash.variance.approve`, and `cash.variance.approve_own` for one's own session) is the one rule for the counter's list and PIN check, `checkClose`, the server's `reviewSession` and the back office's acknowledgement (owner answer 1 to W2-22).
+  - **Still with a PIN** on the counter (owner answer 2): the owner picks their own name and enters their PIN, as for every approval (D-092).
+  - **The back office** shows *Acknowledge* only where the viewer may: the day reconciliation gives each session `mayAcknowledge` for the viewer. A manager's own session stays refused (403 `own_variance`).
+- **Alternatives:**
+  - skip the approval for anyone holding a manager role (the person who counted the drawer would sign off their own shortage);
+  - list the cashier's own name for everyone (the same, with a click);
+  - write "the Owner role" into the code in place of a permission.
+- **Why:** a list that offers people who can't approve looks like the way on and isn't, and with nobody to pick the close felt stuck though *Acknowledge later* was there. The rule protects the owner from a cashier's or a manager's shortage; for the owner's own drawer it protects nothing, as the cash is theirs. A permission follows the shop's other owner-only rights (`inv.adjust.approve`, `support.trace`) and needs no migration.
+- **Trade-off:** each approval dialog reads the staff's grants when it opens (offline, a handful of people). The owner's own variance carries the same name as cashier and acknowledger on the slip and in the reports, with no separate mark.
+- **Status:** Accepted (owner, 2026-11-30, questions 1–4 as recommended). Amends D-092 and D-098, and PRD §4's Cashier row for the owner. [Plan](modules/cash-desk/plans/W2-22-variance-approver.md).
+
+### D-131 Banks are added in the back office and chosen per payment; the legacy bank customers are retired (2026-12-02)
+- **Context:** the owner asked how to take POS transfers into more than one account and how to add a bank. A method held one bank (`payment_methods.bank_account_id`, D-095: Bank transfer and Raast on HBL), banks came only from the setup script, and posting read the method's *current* bank, so changing it moved later-synced and rebuilt sales. The legacy dump has no HBL: Soneri and three Meezan accounts in three people's names, and the Meezan accounts are also customers. A transfer sale is billed on account to the bank customer and cleared by journal vouchers (Jul–Nov 2026: 2,650 bills, about 16% of all bills).
+- **Decision:**
+  - **Bank accounts page** (Accounting): add a bank (its ledger account under *Cash and bank* is made in the same transaction), rename, deactivate (refused with a balance or a method link). Permission `acc.chart.edit` (owner answer 3).
+  - **A bank on each payment:** a method may have several banks (`payment_method_banks`, set on a Payment methods page); a sale payment, a return's refund and a desk collection carry an optional `bankAccountId`, stored on the server row; posting uses the row's bank, never the method's current one. The POS learns bank **names** only, never their ledger accounts.
+  - **The cashier chooses** the bank for a multi-bank method (none preselected). A document without one (an old counter) posts to the method's first bank with exception `bank_missing`; a bank not linked posts there with `bank_not_linked`; never rejected (owner answer 6).
+  - **At go-live** Bank transfer and Raast take all four banks: *Meezan 1*, *Meezan 2*, *Meezan 3*, *Soneri* (owner answers 2 and 4). HBL is deactivated (owner answer 1). No account numbers are stored (owner answer 5).
+  - **Migration:** the three Meezan accounts get ledger accounts 1161–1163; the bank customers (0358, 0364, 0371, 0245) are not imported as customers, their legacy balance shows on the reconciliation's own line, and databases already loaded set them inactive.
+- **Alternatives:**
+  - copy the legacy workaround (banks as customers, cleared by vouchers): a daily manual step and receivables that aren't owed by anyone;
+  - one bank per method, more methods (*Transfer Meezan 1*…): the method list grows with every bank and reports split methods that are the same thing;
+  - keep reading the method's current bank: a bank change would move posted history.
+- **Why:** the money lands in a bank at the sale, so the bank's ledger is right without vouchers; stamping the bank on the payment keeps rebuilt ledgers identical (rule 4).
+- **Trade-off:** the cashier makes one more choice on about 1 bill in 6; the strict sync schemas mean the server ships before the counters (as always); the pilot's past HBL transfers are moved by hand with fund transfers.
+- **Status:** Accepted (owner, 2026-12-02, questions 1–6 as recommended). Replaces D-095's "Raast and bank transfer on HBL". [Plan](modules/accounting/plans/W2-23-bank-accounts.md).
+- **As built (part B):** `bank_missing` and `bank_not_linked` are recorded by the server only, never in a push result (a counter from before reads the result with the closed list of kinds and would refuse it). A posting context recorded before W2-23 has no account for a payment's bank, so a rebuild posts that payment to the method's account, as it did. The migration gives each stored payment the bank its posting used (else the method's bank of today).
+
+### D-132 A read-only connector for the shop's own ChatGPT or Claude; no AI inside the app (2026-12-02)
+- **Context:** PRD §9 lists AI agents for a later phase, and architecture §10 planned agents inside the product that write only proposals for a human to approve. On 2026-12-02 the owner asked for something different. There should be no agent in the app. People use their own ChatGPT or Claude, and the ERP gives those apps a connector. A first draft also let AI apps make changes (prices, stock, documents). The owner then chose **reading only**, with rich filters (date ranges, counters, price ranges and more), and dropped the harder write work. Details: [the AI connector spec](modules/ai-connector/spec.md).
+- **Decision:**
+  - **One remote MCP server** in the API, for every shop.
+  - **The AI app reads as the signed-in person.** Each tool runs the back office's own `/api` GET routes in-process, with the same permissions, hiding of cost and date caps. The adapter adds no business rule (rule 2).
+  - **About 55 read tools:** prices and availability, sales, stock, purchases, receivables, the financial statements and the control reports.
+  - **One filter vocabulary across the tools.** Missing filters are added to the report routes themselves: counter, category and brand on sales, and price, sold-price and amount ranges.
+  - **No tool changes anything.** The tool registry accepts read-only tools only, and the in-process principal reaches GET routes only.
+  - **Skills** (prices and stock, sales analytics, stock analysis, finance, receivables) ship in one plugin for Claude and ChatGPT.
+- **Alternatives:**
+  - an assistant inside the back office (not wanted by the owner);
+  - changes through the connector (the first draft; about 7 more days and the harder risks, so left for later, spec §18);
+  - a separate app calling the public REST API with the token (the API would accept tokens issued for another resource, against RFC 8707);
+  - a generic "call any endpoint" or SQL tool (rejected by both directories; it bypasses per-route permissions and the hiding of cost).
+- **Why:**
+  - It reuses what people already pay for and know.
+  - The rules and figures come from one place.
+  - Reading only means an AI app's mistake is a wrong answer, never wrong books.
+- **Trade-off:**
+  - People still make every change in the back office.
+  - Data leaves for OpenAI or Anthropic under the person's account, so the connector is off until the owner turns it on.
+- **Status:** Accepted (owner, 2026-12-03). Supersedes architecture §10's agent plan and schedules PRD §9's "AI agents" in this form.
+- **As built (AIC-1, the first working version, 2026-12-03):** [plan](modules/ai-connector/plans/AIC-1-working-version.md).
+  - **39 read tools**, each on existing GET routes. The routes' JSON is returned as it is.
+  - **Money stays in integer minor units**, with the route's own `money` block, and quantities stay in thousandths. The
+    tool descriptions and skills say so.
+    - This departs from AIC-12's decimal strings: a conversion by field name would misread counts and quantities, and
+      the views don't mark their money fields.
+  - **New filters:**
+    - the counter (`counterId`) on the sales reports and the bills list;
+    - the bills' total between two amounts (`amountMin`/`amountMax`);
+    - the Retail price between two amounts on the item search (`priceMin`/`priceMax`).
+
+    The counters are in the sales choices.
+  - **Left for later:**
+    - grouping by counter;
+    - the sold-price range;
+    - filtering returns by counter.
+  - **Nothing is pending on the server during a sign-in.**
+    - `/oauth/authorize` checks the request and hands it to the connect page.
+    - `/api/ai/connect` checks it all again before the password.
+    - So the spec's two cross-tenant tables (`oauth_pending`, `oauth_client_documents`) aren't needed. Client documents
+      are cached in memory.
+
+### D-133 Connecting signs in with the back-office account, through our own OAuth 2.1 server (2026-12-02)
+- **Context:** the MCP authorization spec (revision 2026-07-28) makes an MCP server an OAuth resource server. ChatGPT and Claude find the authorization server from its metadata and run the code flow with PKCE. The owner wants the same sign-in as the ERP.
+- **Decision:**
+  - **The API is the authorization server.**
+    - Issuer: `https://app.zorbixtechnologies.com` (`/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, RFC 8414 metadata).
+    - Connect page: the back office's `/connect`.
+  - **Always a fresh sign-in on the connect page:**
+    - shop code, username and password, with D-081's Argon2id, lock, rate limit and audit (`channel: oauth`);
+    - never a PIN;
+    - never the back-office cookie (`SameSite=Strict`, not sent from ChatGPT or Claude).
+  - **Consent** to read access follows the sign-in. There is one scope, `erp.read`.
+  - **Clients by Client ID Metadata Documents only**, from allow-listed hosts (chatgpt.com, claude.ai, Claude Code's). No Dynamic Client Registration (deprecated in 2026-07-28).
+  - **Protocol:**
+    - PKCE S256 only;
+    - `iss` on every authorization response (RFC 9207);
+    - `resource` must be the MCP URL, which is the token's audience (RFC 8707);
+    - public clients (`none`).
+  - **Tokens:**
+    - opaque, as D-081: `<tenant id>.<random>`, with only the SHA-256 stored and looked up under RLS;
+    - access 1 hour;
+    - refresh rotated on every use, and reusing a spent one ends the connection;
+    - a connection ends after 30 days unused or 90 in all.
+  - **A connection ends wherever back-office sessions end** (deactivation, password changes, losing `ai.connect`), or when the person or the owner disconnects it.
+- **Alternatives:**
+  - a hosted identity provider (a second user store or a bridge, a monthly cost, and shop data with another vendor);
+  - a general OAuth library (a wide surface we don't need, with client metadata document support unclear);
+  - JWT access tokens (no instant revocation);
+  - Dynamic Client Registration (deprecated; an open registration endpoint);
+  - reusing the back-office session (the cookie isn't sent cross-site, and standing access deserves a password).
+- **Why:**
+  - One account and one password per person.
+  - The same lockout and audit as the back office.
+  - Instant revocation.
+  - A small surface: one grant type, public clients, two known client hosts.
+- **Trade-off:**
+  - We run a security-sensitive OAuth server ourselves. It is narrow and fully tested (spec §13).
+  - Supporting another AI app means adding its host and testing it.
+  - People sign in again every 90 days.
+- **Status:** Accepted (owner, 2026-12-03; spec §15 questions 3 and 4 as recommended: access 1 h, 30/90 days, a password change ends connections).
+
+### D-134 A connected AI app reads what the person may read, nothing more (2026-12-02)
+- **Decision:**
+  - **What a connection reads** = the shop's switch ∩ the new permission **`ai.connect`** ∩ the person's live role permissions ∩ each route's own checks (the hiding of cost, the date caps).
+  - **Off by default per shop.** The owner turns it on and chooses who may connect through `ai.connect` in the roles.
+  - **Read only, enforced twice:**
+    - every tool is registered read-only (`readOnlyHint: true`), and the registry refuses any other;
+    - the in-process principal reaches only the GET routes its tool declares.
+  - **Every tool call is journaled** (`erp.ai_tool_calls`): person, AI app, tool, filters, outcome.
+- **Why:**
+  - The owner decides whether shop data goes to AI apps at all, and for whom.
+  - A person can never see more through an AI app than in the back office.
+  - With nothing writable, prompt injection can at worst produce a wrong answer.
+- **Trade-off:** every change stays a back-office task. Adding changes later needs a new decision (spec §18).
+- **Status:** Accepted (owner, 2026-12-03; `ai.connect` in the Owner, Manager, Accountant and Purchaser templates, spec §15 question 2).
+
+### D-135 The connector's address never changes: `app.zorbixtechnologies.com/mcp` (2026-12-02, amended 2026-12-03)
+- **Decision:**
+  - The MCP endpoint and OAuth resource is `https://app.zorbixtechnologies.com/mcp` (staging: `staging-app.zorbixtechnologies.com/mcp`): the path `/mcp` on the back-office origin, served by the API, which is also the OAuth issuer.
+  - Never on the POS origin (D-065). It reads no cookies; the back-office cookie (path `/api`, `SameSite=Strict`) is not sent to it.
+  - Like the POS origin, **it must never change**.
+- **Why:**
+  - Every person's connection in ChatGPT and Claude, and their tokens, are keyed to this exact URL.
+  - OpenAI doesn't allow a plugin's server origin to change between versions.
+- **Alternatives:** its own subdomain `mcp.zorbixtechnologies.com` (the first proposal: one more DNS record and certificate per environment, and a second origin for the same API; the owner chose the existing origin, 2026-12-03).
+- **Trade-off:** the path `/mcp` and the well-known OAuth paths on the back-office origin are reserved for the API; the back office may never use them as screens.
+- **Status:** Accepted (owner, 2026-12-03). Amends D-065's table of addresses and architecture §9.0.

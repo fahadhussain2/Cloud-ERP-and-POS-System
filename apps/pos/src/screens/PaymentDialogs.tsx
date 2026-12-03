@@ -25,7 +25,7 @@ import {
   plainAmount,
   TextField,
 } from '@erp/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
@@ -33,7 +33,8 @@ import { FormDialog } from './BillDialogs';
 
 // Paying a bill (POS spec §12, §15, POS-06, POS-07, POS-17, D-053): the Cash, method, On account and Split popups. Each ends with Cancel (Esc)
 // and Finalize & print (Enter); Esc leaves the bill as it was. The rules are checkTender's; `onPay` finalizes and
-// answers with the i18n key of what went wrong, or null.
+// answers with the i18n key of what went wrong, or null. A method that takes several banks asks which one (W2-23,
+// D-131): large buttons in the owner's order, none chosen, keys 1–9 pick; one bank needs no choice.
 
 export type Pay = (tender: Tender) => Promise<string | null>;
 
@@ -108,6 +109,77 @@ function Big({ label, children, tone }: { label: string; children: ReactNode; to
     </div>
   );
 }
+
+/** Does the cashier choose this method's bank (W2-23)? Only when it takes more than one. */
+const choosesBank = (method: PaymentMethodRow | undefined) => (method?.bankOptions.length ?? 0) > 1;
+
+/** A payment row with its bank, when one was chosen. */
+const withBank = (line: TenderLine, bank: string | null): TenderLine =>
+  bank === null ? line : { ...line, bankAccountId: bank };
+
+/**
+ * The banks of a method that takes several (W2-23, POS spec §12): one large button each, numbered, in the owner's
+ * order; none chosen at first. The group takes the focus when `autoFocus`; a key 1–9 picks a bank and moves on.
+ */
+function BankChoice({
+  method,
+  value,
+  onChange,
+  autoFocus = false,
+}: {
+  method: PaymentMethodRow;
+  value: string | null;
+  onChange: (bank: string, byKey: boolean) => void;
+  autoFocus?: boolean;
+}) {
+  const { t } = useTranslation();
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoFocus) group.current?.focus();
+  }, [autoFocus]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={LABEL_CLASS}>{t('pay.bank')}</span>
+      <div
+        ref={group}
+        role="radiogroup"
+        aria-label={t('pay.bank')}
+        tabIndex={0}
+        className="grid grid-cols-2 gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-focus"
+        onKeyDown={(e) => {
+          if (!/^[1-9]$/.test(e.key)) return;
+          const bank = method.bankOptions[Number(e.key) - 1];
+          if (!bank) return;
+          e.preventDefault();
+          onChange(bank.id, true);
+        }}
+      >
+        {method.bankOptions.map((b, i) => (
+          <Button
+            key={b.id}
+            type="button"
+            role="radio"
+            aria-checked={b.id === value}
+            tabIndex={-1}
+            variant={b.id === value ? 'default' : 'outline'}
+            className="h-12 justify-start gap-2 text-base"
+            onClick={() => onChange(b.id, false)}
+          >
+            {i < 9 && (
+              <kbd aria-hidden="true" className="font-mono text-xs opacity-70">
+                {i + 1}
+              </kbd>
+            )}
+            <span>{b.name}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SELECT =
+  'h-9 rounded-md border border-line bg-surface px-2 text-sm focus-visible:outline-2 focus-visible:outline-focus';
 
 const check = (s: CheckoutSettings, total: Money, tender: Tender, creditCustomer = false) =>
   checkTender({
@@ -214,11 +286,17 @@ export function MethodDialog({
   const referenceLabel = useReferenceLabel();
   const { busy, error, setError, pay } = usePaying(onPay);
   const [reference, setReference] = useState('');
+  const [bank, setBank] = useState<string | null>(null);
+  const referenceId = useId();
+  const banks = choosesBank(method);
 
   const submit = () => {
     const tender: Tender = {
       payments: [
-        { method: method.code, amount: total, reference: reference.trim() === '' ? null : reference },
+        withBank(
+          { method: method.code, amount: total, reference: reference.trim() === '' ? null : reference },
+          bank,
+        ),
       ],
       cashReceived: null,
     };
@@ -238,10 +316,23 @@ export function MethodDialog({
       <Big label={t('pay.amount')} tone="good">
         <span data-testid="pay-total">{formatMoney(total, money)}</span>
       </Big>
+      {banks && (
+        <BankChoice
+          method={method}
+          value={bank}
+          autoFocus
+          onChange={(id, byKey) => {
+            setBank(id);
+            setError(null);
+            if (byKey) document.getElementById(referenceId)?.focus();
+          }}
+        />
+      )}
       <TextField
+        id={referenceId}
         label={referenceLabel(method)}
         autoComplete="off"
-        autoFocus
+        autoFocus={!banks}
         className="font-mono"
         value={reference}
         onChange={(e) => {
@@ -270,6 +361,7 @@ export function SplitDialog({ settings, total, money, creditCustomer = false, on
     first ? { [first]: plainAmount(total, money.minorUnits) } : {},
   );
   const [references, setReferences] = useState<Record<string, string>>({});
+  const [banks, setBanks] = useState<Record<string, string>>({});
   const [receivedText, setReceivedText] = useState('');
 
   const typed = rows.map((r) => ({ row: r, amount: read(amounts[r.code] ?? '') }));
@@ -288,7 +380,12 @@ export function SplitDialog({ settings, total, money, creditCustomer = false, on
     if (bad?.kind === 'bad') return setError(bad.key);
     const payments: TenderLine[] = typed.flatMap(({ row, amount }) =>
       amount.kind === 'ok' && amount.value !== 0
-        ? [{ method: row.code, amount: amount.value, reference: references[row.code]?.trim() || null }]
+        ? [
+            withBank(
+              { method: row.code, amount: amount.value, reference: references[row.code]?.trim() || null },
+              banks[row.code] || null,
+            ),
+          ]
         : [],
     );
     const tender: Tender = { payments, cashReceived: received.kind === 'ok' ? received.value : null };
@@ -355,6 +452,21 @@ export function SplitDialog({ settings, total, money, creditCustomer = false, on
                 value={references[row.code] ?? ''}
                 onChange={(e) => edit(setReferences, references, row.code)(e.target.value)}
               />
+            )}
+            {choosesBank(row) && (
+              <select
+                aria-label={t('pay.bankOf', { method: row.name })}
+                className={cn(SELECT, 'col-span-2 col-start-2')}
+                value={banks[row.code] ?? ''}
+                onChange={(e) => edit(setBanks, banks, row.code)(e.target.value)}
+              >
+                <option value="">{t('pay.chooseBank')}</option>
+                {row.bankOptions.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
         ))}
@@ -482,12 +594,16 @@ export function RefundDialog({
   const transfers = settings.methods.filter((x) => !x.isCash && x.code !== 'on_account');
   const [method, setMethod] = useState(transfers[0]?.code ?? '');
   const [reference, setReference] = useState('');
+  // The bank it is paid from (W2-23), when the method takes several.
+  const [bank, setBank] = useState<string | null>(null);
+  const referenceId = useId();
   const chosen = transfers.find((x) => x.code === method);
   const code = to === 'cash' ? 'cash' : to === 'account' ? 'on_account' : method;
 
   const submit = () => {
+    const line = { method: code, amount: total, reference: reference.trim() === '' ? null : reference };
     const tender: Tender = {
-      payments: [{ method: code, amount: total, reference: reference.trim() === '' ? null : reference }],
+      payments: [to === 'transfer' ? withBank(line, bank) : line],
       cashReceived: null,
     };
     const problem = checkTender({
@@ -529,6 +645,7 @@ export function RefundDialog({
                 aria-checked={x.code === method}
                 variant={x.code === method ? 'default' : 'outline'}
                 onClick={() => {
+                  if (x.code !== method) setBank(null);
                   setMethod(x.code);
                   setError(null);
                 }}
@@ -537,8 +654,21 @@ export function RefundDialog({
               </Button>
             ))}
           </div>
+          {chosen && choosesBank(chosen) && (
+            <BankChoice
+              key={chosen.code}
+              method={chosen}
+              value={bank}
+              onChange={(id, byKey) => {
+                setBank(id);
+                setError(null);
+                if (byKey) document.getElementById(referenceId)?.focus();
+              }}
+            />
+          )}
           {chosen && (
             <TextField
+              id={referenceId}
               label={referenceLabel(chosen)}
               autoComplete="off"
               autoFocus

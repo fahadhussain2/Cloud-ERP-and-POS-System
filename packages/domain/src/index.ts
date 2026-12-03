@@ -322,6 +322,7 @@ export {
 } from './collection';
 export { MAX_NOTE_LENGTH } from './desk-text';
 export {
+  canAcknowledgeVariance,
   checkClose,
   countDrawer,
   denominations,
@@ -475,8 +476,13 @@ export {
 export {
   checkTender,
   MAX_REFERENCE_LENGTH,
+  needsBankChoice,
+  paymentBank,
   quickCash,
   settleTender,
+  type MethodBanks,
+  type PaymentBank,
+  type PaymentBankException,
   type PaymentMethodCode,
   type PaymentMethodInfo,
   type SettledPayment,

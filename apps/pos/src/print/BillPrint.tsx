@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatQty } from '../bill/bill-state';
 import type { PrintJob } from './print-job';
+import { BILL_BARS, pageStyle } from './page-style';
 
 // The printed sale bill (POS spec §13, POS-09, the prototype's layout): black on white, no shading, A5 landscape
 // (Delux, owner answer 1) or A4 portrait. Thermal formats print the A4 layout until their templates are built
@@ -44,6 +45,12 @@ function BillPage({ job }: { job: PrintJob }) {
   const returnTotal = d.version === 2 ? d.amounts.returnTotal : 0;
   const cash = d.payments.find((p) => p.changeDue !== null);
   const refund = d.payments.find((p) => p.amount < 0);
+  /** The method's name, then the bank's when the cashier chose it (W2-23): "Bank transfer · Meezan 3". */
+  const methodOf = (p: { method: string; bankAccountId?: string }) => {
+    const method = job.methodNames[p.method] ?? p.method;
+    const bank = p.bankAccountId === undefined ? undefined : job.bankNames?.[p.bankAccountId];
+    return bank === undefined ? method : `${method} · ${bank}`;
+  };
   const title =
     d.kind === 'return'
       ? 'print.returnBill'
@@ -161,7 +168,7 @@ function BillPage({ job }: { job: PrintJob }) {
               <div
                 className="bill-bars"
                 dangerouslySetInnerHTML={{
-                  __html: code39Svg(code, { narrow: 1, wide: 2.5, height: 40, quiet: 10 }),
+                  __html: code39Svg(code, BILL_BARS),
                 }}
               />
               <p data-testid="bill-code">{code}</p>
@@ -199,7 +206,7 @@ function BillPage({ job }: { job: PrintJob }) {
           {d.payments.map((p) => (
             <div key={p.method}>
               <dt>
-                {job.methodNames[p.method] ?? p.method}
+                {methodOf(p)}
                 {p.reference && ` · ${p.reference}`}
               </dt>
               <dd>{m(p.amount)}</dd>
@@ -212,7 +219,7 @@ function BillPage({ job }: { job: PrintJob }) {
                   ? t('print.refundAtDesk', { amount: m(sub(toMoney(0), refund.amount)) })
                   : refund.method === 'on_account'
                     ? t('print.creditedToAccount')
-                    : t('print.refundedBy', { method: job.methodNames[refund.method] ?? refund.method })}
+                    : t('print.refundedBy', { method: methodOf(refund) })}
               </dt>
               <dd>{m(sub(toMoney(0), refund.amount))}</dd>
             </div>
@@ -241,7 +248,7 @@ export function BillPrint({ job }: { job: PrintJob }) {
   const copies = job.profile?.copies ?? 1;
   return (
     <div className="bill-print" data-page={page}>
-      <style>{`@page { size: ${page === 'a5' ? 'A5 landscape' : 'A4 portrait'}; margin: 8mm; }`}</style>
+      <style>{pageStyle(page)}</style>
       {Array.from({ length: copies }, (_, i) => (
         <BillPage key={i} job={job} />
       ))}

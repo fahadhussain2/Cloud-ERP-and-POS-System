@@ -1,0 +1,7 @@
+{
+  "name": "zorbix-erp",
+  "description": "Read your shop in Zorbix ERP from Claude: prices and stock, sales analytics, stock health, receivables and the financial reports. Read only.",
+  "version": "0.1.0",
+  "author": { "name": "Zorbix Technologies" },
+  "homepage": "https://app.zorbixtechnologies.com"
+}
