@@ -1374,3 +1374,30 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** its own subdomain `mcp.zorbixtechnologies.com` (the first proposal: one more DNS record and certificate per environment, and a second origin for the same API; the owner chose the existing origin, 2026-12-03).
 - **Trade-off:** the path `/mcp` and the well-known OAuth paths on the back-office origin are reserved for the API; the back office may never use them as screens.
 - **Status:** Accepted (owner, 2026-12-03). Amends D-065's table of addresses and architecture §9.0.
+
+### D-136 An item has a page to read and an edit page with one Save; status changes only by Deactivate (2026-12-03)
+- **Context:** the owner's review of the item screens (#256). The item screen was a form with four Save buttons, one per part (W1-15, D-104: "a price change doesn't wait for a name check"). Clicking an item opened that form, the status was a dropdown inside it, and New item asked for four fields. Each part's save moved the item's row version on and rebuilt the other parts, so their unsaved edits were lost without a word.
+- **Decision:**
+  - **A page to read:** clicking an item opens a read-only page. At the top: price, counter floor, stock by location and cost (by permission). Below: details, numbers, vehicles and price history.
+  - **An edit page with one Save:**
+    - six titled sections;
+    - the whole item in one request and one transaction (`PUT /api/catalog/items/:id`), checked once against the row version;
+    - every problem returned at once with its place, and shown at its field;
+    - a stale save keeps what was typed;
+    - leaving with unsaved changes asks first (owner answer 1);
+    - Save returns to the item page (owner answer 2).
+  - **New item = the same form**, with every field including numbers and vehicles, and *Create and add another*.
+  - **Status only by Deactivate / Make active again** on the item page (`PUT /api/catalog/items/:id/status`). The dialog offers Dormant or Discontinued. Items are still never deleted (rule 3).
+  - **A deactivated item keeps selling at the counter**, listed after active items, as today (owner, 2026-12-03). Nothing changes on the POS.
+  - **The page's audience is unchanged:** whoever may edit items or prices (owner answer 3).
+  - **Fewer buttons:** *+ Add* for a brand, origin or make sits inside its searched list. The four part routes are removed.
+- **Alternatives:**
+  - keep a save per part and fix the rebuild: still four buttons, and a half-saved item when one part is refused;
+  - edit in place on the item page: easy to change something by accident while looking it up;
+  - block deactivated items at the counter: the owner chose not to.
+- **Why:**
+  - Most visits are look-ups.
+  - One Save is what people expect, and saving in one transaction can't leave the item half saved.
+  - The reason for a save per part went away once problems show at their field (owner answer 6 to W2-12).
+- **Trade-off:** a manager's save sends no prices, and a price refusal holds the whole save until it is fixed.
+- **Status:** Accepted (owner, 2026-12-03, questions 1–3 as recommended). Supersedes W1-15's save per part and the status field in the item form (D-104). [Plan](modules/catalog/plans/W2-24-item-pages.md).
