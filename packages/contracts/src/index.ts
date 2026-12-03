@@ -251,7 +251,9 @@ export {
   IdentifierKind,
   ITEM_LEVEL_FILTERS,
   ItemStatus,
+  SaveItemRequest,
   SetIdentifiersRequest,
+  SetItemStatusRequest,
   SetPricesRequest,
   SetVehiclesRequest,
   UpdateCategoryRequest,
@@ -262,6 +264,7 @@ export {
   type ItemLevelFilter,
   type ItemList,
   type ItemRow,
+  type ItemSaveRefusal,
   type StockLevel,
 } from './catalog';
 export {

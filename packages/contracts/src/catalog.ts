@@ -17,7 +17,8 @@ const Paisa = z.number().nullable();
 export const ItemStatus = z.enum(['active', 'dormant', 'discontinued']);
 export type ItemStatus = z.infer<typeof ItemStatus>;
 
-const ItemFields = {
+/** An item's details: everything but its code (never changes) and its status (W2-24: Deactivate only). */
+const DetailFields = {
   name: z.string().max(200),
   categoryId: Id,
   unitId: Id,
@@ -30,12 +31,33 @@ const ItemFields = {
   minQty: Thousandths,
   maxQty: Thousandths,
   excludeFromReorder: z.boolean(),
-  status: ItemStatus,
 };
+const ItemFields = { ...DetailFields, status: ItemStatus };
 
-/** A new item; `prices` only with cat.price.edit (owner answer 3). Unknown fields are refused. */
+export const IdentifierKind = z.enum(['barcode', 'oem', 'alternate', 'supplier_ref']);
+const Identifiers = z.array(z.strictObject({ kind: IdentifierKind, value: z.string().max(60) })).max(50);
+
+export const VehicleTag = z.strictObject({
+  makeId: Id.nullable(),
+  model: Text(60),
+  yearFrom: z.number().int().nullable(),
+  yearTo: z.number().int().nullable(),
+  note: Text(120),
+});
+const Vehicles = z.array(VehicleTag).max(50);
+
+/**
+ * A new item; `prices` only with cat.price.edit (owner answer 3). Unknown fields are refused. Its own barcode (the
+ * code) is added by the server; `identifiers` and `vehicles` are the others (W2-24).
+ */
 export const CreateItemRequest = z
-  .strictObject({ code: z.string().max(40), ...ItemFields, prices: z.record(z.string(), Paisa) })
+  .strictObject({
+    code: z.string().max(40),
+    ...ItemFields,
+    prices: z.record(z.string(), Paisa),
+    identifiers: Identifiers,
+    vehicles: Vehicles,
+  })
   .partial()
   .required({ code: true, name: true, categoryId: true, unitId: true });
 export type CreateItemRequest = z.infer<typeof CreateItemRequest>;
@@ -47,34 +69,47 @@ export const UpdateItemRequest = z
   .required({ rowVersion: true });
 export type UpdateItemRequest = z.infer<typeof UpdateItemRequest>;
 
-export const IdentifierKind = z.enum(['barcode', 'oem', 'alternate', 'supplier_ref']);
-export const SetIdentifiersRequest = z.strictObject({
-  rowVersion: RowVersion,
-  identifiers: z.array(z.strictObject({ kind: IdentifierKind, value: z.string().max(60) })).max(50),
-});
+export const SetIdentifiersRequest = z.strictObject({ rowVersion: RowVersion, identifiers: Identifiers });
 export type SetIdentifiersRequest = z.infer<typeof SetIdentifiersRequest>;
 
-export const VehicleTag = z.strictObject({
-  makeId: Id.nullable(),
-  model: Text(60),
-  yearFrom: z.number().int().nullable(),
-  yearTo: z.number().int().nullable(),
-  note: Text(120),
-});
-export const SetVehiclesRequest = z.strictObject({
-  rowVersion: RowVersion,
-  vehicles: z.array(VehicleTag).max(50),
-});
+export const SetVehiclesRequest = z.strictObject({ rowVersion: RowVersion, vehicles: Vehicles });
 export type SetVehiclesRequest = z.infer<typeof SetVehiclesRequest>;
 
-export const SetPricesRequest = z.strictObject({
-  rowVersion: RowVersion,
+const Prices = {
   tiers: z.record(z.string(), Paisa),
   floor: Paisa,
   reason: z.string().max(40).nullable().optional(),
   note: z.string().max(200).nullable().optional(),
-});
+};
+export const SetPricesRequest = z.strictObject({ rowVersion: RowVersion, ...Prices });
 export type SetPricesRequest = z.infer<typeof SetPricesRequest>;
+
+/**
+ * The whole item in one Save, one transaction (W2-24, D-136): every detail but the code and the status, the
+ * identifiers, the vehicles and, only with cat.price.edit, the prices (left out when none changed).
+ */
+export const SaveItemRequest = z.strictObject({
+  rowVersion: RowVersion,
+  details: z.strictObject(DetailFields),
+  identifiers: Identifiers,
+  vehicles: Vehicles,
+  prices: z.strictObject(Prices).optional(),
+});
+export type SaveItemRequest = z.infer<typeof SaveItemRequest>;
+
+/** Deactivate or make active again (W2-24): the status changes only here. */
+export const SetItemStatusRequest = z.strictObject({ rowVersion: RowVersion, status: ItemStatus });
+export type SetItemStatusRequest = z.infer<typeof SetItemStatusRequest>;
+
+/**
+ * A save refused (400 `invalid`): every problem at once, each at its place on the form (see `PlacedProblem` in
+ * @erp/domain), plus `code_taken` (at `code`) and `barcode_taken` (at `identifiers.<row>`, with the item that
+ * has it).
+ */
+export interface ItemSaveRefusal {
+  error: 'invalid';
+  problems: { code: string; at: string; item?: string }[];
+}
 
 export const UpdateCategoryRequest = z.strictObject({
   rowVersion: RowVersion,
@@ -157,12 +192,20 @@ export interface ItemDetail {
     effective: number | null;
     source: 'item' | 'cost' | 'list';
   };
-  /** Only with cost.view. */
+  /**
+   * The stock in the shop- and storage-kind locations (Shop, Godown), each listed even at 0, in thousandths; the
+   * total and its level as on the items list (W1-26).
+   */
+  stock: { locations: { id: string; name: string; qty: number }[]; total: number; level: StockLevel };
+  /** The last change of the status (from the audit log), or null when there was none (W2-24). */
+  statusSince: { at: string; by: string | null } | null;
+  /** Only with cost.view; `value` = the stock above at the average cost, as on the items list. */
   cost?: {
     avgCost: number | null;
     lastCost: number | null;
     lastSupplier: string | null;
     lastReceiptAt: string | null;
+    value: number;
   };
   /** Newest first. */
   history: {

@@ -271,6 +271,7 @@ export {
 export {
   catalogCodeProblems,
   itemProblems,
+  itemSaveCheck,
   priceChange,
   proposeTierPrices,
   PRICE_REASONS,
@@ -279,6 +280,8 @@ export {
   type IdentifierKind,
   type ItemInput,
   type ItemProblem,
+  type ItemSaveInput,
+  type PlacedProblem,
   type PriceChangeInput,
   type PriceProblem,
   type PriceReason,

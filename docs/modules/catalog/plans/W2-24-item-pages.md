@@ -191,6 +191,16 @@ The owner accepted every recommendation (2026-12-03).
 - Images of items, CSV import and export (CAT-09, its own task).
 - The items list itself (W1-26), apart from opening the new item page.
 
+## As built
+
+**Part A (the API):**
+
+- **One check, in the domain.** `itemSaveCheck` (`packages/domain`, golden file `item-save-check.json`) runs today's three checks together and gives each problem its place. The API uses it now; Part B's form can run the same check before it sends.
+- **`code_taken` and `barcode_taken` are problems too**, at `code` or `identifiers.<row>` (`barcode_taken` says which item has it). They come in the same 400 `invalid` answer as the rest, not a 409 of their own. POST answers this way too. The old part routes answer as before until Part B removes them.
+- **A save never fails on the item's code.** The code can't change, so a problem with an imported code is not the save's to fix.
+- **The value is `cost.value`**, inside `cost`, which only comes with `cost.view`.
+- **The back office's `catalogRefusal`** reads the new `{ code, at }` problems, so today's new-item screen keeps working until Part B. That is the only back-office change in Part A.
+
 ## Decision
 
 [D-136](../../../06-DECISION-LOG.md) (accepted with this plan).
