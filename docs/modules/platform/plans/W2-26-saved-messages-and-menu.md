@@ -138,7 +138,7 @@ The owner accepted the plan as written (2026-12-04): a 0.2 s slide, and the mess
   - an expense category whose *In use* box changed says *no longer used* or *in use again* instead of *saved*.
 - **Tests:** 24 tests in the screens' own test files (and a new `AccountsScreens.test.tsx`), committed failing and locked before the code.
 - **The menu:** `toggle` keeps at most one group open; arriving in a group sets it as the only one open; `readMenuState` keeps the first of an older saved list. Each group's list is always in the page inside a `data-slot="menu-panel"` grid that animates `grid-template-rows` 0fr → 1fr and opacity in 200 ms ease-out (`motion-reduce:transition-none`); closed, it is `invisible` (from the end of the slide), `inert` and `aria-hidden`. The chevron is one icon that turns 90°.
-- **e2e:** `menu()` opens the group whose button controls the entry's list; *Transfers* is under both Stock and Accounting, so `menu()` takes the group's name for it (`stock.spec`). `shell.spec` opens Stock, then Accounting, and checks Stock closed.
+- **e2e:** `menu()` opens the group whose button controls the entry's list, unless that button already says it is open (`aria-expanded`), so it never clicks a link while its group slides shut; *Transfers* is under both Stock and Accounting, so `menu()` takes the group's name for it (`stock.spec`). `shell.spec` opens Stock, then Accounting, and checks Stock closed. `stock.spec` reads the adjustment's gain/loss figure from the form, not from whichever status a toast also shows.
 - **Nothing changed in `apps/pos` or `packages/ui`.**
 
 ## Decision
