@@ -384,7 +384,9 @@
       "code": "Code",
       "description": "Description",
       "qty": "Qty",
+      "unit": "Unit",
       "rate": "Rate",
+      "discount": "Disc",
       "amount": "Amount"
     },
     "subtotal": "Subtotal",

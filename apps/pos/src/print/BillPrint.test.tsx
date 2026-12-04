@@ -1,4 +1,4 @@
-import { buildSaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
+import { buildSaleDocument, type AnySaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
 import { cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,33 +49,41 @@ const bill: Bill = {
 };
 
 // Rs 4,500 + 1.5 m × Rs 333 = Rs 4,999.50, rounded to Rs 5,000; Rs 3,000 cash (Rs 5,000 handed over) + Rs 2,000 JazzCash.
-const document = buildSaleDocument({
+const saleOf = (
+  b: Bill,
+  payments: { method: string; amount: Money; reference: string | null }[],
+  cashReceived: Money,
+) =>
+  buildSaleDocument({
+    bill: b,
+    tender: { payments, cashReceived },
+    methods: METHODS,
+    // A salesman who may give up to 10% off (W2-27's bills sell below list without an approval).
+    sellerMaxDiscountBp: 1000,
+    customer: { id: null, walkinPhone: null },
+    credit: null,
+    creditApproval: null,
+    context: {
+      id: '019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e',
+      seq: 412,
+      deviceId: '019a0000-0000-7000-8000-0000000000d1',
+      deviceCode: 'C03',
+      branchId: '019a0000-0000-7000-8000-0000000000e1',
+      createdAtMs: Date.parse('2026-11-02T10:15:30.000Z'),
+      timeZone: 'Asia/Karachi',
+      cutoffHour: 4,
+      increment: 100 as Money,
+      clientVersion: '0.6.0',
+    },
+  });
+const document = saleOf(
   bill,
-  tender: {
-    payments: [
-      { method: 'cash', amount: 300000 as Money, reference: null },
-      { method: 'jazzcash', amount: 200000 as Money, reference: 'JC-1' },
-    ],
-    cashReceived: 500000 as Money,
-  },
-  methods: METHODS,
-  sellerMaxDiscountBp: 0,
-  customer: { id: null, walkinPhone: null },
-  credit: null,
-  creditApproval: null,
-  context: {
-    id: '019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e',
-    seq: 412,
-    deviceId: '019a0000-0000-7000-8000-0000000000d1',
-    deviceCode: 'C03',
-    branchId: '019a0000-0000-7000-8000-0000000000e1',
-    createdAtMs: Date.parse('2026-11-02T10:15:30.000Z'),
-    timeZone: 'Asia/Karachi',
-    cutoffHour: 4,
-    increment: 100 as Money,
-    clientVersion: '0.6.0',
-  },
-});
+  [
+    { method: 'cash', amount: 300000 as Money, reference: null },
+    { method: 'jazzcash', amount: 200000 as Money, reference: 'JC-1' },
+  ],
+  500000 as Money,
+);
 
 const A4: PrintProfile = {
   id: 'p4',
@@ -93,8 +101,8 @@ const job = (over: Partial<PrintJob> = {}): PrintJob => ({
   shopName: 'Delux Autos',
   headerLines: ['Shop 14, Auto Market', '021-1234567'],
   items: {
-    'i-brpd': { code: 'BRPD001', name: 'BRAKE PADS FRONT COROLLA' },
-    'i-hose': { code: 'HOSE001', name: 'FUEL HOSE' },
+    'i-brpd': { code: 'BRPD001', name: 'BRAKE PADS FRONT COROLLA', unit: 'PCS' },
+    'i-hose': { code: 'HOSE001', name: 'FUEL HOSE', unit: 'METER' },
   },
   sellerName: 'Sara',
   customer: null,
@@ -145,8 +153,8 @@ describe('the printed bill', () => {
     expect(text).toMatch(/02-Nov-2026, 3:15 pm/i);
     const rows = [...container.querySelectorAll('tbody tr')].map((r) => plain(r.textContent));
     expect(rows).toEqual([
-      '1BRPD001BRAKE PADS FRONT COROLLA1Rs 4,500Rs 4,500',
-      '2HOSE001FUEL HOSE1.5Rs 333Rs 499.50',
+      '1BRPD001BRAKE PADS FRONT COROLLA1PCSRs 4,500Rs 4,500',
+      '2HOSE001FUEL HOSE1.5METERRs 333Rs 499.50',
     ]);
     expect(screen.queryByTestId('reprint-band')).toBeNull();
   });
@@ -235,6 +243,134 @@ describe('the printed bill', () => {
   it('thermal profiles print the A4 layout until thermal templates are built', () => {
     const { container } = show(job({ profile: { ...A4, paperFormat: 'thermal_80', copies: 1 } }));
     expect(container.querySelector('style')?.textContent).toContain('size: A4 portrait');
+  });
+});
+
+// W2-27 (D-139, owner 2026-12-04): every bill prints each line's unit after Qty; a bill with a line sold below its list
+// price adds a Disc column, where that line shows its list price as Rate, its discount in rupees, and what is paid.
+const discounted: Bill = {
+  ...bill,
+  lines: [
+    // 2 brake pads at Rs 4,200 against a list of Rs 4,500: Rs 600 off the line.
+    { ...bill.lines[0]!, qty: 2000 as Qty, unitPrice: 420000 as Money },
+    // The hose above its list price (Rs 350 against Rs 333): no discount to print.
+    { ...bill.lines[1]!, unitPrice: 35000 as Money },
+  ],
+};
+// Rs 8,400 + 1.5 m × Rs 350 = Rs 8,925.
+const discountedSale = saleOf(
+  discounted,
+  [{ method: 'cash', amount: 892500 as Money, reference: null }],
+  892500 as Money,
+);
+
+const heads = (c: HTMLElement) => [...c.querySelectorAll('thead th')].map((th) => th.textContent);
+const cells = (c: HTMLElement) =>
+  [...c.querySelectorAll('tbody tr')].map((r) =>
+    [...r.querySelectorAll('td')].map((td) => plain(td.textContent)),
+  );
+const rupees = (s: string) => Number(s.replace(/[^\d.−-]/g, '').replace('−', '-'));
+
+describe('the bill shows each line’s unit, and its discount when it has one (W2-27, D-139)', () => {
+  it('every bill has a Unit column after Qty, with the item’s unit; no Disc column without a line discount', () => {
+    const { container } = show(job());
+    expect(heads(container)).toEqual([
+      en.print.head.no,
+      en.print.head.code,
+      en.print.head.description,
+      en.print.head.qty,
+      en.print.head.unit,
+      en.print.head.rate,
+      en.print.head.amount,
+    ]);
+    expect(cells(container).map((r) => r[4])).toEqual(['PCS', 'METER']);
+    // Without a line discount, Rate is the price charged.
+    expect(cells(container).map((r) => r[5])).toEqual(['Rs 4,500', 'Rs 333']);
+    expect(container.textContent).not.toContain(en.print.head.discount);
+  });
+
+  it('a bill held from before has no unit stored: its Unit cells print empty', () => {
+    const { container } = show(
+      job({
+        items: {
+          'i-brpd': { code: 'BRPD001', name: 'BRAKE PADS FRONT COROLLA' },
+          'i-hose': { code: 'HOSE001', name: 'FUEL HOSE' },
+        },
+      }),
+    );
+    expect(cells(container).map((r) => r[4])).toEqual(['', '']);
+  });
+
+  it('a line sold below its list prints the list price, its discount and what is paid; the others an empty Disc', () => {
+    const { container } = show(job({ document: discountedSale }));
+    expect(heads(container)).toEqual([
+      en.print.head.no,
+      en.print.head.code,
+      en.print.head.description,
+      en.print.head.qty,
+      en.print.head.unit,
+      en.print.head.rate,
+      en.print.head.discount,
+      en.print.head.amount,
+    ]);
+    expect(cells(container)).toEqual([
+      ['1', 'BRPD001', 'BRAKE PADS FRONT COROLLA', '2', 'PCS', 'Rs 4,500', 'Rs 600', 'Rs 8,400'],
+      // Above its list price: the price charged, never a negative discount.
+      ['2', 'HOSE001', 'FUEL HOSE', '1.5', 'METER', 'Rs 350', '', 'Rs 525'],
+    ]);
+    // The totals don't change: the Subtotal is the sum of the Amounts.
+    expect(plain(container.textContent)).toContain(`${en.print.subtotal}Rs 8,925`);
+    expect(plain(container.textContent)).toContain(`${en.print.total}Rs 8,925`);
+  });
+
+  it('on every line printed with a discount, Qty × Rate − Disc = Amount', () => {
+    const { container } = show(job({ document: discountedSale }));
+    const withDisc = cells(container).filter((r) => r[6] !== '');
+    expect(withDisc).toHaveLength(1);
+    for (const r of withDisc) expect(Number(r[3]) * rupees(r[5]!) - rupees(r[6]!)).toBe(rupees(r[7]!));
+  });
+
+  it('a bill discount still prints in the totals, under the Subtotal of the Amounts', () => {
+    const sale = saleOf(
+      { ...discounted, billDiscount: 2500 as Money },
+      [{ method: 'cash', amount: 890000 as Money, reference: null }],
+      890000 as Money,
+    );
+    const text = plain(show(job({ document: sale })).container.textContent);
+    expect(text).toContain(`${en.print.subtotal}Rs 8,925`);
+    expect(text).toContain(`${en.print.discount}-Rs 25`);
+    expect(text).toContain(`${en.print.total}Rs 8,900`);
+  });
+
+  it('an exchange: the returned line shows its refund rate and no discount; the sold line keeps its discount', () => {
+    const exchange = {
+      ...discountedSale,
+      version: 2,
+      kind: 'exchange',
+      returnOf: { id: 'o1', number: 'C03-S000400', businessDate: '2026-11-01' },
+      amounts: { ...discountedSale.amounts, returnTotal: 33300 },
+      lines: [
+        {
+          lineNo: 1,
+          itemId: 'i-hose',
+          qty: -1000,
+          listPrice: null,
+          floorPrice: null,
+          unitPrice: 33300,
+          lineDiscount: 0,
+          billShare: 0,
+          lineTotal: -33300,
+          returnOf: { documentId: 'o1', number: 'C03-S000400', lineNo: 2 },
+          reason: 'wrong_part',
+          condition: 'resellable',
+          note: null,
+        },
+        { ...discountedSale.lines[0]!, lineNo: 2 },
+      ],
+    } as unknown as AnySaleDocument;
+    const rows = cells(show(job({ document: exchange })).container);
+    expect(rows[0]!.slice(4)).toEqual(['METER', 'Rs 333', '', '-Rs 333']);
+    expect(rows[1]!.slice(4)).toEqual(['PCS', 'Rs 4,500', 'Rs 600', 'Rs 8,400']);
   });
 });
 
