@@ -1447,4 +1447,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - the Disc column on every bill: most bills have none, and the column would sit empty;
   - the discount as a percentage: discounts are given as a lower price, so percentages come out odd.
 - **Trade-off:** two bills can have different columns, with and without Disc.
-- **Status:** Proposed. Amends POS spec §13 (what the bill shows). [Plan](modules/pos/plans/W2-27-bill-unit-discount.md).
+- **Status:** Accepted (owner, 2026-12-04: Disc only when used, in rupees, no "You saved" line). Amends POS spec §13 (what the bill shows). [Plan](modules/pos/plans/W2-27-bill-unit-discount.md).

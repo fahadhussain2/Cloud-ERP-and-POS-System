@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #266 |
 | **Module** | pos (printing: `apps/pos/src/print/BillPrint.tsx`, the print rules in `apps/pos/src/styles.css`, the print job built in `screens/CounterScreen.tsx`, the unit from `search/search-index.ts`). **The counter's screens don't change**; `packages/ui`, sync and the server don't change |
-| **Status** | Proposed |
+| **Status** | Accepted by the owner (2026-12-04), questions 1–3 as recommended; D-139 |
 | **Refs** | POS spec §13 (what the bill shows); POS-09; D-055 (A5 landscape); W2-19 (the bill's margins and barcode); D-127 (the POS keeps its look); D-139 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about half a day, plus a print check at the shop |
@@ -99,6 +99,8 @@ Line 1 is sold at 2,200 a piece against a list price of 2,400: 2 × 2,400 − 40
 
 ## Questions for the owner
 
+The owner accepted the recommendations (2026-12-04): Disc only when used, in rupees, and no "You saved" line.
+
 1. **The Discount column: only on bills that have a line discount, or on every bill?** **Recommended: only when used.** Most bills have none, and their layout stays as customers know it.
 2. **The discount in rupees or as a percentage?** **Recommended: rupees.** Discounts are given as a lower price, so a percentage would often be an odd number (7.3%).
 3. **A "You saved Rs X" line under the total** (line discounts plus the bill discount)? **Recommended: no.** The Disc column and the *Discount* line already show it.
@@ -111,4 +113,4 @@ Line 1 is sold at 2,200 a piece against a list price of 2,400: 2 × 2,400 − 40
 
 ## Decision
 
-[D-139](../../../06-DECISION-LOG.md) (proposed).
+[D-139](../../../06-DECISION-LOG.md).
