@@ -54,7 +54,7 @@ sql_dump/*.sql (UTF-16)
 | `INV_Brand` | `brands` / `origins` | **Overloaded:** ~7,900 items have a country as "brand" (PAKISTANI 3,074 · CHINA 2,877 · TAIWAN 268 · THAILAND 179 · JAPAN 118). Country-like brands → set the item's **origin** (if empty) and leave the brand empty. `GENUINE` (1,396) → brand "Genuine (OEM)". `None` → empty. Others → brands 1:1. |
 | `INV_Make` (Pakistan, CHINA, JAPAN…) | `origins` | 1:1 (country of origin). Normalize names (e.g. `INDONASIA` → Indonesia, `HUNGRY` → Hungary, `SAUDIA ARABIA` → Saudi Arabia). |
 | `INV_Manufacture` / `INV_ManufactureCT` (214) | `vehicle_makes` **or** `items.spec` | **Overloaded.** Values in the vehicle-make allow-list → `vehicle_makes`, with fixes `HYNDAI`→Hyundai, `CHEVERLET`→Chevrolet, `SUBARO`→Subaru, `VOLKS WAGON`→Volkswagen. `HIACE` → make Toyota + model Hiace. `UNIVERSAL`, `OTHER CARS`, `LOCAL`, `TRUCK`, `NONE` → no make (generic). **Everything else** (H4, 9005, 6PK, 6203, ENGINE OIL, BODY POLISH…) → `items.spec` text. |
-| `INV_Size` (R/H, L/H, FRONT, REAR, SET…) | `items.variant` | Text; `None` → empty |
+| `INV_Size` (R/H, L/H, FRONT, REAR, SET…) | `items.variant` | Text; `None` → empty. The owner's spelling fixes from the mapping's `sizeNames` (e.g. `RH` → R/H); any other size kept as written (W2-25, D-137). The back office's Size dropdown lists the sizes in use. |
 
 Allow-list for vehicle makes: Toyota, Suzuki, Honda, Daihatsu, Nissan, Hyundai, Mitsubishi, Kia, Changan, FAW, Chevrolet, Datsun, Daewoo, Mazda, Subaru, Volkswagen. The owner can extend it during cleanup review.
 
@@ -170,6 +170,7 @@ As in [posting rules §7](04-ACCOUNTING-POSTING-RULES.md#7-opening-balances-at-c
 | `PartNo` values not classified as part numbers | Review: colour, model code, or real part number? |
 | Manufacture values not in the vehicle allow-list | Extend the allow-list or keep as spec |
 | Model values not parsed as years | Fix the common ones (e.g. `SALOON 1.6`) |
+| Sizes (`catalog/sizes.csv`): every legacy size after `sizeNames`, its legacy spelling, its item count and up to five items | Spot one size written two ways; add the fix to `sizeNames` (W2-25, D-137) |
 | Price 0 (258) · cost > price (14) · no cost | Fix before go-live |
 | Duplicate names (e.g. 8 × `FREE`) and duplicate OEM numbers across items | Merge or keep |
 | Negative / zero stock with recent sales | First cycle counts |

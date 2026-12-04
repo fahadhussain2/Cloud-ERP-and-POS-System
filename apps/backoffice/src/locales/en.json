@@ -1356,7 +1356,7 @@
       "unit": "Unit",
       "status": "Status",
       "supplier": "Default supplier",
-      "variant": "Position or size",
+      "variant": "Size",
       "spec": "Spec",
       "bin": "Bin location",
       "minQty": "Min quantity",
@@ -1559,7 +1559,8 @@
       "add": {
         "brands": "Add brand \"{{name}}\"",
         "origins": "Add origin \"{{name}}\"",
-        "makes": "Add make \"{{name}}\""
+        "makes": "Add make \"{{name}}\"",
+        "sizes": "Add size \"{{name}}\""
       }
     },
     "deactivate": {

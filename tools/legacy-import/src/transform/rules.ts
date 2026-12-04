@@ -38,6 +38,12 @@ export function originName(value: Text, m: Mapping): string | null {
   return t === null ? null : (m.originNames.get(key(t)) ?? titleCase(t));
 }
 
+/** A legacy size (INV_Size): the owner's spelling fix, otherwise as written (W2-25, D-137; §3.2). */
+export function sizeName(value: Text, m: Mapping): string | null {
+  const t = meaningfulText(value, m);
+  return t === null ? null : (m.sizeNames.get(key(t)) ?? t);
+}
+
 /** A legacy Manufacture value: a vehicle make (maybe with a model), "any vehicle", or a product spec (§3.2). */
 export function classifyManufacture(
   value: Text,

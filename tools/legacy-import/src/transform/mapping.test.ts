@@ -43,7 +43,8 @@ describe('the mapping file', () => {
   it("reads the owner's size fixes, by any case; a mapping without them has none (W2-25, D-137)", () => {
     expect(parseMapping(mappingFile).sizeNames.get('RH')).toBe('R/H');
     expect(parseMapping({ ...mappingFile, sizeNames: { ' l h ': 'L/H' } }).sizeNames.get('L H')).toBe('L/H');
-    const { sizeNames: _, ...without } = mappingFile;
+    const without: Record<string, unknown> = { ...mappingFile };
+    delete without['sizeNames'];
     expect(parseMapping(without).sizeNames.size).toBe(0);
   });
 

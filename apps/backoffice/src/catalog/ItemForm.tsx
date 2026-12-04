@@ -12,7 +12,16 @@ import {
   TableRow,
 } from '@erp/ui';
 import { Lock, Plus, Save, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
@@ -454,6 +463,18 @@ function ItemForm({
     },
   });
 
+  // W2-25 (D-137): a size is text on the item, so it is its own id. The list is the sizes in use, and this item's
+  // own size even when no other item has it; a new one needs nothing saved but the item.
+  const sizes = useMemo(() => {
+    const own = start.variant.trim();
+    const all = own === '' || lookups.sizes.includes(own) ? lookups.sizes : [...lookups.sizes, own];
+    return all.map((size) => ({ id: size, name: size }));
+  }, [lookups.sizes, start.variant]);
+  const addSize: ListPickerAdd = {
+    label: (name) => t('catalog.form.add.sizes', { name }),
+    add: (name) => Promise.resolve({ id: name, name }),
+  };
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!busy) void submit();
@@ -533,10 +554,12 @@ function ItemForm({
 
         <Section title={t('catalog.form.description')} help={t('catalog.form.descriptionHelp')}>
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-            <TextInput
+            <ListPicker
               label={t('catalog.fields.variant')}
+              options={sizes}
               value={f.variant}
-              onChange={(e) => set('variant', e.target.value)}
+              onChange={(v) => set('variant', v)}
+              {...(lookups.can.editItems ? { onAdd: addSize } : {})}
             />
             <TextInput
               label={t('catalog.fields.spec')}

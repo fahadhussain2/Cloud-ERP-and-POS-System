@@ -913,7 +913,7 @@ describe('the size (W2-25, D-137): picked from the sizes in use, kept as text', 
     show(<ItemEditScreen api={f.api} id="i1" />);
     const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
     fireEvent.change(size, { target: { value: 'fr' } });
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['FRONT']);
+    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['FRONT']);
     fireEvent.keyDown(size, { key: 'Enter' });
     await waitFor(() => expect((size as HTMLInputElement).value).toBe('FRONT'));
     expect(await sentVariant(f)).toBe('FRONT');
