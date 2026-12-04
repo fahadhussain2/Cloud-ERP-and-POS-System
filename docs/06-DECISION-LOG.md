@@ -1435,6 +1435,10 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - open groups without a slide: the change of place is abrupt (owner asked for a mild animation).
 - **Trade-off:** someone moving between two groups often opens one again each time.
 - **Status:** Accepted (owner, 2026-12-04: a 0.2 s slide, the messages as drafted). Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
+- **As built (2026-12-04):**
+  - **The messages:** 26 actions on 14 screens now call `notify.done`, in words that follow the server's answer (posted, on its way, waiting for the owner).
+  - **The menu:** one group open, a 200 ms slide of its rows and opacity in CSS, none under *reduce motion*; a closed list stays in the page, invisible, inert and hidden from screen readers. One group is remembered.
+  - [Plan, as built](modules/platform/plans/W2-26-saved-messages-and-menu.md#as-built).
 
 ### D-139 The printed bill shows each line's unit, and its discount when it has one (2026-12-04)
 - **Context:** the owner (2026-12-04, #266). The bill's lines print the price charged as *Rate*, so a line discount is hidden inside it, and the unit isn't printed (POS spec §13).

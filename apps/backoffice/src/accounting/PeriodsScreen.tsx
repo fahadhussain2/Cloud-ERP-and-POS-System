@@ -184,7 +184,11 @@ function LockDialog({
     setBusy(true);
     const r = await api('POST', '/api/accounting/lock', { lockDate, reason: null });
     setBusy(false);
-    if (r.status === 200) return onDone();
+    if (r.status === 200) {
+      // W2-26 (D-138): every save says so.
+      notify.done(t('accounting.periods.lockedTo', { date: lockDate }));
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (
@@ -243,7 +247,10 @@ function ReopenDialog({
     setBusy(true);
     const r = await api('POST', '/api/accounting/lock', { lockDate, reason });
     setBusy(false);
-    if (r.status === 200) return onDone();
+    if (r.status === 200) {
+      notify.done(t('accounting.periods.reopened', { date: lockDate }));
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (

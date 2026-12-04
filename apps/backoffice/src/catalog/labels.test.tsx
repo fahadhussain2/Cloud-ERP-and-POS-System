@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
+import { notify, Toaster } from '../ui';
 import { LabelsScreen } from './LabelsScreen';
 
 // Printing item labels (W1-17, CAT-08) over a fake API: a posted receipt's labels with their counts, the preview in
@@ -220,5 +221,30 @@ describe('the label template', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
       en.labels.template.problems.width_out_of_range,
     );
+  });
+});
+
+// W2-26 (D-138): saving the label layout says so in the frame's green toast (W2-12, owner answer 6).
+describe('a message after saving the label layout (W2-26, D-138)', () => {
+  afterEach(() => notify.clear());
+
+  it('says the layout is saved', async () => {
+    const f = fakeApi({ 'PUT /api/catalog/labels/template': { status: 200, body: TEMPLATE } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <LabelsScreen
+          api={f.api}
+          source={{ receipt: 'GR000001' }}
+          permissions={['cat.label.print', 'admin.settings']}
+        />
+        <Toaster />
+      </I18nextProvider>,
+    );
+    await screen.findByText(/GR000001/);
+    fireEvent.click(screen.getByRole('button', { name: en.labels.template.edit }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: en.labels.template.save }));
+    const el = await screen.findByText('Label layout saved.');
+    expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
   });
 });

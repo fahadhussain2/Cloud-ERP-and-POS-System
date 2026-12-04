@@ -9,7 +9,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@erp/ui';
-import { ChevronDown, ChevronRight, PanelLeft } from 'lucide-react';
+import { ChevronRight, PanelLeft } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -28,7 +28,7 @@ import {
 } from './menu';
 
 // The side menu (W1-28 plan): one row per group with an icon; a click opens or closes it, and the group of the
-// current screen opens by itself. A group with one entry this person may open is a direct link. Folded, it is a rail
+// current screen opens by itself. One group is open at a time, sliding open as the other slides shut (W2-26, D-138). A group with one entry this person may open is a direct link. Folded, it is a rail
 // of icons whose groups list their screens beside it; a narrow window always shows the rail. Open groups and the fold
 // are remembered in this browser. Settings follows Reports; the account sits at the foot (owner, mockup review).
 
@@ -120,17 +120,17 @@ export function Sidebar({
   // Flyouts and tooltips open towards the screen, whichever way the language reads.
   const side = i18n.dir() === 'rtl' ? 'left' : 'right';
 
-  // Arriving in a group opens it; the person can still close it.
+  // Arriving in a group opens it and closes the others; the person can still close it.
   const [arrived, setArrived] = useState<GroupKey | null>(null);
   if ((home?.group ?? null) !== arrived) {
     setArrived(home?.group ?? null);
-    if (home && !state.open.includes(home.group)) setState((s) => ({ ...s, open: [...s.open, home.group] }));
+    if (home && (state.open.length !== 1 || state.open[0] !== home.group))
+      setState((s) => ({ ...s, open: [home.group] }));
   }
   useEffect(() => writeMenuState(state), [state]);
 
   const groups = menuFor(permissions);
-  const toggle = (g: GroupKey) =>
-    setState((s) => ({ ...s, open: s.open.includes(g) ? s.open.filter((o) => o !== g) : [...s.open, g] }));
+  const toggle = (g: GroupKey) => setState((s) => ({ ...s, open: s.open.includes(g) ? [] : [g] }));
   const countOf = (items: readonly MenuItem[]) => items.reduce((n, i) => n + (badges[i.key] ?? 0), 0);
 
   return (
@@ -304,13 +304,12 @@ function Group({
   const countId = useId();
   const label = t(`nav.groups.${group.group}`);
   const Icon = group.icon;
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <>
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-controls={listId}
         onClick={onToggle}
         {...named(label, countId, open ? 0 : count)}
         className={cn(ROW, on && 'font-semibold')}
@@ -323,23 +322,41 @@ function Group({
           {label}
         </span>
         {!open && <Count id={countId} count={count} />}
-        <Chevron
-          className={cn('size-3.5 shrink-0 text-muted-foreground', !open && 'rtl:-scale-x-100')}
+        <ChevronRight
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none',
+            open ? 'rotate-90' : 'rtl:-scale-x-100',
+          )}
           aria-hidden="true"
         />
       </button>
-      {open && (
-        <ul
-          id={listId}
-          className="m-0 ms-[1.1875rem] mt-0.5 mb-1.5 flex list-none flex-col gap-px border-s border-line p-0 ps-2.5"
-        >
-          {group.items.map((item) => (
-            <li key={item.key}>
-              <Entry item={item} route={route} count={badges[item.key] ?? 0} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Always there, so it can slide: its rows grow from 0 to their height and it fades in (about 0.2 s, owner
+          W2-26), and the chevron turns. Closed, it is invisible, inert and hidden from screen readers, as if it weren't there. */}
+      <div
+        data-slot="menu-panel"
+        data-state={open ? 'open' : 'closed'}
+        inert={!open}
+        aria-hidden={open ? undefined : true}
+        className={cn(
+          // Visibility flips at the end of the slide shut and at the start of the slide open, so a closed list's
+          // entries are hidden, not only squeezed to no height (e2e, 2026-12-04: they took clicks meant for a group).
+          'grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out motion-reduce:transition-none',
+          open ? 'visible grid-rows-[1fr] opacity-100' : 'invisible grid-rows-[0fr] opacity-0',
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul
+            id={listId}
+            className="m-0 ms-[1.1875rem] mt-0.5 mb-1.5 flex list-none flex-col gap-px border-s border-line p-0 ps-2.5"
+          >
+            {group.items.map((item) => (
+              <li key={item.key}>
+                <Entry item={item} route={route} count={badges[item.key] ?? 0} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </>
   );
 }

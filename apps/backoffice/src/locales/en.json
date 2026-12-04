@@ -400,7 +400,8 @@
       "already_acknowledged": "Someone acknowledged it already.",
       "nothing_to_acknowledge": "There is no variance to acknowledge.",
       "forbidden": "Your role can’t acknowledge a variance.",
-      "failed": "The acknowledgement was not saved."
+      "failed": "The acknowledgement was not saved.",
+      "done": "Acknowledged: {{cashier}}'s session on {{counter}}."
     },
     "severity": {
       "low": "low",
@@ -582,6 +583,11 @@
         "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken",
         "bank_missing": "Payment with no bank named: posted to the method’s first bank",
         "bank_not_linked": "Payment into a bank the method doesn’t take"
+      },
+      "done": {
+        "reviewed": "{{what}}: marked reviewed.",
+        "dismissed": "{{what}}: dismissed.",
+        "open": "{{what}}: open again."
       }
     },
     "home": {
@@ -1923,7 +1929,8 @@
       "balance_open": "The shop still owes this supplier {{amount}}. Settle it first, then deactivate.",
       "empty_draft": "Add at least one item before saving.",
       "bill_no_taken": "This bill is already on {{number}}."
-    }
+    },
+    "postedAs": "{{number}} is posted."
   },
   "labels": {
     "title": "Print labels",
@@ -1978,7 +1985,8 @@
         "height_out_of_range": "The height must be 10–200 mm.",
         "margin_out_of_range": "The margin must be 0–5 mm and leave at least 10 mm of label.",
         "shop_abbr_too_long": "The shop abbreviation can be at most 10 characters."
-      }
+      },
+      "saved": "Label layout saved."
     },
     "makeLabels": "Print labels",
     "pick": "Label {{code}}"
@@ -2160,7 +2168,15 @@
       "save": "Save settings",
       "saved": "Stock settings saved."
     },
-    "unnumbered": "Not posted yet"
+    "unnumbered": "Not posted yet",
+    "done": {
+      "posted": "{{number}} is posted.",
+      "sent": "{{number}} is on its way.",
+      "received": "{{number}} received.",
+      "waiting": "Sent for the owner's approval.",
+      "approved": "{{number}} approved and posted.",
+      "rejected": "Sent back with your note."
+    }
   },
   "accounting": {
     "cancel": "Cancel",
@@ -2227,7 +2243,8 @@
       "atDesk": "On the desk's clock",
       "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
-      "notPostedYet": "The server holds it and will post it shortly."
+      "notPostedYet": "The server holds it and will post it shortly.",
+      "reversed": "{{number}} is reversed by {{by}}."
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2249,7 +2266,10 @@
       "save": "Save draft",
       "post": "Post",
       "delete": "Delete draft",
-      "problems": "What stops it posting"
+      "problems": "What stops it posting",
+      "saved": "Draft saved.",
+      "posted": "{{number}} is posted.",
+      "deleted": "Draft deleted."
     },
     "periods": {
       "title": "Periods",
@@ -2272,7 +2292,9 @@
       "reason": "Reason",
       "history": "Changes to the lock date",
       "when": "When",
-      "change": "Lock date"
+      "change": "Lock date",
+      "lockedTo": "Locked up to {{date}}.",
+      "reopened": "Reopened: the lock date is now {{date}}."
     },
     "checklist": {
       "draft_vouchers": "Journal vouchers still drafts: {{count}}",
@@ -2296,7 +2318,10 @@
       "code": "Code",
       "name": "Name",
       "deactivate": "Deactivate",
-      "activate": "Activate"
+      "activate": "Activate",
+      "added": "{{name}} added.",
+      "stopped": "{{name}} is no longer used. Its history stays.",
+      "resumed": "{{name}} is in use again."
     },
     "ledger": {
       "help": "Every line on this account, with its running balance.",
@@ -2315,7 +2340,9 @@
       "new": "New category",
       "edit": "Edit",
       "dialogHelp": "Each category goes to an expense account.",
-      "active": "In use"
+      "active": "In use",
+      "added": "{{name}} added.",
+      "saved": "{{name}} saved."
     },
     "banks": {
       "title": "Bank accounts",
@@ -2334,7 +2361,9 @@
         "bank": "Bank",
         "wallet": "Wallet",
         "card_clearing": "Card settlement"
-      }
+      },
+      "added": "{{name}} added.",
+      "saved": "{{name}} saved."
     },
     "paymentMethods": {
       "title": "Payment methods",
@@ -2345,7 +2374,8 @@
       "edit": "Change the banks of",
       "dialogTitle": "Banks for {{method}}",
       "dialogHelp": "Tick the banks this method takes money into. The cashier sees them in this order and the first is used when a payment names none. A bank taken off here keeps what was paid into it.",
-      "moveUp": "Move up"
+      "moveUp": "Move up",
+      "saved": "{{method}}: banks saved."
     },
     "problems": {
       "row": "Line {{row}}: {{text}}",

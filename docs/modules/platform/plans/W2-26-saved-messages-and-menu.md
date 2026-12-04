@@ -126,6 +126,21 @@ The owner accepted the plan as written (2026-12-04): a 0.2 s slide, and the mess
 - Changing any screen's layout, or what the actions do.
 - The rail (collapsed menu): its groups already open one at a time, as flyouts.
 
+## As built
+
+- **The messages:** each action in the table calls `notify.done` once the server says yes, before the page reloads or moves. Keys in `en.json`: `accounting.banks.added` / `saved`, `accounting.accounts.added` / `stopped` / `resumed` (also used for banks and categories), `accounting.categories.added` / `saved`, `accounting.paymentMethods.saved`, `accounting.periods.lockedTo` / `reopened`, `accounting.document.reversed`, `accounting.voucher.saved` / `posted` / `deleted`, `inventory.done.*`, `purchasing.postedAs`, `labels.template.saved`, `reports.exc.done.*`, `reports.ack.done`.
+- **Wording as built** (the draft above, adjusted to what the screens know):
+  - a reversal names both: *EX000001 is reversed by JV000002.*;
+  - an adjustment waiting for approval: *Sent for the owner's approval.*, as the screen already says; sent back: *Sent back with your note.* (a draft has no number);
+  - locking and reopening show the date as the Periods page does (*Locked up to 2026-10-31.*);
+  - an exception names its bill, or its kind when it has none (*S-C1-000001: marked reviewed.*), and says *dismissed* or *open again* for those choices;
+  - an acknowledgement names the cashier and the counter (*Acknowledged: Ali's session on D01.*);
+  - an expense category whose *In use* box changed says *no longer used* or *in use again* instead of *saved*.
+- **Tests:** 24 tests in the screens' own test files (and a new `AccountsScreens.test.tsx`), committed failing and locked before the code.
+- **The menu:** `toggle` keeps at most one group open; arriving in a group sets it as the only one open; `readMenuState` keeps the first of an older saved list. Each group's list is always in the page inside a `data-slot="menu-panel"` grid that animates `grid-template-rows` 0fr → 1fr and opacity in 200 ms ease-out (`motion-reduce:transition-none`); closed, it is `invisible` (from the end of the slide), `inert` and `aria-hidden`. The chevron is one icon that turns 90°.
+- **e2e:** `menu()` opens the group whose button controls the entry's list, unless that button already says it is open (`aria-expanded`), so it never clicks a link while its group slides shut; *Transfers* is under both Stock and Accounting, so `menu()` takes the group's name for it (`stock.spec`). `shell.spec` opens Stock, then Accounting, and checks Stock closed. `stock.spec` reads the adjustment's gain/loss figure from the form, not from whichever status a toast also shows.
+- **Nothing changed in `apps/pos` or `packages/ui`.**
+
 ## Decision
 
 [D-138](../../../06-DECISION-LOG.md).

@@ -134,7 +134,11 @@ function BanksDialog({
       banks: chosen,
     });
     setBusy(false);
-    if (r.status === 200) return onDone();
+    if (r.status === 200) {
+      // W2-26 (D-138): every save says so.
+      notify.done(t('accounting.paymentMethods.saved', { method: method.name }));
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (

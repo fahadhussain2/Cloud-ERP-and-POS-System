@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved |
+| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138) |
 | **Requirements** | 13 (PLT-01…PLT-13) |
 | **Feature spec needed** | Yes: device enrollment + PIN security |
 
@@ -74,11 +74,12 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 ## The back-office frame (W1-28, D-114)
 
 - **Where:** `apps/backoffice/src/layout/`. `menu.ts` holds the menu (seven groups with their icons and entries, each entry's address and permissions) and the remembered state; `Sidebar.tsx`, `TopBar.tsx` and `ScreenSearch.tsx` draw it; `Shell.tsx` puts them together.
-- **The menu:** Customers, Catalog, Purchasing, Stock, Accounting, Reports, Settings. It lists only screens that exist and that the person may open (W1-04 owner answer 4). A group opens and closes; the current screen's group opens by itself; a group with one allowed entry is a direct link. A new screen adds its entry to a group in `menu.ts`; a test pins every entry's address and permissions.
+- **The menu:** Customers, Catalog, Purchasing, Stock, Accounting, Reports, Settings. It lists only screens that exist and that the person may open (W1-04 owner answer 4). A group opens and closes, **one at a time** with a 0.2 s slide (W2-26, D-138); the current screen's group opens by itself and closes the others; a group with one allowed entry is a direct link. A new screen adds its entry to a group in `menu.ts`; a test pins every entry's address and permissions.
 - **The rail:** the collapse button folds the menu into icons with tooltips; a group lists its entries in a flyout. Narrow windows (under 48rem) always show the rail.
-- **Remembered** in the browser only (`localStorage`, `erp.backoffice.menu`): the open groups and the fold. Unreadable state or a group that no longer exists is ignored.
+- **Remembered** in the browser only (`localStorage`, `erp.backoffice.menu`): the open group (one; an older state with several keeps the first) and the fold. Unreadable state or a group that no longer exists is ignored.
 - **The top bar:** where you are (group / entry, also on a detail screen), the search for screens (Ctrl K; the screens this person may open, by their name or their group's).
 - **The account** (`Account.tsx`) at the foot of the side menu: avatar, name and username; its menu opens beside the side menu with the theme buttons (System only until PLT-13) and Sign out. It shows even with no menu entries, so anyone signed in can sign out.
+- **A message after every save** (W2-12 owner answer 6, W2-26): each action that saves calls `notify.done` (`apps/backoffice/src/ui/notify.tsx`) with words that name the thing and what the server did. A new action that saves does the same.
 - **First screen after sign-in:** the first entry the person may open, in the menu's order (Customers for an owner or manager).
 
 ## The shop's name and bill header (W1-25, D-112)
