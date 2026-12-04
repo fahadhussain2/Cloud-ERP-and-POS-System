@@ -532,6 +532,56 @@ const printed = (page: Page) => page.evaluate(() => (window as unknown as { prin
 const notice = (page: Page) => billPanel(page).getByRole('status');
 const payDialog = (page: Page) => page.getByRole('dialog');
 
+// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity,
+// no price. The recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the
+// next flow.
+test('F8 with Print a pick list prints the parts by rack, no price; the recall list shows it and Alt+K reprints', async ({
+  page,
+}) => {
+  await recordPrints(page);
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+  await page.keyboard.press('F8');
+  const dialog = page.getByRole('dialog');
+  const tick = dialog.getByRole('checkbox', { name: pos.hold.pickList });
+  await expect(tick).not.toBeChecked();
+  await dialog.getByLabel(pos.hold.label).fill('White Corolla, bay 2');
+  await dialog.getByLabel(pos.hold.label).press('Tab');
+  await expect(tick).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(tick).toBeChecked();
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.hold.actionPickList}`) })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await expect(billPanel(page)).toContainText('White Corolla, bay 2 · pick list printed');
+
+  const [list] = await printed(page);
+  expect(list).toContain(pos.pickList.title);
+  expect(list).toContain(pos.pickList.notABill);
+  expect(list).toContain('White Corolla, bay 2');
+  expect(list).toContain(SALESMAN.fullName);
+  expect(list).toMatch(/R3-B2\s+BRPD001\s+BRAKE PADS FRONT COROLLA · FRONT\s+1 PCS/);
+  expect(list).not.toMatch(/Rs|4,275|3,975/);
+
+  await page.keyboard.press('Shift+F8');
+  await expect(dialog.getByRole('listbox')).toContainText('White Corolla, bay 2');
+  await expect(dialog.getByRole('listbox')).toContainText('Pick list printed');
+  await page.keyboard.press('Alt+K');
+  await expect.poll(async () => (await printed(page)).length).toBe(2);
+  expect((await printed(page))[1]).toContain('R3-B2');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+  await expect(billPanel(page)).toContainText('Mechanic prices');
+  // Paper only: nothing was sold.
+  expect(await printed(page)).toHaveLength(2);
+  // Read back as the next flow will, after every save (see the F7 flow).
+  await page.keyboard.press('Alt+L');
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+});
+
 test('pay is refused while a price waits for an approval; exact cash prints S000001 and reaches the server', async ({
   page,
 }) => {

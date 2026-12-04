@@ -359,6 +359,26 @@ describe('migrations', () => {
     ]);
   });
 
+  it("schema 16 marks a held bill's printed pick list (W2-28), and keeps a W2-23 counter's held and unsynced bills", () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 15));
+    db.exec(
+      `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill)
+       VALUES ('h1', 'sara', '2026-12-05T09:35:00.000Z', '2026-12-05', 'White Corolla, bay 2', '{}')`,
+    );
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(16);
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    // A bill held before the change has no pick list printed.
+    expect(db.selectObjects('SELECT id, label, pick_list_printed_at FROM held_bills')).toEqual([
+      { id: 'h1', label: 'White Corolla, bay 2', pick_list_printed_at: null },
+    ]);
+  });
+
   it('roll back a migration that fails and leave the previous schema', () => {
     const db = fresh();
     const v1 = MIGRATIONS.slice(0, 1);

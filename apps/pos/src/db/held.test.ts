@@ -4,7 +4,15 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
-import { clearHeld, heldBills, holdBill, recallBill, sweepHeld, type HoldRequest } from './held';
+import {
+  clearHeld,
+  heldBills,
+  holdBill,
+  markPickListPrinted,
+  recallBill,
+  sweepHeld,
+  type HoldRequest,
+} from './held';
 import { migrate } from './migrate';
 import { applyPull, loadOpenBill, saveOpenBill, setDevice } from './repo';
 import { wrapOo1, type SqlDb } from './sql';
@@ -269,6 +277,52 @@ describe('recalling a held bill', () => {
     recallBill(db, { id: first.id, userId: SARA, holdCurrent: null });
     expect(loadOpenBill(db, SARA)?.bill.lines).toHaveLength(1);
     expect(count('held_bills')).toBe(0);
+  });
+});
+
+describe('the pick list (W2-28, D-140)', () => {
+  it('a hold that prints its pick list keeps the time; one that does not keeps none', () => {
+    saveOpenBill(db, SARA, bill(SARA, 140000));
+    const printed = holdBill(db, { ...hold(1, SARA, 'White Corolla, bay 2'), pickList: true });
+    expect(printed.pickListPrintedAt).toBe('2026-11-03T09:01:00.000Z');
+    saveOpenBill(db, SARA, bill(SARA, 120000));
+    const plain = holdBill(db, hold(2));
+    expect(plain.pickListPrintedAt).toBeNull();
+    expect(heldBills(db, SARA, T0).map((h) => [h.label, h.pickListPrintedAt])).toEqual([
+      [null, null],
+      ['White Corolla, bay 2', '2026-11-03T09:01:00.000Z'],
+    ]);
+    // Paper only: nothing to push.
+    expect(count('outbox')).toBe(0);
+  });
+
+  it('printing it again from the recall list sets the new time, only on the person’s own bill', () => {
+    saveOpenBill(db, SARA, bill(SARA, 140000));
+    const held = holdBill(db, hold(1));
+    const later = T0 + 30 * 60_000;
+    expect(markPickListPrinted(db, held.id, ALI, later)).toBe(false);
+    expect(heldBills(db, SARA, T0)[0]!.pickListPrintedAt).toBeNull();
+    expect(markPickListPrinted(db, held.id, SARA, later)).toBe(true);
+    expect(heldBills(db, SARA, T0)[0]!.pickListPrintedAt).toBe('2026-11-03T09:30:00.000Z');
+    expect(markPickListPrinted(db, 'gone', SARA, later)).toBe(false);
+  });
+
+  it('a bill held before the change reads as none printed', () => {
+    db.exec(
+      `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill)
+       VALUES ('h-old', ?, '2026-11-03T09:00:00.000Z', '2026-11-03', null, ?)`,
+      [SARA, JSON.stringify(bill(SARA, 140000))],
+    );
+    expect(heldBills(db, SARA, T0).map((h) => [h.id, h.pickListPrintedAt])).toEqual([['h-old', null]]);
+  });
+
+  it('the open bill held by a swap has no pick list printed', () => {
+    saveOpenBill(db, SARA, bill(SARA, 100000));
+    const first = holdBill(db, { ...hold(1), pickList: true });
+    saveOpenBill(db, SARA, bill(SARA, 200000));
+    const swap = hold(2);
+    recallBill(db, { id: first.id, userId: SARA, holdCurrent: { id: swap.id, label: null, atMs: swap.atMs } });
+    expect(heldBills(db, SARA, T0).map((h) => h.pickListPrintedAt)).toEqual([null]);
   });
 });
 
