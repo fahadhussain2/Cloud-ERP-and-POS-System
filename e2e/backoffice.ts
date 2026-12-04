@@ -21,10 +21,12 @@ export async function menu(page: Page, name: string, group?: string): Promise<vo
     const list = nav.locator(`[id="${await button.getAttribute('aria-controls')}"]`);
     link = list.getByRole('link', { name, exact: true, includeHidden: true });
   }
-  if (!(await link.isVisible())) {
-    const list = await link.locator('xpath=ancestor::ul[1]').getAttribute('id');
-    await nav.locator(`button[aria-controls="${list}"]`).click();
-  }
+  // By the group's own state, not the entry's: an entry stays visible while its group slides shut (arriving at a
+  // screen in another group closes it), and a click then lands on the next row.
+  const list = await link.locator('xpath=ancestor::ul[1]').getAttribute('id');
+  const button = nav.locator(`button[aria-controls="${list}"]`);
+  if ((await button.count()) > 0 && (await button.getAttribute('aria-expanded')) !== 'true')
+    await button.click();
   // The click waits for the slide to settle.
   await link.click();
 }
