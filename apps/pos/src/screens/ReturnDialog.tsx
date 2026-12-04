@@ -75,8 +75,8 @@ type Step =
 
 const lineItemOf = (i: BillItem | null | undefined, id: string): LineItem =>
   i
-    ? { code: i.code, name: i.name, variant: i.variant, spec: i.spec }
-    : { code: '', name: id, variant: null, spec: null };
+    ? { code: i.code, name: i.name, variant: i.variant, spec: i.spec, unit: i.unit ?? null }
+    : { code: '', name: id, variant: null, spec: null, unit: null };
 
 const SELECT =
   'h-9 rounded-md border border-line bg-surface px-2 text-sm focus-visible:outline-2 focus-visible:outline-focus';

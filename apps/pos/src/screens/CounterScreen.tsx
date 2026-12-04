@@ -680,7 +680,10 @@ export function CounterScreen({
       printDocument(
         document,
         Object.fromEntries(
-          Object.entries(ob?.items ?? {}).map(([id, i]) => [id, { code: i.code, name: itemName(i) }]),
+          Object.entries(ob?.items ?? {}).map(([id, i]) => [
+            id,
+            { code: i.code, name: itemName(i), unit: i.unit ?? null },
+          ]),
         ),
         null,
       );
@@ -701,7 +704,9 @@ export function CounterScreen({
       items: Object.fromEntries(
         ids.flatMap((id, i) => {
           const item = found[i];
-          return item ? [[id, { code: item.code, name: itemName(item) }] as const] : [];
+          return item
+            ? [[id, { code: item.code, name: itemName(item), unit: item.unit ?? null }] as const]
+            : [];
         }),
       ),
     };
@@ -987,8 +992,14 @@ export function CounterScreen({
         Object.entries(found).map(([id, item]) => [
           id,
           item
-            ? { code: item.code, name: item.name, variant: item.variant, spec: item.spec }
-            : { code: '', name: id, variant: null, spec: null },
+            ? {
+                code: item.code,
+                name: item.name,
+                variant: item.variant,
+                spec: item.spec,
+                unit: item.unit ?? null,
+              }
+            : { code: '', name: id, variant: null, spec: null, unit: null },
         ]),
       ),
       customer:

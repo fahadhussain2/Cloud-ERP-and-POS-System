@@ -23,6 +23,7 @@ const pads: BillItem = {
   list: money(450000),
   floor: money(400000),
   allowsFraction: false,
+  unit: 'PCS',
 };
 
 describe('the quantity prefix (POS spec §11)', () => {
@@ -55,11 +56,12 @@ describe('the open bill', () => {
     });
   });
 
+  // The unit too, for the printed bill (W2-27, D-139).
   it('keeps what a line shows, and forgets it when the line goes', () => {
     const added = addItem(newOpenBill('s1', 't'), pads, qty(2000), 'l1');
     if (!added.ok) throw new Error(added.error);
     expect(added.bill.items).toEqual({
-      i1: { code: 'BRPD001', name: 'BRAKE PADS FRONT COROLLA', variant: 'FRONT', spec: null },
+      i1: { code: 'BRPD001', name: 'BRAKE PADS FRONT COROLLA', variant: 'FRONT', spec: null, unit: 'PCS' },
     });
     expect(added.bill.bill.lines.map((l) => [l.itemId, l.qty, l.unitPrice])).toEqual([['i1', 2000, 450000]]);
     const removed = tryEdit(added.bill, (b) => removeLine(b, 'l1'));

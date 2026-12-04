@@ -9,6 +9,8 @@ export interface LineItem {
   name: string;
   variant: string | null;
   spec: string | null;
+  /** The unit's code (PCS, SET, METER) for the printed bill (W2-27, D-139); absent on a bill held from before. */
+  unit?: string | null;
 }
 
 /** Who the bill is for, as the customer dialog picked them (POS spec §15). */

@@ -647,6 +647,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       list: 450000 as Money,
       floor: 400000 as Money,
       allowsFraction: false,
+      unit: 'PCS',
     },
     HOSE001: {
       itemId: 'HOSE001',
@@ -1381,9 +1382,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(f.printed.map((j) => [j.document.number, j.reprint, j.sellerName])).toEqual([
         ['C01-S000001', null, 'Asif Khan'],
       ]);
+      // With its unit, for the bill's Unit column (W2-27, D-139).
       expect(f.printed[0]!.items['BRPD001']).toEqual({
         code: 'BRPD001',
         name: 'BRAKE PADS FRONT COROLLA FRONT',
+        unit: 'PCS',
       });
       await waitFor(() =>
         expect(notice()).toBe('Bill C01-S000001 printed · bring Rs 4,500 to the cash desk'),

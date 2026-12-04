@@ -10,7 +10,8 @@ import { BILL_BARS, pageStyle } from './page-style';
 // The printed sale bill (POS spec §13, POS-09, the prototype's layout): black on white, no shading, A5 landscape
 // (Delux, owner answer 1) or A4 portrait. Thermal formats print the A4 layout until their templates are built
 // (owner answer 2). A return or exchange (W1-13, POS spec §19) prints as RETURN or EXCHANGE, its returned lines first
-// with their reason and condition, and what happens to the refund. Text through i18n keys, logical CSS (rule 10).
+// with their reason and condition, and what happens to the refund. Each line's unit after Qty, and a Disc column on a
+// bill with a line sold below its list (W2-27, D-139). Text through i18n keys, logical CSS (rule 10).
 
 /** The page a profile prints on. */
 export const pageOf = (job: PrintJob): 'a5' | 'a4' =>
@@ -39,6 +40,12 @@ function BillPage({ job }: { job: PrintJob }) {
       timeStyle: 'short',
     }).format(new Date(iso));
   const amounts = d.lines.map((l) => l.lineTotal + l.billShare);
+  // W2-27 (D-139): a line sold below its list price prints the list price as Rate and what came off in a Disc column,
+  // so Qty × Rate − Disc = Amount. The column shows only on a bill with such a line. A line above its list price or a
+  // returned line prints the price charged (its refund rate) and no discount: never a negative one.
+  const discountOf = (l: (typeof d.lines)[number]) =>
+    isReturnedLine(l) || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
+  const withDisc = d.lines.some((l) => discountOf(l) !== null);
   const returned = d.version === 2 ? d.lines.filter(isReturnedLine) : [];
   // The subtotal is the sold lines; the refunds are their own row.
   const linesTotal = sum(amounts.filter((a) => a > 0).map((a) => toMoney(a)));
@@ -132,32 +139,40 @@ function BillPage({ job }: { job: PrintJob }) {
             <th>{t('print.head.code')}</th>
             <th className="bill-wide">{t('print.head.description')}</th>
             <th className="bill-num">{t('print.head.qty')}</th>
+            <th className="bill-unit">{t('print.head.unit')}</th>
             <th className="bill-num">{t('print.head.rate')}</th>
+            {withDisc && <th className="bill-num">{t('print.head.discount')}</th>}
             <th className="bill-num">{t('print.head.amount')}</th>
           </tr>
         </thead>
         <tbody>
-          {d.lines.map((l, i) => (
-            <tr key={l.lineNo}>
-              <td>{l.lineNo}</td>
-              <td>{job.items[l.itemId]?.code ?? ''}</td>
-              <td className="bill-wide">
-                {job.items[l.itemId]?.name ?? l.itemId}
-                {isReturnedLine(l) && (
-                  <span className="bill-returned">
-                    {' · '}
-                    {t('print.returnedLine', {
-                      reason: t(`return.reason.${l.reason}`),
-                      condition: t(`return.condition.${l.condition}`),
-                    })}
-                  </span>
-                )}
-              </td>
-              <td className="bill-num">{formatQty(l.qty, job.money.locale)}</td>
-              <td className="bill-num">{m(l.unitPrice)}</td>
-              <td className="bill-num">{m(amounts[i]!)}</td>
-            </tr>
-          ))}
+          {d.lines.map((l, i) => {
+            const off = discountOf(l);
+            return (
+              <tr key={l.lineNo}>
+                <td>{l.lineNo}</td>
+                <td>{job.items[l.itemId]?.code ?? ''}</td>
+                <td className="bill-wide">
+                  {job.items[l.itemId]?.name ?? l.itemId}
+                  {isReturnedLine(l) && (
+                    <span className="bill-returned">
+                      {' · '}
+                      {t('print.returnedLine', {
+                        reason: t(`return.reason.${l.reason}`),
+                        condition: t(`return.condition.${l.condition}`),
+                      })}
+                    </span>
+                  )}
+                </td>
+                <td className="bill-num">{formatQty(l.qty, job.money.locale)}</td>
+                {/* Empty for a bill held from before the unit was kept, or an item gone from this counter. */}
+                <td className="bill-unit">{job.items[l.itemId]?.unit ?? ''}</td>
+                <td className="bill-num">{m(off === null ? l.unitPrice : l.listPrice!)}</td>
+                {withDisc && <td className="bill-num">{off === null ? '' : m(off)}</td>}
+                <td className="bill-num">{m(amounts[i]!)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <div className="bill-foot">
