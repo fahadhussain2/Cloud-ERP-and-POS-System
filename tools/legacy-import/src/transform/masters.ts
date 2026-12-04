@@ -14,6 +14,7 @@ import {
   originName,
   parseModel,
   partyPhones,
+  sizeName,
   tierPrice,
 } from './rules';
 
@@ -106,6 +107,11 @@ export interface Findings {
   partNoNotOem: { item: string; partNo: string }[];
   manufactureSpec: { value: string; items: number }[];
   modelText: { value: string; items: number }[];
+  /**
+   * Every legacy size (W2-25, D-137): the size it becomes after the mapping's sizeNames, its legacy spelling, how many
+   * items have it and up to five of them. Sorted by size, so near-duplicates sit together.
+   */
+  sizes: { size: string; legacy: string; items: number; examples: string[] }[];
   priceZero: { item: string; name: string }[];
   costAbovePrice: { item: string; name: string; cost: number; price: number }[];
   noCost: { item: string; name: string }[];
@@ -235,6 +241,7 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
     brandMaybeCountry: [],
     partNoNotOem: [],
     manufactureSpec: [],
+    sizes: [],
     modelText: [],
     priceZero: [],
     costAbovePrice: [],
@@ -268,6 +275,8 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
   const makeRows = new Map(s.makes.map((r) => [(r['makeid'] ?? '').trim(), r]));
   const manufactureNames = byId(s.manufactures, 'manufactureid', 'manufacture');
   const sizeNames = byId(s.sizes, 'sizeid', 'size');
+  // The items of each legacy size id, for the sizes report.
+  const sizeItems = new Map<string, string[]>();
   const legacyOrigins = new Set(s.makes.map((r) => originName(r['make'], m)).filter((o) => o !== null));
 
   const brands = new Map<string, { name: string; legacy: Legacy }>();
@@ -455,6 +464,9 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
     sameName.items.push(code);
     names.set(key(name), sameName);
 
+    const sizeId = (r['sizeid'] ?? '').trim();
+    if (sizeId !== '') sizeItems.set(sizeId, [...(sizeItems.get(sizeId) ?? []), code]);
+
     const spec = specs.filter((x) => x !== null).join(', ');
     items.push({
       code,
@@ -463,7 +475,7 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
       unit,
       brand: b.brand,
       origin,
-      variant: meaningfulText(sizeNames.get((r['sizeid'] ?? '').trim()), m),
+      variant: sizeName(sizeNames.get(sizeId), m),
       spec: spec === '' ? null : spec,
       binLocation: meaningfulText(r['placeofitem'], m),
       defaultSupplier,
@@ -485,6 +497,23 @@ export function buildMasters(s: Staged, m: Mapping): Masters {
     items: n,
   }));
   findings.manufactureSpec = counted(manufactureSpec);
+  const sizes = new Map<string, { size: string; legacy: string; items: string[] }>();
+  for (const r of s.sizes) {
+    const size = sizeName(r['size'], m);
+    const legacy = cleanText(r['size']);
+    if (size === null || legacy === null) continue;
+    const row = sizes.get(legacy) ?? { size, legacy, items: [] };
+    row.items.push(...(sizeItems.get((r['sizeid'] ?? '').trim()) ?? []));
+    sizes.set(legacy, row);
+  }
+  findings.sizes = [...sizes.values()]
+    .map((x) => ({
+      size: x.size,
+      legacy: x.legacy,
+      items: x.items.length,
+      examples: x.items.sort().slice(0, 5),
+    }))
+    .sort((a, b) => a.size.localeCompare(b.size) || a.legacy.localeCompare(b.legacy));
   findings.modelText = counted(modelText);
   findings.duplicateNames = [...names.values()]
     .filter((d) => d.items.length > 1)

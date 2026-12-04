@@ -1418,3 +1418,8 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - a sizes table, as for origins: one fix renames a size everywhere, but it needs a migration, an import change and a POS change, for about 70 short values (owner: no major change).
 - **Trade-off:** fixing a misspelled size after go-live means correcting it on each item.
 - **Status:** Accepted (owner, 2026-12-04: option 1; the dropdown offers only sizes in use, question 1 as recommended). [Plan](modules/catalog/plans/W2-25-size-dropdown.md).
+- **As built (2026-12-04):**
+  - **The API:** `lookups.sizes`, the distinct trimmed sizes on the shop's items.
+  - **The screens:** the Size box is the same picker as Origin; a new size goes with the item on Save, and an item keeps a size no other item has.
+  - **The import:** the `sizeName` rule applies `sizeNames`. `catalog/sizes.csv` has one line per legacy spelling, unused sizes included.
+  - [Plan, as built](modules/catalog/plans/W2-25-size-dropdown.md#as-built).

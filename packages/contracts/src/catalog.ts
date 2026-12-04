@@ -218,6 +218,8 @@ export interface CatalogLookups {
   brands: { id: string; name: string }[];
   origins: { id: string; name: string }[];
   makes: { id: string; name: string }[];
+  /** The sizes on the shop's items, each once, trimmed and sorted (W2-25, D-137): an item's size is text, not a list. */
+  sizes: string[];
   tiers: { id: string; code: string; name: string }[];
   suppliers: { id: string; code: string; name: string }[];
   /** The shop is marked live (D-101); until then the final import overwrites the catalog (owner answer 1). */

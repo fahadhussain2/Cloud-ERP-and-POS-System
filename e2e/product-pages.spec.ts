@@ -3,9 +3,9 @@ import { choose, field, menu, pick, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
 import { OWNER } from './fixtures';
 
-// W2-24 plan (D-136): the owner adds an item with an OEM number and a vehicle, and its page shows them; Edit, a new
-// name and a lower Retail price (with why) in one Save, and the page and its price history show both; Deactivate as
-// dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password,
+// W2-24 plan (D-136): the owner adds an item with a size picked from the list (W2-25), an OEM number and a vehicle,
+// and its page shows them; Edit, a new name and a lower Retail price (with why) in one Save, and the page and its
+// price history show both; Deactivate as dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password,
 // and after pos-look.spec, whose picture of the counter shows how many items it has (CI, 2026-12-04: 9, not 8): the
 // flows run in file-name order, hence this file's name.
 // AFLT090 is sold and searched by no flow (till.spec sells AFLT001 by its code), and it ends active, with no stock.
@@ -25,6 +25,8 @@ test('add an item with a number and a vehicle, edit it in one Save, deactivate i
   await page.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('AIR FILTER YARIS');
   await pick(page, bo.catalog.fields.category, 'AFLT');
   await choose(page, bo.catalog.fields.unit, 'PCS');
+  // W2-25 (D-137): the size is picked from the sizes the shop's items have.
+  await pick(page, bo.catalog.fields.variant, 'FRONT');
   await page.getByLabel('Retail', { exact: true }).fill('1800');
   await expect(page.getByLabel('Mechanic', { exact: true })).toHaveValue('1710');
 
@@ -47,6 +49,9 @@ test('add an item with a number and a vehicle, edit it in one Save, deactivate i
   await expect(numbers).toContainText('17801-21050');
   await expect(page.getByRole('table', { name: p.vehicles })).toContainText(/TOYOTA.*YARIS.*2006/);
   await expect(page.getByRole('region', { name: p.retail })).toContainText(/Rs\s?1,800/);
+  await expect(page.getByRole('region', { name: p.details })).toContainText(
+    new RegExp(`${bo.catalog.fields.variant}\\s*FRONT`),
+  );
 
   // Edit: a new name and a lower Retail price, one Save (the lost edit, D-136).
   await page.getByRole('link', { name: p.edit, exact: true }).click();

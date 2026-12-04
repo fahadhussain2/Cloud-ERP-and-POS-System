@@ -783,3 +783,23 @@ describe('the category margin', () => {
     expect((await send('GET', '/api/catalog/lookups', 'owner')).json<{ live: boolean }>().live).toBe(true);
   });
 });
+
+describe('the sizes in use (W2-25, D-137)', () => {
+  it("lists each of the shop's sizes once, trimmed and sorted, any status, without empty ones or another shop's", async () => {
+    await admin.query("UPDATE erp.items SET variant = '' WHERE tenant_id = $1 AND variant IS NULL", [tenant]);
+    await admin.query("UPDATE erp.items SET variant = ' R/H ' WHERE id = $1", [items['ABEA001']]);
+    await admin.query("UPDATE erp.items SET variant = 'R/H' WHERE id = $1", [items['OIL050']]);
+    await admin.query("UPDATE erp.items SET variant = 'FRONT', status = 'dormant' WHERE id = $1", [
+      items['ABEA002'],
+    ]);
+    await admin.query("UPDATE erp.items SET variant = 'OTHER SIZE' WHERE id = $1", [otherItem]);
+    const { sizes } = (await send('GET', '/api/catalog/lookups', 'owner')).json<{ sizes: string[] }>();
+    expect(sizes).toContain('FRONT');
+    expect(sizes.filter((s) => s === 'R/H')).toHaveLength(1);
+    expect(sizes).not.toContain(' R/H ');
+    expect(sizes).not.toContain('');
+    expect(sizes).not.toContain('OTHER SIZE');
+    expect(new Set(sizes).size).toBe(sizes.length);
+    expect(sizes.indexOf('FRONT')).toBeLessThan(sizes.indexOf('R/H'));
+  });
+});

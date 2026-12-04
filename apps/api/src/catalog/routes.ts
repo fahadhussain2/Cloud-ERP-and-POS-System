@@ -813,6 +813,13 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
         makes: await list(
           'SELECT id, name FROM erp.vehicle_makes WHERE deleted_at IS NULL ORDER BY lower(name)',
         ),
+        // W2-25 (D-137): the sizes in use, any status; a size is text on the item, so this is the list.
+        sizes: (
+          await list<{ size: string }>(
+            `SELECT DISTINCT btrim(variant) AS size FROM erp.items
+             WHERE deleted_at IS NULL AND btrim(variant) <> '' ORDER BY 1`,
+          )
+        ).map((r) => r.size),
         tiers: (await tiersOf(c)).map((t) => ({ id: t.id, code: t.code, name: t.name })),
         suppliers: await list(
           `SELECT p.id, p.code, p.name FROM erp.parties p

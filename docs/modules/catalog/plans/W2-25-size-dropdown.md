@@ -91,6 +91,16 @@ The owner accepted the recommendation (2026-12-04).
 - Changing sizes already on items, other than through `sizeNames` at import.
 - A Size column or filter on the items list.
 
+## As built
+
+- **The list is `lookups.sizes`, a list of strings.** `GET /api/catalog/lookups` reads `DISTINCT btrim(variant)` from the shop's items that aren't deleted, any status, empty ones left out, sorted. It runs inside `withTenant`, as the rest.
+- **The form's Size box is the same `ListPicker` as Origin.** A size is its own id. The item's own size is added to the list when no other item has it, so it shows and saves unchanged.
+- **+ Add size "…" sends nothing by itself**, unlike a brand or origin: the size goes with the item on Save. It is offered to whoever may edit items, as for Origin.
+- **The label is *Size*** on the form and on the item page (`catalog.fields.variant`). The field is still `variant` in the API and the database.
+- **The importer:** `sizeName` (`rules.ts`, golden file `size.json`) applies the mapping's `sizeNames`, then keeps the size as written. `sizeNames` is optional in the mapping file, and `mapping/delux.json` starts with none.
+- **`catalog/sizes.csv` has one line per legacy spelling:** the size after `sizeNames`, the legacy spelling, the item count and up to five item codes. Sizes no item has are listed too, with 0; empty-like ones (`None`) aren't. Sorted by size, then spelling.
+- **Nothing changed in `apps/pos` or `packages/ui`.**
+
 ## Decision
 
 [D-137](../../../06-DECISION-LOG.md).

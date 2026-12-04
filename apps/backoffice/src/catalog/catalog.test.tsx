@@ -35,6 +35,7 @@ const lookups = (over: Partial<CatalogLookups> = {}): CatalogLookups => ({
   brands: [{ id: 'b1', name: 'CHINA' }],
   origins: [],
   makes: [{ id: 'm1', name: 'TOYOTA' }],
+  sizes: [],
   tiers: [
     { id: 't1', code: 'RETAIL', name: 'Retail' },
     { id: 't2', code: 'MECHANIC', name: 'Mechanic' },
@@ -887,6 +888,67 @@ describe('a new item (W2-24): the same form, every field', () => {
     expect(screen.queryByLabelText('Retail')).toBeNull();
   });
 });
+describe('the size (W2-25, D-137): picked from the sizes in use, kept as text', () => {
+  const SIZES = { sizes: ['FRONT', 'R/H', 'REAR'] };
+  const sized = (variant: string) => ({
+    'GET /api/catalog/items/i1': { status: 200, body: { ...DETAIL, item: { ...DETAIL.item, variant } } },
+  });
+  const sentVariant = async (f: ReturnType<typeof fakeApi>) => {
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(writes(f).find((c) => c.method === 'PUT')).toBeDefined());
+    return (writes(f).find((c) => c.method === 'PUT')!.body as { details: { variant: string | null } })
+      .details.variant;
+  };
+
+  it('is labelled Size on the item page', async () => {
+    show(<ItemPage api={fakeApi(lookups(SIZES), sized('FRONT')).api} id="i1" />);
+    const details = await screen.findByRole('region', { name: en.catalog.page.details });
+    const term = within(details).getByText(en.catalog.fields.variant);
+    expect(en.catalog.fields.variant).toBe('Size');
+    expect(term.nextElementSibling?.textContent).toBe('FRONT');
+  });
+
+  it('typing "fr" offers FRONT; picked, the item is saved with it', async () => {
+    const f = fakeApi(lookups(SIZES));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    fireEvent.change(size, { target: { value: 'fr' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['FRONT']);
+    fireEvent.keyDown(size, { key: 'Enter' });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('FRONT'));
+    expect(await sentVariant(f)).toBe('FRONT');
+  });
+
+  it('a size no item has yet is added from the search: + Add size "UPPER", with nothing else sent', async () => {
+    const f = fakeApi(lookups(SIZES));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    fireEvent.change(size, { target: { value: 'UPPER' } });
+    fireEvent.click(screen.getByRole('option', { name: 'Add size "UPPER"' }));
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('UPPER'));
+    expect(writes(f)).toEqual([]);
+    expect(await sentVariant(f)).toBe('UPPER');
+  });
+
+  it('can be cleared: the item is saved with no size', async () => {
+    const f = fakeApi(lookups(SIZES), sized('REAR'));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('REAR'));
+    fireEvent.change(size, { target: { value: '' } });
+    expect(await sentVariant(f)).toBeNull();
+  });
+
+  it('an item keeps a size that is not in the list, and saves it unchanged', async () => {
+    const f = fakeApi(lookups(SIZES), sized('UPPER R/H'));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('UPPER R/H'));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'BEARING' } });
+    expect(await sentVariant(f)).toBe('UPPER R/H');
+  });
+});
+
 describe('the categories', () => {
   it("saves a category's floor margin as basis points", async () => {
     const f = fakeApi(lookups());

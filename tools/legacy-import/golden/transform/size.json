@@ -1,0 +1,35 @@
+{
+  "description": "Sizes (W2-25, D-137; migration doc §3.2): INV_Size → items.variant. The owner's spelling fixes from the mapping's sizeNames; any other size kept as written, trimmed.",
+  "cases": [
+    {
+      "name": "kept as written",
+      "input": "FRONT",
+      "expected": "FRONT"
+    },
+    {
+      "name": "trimmed, single spaces",
+      "input": " UPPER  R/H ",
+      "expected": "UPPER R/H"
+    },
+    {
+      "name": "a spelling fix",
+      "input": "RH",
+      "expected": "R/H"
+    },
+    {
+      "name": "a spelling fix, any case",
+      "input": "rh",
+      "expected": "R/H"
+    },
+    {
+      "name": "empty-like",
+      "input": "None",
+      "expected": null
+    },
+    {
+      "name": "missing",
+      "input": null,
+      "expected": null
+    }
+  ]
+}
