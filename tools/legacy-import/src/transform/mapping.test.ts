@@ -40,6 +40,13 @@ describe('the mapping file', () => {
     expect(m.countryBrands.get('MADE IN UAE')).toBe('United Arab Emirates');
   });
 
+  it("reads the owner's size fixes, by any case; a mapping without them has none (W2-25, D-137)", () => {
+    expect(parseMapping(mappingFile).sizeNames.get('RH')).toBe('R/H');
+    expect(parseMapping({ ...mappingFile, sizeNames: { ' l h ': 'L/H' } }).sizeNames.get('L H')).toBe('L/H');
+    const { sizeNames: _, ...without } = mappingFile;
+    expect(parseMapping(without).sizeNames.size).toBe(0);
+  });
+
   it('refuses a misspelt section or a tier that is not RETAIL, MECHANIC or WHOLESALE', () => {
     expect(() => parseMapping({ ...mappingFile, countryBrand: {} })).toThrow(/countryBrand/);
     expect(() => parseMapping({ ...mappingFile, partyTiers: { '0150': 'VIP' } })).toThrow(/partyTiers/);

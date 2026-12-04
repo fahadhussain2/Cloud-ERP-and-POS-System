@@ -10,6 +10,7 @@ import oemInName from '../../golden/transform/oem-in-name.json';
 import origin from '../../golden/transform/origin.json';
 import partno from '../../golden/transform/partno.json';
 import phones from '../../golden/transform/phones.json';
+import size from '../../golden/transform/size.json';
 import text from '../../golden/transform/text.json';
 import tierPrice from '../../golden/transform/tier-price.json';
 import { runGolden, type GoldenFile } from '../testing/golden';
@@ -27,6 +28,7 @@ import {
   originName,
   parseModel,
   partyPhones,
+  sizeName,
   tierPrice as tierPriceOf,
 } from './rules';
 
@@ -36,6 +38,7 @@ type Text = string | null;
 
 runGolden(brand as GoldenFile<Text>, (v) => classifyBrand(v, m));
 runGolden(origin as GoldenFile<Text>, (v) => originName(v, m));
+runGolden(size as GoldenFile<Text>, (v) => sizeName(v, m));
 runGolden(manufacture as GoldenFile<Text>, (v) => classifyManufacture(v, m));
 runGolden(model as GoldenFile<Text>, (v) => parseModel(v, m));
 runGolden(partno as GoldenFile<string>, isPartNumber);

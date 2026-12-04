@@ -34,6 +34,7 @@ const LOOKUPS: CatalogLookups = {
   units: [{ id: 'u1', code: 'PCS', name: 'Pieces', allowsFraction: false }],
   brands: [{ id: 'b1', name: 'CHINA' }],
   origins: [],
+  sizes: [],
   makes: [{ id: 'm1', name: 'TOYOTA' }],
   tiers: [
     { id: 't1', code: 'RETAIL', name: 'Retail' },

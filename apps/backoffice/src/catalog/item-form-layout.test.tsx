@@ -30,6 +30,7 @@ const LOOKUPS: CatalogLookups = {
   units: [{ id: 'u1', code: 'PCS', name: 'Pieces', allowsFraction: false }],
   brands: [],
   origins: [],
+  sizes: [],
   makes: [
     { id: 'm1', name: 'TOYOTA' },
     { id: 'm2', name: 'SUZUKI' },
