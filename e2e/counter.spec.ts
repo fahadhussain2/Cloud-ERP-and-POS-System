@@ -825,7 +825,11 @@ test('the owner changes a price and adds an item in the back office; the counter
   await bop.getByLabel(bo.catalog.items.search, { exact: true }).fill('enol001');
   await bop.getByRole('link', { name: 'ENOL001' }).click();
   await bop.getByRole('link', { name: bo.catalog.page.edit, exact: true }).click();
-  await bop.getByLabel('Retail').fill('7200');
+  // Wait for the edit page: until it shows, the item page's "Retail price" tile is there too (CI, 2026-12-04).
+  await expect(bop.getByRole('heading', { name: /ENOL001/, level: 1 })).toContainText(
+    bo.catalog.form.editTitle,
+  );
+  await bop.getByLabel('Retail', { exact: true }).fill('7200');
   await bop.getByRole('button', { name: bo.catalog.form.save, exact: true }).click();
   await expect(bop.getByRole('status').filter({ hasText: 'ENOL001 saved.' })).toBeVisible();
   await expect(bop.getByRole('list', { name: bo.catalog.item.history })).toContainText(/Rs\s?7,200/);
@@ -836,8 +840,8 @@ test('the owner changes a price and adds an item in the back office; the counter
   await bop.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('ADJUSTER BEARING VITZ');
   await pick(bop, bo.catalog.fields.category, 'BRPD');
   await choose(bop, bo.catalog.fields.unit, 'PCS');
-  await bop.getByLabel('Retail').fill('3950');
-  await expect(bop.getByLabel('Mechanic')).toHaveValue('3753');
+  await bop.getByLabel('Retail', { exact: true }).fill('3950');
+  await expect(bop.getByLabel('Mechanic', { exact: true })).toHaveValue('3753');
   await bop.getByRole('button', { name: bo.catalog.form.create, exact: true }).click();
   await expect(bop.getByRole('heading', { name: /ABEA050/ })).toBeVisible();
   await office.close();

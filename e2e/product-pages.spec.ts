@@ -5,7 +5,9 @@ import { OWNER } from './fixtures';
 
 // W2-24 plan (D-136): the owner adds an item with an OEM number and a vehicle, and its page shows them; Edit, a new
 // name and a lower Retail price (with why) in one Save, and the page and its price history show both; Deactivate as
-// dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password.
+// dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password,
+// and after pos-look.spec, whose picture of the counter shows how many items it has (CI, 2026-12-04: 9, not 8): the
+// flows run in file-name order, hence this file's name.
 // AFLT090 is sold and searched by no flow (till.spec sells AFLT001 by its code), and it ends active, with no stock.
 
 const f = bo.catalog.form;
@@ -23,8 +25,8 @@ test('add an item with a number and a vehicle, edit it in one Save, deactivate i
   await page.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('AIR FILTER YARIS');
   await pick(page, bo.catalog.fields.category, 'AFLT');
   await choose(page, bo.catalog.fields.unit, 'PCS');
-  await page.getByLabel('Retail').fill('1800');
-  await expect(page.getByLabel('Mechanic')).toHaveValue('1710');
+  await page.getByLabel('Retail', { exact: true }).fill('1800');
+  await expect(page.getByLabel('Mechanic', { exact: true })).toHaveValue('1710');
 
   // Row 1 is the item's own code, locked; the added row is an OEM number.
   await expect(page.getByLabel(f.numberOf.replace('{{n}}', '1'), { exact: true })).toHaveValue('AFLT090');
@@ -50,7 +52,7 @@ test('add an item with a number and a vehicle, edit it in one Save, deactivate i
   await page.getByRole('link', { name: p.edit, exact: true }).click();
   await expect(page.getByRole('heading', { name: /AFLT090/, level: 1 })).toContainText(f.editTitle);
   await page.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('AIR FILTER YARIS 1.3');
-  await page.getByLabel('Retail').fill('1650');
+  await page.getByLabel('Retail', { exact: true }).fill('1650');
   await choose(page, bo.catalog.item.reason, bo.catalog.reasons.market_price);
   await page.getByRole('button', { name: f.save, exact: true }).click();
 
