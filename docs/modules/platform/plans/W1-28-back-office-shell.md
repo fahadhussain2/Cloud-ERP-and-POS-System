@@ -41,7 +41,7 @@ The back-office menu grew one entry per task since W1-04 and is now hard to scan
 | Choice | Why |
 |---|---|
 | **A full-height sidebar** (248px), white, with a hairline on its inner edge; it stays in place while the screen scrolls, and scrolls on its own if a short window can't hold it. Brand (*Tijara · Back office*) on top | Replaces the floating panel under the top bar; the frame reads as one piece |
-| **Each group is one row** with an icon and a chevron; clicking opens or closes it. **The group of the current screen opens by itself.** Open groups and the collapsed state are remembered in this browser (`localStorage`) | 7 rows instead of 36 lines; the working group is always in view |
+| **Each group is one row** with an icon and a chevron; clicking opens or closes it (one group at a time since W2-26, D-138). **The group of the current screen opens by itself.** Open groups and the collapsed state are remembered in this browser (`localStorage`) | 7 rows instead of 36 lines; the working group is always in view |
 | **A group with one entry the person may open shows as a direct link** (the entry's name, the group's icon). Customers today; also a manager who may open only one screen of a group | No group that opens to a single link. One rule, so it also holds when permissions hide entries |
 | **People and Shop merge into Settings, with Stock settings;** it follows Reports (owner, mockup review; first drawn at the foot of the menu) | Everything set once and rarely changed is in one place, away from daily work |
 | **The current screen** has a neutral fill and bold text; its group's icon is orange. Orange is used nowhere else in the menu | One accent; today's blue selection fill goes from the menu (the `select` token stays for tables and lists) |
