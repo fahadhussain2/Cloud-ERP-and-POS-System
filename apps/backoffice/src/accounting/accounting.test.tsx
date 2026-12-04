@@ -4,6 +4,7 @@ import type {
   LockChecklist,
   MoneyListView,
   PeriodsView,
+  VoucherView,
 } from '@erp/contracts';
 import { formatMoney } from '@erp/ui';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -511,5 +512,152 @@ describe("the shop's business date (W2-05)", () => {
   it('a new journal voucher is dated on it, and no later', async () => {
     show(<VoucherScreen api={fakeApi(lookups()).api} id="new" />);
     onToday(await screen.findByLabelText<HTMLInputElement>(a.fields.date));
+  });
+});
+
+// W2-26 (D-138): every action that saves says so in the frame's green toast (W2-12, owner answer 6), in words that
+// name the thing and what happened. These saved without a word before.
+describe('a message after each save (W2-26, D-138)', () => {
+  const toast = async (text: string) => {
+    const el = await screen.findByText(text);
+    expect(el.closest('[data-toaster]')).not.toBeNull();
+    expect(el.closest('[role="status"]')).not.toBeNull();
+  };
+  const DRAFT: VoucherView = {
+    id: 'jv1',
+    number: null,
+    status: 'draft',
+    date: '2026-11-08',
+    narration: 'Drawings',
+    rowVersion: '1',
+    lines: [
+      { accountId: 'a6300', partyId: null, partyName: null, debit: 500000, credit: 0, memo: null },
+      { accountId: 'a1130', partyId: null, partyName: null, debit: 0, credit: 500000, memo: null },
+    ],
+    check: { problems: [], debit: 500000, credit: 500000 },
+    updatedBy: null,
+    updatedAt: '2026-11-08T06:00:00.000Z',
+  };
+
+  it('a journal voucher: Save draft, Post and Delete draft each say so', async () => {
+    const answers = () => ({
+      'GET /api/accounting/vouchers/jv1': [{ status: 200, body: DRAFT }],
+      'PUT /api/accounting/vouchers/jv1': [{ status: 200, body: { ...DRAFT, rowVersion: '2' } }],
+      'POST /api/accounting/vouchers/jv1/post': [{ status: 200, body: { number: 'JV000001' } }],
+      'DELETE /api/accounting/vouchers/jv1': [{ status: 200, body: {} }],
+    });
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.save }));
+    await toast('Draft saved.');
+    cleanup();
+    notify.clear();
+
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    const post = await screen.findByRole('button', { name: a.voucher.post });
+    await waitFor(() => expect((post as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(post);
+    await toast('JV000001 is posted.');
+    cleanup();
+    notify.clear();
+
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.delete }));
+    await toast('Draft deleted.');
+  });
+
+  it('a new voucher saved as a draft says so', async () => {
+    const { api } = fakeApi(lookups(), {
+      'POST /api/accounting/vouchers': [{ status: 201, body: { id: 'jv9' } }],
+    });
+    show(<VoucherScreen api={api} id="new" />);
+    await screen.findByRole('button', { name: a.voucher.post });
+    pickAccount('Account, line 1', '6300');
+    fireEvent.change(screen.getByLabelText('Debit, line 1'), { target: { value: '5,000' } });
+    fireEvent.click(screen.getByRole('button', { name: a.voucher.save }));
+    await toast('Draft saved.');
+  });
+
+  it('a reversal names the document and the voucher that reverses it', async () => {
+    const view: AccountingDocumentView = {
+      ...ROW,
+      note: null,
+      createdBy: 'Alia',
+      createdAt: '2026-11-08T06:00:00.000Z',
+      journal: { number: 'J000004', entryDate: '2026-11-08', lines: [] },
+      canReverse: true,
+      source: 'office',
+      desk: null,
+      exception: null,
+    };
+    const { api } = fakeApi(lookups(), {
+      'GET /api/accounting/documents/expense/e1': [{ status: 200, body: view }],
+      'POST /api/accounting/reverse': [{ status: 201, body: { id: 'jv2', number: 'JV000002' } }],
+    });
+    show(<DocumentScreen api={api} type="expense" id="e1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.document.reverse }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
+    await toast('EX000001 is reversed by JV000002.');
+  });
+
+  it('locking and reopening say what the lock date is now', async () => {
+    const PERIODS: PeriodsView = {
+      startMonth: 1,
+      startMonthFixed: true,
+      lockDate: '2026-09-30',
+      today: '2026-11-08',
+      years: [
+        {
+          label: '2026',
+          start: '2026-01-01',
+          end: '2026-12-31',
+          months: Array.from({ length: 12 }, (_, i) => {
+            const m = String(i + 1).padStart(2, '0');
+            const end = new Date(Date.UTC(2026, i + 1, 0)).toISOString().slice(0, 10);
+            return { start: `2026-${m}-01`, end, locked: end <= '2026-09-30' };
+          }),
+        },
+      ],
+      next: '2026-10-31',
+      history: [],
+    };
+    const lock = fakeApi(lookups({ can: { ...CAN, reopen: true } }), {
+      'GET /api/accounting/periods': [{ status: 200, body: PERIODS }],
+      'GET /api/accounting/periods/checklist': [
+        { status: 200, body: { lockDate: '2026-10-31', items: [] } satisfies LockChecklist },
+      ],
+      'POST /api/accounting/lock': [{ status: 200, body: { lockDate: '2026-10-31' } }],
+    });
+    show(<PeriodsScreen api={lock.api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock up to 2026-10-31' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: a.periods.lock }));
+    await toast('Locked up to 2026-10-31.');
+    cleanup();
+    notify.clear();
+
+    const reopen = fakeApi(lookups({ can: { ...CAN, reopen: true } }), {
+      'GET /api/accounting/periods': [{ status: 200, body: PERIODS }],
+      'POST /api/accounting/lock': [{ status: 200, body: { lockDate: '2026-08-31' } }],
+    });
+    show(<PeriodsScreen api={reopen.api} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: a.periods.reopen }))[0]!);
+    const again = await screen.findByRole('dialog');
+    fireEvent.change(within(again).getByLabelText(a.periods.reason), {
+      target: { value: 'A missed receipt' },
+    });
+    fireEvent.click(within(again).getByRole('button', { name: a.periods.reopen }));
+    await toast('Reopened: the lock date is now 2026-08-31.');
+  });
+
+  it('a refused save shows only its problem, no green message', async () => {
+    const { api } = fakeApi(lookups(), {
+      'GET /api/accounting/vouchers/jv1': [{ status: 200, body: DRAFT }],
+      'PUT /api/accounting/vouchers/jv1': [{ status: 409, body: { error: 'stale' } }],
+    });
+    show(<VoucherScreen api={api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.save }));
+    await screen.findByRole('alert');
+    expect(document.querySelector('[data-toaster] [role="status"]')).toBeNull();
   });
 });

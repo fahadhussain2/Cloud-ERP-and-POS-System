@@ -168,3 +168,15 @@ describe('the Payment methods page (W2-23)', () => {
     expect(screen.queryByRole('button', { name: `${p.edit} Raast` })).toBeNull();
   });
 });
+
+// W2-26 (D-138): saving a method's banks says so in the frame's green toast (W2-12, owner answer 6).
+describe('the Payment methods page says so after a save (W2-26, D-138)', () => {
+  it("a method's banks", async () => {
+    show(fakeApi(true).api);
+    fireEvent.click(await screen.findByRole('button', { name: `${p.edit} Bank transfer` }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: en.accounting.new.save }));
+    const el = await screen.findByText('Bank transfer: banks saved.');
+    expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
+  });
+});

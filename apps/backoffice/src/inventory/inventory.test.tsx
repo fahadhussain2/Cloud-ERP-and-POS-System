@@ -501,3 +501,113 @@ describe('saving once (W2-17)', () => {
     expect(f.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
   });
 });
+
+// W2-26 (D-138): posting, approving, rejecting, sending and receiving say so in the frame's green toast (W2-12, owner
+// answer 6), in words that follow what the server did: an adjustment that waits for approval isn't "posted".
+describe('a message after each save (W2-26, D-138)', () => {
+  const toast = async (text: string) => {
+    const el = await screen.findByText(text);
+    expect(el.closest('[data-toaster]')).not.toBeNull();
+    expect(el.closest('[role="status"]')).not.toBeNull();
+  };
+  const waiting = {
+    ...ADJUSTMENT,
+    adjustment: { ...ADJUSTMENT.adjustment, status: 'awaiting_approval' as const, submittedBy: 'Maria' },
+    needsApproval: false,
+  };
+
+  it('an adjustment the owner posts', async () => {
+    const f = fakeApi(lookups({ can: { ...CAN, approve: true } }), {
+      'POST /api/inventory/adjustments/a1/post': {
+        status: 200,
+        body: { number: 'ADJ000004', status: 'posted' },
+      },
+    });
+    show(<AdjustmentScreen api={f.api} id="a1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.inventory.post }));
+    await toast('ADJ000004 is posted.');
+  });
+
+  it('an adjustment that waits for approval says it was sent, not posted', async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/inventory/adjustments/a1/post': {
+        status: 200,
+        body: { number: null, status: 'awaiting_approval' },
+      },
+    });
+    show(<AdjustmentScreen api={f.api} id="a1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.inventory.adjustments.sendForApproval }));
+    await toast("Sent for the owner's approval.");
+    expect(screen.queryByText(/is posted/)).toBeNull();
+  });
+
+  it('the owner approves one, or sends it back', async () => {
+    const approve = fakeApi(lookups({ can: { ...CAN, approve: true } }), {
+      'GET /api/inventory/adjustments/a1': { status: 200, body: waiting },
+      'POST /api/inventory/adjustments/a1/approve': {
+        status: 200,
+        body: { number: 'ADJ000005', status: 'posted' },
+      },
+    });
+    show(<AdjustmentScreen api={approve.api} id="a1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.inventory.adjustments.approve }));
+    await toast('ADJ000005 approved and posted.');
+    cleanup();
+    notify.clear();
+
+    const reject = fakeApi(lookups({ can: { ...CAN, approve: true } }), {
+      'GET /api/inventory/adjustments/a1': { status: 200, body: waiting },
+    });
+    show(<AdjustmentScreen api={reject.api} id="a1" />);
+    fireEvent.change(await screen.findByLabelText(en.inventory.adjustments.rejectNote), {
+      target: { value: 'Count again first' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.inventory.adjustments.reject }));
+    await toast('Sent back with your note.');
+  });
+
+  it('a transfer sent on a route that needs receiving, and one posted at once', async () => {
+    const send = fakeApi(
+      lookups({ routes: [{ fromLocationId: 'godown', toLocationId: 'shop', needsReceiving: true }] }),
+      {
+        'POST /api/inventory/transfers/t1/post': {
+          status: 200,
+          body: { number: 'TR000001', status: 'in_transit' },
+        },
+      },
+    );
+    show(<TransferScreen api={send.api} id="t1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.inventory.transfers.send }));
+    await toast('TR000001 is on its way.');
+    cleanup();
+    notify.clear();
+
+    const post = fakeApi(lookups(), {
+      'POST /api/inventory/transfers/t1/post': {
+        status: 200,
+        body: { number: 'TR000002', status: 'posted' },
+      },
+    });
+    show(<TransferScreen api={post.api} id="t1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.inventory.post }));
+    await toast('TR000002 is posted.');
+  });
+
+  it('a transfer received', async () => {
+    const sent = {
+      ...TRANSFER,
+      transfer: { ...TRANSFER.transfer, status: 'in_transit' as const, number: 'TR000003' },
+    };
+    const f = fakeApi(lookups(), {
+      'GET /api/inventory/transfers/t1': { status: 200, body: sent },
+      'POST /api/inventory/transfers/t1/receive': {
+        status: 200,
+        body: { status: 'received', shortfall: null },
+      },
+    });
+    show(<TransferScreen api={f.api} id="t1" />);
+    fireEvent.change(await screen.findByLabelText('Received of line 1'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: en.inventory.transfers.receive }));
+    await toast('TR000003 received.');
+  });
+});

@@ -1027,3 +1027,35 @@ describe("a new supplier's code (W2-20)", () => {
     expect(f.calls.some((c) => c.path === '/api/purchasing/suppliers/next-code')).toBe(false);
   });
 });
+
+// W2-26 (D-138): posting a goods receipt or a purchase return says so in the frame's green toast (W2-12, owner
+// answer 6), with the number it got. Save draft and Delete draft already did.
+describe('a message after posting (W2-26, D-138)', () => {
+  const toast = async (text: string) => {
+    const el = await screen.findByText(text);
+    expect(el.closest('[data-toaster]')).not.toBeNull();
+    expect(el.closest('[role="status"]')).not.toBeNull();
+  };
+
+  it('a goods receipt', async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/purchasing/receipts/r1/post': { status: 200, body: { number: 'GR000001' } },
+    });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    fireEvent.change(await screen.findByLabelText(en.purchasing.fields.billTotal), {
+      target: { value: '13401' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    await toast('GR000001 is posted.');
+  });
+
+  it('a purchase return', async () => {
+    const f = fakeApi(lookups(), {
+      'GET /api/purchasing/returns/p1': { status: 200, body: RETURN_DRAFT },
+      'POST /api/purchasing/returns/p1/post': { status: 200, body: { number: 'PR000001' } },
+    });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.post }));
+    await toast('PR000001 is posted.');
+  });
+});
