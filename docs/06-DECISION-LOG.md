@@ -1437,5 +1437,5 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Status:** Accepted (owner, 2026-12-04: a 0.2 s slide, the messages as drafted). Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
 - **As built (2026-12-04):**
   - **The messages:** 26 actions on 14 screens now call `notify.done`, in words that follow the server's answer (posted, on its way, waiting for the owner).
-  - **The menu:** one group open, a 200 ms slide of its rows and opacity in CSS, none under *reduce motion*; a closed list stays in the page, inert and hidden from screen readers. One group is remembered.
+  - **The menu:** one group open, a 200 ms slide of its rows and opacity in CSS, none under *reduce motion*; a closed list stays in the page, invisible, inert and hidden from screen readers. One group is remembered.
   - [Plan, as built](modules/platform/plans/W2-26-saved-messages-and-menu.md#as-built).

@@ -247,6 +247,7 @@ describe('the menu', () => {
     expect(panel(en.nav.groups.catalog).getAttribute('data-state')).toBe('open');
     expect(panel(en.nav.groups.stock).getAttribute('data-state')).toBe('closed');
     expect(panel(en.nav.groups.stock).hasAttribute('inert')).toBe(true);
+    expect(panel(en.nav.groups.stock).className).toContain('invisible');
     expect(panel(en.nav.groups.stock).className).toContain('motion-reduce:transition-none');
     fireEvent.click(group(en.nav.groups.stock));
     expect(panel(en.nav.groups.stock).getAttribute('data-state')).toBe('open');

@@ -331,15 +331,17 @@ function Group({
         />
       </button>
       {/* Always there, so it can slide: its rows grow from 0 to their height and it fades in (about 0.2 s, owner
-          W2-26), and the chevron turns. Closed, it is inert and hidden from screen readers, as if it weren't there. */}
+          W2-26), and the chevron turns. Closed, it is invisible, inert and hidden from screen readers, as if it weren't there. */}
       <div
         data-slot="menu-panel"
         data-state={open ? 'open' : 'closed'}
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
-          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+          // Visibility flips at the end of the slide shut and at the start of the slide open, so a closed list's
+          // entries are hidden, not only squeezed to no height (e2e, 2026-12-04: they took clicks meant for a group).
+          'grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out motion-reduce:transition-none',
+          open ? 'visible grid-rows-[1fr] opacity-100' : 'invisible grid-rows-[0fr] opacity-0',
         )}
       >
         <div className="min-h-0 overflow-hidden">
