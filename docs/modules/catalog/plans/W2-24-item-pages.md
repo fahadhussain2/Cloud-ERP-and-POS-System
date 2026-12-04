@@ -210,7 +210,7 @@ The owner accepted every recommendation (2026-12-03).
 - **Leaving with unsaved changes:** a link or Cancel asks *Discard your changes?*. Closing or reloading the tab gets the browser's own leave prompt.
 - **+ Add** in the brand, origin and make lists, for whoever may edit items.
 - **Removed:** the four part routes (`PATCH /catalog/items/:id`, `PUT …/identifiers`, `…/vehicles`, `…/prices`), their contracts, and the words only the old screens used. Their integration tests now go through the one Save, and a test checks the routes answer 404.
-- **The e2e flow is `e2e/items.spec.ts`**, not `catalog.spec.ts`: it needs the owner's own password, which `counter.spec` sets, and the flows run in name order. `counter.spec`'s price change and new item now go through Edit and the new form.
+- **The e2e flow is `e2e/product-pages.spec.ts`**, not `catalog.spec.ts`. The flows run in file-name order, and this one must come after `counter.spec`, which sets the owner's password, and after `pos-look.spec`, whose picture of the counter shows how many items it has. The item it adds made that 9, not 8, so the picture differed (CI, 2026-12-04). `counter.spec`'s price change and new item now go through Edit and the new form.
 
 ## Decision
 

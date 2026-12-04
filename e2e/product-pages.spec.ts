@@ -5,7 +5,9 @@ import { OWNER } from './fixtures';
 
 // W2-24 plan (D-136): the owner adds an item with an OEM number and a vehicle, and its page shows them; Edit, a new
 // name and a lower Retail price (with why) in one Save, and the page and its price history show both; Deactivate as
-// dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password.
+// dormant shows the banner, and Make active again takes it away. After counter.spec, which sets the owner's password,
+// and after pos-look.spec, whose picture of the counter shows how many items it has (CI, 2026-12-04: 9, not 8): the
+// flows run in file-name order, hence this file's name.
 // AFLT090 is sold and searched by no flow (till.spec sells AFLT001 by its code), and it ends active, with no stock.
 
 const f = bo.catalog.form;
