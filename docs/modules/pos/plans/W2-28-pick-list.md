@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #271 |
 | **Module** | pos only: the hold and recall dialogs (`apps/pos/src/screens/HoldDialogs.tsx`), the held bills store (`apps/pos/src/db/held.ts`, local schema 16), a new print (`apps/pos/src/print/PickListPrint.tsx`), the keys in `screens/CounterScreen.tsx`. **No change** to `packages/domain`, `packages/posting`, sync, the server or the back office |
-| **Status** | Proposed (2026-12-05). The owner answered the scope questions on the mockups (2026-12-05), below |
+| **Status** | Accepted by the owner (2026-12-05, PR #272): the scope answers below, the tick box unticked, the paper as recommended; D-140 |
 | **Refs** | POS-08 (hold and resume); POS spec §11 (keys), §13 (printing), §17 (hold and recall); architecture §4.7 (held bills stay on the counter); W1-12 (hold and recall); D-140 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 1 to 1½ days, plus a print check at the shop |
@@ -138,7 +138,7 @@ The owner asked to keep it simple and add no complexity.
 ## Questions for the owner
 
 1. **The tick box's starting state.** **Answered (owner, 2026-12-05): unticked on every hold.** The salesman ticks it for a fitting job.
-2. **The paper.** **Recommended: the bill's printer and paper, one copy.** The counter has only the one printer.
+2. **The paper.** **Accepted as recommended (2026-12-05): the bill's printer and paper, one copy.** The counter has only the one printer.
 
 ## Out of scope
 
@@ -150,4 +150,4 @@ The owner asked to keep it simple and add no complexity.
 
 ## Decision
 
-D-140 (proposed).
+[D-140](../../../06-DECISION-LOG.md).

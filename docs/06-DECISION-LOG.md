@@ -1469,4 +1469,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - recall from any counter or the cash desk, or keep held bills overnight: held bills would have to sync (owner: keep it simple);
   - a quotation or challan document: out of the MVP (PRD §9).
 - **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
-- **Status:** Proposed. [Plan](modules/pos/plans/W2-28-pick-list.md).
+- **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall). [Plan](modules/pos/plans/W2-28-pick-list.md).
