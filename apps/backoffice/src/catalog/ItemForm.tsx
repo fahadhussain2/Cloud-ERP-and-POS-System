@@ -687,8 +687,8 @@ function ItemForm({
                   };
                   const noteId = `number-${n}-note`;
                   return (
-                    <TableRow key={n} className="align-top">
-                      <TableCell>
+                    <TableRow key={n}>
+                      <TableCell className="align-top">
                         {row.own ? (
                           <TextBox
                             aria-label={t('catalog.form.kindOf', { n: n + 1 })}
@@ -704,7 +704,7 @@ function ItemForm({
                           />
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="align-top">
                         <div className="flex flex-col gap-1">
                           <TextBox
                             aria-label={t('catalog.form.numberOf', { n: n + 1 })}
@@ -722,7 +722,7 @@ function ItemForm({
                           />
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="align-top">
                         {!row.own && (
                           <IconButton
                             icon={Trash2}
@@ -798,11 +798,12 @@ function ItemForm({
                       );
                     };
                     return (
-                      <TableRow key={n} className="align-top">
-                        <TableCell>
+                      <TableRow key={n}>
+                        <TableCell className="align-top">
                           <ListPicker
                             hideLabel
                             label={t('catalog.form.makeOf', { n: n + 1 })}
+                            floating="page"
                             options={lookups.makes}
                             value={v.makeId}
                             error={wrong(`vehicles.${n}`)}
@@ -810,23 +811,27 @@ function ItemForm({
                             {...(lookups.can.editItems ? { onAdd: adder('makes') } : {})}
                           />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="align-top">
                           <TextBox
                             aria-label={t('catalog.form.modelOf', { n: n + 1 })}
                             value={v.model}
                             onChange={(e) => put({ model: e.target.value })}
                           />
                         </TableCell>
-                        <TableCell>{year('yearFrom', t('catalog.form.yearFromOf', { n: n + 1 }))}</TableCell>
-                        <TableCell>{year('yearTo', t('catalog.form.yearToOf', { n: n + 1 }))}</TableCell>
-                        <TableCell>
+                        <TableCell className="align-top">
+                          {year('yearFrom', t('catalog.form.yearFromOf', { n: n + 1 }))}
+                        </TableCell>
+                        <TableCell className="align-top">
+                          {year('yearTo', t('catalog.form.yearToOf', { n: n + 1 }))}
+                        </TableCell>
+                        <TableCell className="align-top">
                           <TextBox
                             aria-label={t('catalog.form.noteOf', { n: n + 1 })}
                             value={v.note}
                             onChange={(e) => put({ note: e.target.value })}
                           />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="align-top">
                           <IconButton
                             icon={Trash2}
                             tone="danger"
