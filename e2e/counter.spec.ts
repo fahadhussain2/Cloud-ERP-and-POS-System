@@ -636,11 +636,11 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(notice(page)).toHaveText(/S000004 printed · paid by Raast$/);
   const raast = (await printed(page))[0];
   expect(raast).toContain('Raast · RST-5512');
-  // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid.
-  expect(raast).toContain(
-    `${pos.print.head.qty}\t${pos.print.head.unit}\t${pos.print.head.rate}\t${pos.print.head.discount}`,
-  );
-  expect(raast).toMatch(/BRPD001\t[^\t]*\t1\tPCS\tRs\s4,500\tRs\s300\tRs\s4,200/);
+  // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
+  // print container is hidden on screen, so its text runs the cells together.
+  const h = pos.print.head;
+  expect(raast).toContain(`${h.qty}${h.unit}${h.rate}${h.discount}${h.amount}`);
+  expect(raast).toMatch(/BRPD001BRAKE PADS FRONT COROLLA FRONT1PCSRs\s4,500Rs\s300Rs\s4,200/);
 
   await addToBill(page, 'brpd001');
   await page.keyboard.press('Shift+F9');
