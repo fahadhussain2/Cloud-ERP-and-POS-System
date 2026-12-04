@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #262 |
 | **Module** | catalog: the catalog API's lookups, the back office's item form and page, and `tools/legacy-import`; **not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed |
+| **Status** | Accepted by the owner (2026-12-04), question 1 as recommended; D-137 |
 | **Refs** | D-136 (the item form), D-127 (no POS change), migration doc §3.2 (`INV_Size` → `items.variant`) and §7 (cleanup reports), D-085 (the importer reports, the owner decides) |
 | **Depends on** | nothing |
 | **Size** | about half a day |
@@ -80,6 +80,8 @@ One PR:
 
 ## Questions for the owner
 
+The owner accepted the recommendation (2026-12-04).
+
 1. **Which sizes the dropdown offers:** only sizes in use, or also legacy sizes no item uses? **Recommended: only sizes in use.** The legacy list isn't imported as a table, and an unused size is one click to add.
 
 ## Out of scope
@@ -91,4 +93,4 @@ One PR:
 
 ## Decision
 
-[D-137](../../../06-DECISION-LOG.md) (proposed with this plan).
+[D-137](../../../06-DECISION-LOG.md).
