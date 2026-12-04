@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #266 |
 | **Module** | pos (printing: `apps/pos/src/print/BillPrint.tsx`, the print rules in `apps/pos/src/styles.css`, the print job built in `screens/CounterScreen.tsx`, the unit from `search/search-index.ts`). **The counter's screens don't change**; `packages/ui`, sync and the server don't change |
-| **Status** | Accepted by the owner (2026-12-04), questions 1–3 as recommended; D-139 |
+| **Status** | Built (2026-12-05); accepted by the owner (2026-12-04), questions 1–3 as recommended; D-139 |
 | **Refs** | POS spec §13 (what the bill shows); POS-09; D-055 (A5 landscape); W2-19 (the bill's margins and barcode); D-127 (the POS keeps its look); D-139 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about half a day, plus a print check at the shop |
@@ -114,3 +114,12 @@ The owner accepted the recommendations (2026-12-04): Disc only when used, in rup
 ## Decision
 
 [D-139](../../../06-DECISION-LOG.md).
+
+## As built
+
+2026-12-05, issue #266.
+
+- **The unit:** `billItem` gives the unit's code (`unit`, null when the counter has no unit for the item). The open bill keeps it with each line's item (`LineItem.unit`, optional, so bills held from before still load), as do a reissue and the return dialog. The print job's `items` carry it at finalize and at reprint.
+- **The bill:** `BillPrint.tsx` adds Unit after Qty (`print.head.unit`) on every bill, and Disc (`print.head.discount`) only when a sold line has a list price and a positive `lineDiscount`. That line's Rate is its list price. Every other line prints its price charged and an empty Disc. Amount and the totals are as before. A print-only rule keeps the unit on one line (`.bill-unit` in `styles.css`).
+- **Tests:** `BillPrint.test.tsx` (Unit, the empty Unit of a held bill, Disc only when used, Qty × Rate − Disc = Amount, above list, the bill discount, an exchange); `search-index.test.ts` (the unit, or none); `bill-state.test.ts` and `App.test.tsx` (the unit reaches the open bill and the print job); e2e `counter.spec.ts`: the Raast bill, sold at Rs 4,200 against a list of Rs 4,500, prints PCS, Rs 4,500, Rs 300 and Rs 4,200.
+- **Not yet:** the print check at the shop (HP LaserJet P1005, a staging counter) after the merge.
