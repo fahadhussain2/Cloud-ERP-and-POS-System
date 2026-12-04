@@ -1456,3 +1456,17 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - The counter keeps each line's unit code with the open bill (`billItem`, reissue, returns) and hands it to the print job; nothing new syncs.
   - The bill's Disc column shows when a sold line has a positive `lineDiscount` against a list price; that line prints the list price as Rate. Returned lines and lines above list print the price charged.
   - [Plan, as built](modules/pos/plans/W2-27-bill-unit-discount.md#as-built).
+
+### D-140 A held bill can print a pick list for the parts to be fetched and fitted (2026-12-05)
+- **Context:** the owner (2026-12-05, #271). A customer often has the parts fitted in his car on the spot and pays once they are all fitted. The salesman needs a printed list for the shopkeeper, who brings the parts. A held bill (POS-08) already waits without selling anything, but it can't be printed.
+- **Decision:**
+  - **The hold dialog gets *Print a pick list*.** It starts unticked on every hold (owner, 2026-12-05); ticked, the list prints after the hold is saved.
+  - **The pick list is paper only:** the label (else the customer, else *Walk-in*), when, the counter, the salesman, and each part's rack, code, name with size, quantity and unit, sorted by rack, parts with no rack last. **No prices**, no bill number, no barcode, no document, nothing synced.
+  - **The recall list shows *Pick list printed* with its time, and `Alt+K` prints it again.**
+  - **Hold and recall don't change** (owner, 2026-12-05): only the person who held the bill recalls it, on the same counter, and it is deleted when its business day ends.
+- **Alternatives:**
+  - finalize first and collect at the cash desk after fitting: sells the parts before they are fitted, and a part that doesn't fit needs a void or a return;
+  - recall from any counter or the cash desk, or keep held bills overnight: held bills would have to sync (owner: keep it simple);
+  - a quotation or challan document: out of the MVP (PRD §9).
+- **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
+- **Status:** Proposed. [Plan](modules/pos/plans/W2-28-pick-list.md).
