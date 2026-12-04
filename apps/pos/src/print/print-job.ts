@@ -13,8 +13,11 @@ export interface PrintJob {
   shopName: string;
   /** The branch's header lines, then the profile's. */
   headerLines: string[];
-  /** Code and name of each item on the bill, by item id. */
-  items: Record<string, { code: string; name: string }>;
+  /**
+   * Code, name and unit of each item on the bill, by item id. The unit (W2-27, D-139) is absent or null on a bill held
+   * from before it was kept, and for an item this counter no longer has: its Unit cell prints empty.
+   */
+  items: Record<string, { code: string; name: string; unit?: string | null }>;
   sellerName: string;
   /** The customer's code and name (POS spec §15); null for a walk-in. Never their balance or phone. */
   customer: { code: string; name: string } | null;

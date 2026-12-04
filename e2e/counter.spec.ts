@@ -619,6 +619,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   await addToBill(page, 'brpd001');
+  // Sold within the floor, below its list price (W2-27, D-139): the bill prints the list rate and the discount.
+  await page.getByRole('combobox').press('Tab');
+  await expect(billPanel(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('p');
+  await answer(page, pos.price.label, '4,200');
+  await expect(total(page)).toHaveText(/Rs\s4,200/);
   await billPanel(page)
     .getByRole('group', { name: pos.pay.pad })
     .getByRole('button', { name: 'Raast' })
@@ -627,7 +634,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(payDialog(page).getByRole('alert')).toHaveText(pos.tender.reference_required);
   await answer(page, pos.pay.reference.raast, 'RST-5512');
   await expect(notice(page)).toHaveText(/S000004 printed · paid by Raast$/);
-  expect((await printed(page))[0]).toContain('Raast · RST-5512');
+  const raast = (await printed(page))[0];
+  expect(raast).toContain('Raast · RST-5512');
+  // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
+  // print container is hidden on screen, so its text runs the cells together.
+  const h = pos.print.head;
+  expect(raast).toContain(`${h.qty}${h.unit}${h.rate}${h.discount}${h.amount}`);
+  expect(raast).toMatch(/BRPD001BRAKE PADS FRONT COROLLA FRONT1PCSRs\s4,500Rs\s300Rs\s4,200/);
 
   await addToBill(page, 'brpd001');
   await page.keyboard.press('Shift+F9');

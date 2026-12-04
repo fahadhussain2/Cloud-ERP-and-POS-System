@@ -109,6 +109,10 @@
 .bill-lines .bill-wide {
   inline-size: 100%;
 }
+/* The unit's code after Qty (W2-27, D-139): PCS, SET, METER on one line. */
+.bill-lines .bill-unit {
+  white-space: nowrap;
+}
 .bill-foot {
   display: flex;
   justify-content: space-between;
