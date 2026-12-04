@@ -1406,3 +1406,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Part B, the screens:** the form runs the same check before it sends; prices go only when changed and allowed; closing the tab with unsaved changes gets the browser's leave prompt.
   - **Removed:** the four part routes and their contracts.
   - [Plan, as built](modules/catalog/plans/W2-24-item-pages.md#as-built).
+
+### D-137 An item's size is picked from the sizes in use, and stays text (2026-12-04)
+- **Context:** the owner (2026-12-04, #262). The size (R/H, L/H, FRONT, SET…) is a free text box, so one size can be typed several ways, and search and reports then treat them as different. In the legacy app it was picked from a list (`INV_Size`). The real catalog uses 68 different sizes.
+- **Decision:**
+  - **The Size field is a dropdown, like Origin:** search the sizes already on the shop's items (only those in use), or *+ Add* a new one. It is labelled *Size*.
+  - **It stays text in `items.variant`.** There is no sizes table, so the database, sync and the POS are unchanged (D-127).
+  - **The import lists every legacy size** with its item count (`catalog/sizes.csv`). The owner's spelling fixes go in the mapping file (`sizeNames`), re-applied on every run; the importer never merges by itself (D-085).
+- **Alternatives:**
+  - keep free text: the variations keep coming;
+  - a sizes table, as for origins: one fix renames a size everywhere, but it needs a migration, an import change and a POS change, for about 70 short values (owner: no major change).
+- **Trade-off:** fixing a misspelled size after go-live means correcting it on each item.
+- **Status:** Accepted (owner, 2026-12-04: option 1; the dropdown offers only sizes in use, question 1 as recommended). [Plan](modules/catalog/plans/W2-25-size-dropdown.md).
