@@ -554,6 +554,8 @@ function ReceiptForm({
       rowVersion: s.rowVersion,
     });
     if (res.status === 200) {
+      // W2-26 (D-138): every save says so; a toast outlives the reload or the move to the receipt's address.
+      notify.done(t('purchasing.postedAs', { number: (res.body as { number: string }).number }));
       if (!r) navigate(href.receipt(s.id));
       else await onSaved();
       return true;

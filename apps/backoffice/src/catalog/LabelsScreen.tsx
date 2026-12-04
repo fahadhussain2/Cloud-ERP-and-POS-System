@@ -357,6 +357,8 @@ function TemplateDialog({
     setBusy(false);
     if (r.status === 200) {
       setProblems({});
+      // W2-26 (D-138): every save says so.
+      notify.done(t('labels.template.saved'));
       return onSaved(r.body as LabelTemplateRequest);
     }
     // The API's problems name their field (owner answer 6); anything else is a toast.

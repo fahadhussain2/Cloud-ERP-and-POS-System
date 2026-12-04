@@ -36,7 +36,7 @@ import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href, navigate } from '../router';
 import { useShopToday } from '../shopDay';
-import { Button, Checkbox, FIELD_LABEL, FormDialog, TextInput } from '../ui';
+import { Button, Checkbox, FIELD_LABEL, FormDialog, notify, TextInput } from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
 import {
   ChoiceFilter,
@@ -1096,7 +1096,14 @@ function ReviewDialog({
       note: note.trim() === '' ? null : note.trim(),
     });
     setBusy(false);
-    if (r.status === 200) return onDone();
+    if (r.status === 200) {
+      // W2-26 (D-138): every save says so, naming the bill or, without one, the kind of exception.
+      const what =
+        exception.documentNumber ??
+        t(`reports.exc.kinds.${exception.kind}`, { defaultValue: exception.kind });
+      notify.done(t(`reports.exc.done.${status}`, { what }));
+      return onDone();
+    }
     setError(t('reports.failed'));
   };
   return (

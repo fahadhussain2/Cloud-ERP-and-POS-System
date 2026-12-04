@@ -279,6 +279,15 @@ function AdjustmentForm({
     // The draft was saved before Post was refused: it opens again, as saved, and the refusal is a toast, which
     // outlives the reload or the move to the new draft's own address.
     if (res.status !== 200) notify.problem(inventoryRefusal(t, exists, res.body));
+    else {
+      // W2-26 (D-138): every save says so, as the server did it: posted, or waiting for the owner.
+      const done = res.body as { number: string | null; status: string };
+      notify.done(
+        done.status === 'awaiting_approval'
+          ? t('inventory.done.waiting')
+          : t('inventory.done.posted', { number: done.number }),
+      );
+    }
     after(s.id);
     return true;
   };
@@ -291,6 +300,11 @@ function AdjustmentForm({
       notify.problem(inventoryRefusal(t, exists, res.body));
       return false;
     }
+    notify.done(
+      what === 'approve'
+        ? t('inventory.done.approved', { number: (res.body as { number: string | null }).number })
+        : t('inventory.done.rejected'),
+    );
     // Done once: the reload shows what changed, so the buttons come back at once.
     onSaved();
     return false;

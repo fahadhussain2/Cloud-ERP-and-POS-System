@@ -132,6 +132,8 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     if (r.status === 201) {
       const made = (r.body as { id: string }).id;
       if (!posting) {
+        // W2-26 (D-138): every save says so; a toast outlives the move to the draft's own address.
+        notify.done(t('accounting.voucher.saved'));
         navigate(href.voucher(made));
         return null;
       }
@@ -142,6 +144,7 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     }
     if (r.status === 200) {
       show(r.body as VoucherView);
+      if (!posting) notify.done(t('accounting.voucher.saved'));
       return r.body as VoucherView;
     }
     notify.problem(accountingRefusal(t, r.body));
@@ -157,7 +160,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
       rowVersion: saved.rowVersion,
     });
     setBusy(false);
-    if (r.status === 200) return navigate(href.accountingDocument('journal_voucher', saved.id));
+    if (r.status === 200) {
+      notify.done(t('accounting.voucher.posted', { number: (r.body as { number: string }).number }));
+      return navigate(href.accountingDocument('journal_voucher', saved.id));
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   const remove = async () => {
@@ -168,7 +174,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
       `/api/accounting/vouchers/${encodeURIComponent(view.id)}?rowVersion=${encodeURIComponent(view.rowVersion)}`,
     );
     setBusy(false);
-    if (r.status === 200) return navigate(href.vouchers);
+    if (r.status === 200) {
+      notify.done(t('accounting.voucher.deleted'));
+      return navigate(href.vouchers);
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   const set = (i: number, patch: Partial<Line>) =>

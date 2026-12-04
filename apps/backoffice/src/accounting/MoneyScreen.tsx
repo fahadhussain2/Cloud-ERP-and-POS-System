@@ -472,7 +472,12 @@ function ReverseDialog({
     setBusy(true);
     const r = await api('POST', '/api/accounting/reverse', { type: doc.type, id: doc.id, date });
     setBusy(false);
-    if (r.status === 201) return onDone();
+    if (r.status === 201) {
+      // W2-26 (D-138): every save says so, naming the voucher that reverses it.
+      const by = (r.body as { number: string }).number;
+      notify.done(t('accounting.document.reversed', { number: doc.number, by }));
+      return onDone();
+    }
     // A date problem shows at the date; anything else is a toast (owner answer 6).
     const at = fieldProblems(t, r.body);
     if (at?.date) setError(at.date);
