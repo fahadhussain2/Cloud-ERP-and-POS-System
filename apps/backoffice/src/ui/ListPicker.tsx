@@ -44,6 +44,7 @@ export function ListPicker({
   placeholder,
   onAdd,
   required = false,
+  floating = 'inline',
 }: {
   label: string;
   options: readonly ListPickerOption[];
@@ -60,6 +61,9 @@ export function ListPicker({
   onAdd?: ListPickerAdd;
   /** Marked with a star after the label (W2-24): a field the item needs. */
   required?: boolean;
+  /** `page` in a table line, whose scrolling container would cut the list off (W2-24, owner on staging, 2026-12-04);
+   * `inline` in a dialog (SearchBox). */
+  floating?: 'page' | 'inline';
 }) {
   const { t } = useTranslation();
   // Names added here, until the caller's list has them too.
@@ -110,6 +114,7 @@ export function ListPicker({
             });
           }}
           onEscape={() => setClosed(true)}
+          floating={floating}
           error={error ?? undefined}
         >
           {(o) =>
