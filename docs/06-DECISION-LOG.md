@@ -1435,3 +1435,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - open groups without a slide: the change of place is abrupt (owner asked for a mild animation).
 - **Trade-off:** someone moving between two groups often opens one again each time.
 - **Status:** Accepted (owner, 2026-12-04: a 0.2 s slide, the messages as drafted). Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
+
+### D-139 The printed bill shows each line's unit, and its discount when it has one (2026-12-04)
+- **Context:** the owner (2026-12-04, #266). The bill's lines print the price charged as *Rate*, so a line discount is hidden inside it, and the unit isn't printed (POS spec §13).
+- **Decision:**
+  - **A Unit column after Qty** on every bill (the unit's code: PCS, SET, METER).
+  - **A Disc column only on bills with a line discount.** A discounted line prints the list price as Rate, the discount in rupees and what is paid, so Qty × Rate − Disc = Amount. Other lines, lines above list and returned lines print as today, with no discount.
+  - The totals don't change. Only the printed bill changes: not the counter's screens (D-127), sync or the server.
+- **Alternatives:**
+  - leave the bill as it is: the customer can't see a discount they were given;
+  - the Disc column on every bill: most bills have none, and the column would sit empty;
+  - the discount as a percentage: discounts are given as a lower price, so percentages come out odd.
+- **Trade-off:** two bills can have different columns, with and without Disc.
+- **Status:** Proposed. Amends POS spec §13 (what the bill shows). [Plan](modules/pos/plans/W2-27-bill-unit-discount.md).
