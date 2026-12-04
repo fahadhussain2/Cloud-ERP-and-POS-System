@@ -7,16 +7,25 @@ import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 // menu that holds Sign out.
 
 /**
- * Follows a menu entry by its name. A closed group hides its entries, so the closed groups are opened first. For the
- * expanded menu, as a fresh browser shows it; the rail has its own flow (shell.spec).
+ * Follows a menu entry by its name. A closed group hides its entries, and only one group is open at a time (W2-26,
+ * D-138), so the entry's own group is opened: the one whose button controls the list the entry is in. Two entries
+ * share a name (Transfers, under Stock and Accounting): for those, `group` says which. For the expanded menu, as a
+ * fresh browser shows it; the rail has its own flow (shell.spec).
  */
-export async function menu(page: Page, name: string): Promise<void> {
+export async function menu(page: Page, name: string, group?: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: bo.nav.menu });
   await expect(nav).toBeVisible();
-  const link = nav.getByRole('link', { name, exact: true });
-  // Opening a group takes it out of this set, so always open the first one left.
-  const closed = nav.locator('button[aria-expanded="false"]');
-  while (!(await link.isVisible()) && (await closed.count()) > 0) await closed.first().click();
+  let link = nav.getByRole('link', { name, exact: true, includeHidden: true });
+  if (group !== undefined) {
+    const button = nav.getByRole('button', { name: new RegExp(`^${group}`) });
+    const list = nav.locator(`[id="${await button.getAttribute('aria-controls')}"]`);
+    link = list.getByRole('link', { name, exact: true, includeHidden: true });
+  }
+  if (!(await link.isVisible())) {
+    const list = await link.locator('xpath=ancestor::ul[1]').getAttribute('id');
+    await nav.locator(`button[aria-controls="${list}"]`).click();
+  }
+  // The click waits for the slide to settle.
   await link.click();
 }
 
