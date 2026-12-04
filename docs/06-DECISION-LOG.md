@@ -1423,3 +1423,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **The screens:** the Size box is the same picker as Origin; a new size goes with the item on Save, and an item keeps a size no other item has.
   - **The import:** the `sizeName` rule applies `sizeNames`. `catalog/sizes.csv` has one line per legacy spelling, unused sizes included.
   - [Plan, as built](modules/catalog/plans/W2-25-size-dropdown.md#as-built).
+
+### D-138 Every back-office save says so, and the side menu opens one group at a time (2026-12-04)
+- **Context:** the owner (2026-12-04, #265). Deactivating a bank account showed no message; about 25 other actions save just as silently, though W2-12 (owner answer 6) set a green toast for the result of an action. And the side menu's groups (D-114) can all be open together, so the menu grows past the screen.
+- **Decision:**
+  - **Every action that saves shows the green toast**, in words that name the thing and what happened. Where the result depends on the server (an adjustment that waits for approval), the words follow the server's answer.
+  - **One menu group is open at a time.** Opening one closes the other, both with a short slide (about 0.2 s, none with *reduce motion*). Clicking the open group closes it; arriving at a screen opens its group and closes the rest. Only that group is remembered.
+  - Back office only (D-127).
+- **Alternatives:**
+  - several groups open, as now: the menu runs past the screen;
+  - open groups without a slide: the change of place is abrupt (owner asked for a mild animation).
+- **Trade-off:** someone moving between two groups often opens one again each time.
+- **Status:** Proposed. Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
