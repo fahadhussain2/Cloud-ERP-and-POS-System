@@ -1434,4 +1434,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - several groups open, as now: the menu runs past the screen;
   - open groups without a slide: the change of place is abrupt (owner asked for a mild animation).
 - **Trade-off:** someone moving between two groups often opens one again each time.
-- **Status:** Proposed. Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
+- **Status:** Accepted (owner, 2026-12-04: a 0.2 s slide, the messages as drafted). Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).

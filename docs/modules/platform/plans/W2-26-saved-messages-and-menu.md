@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #265 |
 | **Module** | platform (the back office's frame: `apps/backoffice/src/layout/`), and the screens that save without a message: accounting, inventory, purchasing, catalog (labels), reports. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed |
+| **Status** | Accepted by the owner (2026-12-04), questions 1 and 2 as written: a 0.2 s slide, the messages as drafted; D-138 |
 | **Refs** | W2-12 owner answer 6 (a toast for the result of an action); W1-28 (the side menu); D-127 (the POS keeps its look); D-138 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 1 day |
@@ -115,7 +115,9 @@ As on the mockup canvas the owner reviewed ([Sidebar: one group open at a time](
 
 ## Questions for the owner
 
-1. **The slide's speed.** The mockup's Tweaks let you try 0 to 0.5 s. **Recommended: 0.2 s**, quick enough not to slow anyone down.
+The owner accepted the plan as written (2026-12-04): a 0.2 s slide, and the messages as drafted.
+
+1. **The slide's speed.** Owner: 0.2 s. The mockup's Tweaks let you try 0 to 0.5 s. **Recommended: 0.2 s**, quick enough not to slow anyone down.
 2. **The messages' words.** The table above is a first draft. Any you'd like said differently?
 
 ## Out of scope
@@ -126,4 +128,4 @@ As on the mockup canvas the owner reviewed ([Sidebar: one group open at a time](
 
 ## Decision
 
-[D-138](../../../06-DECISION-LOG.md) (proposed).
+[D-138](../../../06-DECISION-LOG.md).
