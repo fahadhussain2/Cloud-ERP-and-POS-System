@@ -36,7 +36,7 @@ import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href, navigate } from '../router';
 import { useShopToday } from '../shopDay';
-import { Button, Checkbox, FIELD_LABEL, FormDialog, notify, TextInput } from '../ui';
+import { Button, Checkbox, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
 import {
   ChoiceFilter,
@@ -69,7 +69,6 @@ const Num = ({ children }: { children: ReactNode }) => (
   <TableCell className="text-end tabular-nums">{children}</TableCell>
 );
 const money = (v: number | null, m: Money) => (v === null ? '—' : formatMoney(v, m));
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 // ---- On the report frame (W2-04 answer 8): the dates on the shop's business date, the totals, a bill's link ----
 
@@ -132,6 +131,7 @@ function BillNumber({ number }: { number: string }) {
 // ---- Sales register (RPT-01, owner answer 3) ----
 
 export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly string[] }) {
+  const { time } = useDates();
   const { t } = useTranslation();
   const days = useDays(api, 'salesRegister', []);
   const url = days.dates ? `/api/reports/sales-register?${apiQuery(days.dates)}` : null;
@@ -297,6 +297,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
 // ---- Overrides (RPT-03) ----
 
 export function OverridesScreen({ api }: { api: Api; permissions?: readonly string[] }) {
+  const { time } = useDates();
   const { t } = useTranslation();
   const days = useDays(api, 'overridesReport', []);
   const url = days.dates ? `/api/reports/overrides?${apiQuery(days.dates)}` : null;
@@ -432,6 +433,7 @@ const kindName = (t: TFunction, kind: string) => t(`reports.ovr.kinds.${kind}`, 
 // ---- Voids and returns (RPT-04) ----
 
 export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly string[] }) {
+  const { time } = useDates();
   const { t } = useTranslation();
   const days = useDays(api, 'voidsReturns', []);
   const url = days.dates ? `/api/reports/voids-returns?${apiQuery(days.dates)}` : null;
@@ -944,6 +946,7 @@ const SEVERITY_TONE = { high: 'bad', medium: 'warn', low: 'neutral' } as const;
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 
 export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: readonly string[] }) {
+  const { time } = useDates();
   const { t } = useTranslation();
   const days = useDays(api, 'exceptions', ['status']);
   const all = days.filters['status'] === 'all';
@@ -1154,6 +1157,7 @@ function ReviewDialog({
 // ---- Trace a bill (PLT-12) ----
 
 export function TraceScreen({ api, number }: { api: Api; number: string | null }) {
+  const dates = useDates();
   const { t } = useTranslation();
   const [typed, setTyped] = useState(number ?? '');
   const url = number ? `/api/support/bills/${encodeURIComponent(number)}` : null;
@@ -1222,7 +1226,7 @@ export function TraceScreen({ api, number }: { api: Api; number: string | null }
               {trace.steps.map((s, i) => (
                 <li key={i} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[11rem_7rem_1fr]">
                   <span className="text-sm text-muted-foreground tabular-nums">
-                    {new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' })}
+                    {dates.dateTime(s.at, true)}
                   </span>
                   <span className="text-sm text-muted-foreground">
                     {t(`support.trace.sources.${s.source}`)}

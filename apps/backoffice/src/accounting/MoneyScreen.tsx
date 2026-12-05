@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
 import { href } from '../router';
-import { Button, FIELD_LABEL, FormDialog, notify, Select, TextInput } from '../ui';
+import { Button, FIELD_LABEL, FormDialog, notify, Select, TextInput, useDates } from '../ui';
 import {
   accountingRefusal,
   LineEffectHint,
@@ -279,6 +279,7 @@ export function MoneyDialog({
   );
 }
 export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: string }) {
+  const dates = useDates();
   const { t } = useTranslation();
   const lookups = useAccountingLookups(api);
   const [version, setVersion] = useState(0);
@@ -326,10 +327,7 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
         {doc.desk ? (
           <>
             <Fact label={t('accounting.document.recordedAt')} value={deskWho(t, doc.desk)} />
-            <Fact
-              label={t('accounting.document.atDesk')}
-              value={new Date(doc.desk.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-            />
+            <Fact label={t('accounting.document.atDesk')} value={dates.dateTime(doc.desk.at)} />
             {doc.desk.from && <Fact label={t('accounting.fields.from')} value={doc.desk.from} />}
             {doc.desk.to && <Fact label={t('accounting.fields.to')} value={doc.desk.to} />}
           </>

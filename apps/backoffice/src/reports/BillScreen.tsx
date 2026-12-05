@@ -19,7 +19,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button } from '../ui';
+import { Button, useDates } from '../ui';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
 import { usePrintInfo } from './frame/ReportFrame';
@@ -30,8 +30,6 @@ import { usePrintInfo } from './frame/ReportFrame';
 // never the counter's A5 bill. Strings are i18n keys (rule 10), money in the shop's format, CSS logical properties.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`billDetails.${key}`, o ?? {});
-const when = (at: string | null) =>
-  at === null ? '' : new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 function useBill(api: Api, number: string) {
   const url: string | null = `/api/sales/bills/${encodeURIComponent(number)}`;
@@ -80,6 +78,7 @@ const Row = ({ label, value, strong }: { label: ReactNode; value: string; strong
 );
 
 export function BillScreen({ api, number }: { api: Api; number: string }) {
+  const dates = useDates();
   const { t } = useTranslation();
   const who = usePrintInfo();
   const { bill, missing } = useBill(api, number);
@@ -97,7 +96,7 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
           <p className="m-0 text-lg font-bold">{who.shopName}</p>
           <p className="m-0 text-base font-semibold">{s(t, 'printTitle', { number: bill.bill.number })}</p>
           <p className="m-0 text-xs">
-            {t('reports.frame.printedBy', { name: who.userName, at: printedAt.toLocaleString() })}
+            {t('reports.frame.printedBy', { name: who.userName, at: dates.dateTime(printedAt) })}
           </p>
         </div>
       )}
@@ -148,6 +147,8 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
 }
 
 function Bill({ view }: { view: BillView }) {
+  const dates = useDates();
+  const when = (at: string | null) => (at === null ? '' : dates.dateTime(at));
   const { t } = useTranslation();
   const m = view.money;
   const money = (v: number | null) => (v === null ? '' : formatMoney(v, m));

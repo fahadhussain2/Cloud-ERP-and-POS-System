@@ -40,7 +40,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, FIELD_LABEL } from '../ui';
+import { Checkbox, FIELD_LABEL, useDates } from '../ui';
 import { qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, queryOf, withQuery } from '../router';
@@ -997,7 +997,8 @@ const valueText = (v: unknown) =>
       : JSON.stringify(v);
 
 export function UserActivityScreen({ api }: { api: Api }) {
-  const { t, i18n } = useTranslation();
+  const { dateTime } = useDates();
+  const { t } = useTranslation();
   const [filters, setFilters] = useFilters('userActivity');
   const period = periodOf(filters, 'today');
   const url = `/api/reports/user-activity?${apiQuery(only({ ...filters, ...periodQuery(period) }, ACTIVITY_QUERY))}`;
@@ -1008,9 +1009,8 @@ export function UserActivityScreen({ api }: { api: Api }) {
     setFilters(
       only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(v) }, ACTIVITY_QUERY),
     );
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const columns: ListColumn<ActivityRow>[] = [
-    { key: 'at', label: p(t, 'activity.at'), sort: (r) => r.at, cell: (r) => when.format(new Date(r.at)) },
+    { key: 'at', label: p(t, 'activity.at'), sort: (r) => r.at, cell: (r) => dateTime(r.at) },
     { key: 'who', label: p(t, 'activity.who'), sort: (r) => r.userName, cell: (r) => r.userName },
     { key: 'where', label: p(t, 'register.where'), cell: (r) => r.device ?? p(t, 'backOffice') },
     { key: 'kind', label: p(t, 'kind'), sort: (r) => r.kind, cell: (r) => p(t, `activity.kinds.${r.kind}`) },

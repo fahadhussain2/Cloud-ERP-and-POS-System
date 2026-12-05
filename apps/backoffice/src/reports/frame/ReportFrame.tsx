@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../api';
 import { addDays, useShopToday } from '../../shopDay';
-import { Button, buttonClass, FIELD_LABEL, ListPicker, Select, TextBox } from '../../ui';
+import { Button, buttonClass, FIELD_LABEL, ListPicker, Select, TextBox, useDates } from '../../ui';
 import { current, only, useFilters, type Filters } from './filters';
 
 // The report frame (W2-01 plan; D-116): every report from here on is drawn with it. Filters at the top with date
@@ -123,6 +123,7 @@ export function ReportPage({
   loading: boolean;
   children: ReactNode;
 }) {
+  const dates = useDates();
   const { t } = useTranslation();
   const who = useContext(PrintContext);
   // The time on paper is when it was printed, not when the screen opened.
@@ -139,7 +140,7 @@ export function ReportPage({
         <p className="m-0 text-base font-semibold">{title}</p>
         <p className="m-0 text-sm">{printFilters}</p>
         <p className="m-0 text-xs">
-          {t('reports.frame.printedBy', { name: who.userName, at: printedAt.toLocaleString() })}
+          {t('reports.frame.printedBy', { name: who.userName, at: dates.dateTime(printedAt) })}
         </p>
       </div>
       <div className="print:hidden">
