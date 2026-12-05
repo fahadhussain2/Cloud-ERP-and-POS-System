@@ -1120,7 +1120,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const lists: PickListJob[] = [];
       f.counter.printPickList = (job) => void lists.push(job);
       let marked: () => void = () => undefined;
-      const mark = f.counter.markPickListPrinted;
+      const mark = f.counter.markPickListPrinted.bind(f.counter);
       f.counter.markPickListPrinted = (id, userId) =>
         new Promise((done) => {
           marked = () => void mark(id, userId).then(done);
