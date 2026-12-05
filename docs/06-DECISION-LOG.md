@@ -1469,4 +1469,5 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - recall from any counter or the cash desk, or keep held bills overnight: held bills would have to sync (owner: keep it simple);
   - a quotation or challan document: out of the MVP (PRD §9).
 - **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
-- **Status:** Proposed. [Plan](modules/pos/plans/W2-28-pick-list.md).
+- **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall), §11 (keys) and §13 (printing). [Plan](modules/pos/plans/W2-28-pick-list.md).
+- **As built (W2-28):** local schema 16 adds `held_bills.pick_list_printed_at`; `print/PickListPrint.tsx` prints the list; the rack comes from the item's `bin_location` through `billItem` when it prints. `Alt+K` and its hint live in the recall list only: the counter's key bar doesn't change.

@@ -114,7 +114,11 @@ describe('an item for a bill line (POS spec §10)', () => {
       allowsFraction: false,
       // Its unit isn't on this counter: none, rather than a wrong one.
       unit: null,
+      // W2-28 (D-140): its rack, for the pick list.
+      bin: 'R3-B2',
     });
+    // No rack: none (the pick list says so).
+    expect(withUnits().billItem('i4', null)?.bin).toBeNull();
     expect(withUnits().billItem('i4', 't-retail')).toMatchObject({
       list: 130000,
       floor: 120000,

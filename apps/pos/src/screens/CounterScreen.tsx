@@ -184,6 +184,8 @@ export type CounterScreenCounter = BillCounter &
     | 'heldBills'
     | 'recallBill'
     | 'clearHeld'
+    | 'markPickListPrinted'
+    | 'printPickList'
     | 'voidableBills'
     | 'deskCheck'
     | 'voidBill'
@@ -204,6 +206,7 @@ export function CounterScreen({
   staff,
   branchId,
   shopName,
+  deviceCode = null,
   offline,
   onLock,
   onSaved,
@@ -217,6 +220,8 @@ export function CounterScreen({
   branchId: string | null;
   /** Printed at the top of every bill. */
   shopName: string;
+  /** This counter's code, on the pick list (W2-28). */
+  deviceCode?: string | null;
   /** What the status bar shows: while offline, the offline daily cap applies (POS spec §15). */
   offline: boolean;
   onLock: () => void;
@@ -778,13 +783,42 @@ export function CounterScreen({
     if ((get()?.bill.lines.length ?? 0) === 0) return setMessage(t('hold.empty'));
     setDialog({ kind: 'hold' });
   };
-  const holdNow = async (label: string | null): Promise<string | null> => {
+  /** A held bill's pick list (W2-28, D-140): the racks read now, from this counter's items; paper only, so a print that
+   * fails changes nothing and Alt+K in the recall list prints it again. */
+  const printPickList = async (held: HeldBill) => {
     try {
-      const held = await counter.holdBill({ userId: user.id, label });
+      const ids = [...new Set(held.bill.bill.lines.map((l) => l.itemId))];
+      const racks = Object.fromEntries(
+        await Promise.all(
+          ids.map(async (id) => [id, (await counter.billItem(id, null))?.bin ?? null] as const),
+        ),
+      );
+      counter.printPickList({
+        bill: held.bill,
+        label: held.label,
+        heldAt: held.heldAt,
+        deviceCode,
+        sellerName: nameOf(held.userId),
+        racks,
+        profile: settings?.printProfile ?? null,
+        shopName,
+        locale: money.locale,
+        timeZone: tenantZone(),
+      });
+    } catch (err) {
+      void counter.log('bill.pick_list_failed', { sellerId: user.id, error: String(err) });
+    }
+  };
+  const holdNow = async (label: string | null, pickList: boolean): Promise<string | null> => {
+    try {
+      const held = await counter.holdBill({ userId: user.id, label, pickList });
       await clear();
       setDialog(null);
       setMessage(null);
-      setNotice(t('hold.done', { name: held.label ?? held.bill.customer?.name ?? t('hold.walkin') }));
+      // Printed after the hold is kept, as a bill prints after it is committed.
+      if (pickList) await printPickList(held);
+      const name = held.label ?? held.bill.customer?.name ?? t('hold.walkin');
+      setNotice(t(pickList ? 'hold.donePickList' : 'hold.done', { name }));
       await countHeld();
       focusSearch();
       return null;
@@ -815,6 +849,12 @@ export function CounterScreen({
   const clearHeldBill = async (held: HeldBill): Promise<string | null> => {
     await counter.clearHeld(held.id, user.id);
     await countHeld();
+    return null;
+  };
+  /** `Alt+K` in the recall list: prints the held bill's pick list again; the bill stays held. */
+  const pickListAgain = async (held: HeldBill): Promise<string | null> => {
+    await printPickList(held);
+    await counter.markPickListPrinted(held.id, user.id);
     return null;
   };
   const openRecall = () => setDialog({ kind: 'recall' });
@@ -1634,6 +1674,7 @@ export function CounterScreen({
           timeZone={tenantZone()}
           onRecall={recallHeld}
           onClear={clearHeldBill}
+          onPickList={pickListAgain}
           onClose={() => setDialog(null)}
         />
       )}
