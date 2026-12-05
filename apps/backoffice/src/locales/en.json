@@ -20,7 +20,7 @@
       "wrong": "Enter the date as DD/MM/YYYY.",
       "tooEarly": "Not before {{date}}.",
       "tooLate": "Not after {{date}}.",
-      "calendar": "Choose from the calendar",
+      "calendar": "Open the calendar",
       "previous": "Previous month",
       "next": "Next month"
     }
