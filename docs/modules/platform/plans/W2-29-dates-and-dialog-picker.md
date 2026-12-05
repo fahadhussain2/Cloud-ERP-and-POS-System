@@ -1,4 +1,4 @@
-# W2-29 Back office: dates day first, and pickers that open over a dialog
+# W2-29 Back office: dates day first, and pickers whose list is never cut off
 
 | | |
 |---|---|
@@ -7,21 +7,40 @@
 | **Status** | Proposed |
 | **Refs** | W2-12 to W2-15 (the back office's own controls, D-127); W2-13 (the search pickers, owner answer 3); rule 10 (tenant-locale formatting); D-141 (proposed here) |
 | **Depends on** | nothing |
-| **Size** | about 2 days |
+| **Size** | about 2 to 2½ days |
 | **Test-first** | Part 1 is a bug: a failing test committed and locked first. Part 2 changes agreed behaviour: its tests change with the plan |
 
 ## The problem
 
 The owner, 2026-12-05:
 
-1. **The Account list in *New expense category* is hidden inside the dialog.** Typing in Account opens its list, but it can't be seen without scrolling the dialog.
+1. **A picker's list is cut off.** In *New expense category*, the Account list is hidden inside the dialog. In *New journal voucher*, the Account list of a line is cut off at the bottom of the lines' box (the owner's screenshot: three accounts showing, the rest behind a scroll bar). Find every place this happens and fix them all.
 2. **Dates must read day first, DD/MM/YYYY, never MM/DD/YYYY.** *05-Dec-2026, 11:28 am* (as the POS prints) is fine; times stay 12-hour; charts keep *Dec 2026*.
 
-### Part 1: why the list is hidden
+### Part 1: why a list is cut off
 
-A back-office dialog has its title at the top, its fields in a middle part that scrolls, and its buttons fixed at the bottom (W2-12, `ui/FormDialog.tsx`). A search picker (`ui/SearchBox.tsx`, used by `ListPicker` and `AccountSelect`) draws its list **inside that scrolling middle**, on purpose: a list drawn outside the dialog can't be clicked (the dialog blocks everything outside it). Account is the last field of *New expense category*, so its list falls below the middle part's bottom edge and is cut off.
+Every back-office search picker is one control, `ui/SearchBox.tsx` (used by `ListPicker`, `AccountSelect`, `PartyPicker` and `ItemPicker`). It draws its list in one of two ways:
 
-The same happens to **every search picker near the bottom of a dialog** (16 pickers sit in dialogs).
+- **`page`:** over the page, under the box. Used by the item pickers on document lines (receipts, returns, transfers, adjustments, reports) and the item page's tables (W2-16, W2-24). Never cut off.
+- **`inline` (the default):** inside the box's own container. Chosen for dialogs, because a list drawn outside a dialog can't be clicked (the dialog blocks everything outside it).
+
+An `inline` list is cut off by **any container around it that scrolls or hides what overflows**:
+- a dialog's middle part, which scrolls (W2-12, `ui/FormDialog.tsx`);
+- a table, which scrolls sideways on a narrow screen (`Table`), and so also cuts off what hangs below it;
+- a panel that hides what overflows (`overflow-hidden`).
+
+**A search of every picker** (every `SearchBox`, `ListPicker`, `AccountSelect`, `PartyPicker` and `ItemPicker` in `apps/backoffice/src`) found these `inline` ones inside such a container:
+
+| Screen | Picker | Cut off by | File |
+|---|---|---|---|
+| Accounting → Expense categories → *New category* / edit | Account | the dialog | `accounting/AccountsScreens.tsx` |
+| Accounting → Journal vouchers → *New journal voucher* (and a draft) | each line's Account, and its Customer or supplier | the lines' table | `accounting/VoucherScreen.tsx` |
+| Accounting → *New bank receipt* | Customer | the dialog | `accounting/MoneyScreen.tsx` |
+| Purchasing → Suppliers → *Pay by bank* | Supplier | the dialog | `purchasing/SuppliersScreen.tsx` |
+| Customers → *New customer* → *From an existing supplier* | Supplier | the dialog | `customers/CustomersScreen.tsx` |
+| Catalog → Items | the Category filter | the list's panel (when it lists few items) | `catalog/ItemsScreen.tsx` |
+
+The other `inline` pickers (the supplier on a supplier bill and a return, the item page's brand, category and unit, the report filters) sit in containers that don't cut anything off. They are fixed all the same by the design below.
 
 ### Part 2: where the month comes first
 
@@ -62,12 +81,18 @@ Dates kept as stored (*2026-12-05*, year first) in tables and CSV files aren't m
 
 ## Design
 
-### 1. A picker's list opens over the dialog
+### 1. A picker's list is never cut off
 
-- In a dialog, the list is drawn **over the dialog, under its box**, still inside the dialog's own layer: it is clicked and scrolled with the mouse wheel as now, and focus stays in the box.
-- It opens **above the box** when there is no room under it, as pickers on a page already do (W2-16).
-- It follows the box when the dialog's middle scrolls, and closes as now (Esc, a pick, leaving the box).
-- One change in `ui/SearchBox.tsx` (and the dialog's frame, so the list may reach past its edge): every picker in every dialog gets it. Pickers on a page and in a table line don't change.
+**No more `inline`:** every picker's list is drawn over everything around it, so no container can cut it off. `SearchBox` chooses where by itself:
+- **in a dialog:** over the dialog, under its box, still inside the dialog's own layer, so it is clicked and scrolled with the mouse wheel as now, and the dialog stays open;
+- **anywhere else:** over the page, as the `page` pickers already are.
+
+As the `page` pickers do today:
+- it opens **above the box** when there is no room under it (W2-16);
+- it follows the box when the page or the dialog scrolls;
+- it closes as now (Esc, a pick, leaving the box); focus stays in the box.
+
+One change in `ui/SearchBox.tsx` (and the dialog's frame, so a list may reach past its edge). The callers drop their `floating` choice. A new picker anywhere gets it without thinking about it.
 
 ### 2. Dates and times in the shop's locale
 
@@ -100,7 +125,10 @@ No new library: the box and its month are written here, as the other back-office
 
 ## Tests
 
-**Part 1, written first and locked (a bug):** in `accounting/AccountsScreens.test.tsx`, typing in Account in *New expense category* shows its list **outside the dialog's scrolling middle**, inside the dialog; a click on a hit picks it and the dialog stays open.
+**Part 1, written first and locked (a bug):**
+- `accounting/AccountsScreens.test.tsx`: typing in Account in *New expense category* shows its list **outside the dialog's scrolling middle**, still inside the dialog; a click on a hit picks it and the dialog stays open.
+- `accounting/accounting.test.tsx`: typing in a line's Account in *New journal voucher* shows its list **outside the lines' table**; a click picks it.
+- `ui/ui.test.tsx`: a picker's list is never drawn inside its box's container: in a dialog it hangs from the dialog itself, elsewhere from the page; in both it is clicked and picks.
 
 **`ui/dates.test.ts`:** *05-Dec-2026* and *05-Dec-2026, 2:35 pm* in `en-PK` and Asia/Karachi, whatever the browser's language.
 
@@ -118,11 +146,11 @@ No new library: the box and its month are written here, as the other back-office
 ## Verify
 
 - `pnpm check`; `pnpm e2e`, `pos-look` unchanged (in CI).
-- On staging, with Chrome in English (US): every date field shows and takes DD/MM/YYYY; *Printed by* on a report reads *05-Dec-2026, 2:35 pm*; *New expense category*'s Account list shows in full and picks.
+- On staging, with Chrome in English (US): every date field shows and takes DD/MM/YYYY; *Printed by* on a report reads *05-Dec-2026, 2:35 pm*; each picker in the table of Part 1 shows its whole list and picks.
 
 ## Order
 
-1. Part 1's failing test, committed and locked; the fix; unlocked.
+1. Part 1's failing tests, committed and locked; the fix; unlocked.
 2. `formatDate` / `formatDateTime` and the 10 places.
 3. `DateInput` and its tests, then the 12 fields and the tests that type dates.
 4. Docs: the platform README (the controls), D-141 as built, "as built" here.
