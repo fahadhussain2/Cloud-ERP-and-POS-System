@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
 import { href } from '../router';
-import { Button, FIELD_LABEL, FormDialog, notify, Select, TextInput, useDates } from '../ui';
+import { Button, DateInput, FIELD_LABEL, FormDialog, notify, Select, TextInput, useDates } from '../ui';
 import {
   accountingRefusal,
   LineEffectHint,
@@ -232,14 +232,13 @@ export function MoneyDialog({
             clear('amount');
           }}
         />
-        <TextInput
+        <DateInput
           label={t('accounting.fields.date')}
           error={problems.date}
-          type="date"
           value={date}
           max={lookups.today}
-          onChange={(e) => {
-            setDate(e.target.value);
+          onChange={(v) => {
+            setDate(v);
             setDuplicate(false);
             clear('date');
           }}
@@ -495,15 +494,14 @@ function ReverseDialog({
       errors={{ date: error }}
       onSubmit={() => void submit()}
     >
-      <TextInput
+      <DateInput
         label={t('accounting.fields.date')}
         error={error}
-        type="date"
         value={date}
         min={doc.date}
         max={lookups.today}
-        onChange={(e) => {
-          setDate(e.target.value);
+        onChange={(v) => {
+          setDate(v);
           setError(undefined);
         }}
       />

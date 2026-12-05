@@ -430,35 +430,36 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141). The date box itself refuses a later day, says so, and keeps the business date.
+  const noLater = (input: HTMLInputElement) => {
+    const was = input.value;
+    fireEvent.change(input, { target: { value: '20/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(was);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 19/11/2026.',
+    );
+  };
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe(TODAY);
-    expect(input.max).toBe(TODAY);
+    expect(input.value).toBe('19/11/2026');
+    noLater(input);
   };
   const ahead = "The date can't be after 2026-11-19, the shop's business date.";
 
-  it('a new transfer is moved on it; a later date greys out Post and says why', async () => {
+  it('a new transfer is moved on it, and no later', async () => {
     show(<TransferScreen api={fakeApi(lookups()).api} id="new" />);
     onToday(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.movedOn));
     cleanup();
     show(<TransferScreen api={fakeApi(lookups()).api} id="t1" />);
-    fireEvent.change(await screen.findByLabelText(en.inventory.fields.movedOn), {
-      target: { value: '2026-11-20' },
-    });
-    expect(screen.getByText(ahead)).toBeDefined();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.post }).disabled).toBe(true);
+    noLater(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.movedOn));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.post }).disabled).toBe(false);
   });
 
   it('a transfer on the way is received on it, and not on a later date', async () => {
     const sent = { ...TRANSFER, transfer: { ...TRANSFER.transfer, status: 'in_transit' as const } };
     const f = fakeApi(lookups(), { 'GET /api/inventory/transfers/t1': { status: 200, body: sent } });
     show(<TransferScreen api={f.api} id="t1" />);
-    const received = await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn);
-    onToday(received);
-    fireEvent.change(received, { target: { value: '2026-11-20' } });
-    expect(screen.getByText(ahead)).toBeDefined();
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.transfers.receive }).disabled,
-    ).toBe(true);
+    onToday(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn));
   });
 
   it('a new adjustment is dated on it, and says why when Post is refused for a later date', async () => {

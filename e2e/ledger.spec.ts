@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
-import { choose, menu, pick, signInAsOwner } from './backoffice';
+import { choose, dayFirst, menu, pick, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 
@@ -134,7 +134,7 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await dialog.getByRole('combobox', { name: a.fields.customer }).fill('Rehman');
   await dialog.getByRole('option', { name: /Rehman Autos/ }).click();
   await dialog.getByLabel(a.fields.amount).fill('100');
-  await dialog.getByLabel(a.fields.date).fill(lockDate);
+  await dialog.getByLabel(a.fields.date).fill(dayFirst(lockDate));
   await dialog.getByRole('button', { name: a.new.save }).click();
   await expect(dialog.getByRole('alert')).toHaveText(a.problems.date_locked);
   await dialog.getByRole('button', { name: a.cancel }).click();
@@ -155,7 +155,7 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   // The shop's business date, the form's default (W2-05): not this machine's calendar, which is a day ahead after
   // midnight in Karachi and could be refused as a future date.
   const today = await page.getByLabel(bo.purchasing.fields.receivedOn).inputValue();
-  await page.getByLabel(bo.purchasing.fields.receivedOn).fill(lockDate);
+  await page.getByLabel(bo.purchasing.fields.receivedOn).fill(dayFirst(lockDate));
   await page.getByRole('button', { name: 'Item of line 1' }).click();
   await page.getByRole('combobox', { name: 'Item of line 1' }).fill('enol001');
   await expect(page.getByRole('listbox', { name: bo.purchasing.line.results })).toContainText('ENOL001');

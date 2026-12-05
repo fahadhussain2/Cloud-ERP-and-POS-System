@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../../api';
 import { addDays, useShopToday } from '../../shopDay';
-import { Button, buttonClass, FIELD_LABEL, ListPicker, Select, TextBox, useDates } from '../../ui';
+import { Button, buttonClass, DateBox, FIELD_LABEL, ListPicker, Select, TextBox, useDates } from '../../ui';
 import { current, only, useFilters, type Filters } from './filters';
 
 // The report frame (W2-01 plan; D-116): every report from here on is drawn with it. Filters at the top with date
@@ -268,15 +268,7 @@ export function DateFilter({
 }) {
   return (
     <Field label={label}>
-      {(id) => (
-        <TextBox
-          id={id}
-          type="date"
-          className="w-44"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
+      {(id) => <DateBox id={id} className="w-44" value={value} onChange={(v) => onChange(v)} />}
     </Field>
   );
 }

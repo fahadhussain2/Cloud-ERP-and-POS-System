@@ -302,7 +302,7 @@ describe('ageing', () => {
       ]),
     );
     await chooseValue(r.ageing.side, 'suppliers');
-    fireEvent.change(screen.getByLabelText(r.ageing.asOf), { target: { value: '2026-10-31' } });
+    fireEvent.change(screen.getByLabelText(r.ageing.asOf), { target: { value: '31/10/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       side: 'suppliers',
       asOf: '2026-10-31',
@@ -529,7 +529,7 @@ describe('the dates of a W1 report on the frame', () => {
         '/api/reports/sales-register?from=2026-11-12&to=2026-11-19',
       ]),
     );
-    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '01/11/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       from: '2026-11-01',
       to: '2026-11-19',

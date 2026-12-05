@@ -28,7 +28,7 @@ import type { Api } from '../api';
 import { qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, takeCarried } from '../router';
-import { Button, buttonClass, notify, Select, TextBox, TextInput, useOneAtATime } from '../ui';
+import { Button, buttonClass, DateInput, notify, Select, TextBox, TextInput, useOneAtATime } from '../ui';
 import { LineBox } from '../purchasing/lineFields';
 import { dateProblem, inventoryRefusal, locationName, problemText, useInventoryLookups } from './data';
 
@@ -378,13 +378,12 @@ function TransferForm({
               options={lookups.locations.map((l) => ({ value: l.id, label: l.name }))}
             />
           ))}
-          <TextInput
+          <DateInput
             label={t('inventory.fields.movedOn')}
-            type="date"
             error={locked}
             max={lookups.today}
             value={h.movedOn}
-            onChange={(e) => set('movedOn', e.target.value)}
+            onChange={(v) => set('movedOn', v)}
           />
           <TextInput
             label={t('inventory.fields.note')}
@@ -522,13 +521,12 @@ function TransferForm({
       )}
       {x?.status === 'in_transit' && lookups.can.postTransfer && (
         <Panel className="flex flex-wrap items-end gap-3 p-3.5">
-          <TextInput
+          <DateInput
             label={t('inventory.fields.receivedOn')}
-            type="date"
             error={receiveLocked}
             max={lookups.today}
             value={receivedOn}
-            onChange={(e) => setReceivedOn(e.target.value)}
+            onChange={(v) => setReceivedOn(v)}
           />
           <Button
             icon={PackageCheck}

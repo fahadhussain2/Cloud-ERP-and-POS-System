@@ -16,6 +16,7 @@
     "searchCodeName": "Type a code or name",
     "date": {
       "placeholder": "DD/MM/YYYY",
+      "required": "Enter the date.",
       "wrong": "Enter the date as DD/MM/YYYY.",
       "tooEarly": "Not before {{date}}.",
       "tooLate": "Not after {{date}}.",

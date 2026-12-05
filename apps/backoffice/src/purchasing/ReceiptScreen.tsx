@@ -24,6 +24,7 @@ import {
   Button,
   buttonClass,
   ConfirmDialog,
+  DateInput,
   IconButton,
   ListPicker,
   notify,
@@ -677,21 +678,19 @@ function ReceiptForm({
               setBillCheck(null);
             }}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.billDate')}
-            type="date"
             value={h.billDate}
             error={headProblem('billDate')}
             onBlur={problems.touch('billDate')}
-            onChange={(e) => set('billDate', e.target.value)}
+            onChange={(v) => set('billDate', v)}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.receivedOn')}
-            type="date"
             error={locked}
             max={lookups.today}
             value={h.receivedOn}
-            onChange={(e) => set('receivedOn', e.target.value)}
+            onChange={(v) => set('receivedOn', v)}
           />
           <Select
             label={t('purchasing.fields.location')}

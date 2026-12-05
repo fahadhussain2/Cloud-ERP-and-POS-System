@@ -489,9 +489,15 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141); a later day is refused and the box keeps the business date.
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe('2026-11-08');
-    expect(input.max).toBe('2026-11-08');
+    expect(input.value).toBe('08/11/2026');
+    fireEvent.change(input, { target: { value: '09/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('08/11/2026');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 08/11/2026.',
+    );
   };
 
   it('a receipt, an expense and a transfer are dated on it, and no later', async () => {
@@ -675,5 +681,28 @@ describe("a journal voucher line's lists (W2-29)", () => {
     fireEvent.click(within(list).getByRole('option', { name: /1200/ }));
     expect((account as HTMLInputElement).value).toMatch(/^1200 · /);
     expect(screen.getByRole('combobox', { name: 'Customer or supplier, line 1' })).toBeTruthy();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): an emptied date is never filled in again by itself. The voucher put today's date
+// back; now its Date stays empty, says so, and neither Save nor Post goes to the server until it is given.
+describe("a journal voucher's emptied date (W2-29)", () => {
+  it('stays empty, says Enter the date, and Save and Post are refused with focus on it', async () => {
+    const fake = fakeApi(lookups());
+    show(<VoucherScreen api={fake.api} id="new" />);
+    const date = await screen.findByLabelText<HTMLInputElement>(a.fields.date);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    const before = fake.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: a.voucher.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    expect(fake.calls.length).toBe(before);
+    fireEvent.change(date, { target: { value: '07/11/2026' } });
+    expect(date.getAttribute('aria-invalid')).toBeNull();
   });
 });

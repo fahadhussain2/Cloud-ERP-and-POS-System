@@ -22,7 +22,7 @@ import type { Api } from '../api';
 import { qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, takeCarried } from '../router';
-import { Button, buttonClass, notify, Select, TextInput, useOneAtATime } from '../ui';
+import { Button, buttonClass, DateInput, notify, Select, TextInput, useOneAtATime } from '../ui';
 import { LineBox } from '../purchasing/lineFields';
 import { dateProblem, inventoryRefusal, locationName, problemText, useInventoryLookups } from './data';
 import { StatusOf } from './TransferScreen';
@@ -351,13 +351,12 @@ function AdjustmentForm({
               ...lookups.locations.map((l) => ({ value: l.id, label: l.name })),
             ]}
           />
-          <TextInput
+          <DateInput
             label={t('inventory.fields.adjustedOn')}
-            type="date"
             error={locked}
             max={lookups.today}
             value={h.adjustedOn}
-            onChange={(e) => set('adjustedOn', e.target.value)}
+            onChange={(v) => set('adjustedOn', v)}
           />
           <Select
             label={t('inventory.fields.reason')}

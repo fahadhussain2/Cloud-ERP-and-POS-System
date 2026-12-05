@@ -32,6 +32,7 @@ import {
   Button,
   buttonClass,
   ConfirmDialog,
+  DateInput,
   ListPicker,
   notify,
   Select,
@@ -447,13 +448,12 @@ function ReturnForm({
               label: l.name,
             }))}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.returnedOn')}
-            type="date"
             error={locked}
             max={lookups.today}
             value={h.returnedOn}
-            onChange={(e) => set('returnedOn', e.target.value)}
+            onChange={(v) => set('returnedOn', v)}
           />
           <Select
             label={t('purchasing.fields.reason')}
