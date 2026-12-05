@@ -194,7 +194,6 @@ describe('SearchBox near the bottom of the window', () => {
     });
     show(
       <SearchBox
-        floating="page"
         label="Item of line 4"
         listLabel="Items found"
         text="a"
@@ -229,6 +228,71 @@ describe('SearchBox near the bottom of the window', () => {
     const list = listAt(200);
     expect(list.style.top).toBe(`${200 + 36 + 4}px`);
     expect(list.style.maxHeight).toBe('256px');
+  });
+});
+
+// Bug (owner, 2026-12-05, W2-29): a list drawn inside its box's container was cut off by a dialog's scrolling middle, a
+// table or a panel that hides what overflows. Every list is drawn outside it now, by itself: over the dialog in a
+// dialog (still clickable), over the page elsewhere.
+describe('a SearchBox list is never cut off by its container (W2-29)', () => {
+  function Picker({ onPick }: { onPick: (hit: string) => void }) {
+    const [text, setText] = useState('');
+    return (
+      <SearchBox
+        label="Account"
+        listLabel="Accounts found"
+        text={text}
+        onText={setText}
+        hits={text ? ['6210 Utilities', '6300 Rent'] : []}
+        hitKey={(h) => h}
+        onPick={onPick}
+        onEscape={() => setText('')}
+      >
+        {(h) => h}
+      </SearchBox>
+    );
+  }
+
+  it('in a dialog, hangs from the dialog, outside its scrolling middle; a click picks and the dialog stays open', () => {
+    const onPick = vi.fn();
+    show(
+      <FormDialog
+        open
+        onOpenChange={() => undefined}
+        title="New category"
+        actionLabel="Save"
+        busy={false}
+        onSubmit={() => undefined}
+      >
+        <TextInput label="Code" />
+        <Picker onPick={onPick} />
+      </FormDialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Account' }), { target: { value: '6' } });
+    const list = screen.getByRole('listbox', { name: 'Accounts found' });
+    expect(list.parentElement).toBe(dialog);
+    expect(list.closest('[data-slot="dialog-body"]')).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: '6300 Rent' }));
+    expect(onPick).toHaveBeenCalledWith('6300 Rent');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+  });
+
+  it('in a table or a panel that hides what overflows, is drawn over the page; a click picks', () => {
+    const onPick = vi.fn();
+    show(
+      <div className="overflow-hidden">
+        <div data-slot="table-container" className="overflow-x-auto">
+          <Picker onPick={onPick} />
+        </div>
+      </div>,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Account' }), { target: { value: '6' } });
+    const list = screen.getByRole('listbox', { name: 'Accounts found' });
+    expect(list.parentElement).toBe(document.body);
+    expect(list.style.position).toBe('fixed');
+    fireEvent.click(screen.getByRole('option', { name: '6210 Utilities' }));
+    expect(onPick).toHaveBeenCalledWith('6210 Utilities');
   });
 });
 

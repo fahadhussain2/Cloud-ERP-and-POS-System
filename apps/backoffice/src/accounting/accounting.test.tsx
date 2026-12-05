@@ -661,3 +661,19 @@ describe('a message after each save (W2-26, D-138)', () => {
     expect(document.querySelector('[data-toaster] [role="status"]')).toBeNull();
   });
 });
+
+// Bug (owner's screenshot, 2026-12-05, W2-29): a line's Account list in New journal voucher was cut off by the lines'
+// table, three accounts showing. It is drawn over the page now, outside the table.
+describe("a journal voucher line's lists (W2-29)", () => {
+  it('the Account list is drawn over the page, not inside the lines’ table, and picks with a click', async () => {
+    show(<VoucherScreen api={fakeApi(lookups()).api} id="new" />);
+    const account = await screen.findByRole('combobox', { name: 'Account, line 1' });
+    fireEvent.change(account, { target: { value: '1' } });
+    const list = screen.getByRole('listbox');
+    expect(list.closest('[data-slot="table-container"]')).toBeNull();
+    expect(list.parentElement).toBe(document.body);
+    fireEvent.click(within(list).getByRole('option', { name: /1200/ }));
+    expect((account as HTMLInputElement).value).toMatch(/^1200 · /);
+    expect(screen.getByRole('combobox', { name: 'Customer or supplier, line 1' })).toBeTruthy();
+  });
+});
