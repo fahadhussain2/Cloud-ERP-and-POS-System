@@ -18,7 +18,7 @@ import type { DiagnosticsRow } from '@erp/contracts';
 
 import type { Api } from '../api';
 import { ConfirmDialog } from '../staff/dialogs';
-import { Button, IconButton, notify, Select, TextInput } from '../ui';
+import { Button, IconButton, notify, Select, TextInput, useDates } from '../ui';
 
 interface Branch {
   id: string;
@@ -74,7 +74,8 @@ export function healthTones(h: DeviceHealth, nowMs: number) {
  * on the back office's own controls in W2-15 (D-127): icon row actions, results and refusals as toasts.
  */
 export function CountersScreen({ api }: { api: Api }) {
-  const { t, i18n } = useTranslation();
+  const { dateTime } = useDates();
+  const { t } = useTranslation();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [branchId, setBranchId] = useState('');
@@ -109,8 +110,7 @@ export function CountersScreen({ api }: { api: Api }) {
     };
   }, [fetchLists, show]);
 
-  const time = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  const time = (iso: string) => dateTime(iso);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();

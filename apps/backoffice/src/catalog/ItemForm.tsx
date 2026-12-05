@@ -826,7 +826,6 @@ function ItemForm({
                           <ListPicker
                             hideLabel
                             label={t('catalog.form.makeOf', { n: n + 1 })}
-                            floating="page"
                             options={lookups.makes}
                             value={v.makeId}
                             error={wrong(`vehicles.${n}`)}

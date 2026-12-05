@@ -29,7 +29,7 @@ import {
   useReport,
 } from '../reports/frame/ReportFrame';
 import { href } from '../router';
-import { Button, Checkbox, FormDialog, IconButton, notify, TextInput } from '../ui';
+import { Button, Checkbox, DateInput, FormDialog, IconButton, notify, TextInput } from '../ui';
 import { accountingRefusal, AccountSelect, useAccountingLookups } from './data';
 
 // The chart with each account's balance at a date, an account's ledger with its running balance (part of ACC-07, owner
@@ -82,11 +82,10 @@ export function AccountsScreen({ api }: { api: Api }) {
     <>
       <PageHeader title={t('accounting.accounts.title')} help={t('accounting.accounts.help')} />
       <Panel className="flex flex-wrap items-end gap-3 p-3.5">
-        <TextInput
+        <DateInput
           label={t('accounting.accounts.at')}
-          type="date"
           value={at || lookups.today}
-          onChange={(e) => setAt(e.target.value)}
+          onChange={(v) => setAt(v)}
           wrapperClassName="w-48"
         />
       </Panel>

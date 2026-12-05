@@ -430,35 +430,36 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141). The date box itself refuses a later day, says so, and keeps the business date.
+  const noLater = (input: HTMLInputElement) => {
+    const was = input.value;
+    fireEvent.change(input, { target: { value: '20/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(was);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 19/11/2026.',
+    );
+  };
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe(TODAY);
-    expect(input.max).toBe(TODAY);
+    expect(input.value).toBe('19/11/2026');
+    noLater(input);
   };
   const ahead = "The date can't be after 2026-11-19, the shop's business date.";
 
-  it('a new transfer is moved on it; a later date greys out Post and says why', async () => {
+  it('a new transfer is moved on it, and no later', async () => {
     show(<TransferScreen api={fakeApi(lookups()).api} id="new" />);
     onToday(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.movedOn));
     cleanup();
     show(<TransferScreen api={fakeApi(lookups()).api} id="t1" />);
-    fireEvent.change(await screen.findByLabelText(en.inventory.fields.movedOn), {
-      target: { value: '2026-11-20' },
-    });
-    expect(screen.getByText(ahead)).toBeDefined();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.post }).disabled).toBe(true);
+    noLater(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.movedOn));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.post }).disabled).toBe(false);
   });
 
   it('a transfer on the way is received on it, and not on a later date', async () => {
     const sent = { ...TRANSFER, transfer: { ...TRANSFER.transfer, status: 'in_transit' as const } };
     const f = fakeApi(lookups(), { 'GET /api/inventory/transfers/t1': { status: 200, body: sent } });
     show(<TransferScreen api={f.api} id="t1" />);
-    const received = await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn);
-    onToday(received);
-    fireEvent.change(received, { target: { value: '2026-11-20' } });
-    expect(screen.getByText(ahead)).toBeDefined();
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.transfers.receive }).disabled,
-    ).toBe(true);
+    onToday(await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn));
   });
 
   it('a new adjustment is dated on it, and says why when Post is refused for a later date', async () => {
@@ -609,5 +610,51 @@ describe('a message after each save (W2-26, D-138)', () => {
     fireEvent.change(await screen.findByLabelText('Received of line 1'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: en.inventory.transfers.receive }));
     await toast('TR000003 received.');
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and neither Save draft nor Post sends anything; the cursor goes to the date.
+describe('a stock document with its date emptied (W2-29)', () => {
+  const emptyAndTry = async (label: string, button: string, f: ReturnType<typeof fakeApi>) => {
+    const date = await screen.findByLabelText<HTMLInputElement>(label);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  };
+
+  it('a transfer: Save draft, Post, and Receive', async () => {
+    let f = fakeApi(lookups());
+    show(<TransferScreen api={f.api} id="t1" />);
+    await emptyAndTry(en.inventory.fields.movedOn, en.inventory.saveDraft, f);
+    fireEvent.click(screen.getByRole('button', { name: en.inventory.post }));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+    cleanup();
+    const sent = { ...TRANSFER, transfer: { ...TRANSFER.transfer, status: 'in_transit' as const } };
+    f = fakeApi(lookups(), { 'GET /api/inventory/transfers/t1': { status: 200, body: sent } });
+    show(<TransferScreen api={f.api} id="t1" />);
+    // Receive, like Post here, is greyed while its date can't be used, and the date says why (owner's review of W1-19).
+    const received = await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn);
+    fireEvent.change(received, { target: { value: '' } });
+    fireEvent.blur(received);
+    expect(received.value).toBe('');
+    expect(document.getElementById(received.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.transfers.receive }).disabled,
+    ).toBe(true);
+  });
+
+  it('an adjustment: Save draft', async () => {
+    const f = fakeApi(lookups());
+    show(<AdjustmentScreen api={f.api} id="a1" />);
+    await emptyAndTry(en.inventory.fields.adjustedOn, en.inventory.saveDraft, f);
   });
 });

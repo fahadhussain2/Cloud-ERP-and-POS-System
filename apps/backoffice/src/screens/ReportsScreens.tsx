@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, notify } from '../ui';
+import { Button, notify, useDates } from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from '../reports/frame/filters';
 import {
   ChoiceFilter,
@@ -65,7 +65,8 @@ const outOf = (s: Session) =>
   s.cashOuts.void_cash;
 
 export function DayReconciliationScreen({ api }: { api: Api }) {
-  const { t, i18n } = useTranslation();
+  const { dateTime } = useDates();
+  const { t } = useTranslation();
   const [branches, setBranches] = useState<Branch[]>([]);
   // The branch and the date are in the address; the date isn't remembered, so the report opens on the business day
   // before the shop's (D-117) again.
@@ -99,12 +100,7 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
     setVersion((v) => v + 1);
   };
 
-  const time = (iso: string | null) =>
-    iso === null
-      ? t('reports.never')
-      : new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(
-          new Date(iso),
-        );
+  const time = (iso: string | null) => (iso === null ? t('reports.never') : dateTime(iso));
   const m = report?.money;
   const money = (minor: number) => (m ? formatMoney(minor, m) : '');
   const branchName = branches.find((b) => b.id === branchId)?.name ?? '';

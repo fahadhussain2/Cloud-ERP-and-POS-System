@@ -24,6 +24,7 @@ import {
   Button,
   buttonClass,
   ConfirmDialog,
+  DateInput,
   IconButton,
   ListPicker,
   notify,
@@ -353,6 +354,7 @@ function ReceiptForm({
   // A date after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: the date says why,
   // and Post marks it. Save draft still works.
   const locked = dateProblem(t, h.receivedOn, lookups);
+  const receivedOnId = useId();
   const check = checkReceipt({
     supplierId: h.supplierId || null,
     billNo: h.billNo,
@@ -502,6 +504,11 @@ function ReceiptForm({
 
   /** Saves the draft; returns its id and row version, or null after showing why not. */
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.receivedOn) {
+      document.getElementById(receivedOnId)?.focus();
+      return null;
+    }
     // A box that can't be read, or an amount over the limit, can't be kept: only those are marked (W2-17).
     const bad = unsaveable();
     if (bad.length > 0) {
@@ -677,21 +684,20 @@ function ReceiptForm({
               setBillCheck(null);
             }}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.billDate')}
-            type="date"
             value={h.billDate}
             error={headProblem('billDate')}
             onBlur={problems.touch('billDate')}
-            onChange={(e) => set('billDate', e.target.value)}
+            onChange={(v) => set('billDate', v)}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.receivedOn')}
-            type="date"
+            id={receivedOnId}
             error={locked}
             max={lookups.today}
             value={h.receivedOn}
-            onChange={(e) => set('receivedOn', e.target.value)}
+            onChange={(v) => set('receivedOn', v)}
           />
           <Select
             label={t('purchasing.fields.location')}

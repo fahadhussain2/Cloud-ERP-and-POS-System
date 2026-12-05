@@ -114,3 +114,6 @@ export async function signInAsOwner(page: Page): Promise<void> {
   await page.getByRole('button', { name: bo.login.submit }).click();
   await expect(nav).toBeVisible();
 }
+
+/** A stored date (2026-12-05) as the back office's date box takes it, day first: 05/12/2026 (W2-29, D-141). */
+export const dayFirst = (iso: string): string => iso.split('-').reverse().join('/');

@@ -103,6 +103,8 @@ export function dateProblem(
   lookups: Pick<PurchasingLookups, 'today' | 'lockDate'>,
 ): string | null {
   const problem = checkDocumentDate(date, lookups.today, lookups.lockDate);
+  // An emptied date stays empty and is asked for, never filled in by itself (W2-29, D-141).
+  if (problem === 'date_required') return t('app.date.required');
   if (problem === 'date_in_future') return t('purchasing.errors.date_in_future', { today: lookups.today });
   if (problem === 'date_locked') return t('purchasing.errors.date_locked', { date: lookups.lockDate });
   return null;

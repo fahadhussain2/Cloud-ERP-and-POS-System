@@ -144,7 +144,7 @@ describe('the day reconciliation', () => {
     const f = fakeApi();
     wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Provisional')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(en.reports.day.date), { target: { value: '2026-11-02' } });
+    fireEvent.change(screen.getByLabelText(en.reports.day.date), { target: { value: '02/11/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({ branchId: 'b1', date: '2026-11-02' });
     await waitFor(() =>
       expect(f.calls).toContain('GET /api/reports/day-reconciliation?branchId=b1&date=2026-11-02'),

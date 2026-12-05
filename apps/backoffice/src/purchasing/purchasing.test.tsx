@@ -252,7 +252,7 @@ describe('a goods receipt', () => {
       false,
     );
     fireEvent.change(screen.getByLabelText(en.purchasing.fields.receivedOn), {
-      target: { value: '2026-11-07' },
+      target: { value: '07/11/2026' },
     });
     expect(screen.queryByText('The books are locked up to 2026-11-06. Pick a later date.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
@@ -670,9 +670,19 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141). The date box itself refuses a later day, says so, and keeps the business date.
+  const noLater = (input: HTMLInputElement) => {
+    const was = input.value;
+    fireEvent.change(input, { target: { value: '20/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(was);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 19/11/2026.',
+    );
+  };
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe(TODAY);
-    expect(input.max).toBe(TODAY);
+    expect(input.value).toBe('19/11/2026');
+    noLater(input);
   };
   const ahead = "The date can't be after 2026-11-19, the shop's business date.";
 
@@ -681,22 +691,15 @@ describe("the shop's business date (W2-05)", () => {
     onToday(await screen.findByLabelText<HTMLInputElement>(en.purchasing.fields.receivedOn));
     // The bill date is the supplier's paper: the same default, no limit (owner answer 3).
     const bill = screen.getByLabelText<HTMLInputElement>(en.purchasing.fields.billDate);
-    expect(bill.value).toBe(TODAY);
-    expect(bill.max).toBe('');
+    expect(bill.value).toBe('19/11/2026');
+    fireEvent.change(bill, { target: { value: '25/11/2026' } });
+    fireEvent.blur(bill);
+    expect(bill.value).toBe('25/11/2026');
   });
 
-  it('says why and posts nothing when Received on is after it', async () => {
-    const f = fakeApi(lookups());
-    show(<ReceiptScreen api={f.api} id="r1" />);
-    fireEvent.change(await screen.findByLabelText(en.purchasing.fields.billTotal), {
-      target: { value: '13401' },
-    });
-    fireEvent.change(screen.getByLabelText(en.purchasing.fields.receivedOn), {
-      target: { value: '2026-11-20' },
-    });
-    expect(screen.getByText(ahead)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
-    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  it('a draft’s Received on takes no day after it', async () => {
+    show(<ReceiptScreen api={fakeApi(lookups()).api} id="r1" />);
+    noLater(await screen.findByLabelText<HTMLInputElement>(en.purchasing.fields.receivedOn));
   });
 
   it('says why when Post is refused for a date after it', async () => {
@@ -719,17 +722,11 @@ describe("the shop's business date (W2-05)", () => {
     onToday(await screen.findByLabelText<HTMLInputElement>(en.purchasing.fields.returnedOn));
   });
 
-  it('a supplier payment is paid on it, and not sent when dated later', async () => {
+  it('a supplier payment is paid on it, and no later', async () => {
     const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }));
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
-    const date = await screen.findByLabelText<HTMLInputElement>(en.purchasing.pay.date);
-    onToday(date);
-    fireEvent.change(screen.getByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
-    fireEvent.change(date, { target: { value: '2026-11-20' } });
-    fireEvent.click(screen.getByRole('button', { name: en.purchasing.pay.confirm }));
-    expect((await screen.findAllByText(ahead)).length).toBeGreaterThan(0);
-    expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
+    onToday(await screen.findByLabelText<HTMLInputElement>(en.purchasing.pay.date));
   });
 });
 
@@ -1057,5 +1054,44 @@ describe('a message after posting (W2-26, D-138)', () => {
     show(<ReturnScreen api={f.api} id="p1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.post }));
     await toast('PR000001 is posted.');
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and Save draft, Post or Pay sends nothing; the cursor goes to the date.
+describe('a purchasing document with its date emptied (W2-29)', () => {
+  const emptyAndTry = async (label: string, button: string, f: ReturnType<typeof fakeApi>) => {
+    const date = await screen.findByLabelText<HTMLInputElement>(label);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  };
+
+  it('a goods receipt: Save draft and Post', async () => {
+    const f = fakeApi(lookups());
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    await emptyAndTry(en.purchasing.fields.receivedOn, en.purchasing.saveDraft, f);
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  });
+
+  it('a purchase return: Save draft', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/purchasing/returns/p1': { status: 200, body: RETURN_DRAFT } });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    await emptyAndTry(en.purchasing.fields.returnedOn, en.purchasing.saveDraft, f);
+  });
+
+  it('a supplier payment', async () => {
+    const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }));
+    show(<SupplierScreen api={f.api} id="s1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
+    fireEvent.change(await screen.findByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
+    await emptyAndTry(en.purchasing.pay.date, en.purchasing.pay.confirm, f);
   });
 });

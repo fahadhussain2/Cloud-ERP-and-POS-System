@@ -1,5 +1,5 @@
 import type { AccountBalanceRow, AccountingLookups } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -143,5 +143,41 @@ describe('the expense categories say so after each save (W2-26, D-138)', () => {
     fireEvent.change(within(dialog).getByLabelText(a.accounts.name), { target: { value: 'Electricity' } });
     fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
     await toast('Electricity saved.');
+  });
+});
+
+// Bug (owner, 2026-12-05, W2-29): the Account list in New expense category was drawn inside the dialog's scrolling
+// middle, under its last field, and was cut off. It hangs from the dialog itself now: over it, still clickable.
+describe('the Account list in New expense category (W2-29)', () => {
+  it('is drawn over the dialog, not inside its scrolling middle, and picks with a click', async () => {
+    show(<ExpenseCategoriesScreen api={fakeApi()} />);
+    fireEvent.click(await screen.findByRole('button', { name: a.categories.new }));
+    const dialog = await screen.findByRole('dialog');
+    const account = within(dialog).getByRole('combobox', { name: a.fields.account });
+    fireEvent.change(account, { target: { value: '62' } });
+    const list = screen.getByRole('listbox');
+    expect(list.closest('[data-slot="dialog-body"]')).toBeNull();
+    expect(list.parentElement).toBe(dialog);
+    fireEvent.click(within(list).getByRole('option', { name: /6210/ }));
+    expect((account as HTMLInputElement).value).toBe('6210 · Utilities');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): a screen that only shows takes an emptied date as today. Balances at, emptied, shows
+// today's balances and today's date again, day first.
+describe('Balances at, emptied (W2-29)', () => {
+  it('shows today', async () => {
+    const asked: string[] = [];
+    const api = fakeApi();
+    show(<AccountsScreen api={(method, path, body) => (asked.push(path), api(method, path, body))} />);
+    const at = await screen.findByLabelText<HTMLInputElement>(a.accounts.at);
+    expect(at.value).toBe('04/12/2026');
+    fireEvent.change(at, { target: { value: '30/11/2026' } });
+    await waitFor(() => expect(asked).toContain('/api/accounting/accounts?at=2026-11-30'));
+    fireEvent.change(at, { target: { value: '' } });
+    fireEvent.blur(at);
+    expect(at.value).toBe('04/12/2026');
+    await waitFor(() => expect(asked.at(-1)).toBe('/api/accounting/accounts'));
   });
 });

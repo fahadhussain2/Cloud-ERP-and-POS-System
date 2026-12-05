@@ -30,6 +30,10 @@ export const MeResponse = z.object({
   mustChangePassword: z.boolean(),
   /** The shop's name (W1-25), for the reports' print header (W2-01). */
   shopName: z.string(),
+  /** How the shop writes dates and times (W2-29, D-141): its locale (en-PK) and time zone (Asia/Karachi), never the
+   * browser's, so a date reads day first whatever language the browser is in. */
+  locale: z.string(),
+  timeZone: z.string(),
   /** The person's theme, System until chosen (W2-07, D-120). */
   theme: Theme,
 });

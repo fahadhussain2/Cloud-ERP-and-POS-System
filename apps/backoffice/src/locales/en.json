@@ -13,7 +13,17 @@
     "close": "Close",
     "notifications": "Notifications",
     "noOptions": "Nothing to choose",
-    "searchCodeName": "Type a code or name"
+    "searchCodeName": "Type a code or name",
+    "date": {
+      "placeholder": "DD/MM/YYYY",
+      "required": "Enter the date.",
+      "wrong": "Enter the date as DD/MM/YYYY.",
+      "tooEarly": "Not before {{date}}.",
+      "tooLate": "Not after {{date}}.",
+      "calendar": "Open the calendar",
+      "previous": "Previous month",
+      "next": "Next month"
+    }
   },
   "login": {
     "title": "Sign in",

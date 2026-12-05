@@ -398,6 +398,14 @@ describe('a posted document', () => {
     expect(await screen.findByText('Journal J000004')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: a.document.reverse }));
     const dialog = await screen.findByRole('dialog');
+    // Emptied, the date stays empty and the reversal waits for it (W2-29, D-141).
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.path === '/api/accounting/reverse')).toBe(false);
+    fireEvent.change(date, { target: { value: '08/11/2026' } });
     fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/api/accounting/reverse')?.body).toEqual({
@@ -489,9 +497,15 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141); a later day is refused and the box keeps the business date.
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe('2026-11-08');
-    expect(input.max).toBe('2026-11-08');
+    expect(input.value).toBe('08/11/2026');
+    fireEvent.change(input, { target: { value: '09/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('08/11/2026');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 08/11/2026.',
+    );
   };
 
   it('a receipt, an expense and a transfer are dated on it, and no later', async () => {
@@ -659,5 +673,75 @@ describe('a message after each save (W2-26, D-138)', () => {
     fireEvent.click(await screen.findByRole('button', { name: a.voucher.save }));
     await screen.findByRole('alert');
     expect(document.querySelector('[data-toaster] [role="status"]')).toBeNull();
+  });
+});
+
+// Bug (owner's screenshot, 2026-12-05, W2-29): a line's Account list in New journal voucher was cut off by the lines'
+// table, three accounts showing. It is drawn over the page now, outside the table.
+describe("a journal voucher line's lists (W2-29)", () => {
+  it('the Account list is drawn over the page, not inside the lines’ table, and picks with a click', async () => {
+    show(<VoucherScreen api={fakeApi(lookups()).api} id="new" />);
+    const account = await screen.findByRole('combobox', { name: 'Account, line 1' });
+    fireEvent.change(account, { target: { value: '1' } });
+    const list = screen.getByRole('listbox');
+    expect(list.closest('[data-slot="table-container"]')).toBeNull();
+    expect(list.parentElement).toBe(document.body);
+    fireEvent.click(within(list).getByRole('option', { name: /1200/ }));
+    expect((account as HTMLInputElement).value).toMatch(/^1200 · /);
+    expect(screen.getByRole('combobox', { name: 'Customer or supplier, line 1' })).toBeTruthy();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): an emptied date is never filled in again by itself. The voucher put today's date
+// back; now its Date stays empty, says so, and neither Save nor Post goes to the server until it is given.
+describe("a journal voucher's emptied date (W2-29)", () => {
+  it('stays empty, says Enter the date, and Save and Post are refused with focus on it', async () => {
+    const fake = fakeApi(lookups());
+    show(<VoucherScreen api={fake.api} id="new" />);
+    const date = await screen.findByLabelText<HTMLInputElement>(a.fields.date);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    const before = fake.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: a.voucher.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    expect(fake.calls.length).toBe(before);
+    fireEvent.change(date, { target: { value: '07/11/2026' } });
+    expect(date.getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and Save is refused with focus on it.
+function emptied(date: HTMLInputElement) {
+  fireEvent.change(date, { target: { value: '' } });
+  fireEvent.blur(date);
+  expect(date.value).toBe('');
+}
+function asksForDate(date: HTMLInputElement) {
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+    en.app.date.required,
+  );
+}
+
+describe('a money form with its date emptied (W2-29)', () => {
+  it('is not sent, and the date says why', async () => {
+    const { api, calls } = fakeApi(lookups());
+    show(<MoneyListScreen api={api} list="expense" />);
+    expect(await screen.findByText('EX000001')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: a.lists.new.expense }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(a.fields.amount), { target: { value: '1,000' } });
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 });

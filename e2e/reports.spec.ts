@@ -3,7 +3,7 @@ import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { menu, report } from './backoffice';
+import { dayFirst, menu, report } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, MANAGER, OWNER, OWNER_PASSWORD, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -66,8 +66,8 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
 
   // The sales register on the bill's day lists it.
   await report(page, bo.nav.salesRegister);
-  await page.getByLabel(r.frame.from).fill(bill!.day);
-  await page.getByLabel(r.frame.to).fill(bill!.day);
+  await page.getByLabel(r.frame.from).fill(dayFirst(bill!.day));
+  await page.getByLabel(r.frame.to).fill(dayFirst(bill!.day));
   await expect(page.getByRole('table', { name: r.register.list })).toContainText(bill!.number);
 
   // Its number opens the bill's details (W2-10, D-125): its lines as stored, Print, and the way to its trace.
@@ -93,8 +93,8 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
 
   // Sales → Bills on the bill's day lists it; its row opens it, and the page goes back to Bills (W2-11, D-126).
   await menu(page, bo.nav.bills);
-  await page.getByLabel(r.frame.from, { exact: true }).fill(bill!.day);
-  await page.getByLabel(r.frame.to, { exact: true }).fill(bill!.day);
+  await page.getByLabel(r.frame.from, { exact: true }).fill(dayFirst(bill!.day));
+  await page.getByLabel(r.frame.to, { exact: true }).fill(dayFirst(bill!.day));
   await page.getByRole('table', { name: bo.nav.bills }).getByRole('link', { name: bill!.number }).click();
   await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
   await page
@@ -122,8 +122,8 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
     [bill!.id],
   );
   await report(page, bo.nav.exceptions);
-  await page.getByLabel(r.frame.from).fill(bill!.day);
-  await page.getByLabel(r.frame.to).fill(bill!.day);
+  await page.getByLabel(r.frame.from).fill(dayFirst(bill!.day));
+  await page.getByLabel(r.frame.to).fill(dayFirst(bill!.day));
   const row = page.getByRole('row', { name: new RegExp(r.exc.kinds.clock_skew) });
   await row.getByRole('button', { name: r.exc.review }).click();
   await page.getByRole('dialog').getByLabel(r.exc.note).fill('PC clock fixed');

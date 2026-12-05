@@ -86,8 +86,9 @@ export function FormDialog({
       <DialogContent
         showCloseButton={false}
         {...(description ? {} : { 'aria-describedby': undefined })}
+        // Nothing hidden at its edge: a picker's list hangs from the dialog and may reach past it (W2-29).
         className={cn(
-          'flex max-h-[min(90dvh,860px)] max-w-[calc(100%-24px)] flex-col gap-0 overflow-hidden rounded-xl border-line bg-surface p-0',
+          'flex max-h-[min(90dvh,860px)] max-w-[calc(100%-24px)] flex-col gap-0 rounded-xl border-line bg-surface p-0',
           WIDTH[size],
         )}
         onOpenAutoFocus={() => {
@@ -118,7 +119,7 @@ export function FormDialog({
           >
             {children}
           </div>
-          <DialogFooter className="flex-row justify-end gap-2 border-t border-line bg-surface px-6 py-3.5">
+          <DialogFooter className="flex-row justify-end gap-2 rounded-b-xl border-t border-line bg-surface px-6 py-3.5">
             <DialogClose asChild>
               <Button type="button" variant="outline" icon={X} aria-keyshortcuts="Escape">
                 {cancelLabel ?? t('app.cancel')}

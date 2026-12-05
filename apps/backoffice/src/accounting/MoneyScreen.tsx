@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
 import { href } from '../router';
-import { Button, FIELD_LABEL, FormDialog, notify, Select, TextInput } from '../ui';
+import { Button, DateInput, FIELD_LABEL, FormDialog, notify, Select, TextInput, useDates } from '../ui';
 import {
   accountingRefusal,
   LineEffectHint,
@@ -112,6 +112,8 @@ export function MoneyDialog({
     const fee = charges.trim() === '' ? 0 : moneyValue(charges, lookups.money.minorUnits);
     if (typeof fee !== 'number' || fee < 0) wrong.charges = t('accounting.problems.charges_invalid');
     if (kind === 'receipt' && !customer) wrong.customer = t('accounting.problems.customer_required');
+    // An emptied date is asked for, not sent (W2-29, D-141).
+    if (!date) wrong.date = t('app.date.required');
     setProblems(wrong);
     if (Object.keys(wrong).length > 0 || typeof value !== 'number' || typeof fee !== 'number') return;
     const common = {
@@ -232,14 +234,13 @@ export function MoneyDialog({
             clear('amount');
           }}
         />
-        <TextInput
+        <DateInput
           label={t('accounting.fields.date')}
           error={problems.date}
-          type="date"
           value={date}
           max={lookups.today}
-          onChange={(e) => {
-            setDate(e.target.value);
+          onChange={(v) => {
+            setDate(v);
             setDuplicate(false);
             clear('date');
           }}
@@ -279,6 +280,7 @@ export function MoneyDialog({
   );
 }
 export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: string }) {
+  const dates = useDates();
   const { t } = useTranslation();
   const lookups = useAccountingLookups(api);
   const [version, setVersion] = useState(0);
@@ -326,10 +328,7 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
         {doc.desk ? (
           <>
             <Fact label={t('accounting.document.recordedAt')} value={deskWho(t, doc.desk)} />
-            <Fact
-              label={t('accounting.document.atDesk')}
-              value={new Date(doc.desk.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-            />
+            <Fact label={t('accounting.document.atDesk')} value={dates.dateTime(doc.desk.at)} />
             {doc.desk.from && <Fact label={t('accounting.fields.from')} value={doc.desk.from} />}
             {doc.desk.to && <Fact label={t('accounting.fields.to')} value={doc.desk.to} />}
           </>
@@ -469,6 +468,8 @@ function ReverseDialog({
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
+    // An emptied date is asked for, not sent (W2-29, D-141).
+    if (!date) return setError(t('app.date.required'));
     setBusy(true);
     const r = await api('POST', '/api/accounting/reverse', { type: doc.type, id: doc.id, date });
     setBusy(false);
@@ -497,15 +498,14 @@ function ReverseDialog({
       errors={{ date: error }}
       onSubmit={() => void submit()}
     >
-      <TextInput
+      <DateInput
         label={t('accounting.fields.date')}
         error={error}
-        type="date"
         value={date}
         min={doc.date}
         max={lookups.today}
-        onChange={(e) => {
-          setDate(e.target.value);
+        onChange={(v) => {
+          setDate(v);
           setError(undefined);
         }}
       />
