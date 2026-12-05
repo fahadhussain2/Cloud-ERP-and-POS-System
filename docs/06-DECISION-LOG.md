@@ -1471,3 +1471,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
 - **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall), §11 (keys) and §13 (printing). [Plan](modules/pos/plans/W2-28-pick-list.md).
 - **As built (W2-28):** local schema 16 adds `held_bills.pick_list_printed_at`; `print/PickListPrint.tsx` prints the list; the rack comes from the item's `bin_location` through `billItem` when it prints. `Alt+K` and its hint live in the recall list only: the counter's key bar doesn't change.
+
+### D-141 Back-office dates read day first: the shop's locale, and our own DD/MM/YYYY date box (2026-12-05)
+- **Context:** the owner (2026-12-05, #274). Back-office dates showed month first (*12/5/2026*) wherever they followed the browser's language, and the 12 date fields are the browser's own date box, which shows *mm/dd/yyyy* when Chrome is in English (US). *05-Dec-2026* is fine; only month-first dates must go.
+- **Decision:**
+  - **Every date and time the back office shows is formatted in the shop's locale and time zone** (*05-Dec-2026*, *05-Dec-2026, 2:35 pm*), as the POS prints them (rule 10), never in the browser's language.
+  - **Date fields are our own box, DD/MM/YYYY** (`ui/DateInput.tsx`), typed day first or picked from a month, not `<input type="date">`. What is stored and sent stays `YYYY-MM-DD`.
+  - **An emptied date (owner, 2026-12-05):** on a screen that saves, it stays empty and Save asks for it; a document's date is never filled in silently. On a screen that only shows, empty means today. Only the journal voucher changes (it put today's date back).
+  - Times stay 12-hour; chart months, stored dates in tables and CSV files don't change.
+- **Alternatives:**
+  - set Chrome's language to English (United Kingdom) on each PC: no code, but every new PC or phone must be set up again, or it shows mm/dd/yyyy (owner chose the box, 2026-12-05);
+  - a date-picker library: a new dependency for one control; the back office writes its own controls (D-127).
+- **Trade-off:** a date box and its month to keep, in place of the browser's.
+- **Status:** Proposed. Amends D-127 (the back office's own controls). [Plan](modules/platform/plans/W2-29-dates-and-dialog-picker.md).
