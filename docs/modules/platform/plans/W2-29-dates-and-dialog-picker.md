@@ -165,6 +165,15 @@ No new library: the box and its month are written here, as the other back-office
 - The POS, CSV files and dates in tables (owner, 2026-12-05: only month-first dates change).
 - A language or locale choice per user: the shop's locale is used throughout.
 
+## As built
+
+- **Part 1, the lists:** `ui/floating.ts` (`useFloating`) places a pop-up from its box, in a dialog over the dialog, elsewhere over the page, and is shared by `SearchBox` and the date box's month. `SearchBox` lost its `floating` choice and its callers dropped it. `FormDialog` no longer hides what reaches past its edge (its footer keeps the round corners).
+- **Part 2, shown dates:** `ui/dates.tsx` (a `.tsx`, since it holds `ShopDatesProvider`) with `formatDate`, `formatDateTime`, `formatTime` and `useDates()`. The shop's locale and time zone come from **`/api/auth/me`**, which now carries `locale` and `timeZone` (the sign-in answer too); until it answers, Delux's (`en-PK`, Asia/Karachi). The 10 places use it.
+- **Part 3, the date box:** `ui/DateInput.tsx` (`DateBox`, `DateInput`, `parseDay`, `showDay`) in the 12 fields. A day outside *min*/*max* is refused by the box itself (*Not after 19/11/2026.*), which keeps the last good date, so a later day no longer reaches the screens' own *can't be after* check; that message now comes only from the server.
+- **The emptied-date rule:** "only the journal voucher changes" was wrong. The tests written first showed that money in/out, a reversal, a stock transfer and adjustment, a goods receipt, a purchase return and a supplier payment showed nothing under an emptied date, and some sent it to the server. All now say *Enter the date.* under the box (`app.date.required`); Save draft, Save, Post and Pay send nothing and put the cursor on it. On the stock screens, Post and Receive stay greyed with that reason, as they already were for a date that can't post (owner's review of W1-19). The voucher starts on the business date and no longer puts it back.
+- **Not changed:** messages that name a stored date (*The books are locked up to 2026-11-06*, *can't be after 2026-11-19*) still write it year first, as before; it is not month first (out of scope, owner 2026-12-05).
+- **Tests:** `ui/floating` via `ui.test.tsx`, `ui/dates.test.tsx`, `ui/DateInput.test.tsx` (11), the emptied date on every saving screen, *Balances at* emptied shows today; the unit tests and the `ledger`, `reports` and `till` flows type DD/MM/YYYY (`dayFirst`).
+
 ## Decision
 
 [D-141](../../../06-DECISION-LOG.md).
