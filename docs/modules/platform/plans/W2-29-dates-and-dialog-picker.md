@@ -81,7 +81,7 @@ Dates kept as stored (*2026-12-05*, year first) in tables and CSV files aren't m
 **Typing:**
 - It shows **DD/MM/YYYY** (*05/12/2026*), with *DD/MM/YYYY* as its placeholder.
 - It takes the date typed **day first**: *05/12/2026*, *5/12/2026*, *5-12-2026*, *5.12.26*, *05122026*. A two-digit year is 20xx. It shows the date as *05/12/2026* when you leave the box.
-- A date that doesn't exist (*31/02/2026*) or is outside *min*/*max* says so under the box, *Enter the date as DD/MM/YYYY* or the field's own message, and the field keeps its last good date. Emptying the box empties the field, and each screen does what it does today with an empty date (question 2).
+- A date that doesn't exist (*31/02/2026*) or is outside *min*/*max* says so under the box, *Enter the date as DD/MM/YYYY* or the field's own message, and the field keeps its last good date. Emptying the box empties the field: on a screen that saves, it stays empty and Save asks for the date; on a screen that only shows, empty means today (question 2).
 - A report filter changes only when a whole date has been typed, not at each key.
 
 **The calendar:**
@@ -111,6 +111,8 @@ No new library: the box and its month are written here, as the other back-office
 - the calendar: `Alt+↓` opens it on the chosen month; the keys move, `Enter` picks, `Esc` closes; the mouse picks;
 - in a dialog, the month is clickable and the dialog stays open.
 
+**The journal voucher (`accounting/accounting.test.tsx`):** an emptied Date stays empty, says *Enter the date*, and Save is refused with focus on it; Accounts' *Balances at* emptied shows today's balances.
+
 **The screens:** the tests that type `2026-12-05` into a date field type *05/12/2026* (5 unit test files; `e2e/ledger`, `reports` and `till` specs). Their expectations otherwise don't change.
 
 ## Verify
@@ -128,7 +130,7 @@ No new library: the box and its month are written here, as the other back-office
 ## Questions for the owner
 
 1. **The week starts on Monday** in the calendar. **Answered (owner, 2026-12-05): Monday.**
-2. **An emptied date field.** **Proposed: as today.** The Voucher's Date and Accounts' *Balances at* put back today's date; the other fields stay empty and Save says the date is missing. The box changes only how a date is shown and typed.
+2. **An emptied date field.** **Answered (owner, 2026-12-05): one rule everywhere.** On a screen that **saves** (journal voucher, supplier bill, stock adjustment, transfer, supplier return, money in/out, pay a supplier, a reversal), an emptied date **stays empty**, says *Enter the date* under the box, and Save is refused with focus on it: a document's date is never filled in silently, since a wrong date in the books needs a reversal. On a screen that only **shows** (Accounts' *Balances at*, the report filters), an empty date means **today**. Only the journal voucher changes: today it puts today's date back by itself.
 
 ## Out of scope
 

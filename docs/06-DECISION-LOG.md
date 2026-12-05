@@ -1477,6 +1477,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Decision:**
   - **Every date and time the back office shows is formatted in the shop's locale and time zone** (*05-Dec-2026*, *05-Dec-2026, 2:35 pm*), as the POS prints them (rule 10), never in the browser's language.
   - **Date fields are our own box, DD/MM/YYYY** (`ui/DateInput.tsx`), typed day first or picked from a month, not `<input type="date">`. What is stored and sent stays `YYYY-MM-DD`.
+  - **An emptied date (owner, 2026-12-05):** on a screen that saves, it stays empty and Save asks for it; a document's date is never filled in silently. On a screen that only shows, empty means today. Only the journal voucher changes (it put today's date back).
   - Times stay 12-hour; chart months, stored dates in tables and CSV files don't change.
 - **Alternatives:**
   - set Chrome's language to English (United Kingdom) on each PC: no code, but every new PC or phone must be set up again, or it shows mm/dd/yyyy (owner chose the box, 2026-12-05);
