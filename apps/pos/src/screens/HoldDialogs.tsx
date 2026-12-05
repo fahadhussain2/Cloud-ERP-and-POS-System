@@ -1,5 +1,5 @@
 import { billAmounts, MAX_HOLD_LABEL_LENGTH } from '@erp/domain';
-import { formatMoney, moveSelection, OptionList, TextField, type MoneyFormat } from '@erp/ui';
+import { formatMoney, Kbd, moveSelection, OptionList, TextField, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -172,6 +172,21 @@ export function RecallDialog({
             : t('recall.action')
       }
       busy={busy || !bills?.length}
+      wide
+      // The list's keys as chips in the bar, as the W2-28 mockup shows; Enter and Esc are on the two buttons.
+      hints={
+        <>
+          <span>
+            <Kbd>↑ ↓</Kbd> {t('recall.keys.select')}
+          </span>
+          <span>
+            <Kbd>Del</Kbd> {t('recall.keys.clear')}
+          </span>
+          <span>
+            <Kbd>Alt+K</Kbd> {t('recall.keys.pickList')}
+          </span>
+        </>
+      }
       onClose={onClose}
       onSubmit={() => recall()}
     >
@@ -179,6 +194,7 @@ export function RecallDialog({
         ref={attach}
         // The list takes the keys: ↑ ↓ select, Enter recalls, Del clears; moving leaves a pending confirmation.
         tabIndex={-1}
+        aria-keyshortcuts="ArrowUp ArrowDown Enter Delete Alt+K"
         className="outline-none"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && e.target === box.current) {
@@ -233,7 +249,10 @@ export function RecallDialog({
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-semibold">{name(b)}</span>
                   {b.pickListPrintedAt && (
-                    <span className="text-xs text-muted-foreground">
+                    <span
+                      data-slot="tag"
+                      className="mt-0.5 self-start rounded-full border border-focus/50 bg-surface px-2 py-px text-[11px] font-semibold whitespace-nowrap text-focus"
+                    >
                       {t('recall.pickListPrinted', { at: when(b.pickListPrintedAt) })}
                     </span>
                   )}

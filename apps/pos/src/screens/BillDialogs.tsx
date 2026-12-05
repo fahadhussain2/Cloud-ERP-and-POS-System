@@ -28,6 +28,8 @@ export function FormDialog({
   description,
   actionLabel,
   busy = false,
+  hints,
+  wide = false,
   onSubmit,
   onClose,
   children,
@@ -36,6 +38,10 @@ export function FormDialog({
   description?: ReactNode;
   actionLabel: string;
   busy?: boolean;
+  /** The dialog's own keys, as key chips at the start of the bar (W2-28's recall list). */
+  hints?: ReactNode;
+  /** A list with columns (the recall list): wider, so its bar keeps to one line. */
+  wide?: boolean;
   onSubmit: () => void;
   onClose: () => void;
   children?: ReactNode;
@@ -50,7 +56,7 @@ export function FormDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="bg-surface"
+        className={wide ? 'bg-surface sm:max-w-3xl' : 'bg-surface'}
         onOpenAutoFocus={() => {
           opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         }}
@@ -66,7 +72,12 @@ export function FormDialog({
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
           {children}
-          <DialogActions cancelLabel={t('dialog.cancel')} actionLabel={actionLabel} busy={busy} />
+          <DialogActions
+            cancelLabel={t('dialog.cancel')}
+            actionLabel={actionLabel}
+            busy={busy}
+            hints={hints}
+          />
         </form>
       </DialogContent>
     </Dialog>

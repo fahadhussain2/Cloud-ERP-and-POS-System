@@ -760,7 +760,12 @@
   },
   "recall": {
     "title": "Recall a held bill",
-    "help": "Your bills held on this counter today, newest first. ↑ ↓ and Enter recall; Del clears one; Alt+K prints its pick list.",
+    "help": "Your bills held on this counter today, newest first.",
+    "keys": {
+      "select": "select",
+      "clear": "clear",
+      "pickList": "print pick list again"
+    },
     "action": "Recall",
     "swap": "Your open bill has lines. Enter again holds it and recalls {{name}}.",
     "swapAction": "Hold mine and recall",

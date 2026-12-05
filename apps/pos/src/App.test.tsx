@@ -1143,6 +1143,35 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(f.held).toHaveLength(0);
     });
 
+    // As the W2-28 mockup shows (owner, 2026-12-05): the printed time is a tag with a round border, and the list's keys
+    // are key chips in the bar, before Cancel (Esc) and Recall (Enter); the text at the top says only what the list is.
+    it('the recall list shows the printed time as a tag and its keys as chips in the bar (W2-28)', async () => {
+      const f = billCounter();
+      f.counter.printPickList = () => undefined;
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'brpd');
+      key('F8');
+      fireEvent.click(await screen.findByRole('checkbox', { name: en.hold.pickList }));
+      fireEvent.click(action(en.hold.actionPickList));
+      await screen.findByText(en.bill.empty);
+      key('F8', { shiftKey: true });
+      const dialog = await screen.findByRole('dialog', { name: en.recall.title });
+      const tag = await within(dialog).findByText(/^Pick list printed /);
+      expect(tag.dataset.slot).toBe('tag');
+      expect(tag.className).toMatch(/rounded-full/);
+      expect(within(dialog).getByText(en.recall.help)).toBeDefined();
+      const bar = dialog.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!;
+      expect([...bar.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual([
+        '↑ ↓',
+        'Del',
+        'Alt+K',
+        'Esc',
+        'Enter',
+      ]);
+      expect(plainText(bar)).toContain(en.recall.keys.pickList);
+    });
+
     it('Del clears a held bill after a second Del', async () => {
       const f = billCounter();
       show(f.counter);
