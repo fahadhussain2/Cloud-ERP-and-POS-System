@@ -7,7 +7,8 @@ import type { SqlDb } from './sql';
 
 // Held bills on the counter (POS-08, POS spec §17, W1-12): a person's open bill set aside in `held_bills`, recalled
 // later by the same person exactly as it was, gone once its business day is over (owner answer 4). Never pushed.
-// Runs in the database worker; each write is one transaction.
+// Runs in the database worker; each write is one transaction. A held bill can print a pick list for a fitting (W2-28,
+// D-140): it keeps when the list was last printed, for the recall list.
 
 export interface HeldBill {
   id: string;
@@ -16,6 +17,8 @@ export interface HeldBill {
   businessDate: string;
   label: string | null;
   bill: OpenBill;
+  /** When its pick list was last printed (W2-28); null when none was, or for a bill held before. */
+  pickListPrintedAt: string | null;
 }
 
 /** Holding the person's open bill: the held bill's id (UUIDv7) and time come from the counter. */
@@ -24,6 +27,8 @@ export interface HoldRequest {
   userId: string;
   label: string | null;
   atMs: number;
+  /** Its pick list prints right after the hold (W2-28): the hold's time is kept as when it was printed. */
+  pickList?: boolean;
 }
 
 export interface RecallRequest {
@@ -64,18 +69,29 @@ function holdOpen(db: SqlDb, req: HoldRequest): HeldBill {
   });
   if (!check.ok) throw new DomainError(check.problem, `the bill can't be held: ${check.problem}`);
   const s = settingsOf(db);
+  const heldAt = new Date(req.atMs).toISOString();
   const held: HeldBill = {
     id: req.id,
     userId: req.userId,
-    heldAt: new Date(req.atMs).toISOString(),
+    heldAt,
     businessDate: businessDate(req.atMs, s.timeZone, s.cutoffHour),
     label: check.label,
     // checkHold has refused a missing or empty bill.
     bill: open!,
+    pickListPrintedAt: req.pickList ? heldAt : null,
   };
   db.exec(
-    'INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill) VALUES (?, ?, ?, ?, ?, ?)',
-    [held.id, held.userId, held.heldAt, held.businessDate, held.label, JSON.stringify(held.bill)],
+    `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill, pick_list_printed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      held.id,
+      held.userId,
+      held.heldAt,
+      held.businessDate,
+      held.label,
+      JSON.stringify(held.bill),
+      held.pickListPrintedAt,
+    ],
   );
   db.exec('DELETE FROM open_bills WHERE user_id = ?', [req.userId]);
   return held;
@@ -119,6 +135,7 @@ const rowToHeld = (r: Record<string, unknown>): HeldBill | null => {
     businessDate: String(r['business_date']),
     label: typeof r['label'] === 'string' ? r['label'] : null,
     bill,
+    pickListPrintedAt: typeof r['pick_list_printed_at'] === 'string' ? r['pick_list_printed_at'] : null,
   };
 };
 
@@ -162,4 +179,20 @@ export function clearHeld(db: SqlDb, id: string, userId: string): boolean {
   if (found === 0) return false;
   db.exec('DELETE FROM held_bills WHERE id = ? AND user_id = ?', [id, userId]);
   return true;
+}
+
+/** Its pick list was printed again from the recall list (`Alt+K`, W2-28): false when it isn't the person's held bill. */
+export function markPickListPrinted(db: SqlDb, id: string, userId: string, atMs: number): boolean {
+  return db.transaction(() => {
+    const found = Number(
+      db.selectValue('SELECT count(*) FROM held_bills WHERE id = ? AND user_id = ?', [id, userId]),
+    );
+    if (found === 0) return false;
+    db.exec('UPDATE held_bills SET pick_list_printed_at = ? WHERE id = ? AND user_id = ?', [
+      new Date(atMs).toISOString(),
+      id,
+      userId,
+    ]);
+    return true;
+  });
 }

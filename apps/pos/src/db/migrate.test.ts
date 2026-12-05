@@ -334,7 +334,16 @@ describe('migrations', () => {
       { id: 'd2', status: 'pending' },
     ]);
     const columns = db.selectObjects('PRAGMA table_info(held_bills)').map((r) => String(r['name']));
-    expect(columns).toEqual(['id', 'user_id', 'held_at', 'business_date', 'label', 'bill']);
+    // Schema 16 adds when the pick list was printed (W2-28).
+    expect(columns).toEqual([
+      'id',
+      'user_id',
+      'held_at',
+      'business_date',
+      'label',
+      'bill',
+      'pick_list_printed_at',
+    ]);
     expect(db.selectValue('SELECT count(*) FROM held_bills')).toBe(0);
   });
 

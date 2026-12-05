@@ -321,7 +321,11 @@ describe('the pick list (W2-28, D-140)', () => {
     const first = holdBill(db, { ...hold(1), pickList: true });
     saveOpenBill(db, SARA, bill(SARA, 200000));
     const swap = hold(2);
-    recallBill(db, { id: first.id, userId: SARA, holdCurrent: { id: swap.id, label: null, atMs: swap.atMs } });
+    recallBill(db, {
+      id: first.id,
+      userId: SARA,
+      holdCurrent: { id: swap.id, label: null, atMs: swap.atMs },
+    });
     expect(heldBills(db, SARA, T0).map((h) => h.pickListPrintedAt)).toEqual([null]);
   });
 });

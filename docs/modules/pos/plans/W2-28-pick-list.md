@@ -148,6 +148,14 @@ The owner asked to keep it simple and add no complexity.
 - Quotations and sale-on-approval challans (PRD §9).
 - Setting racks in bulk; the item page already sets one rack at a time.
 
+## As built
+
+- **Local schema 16:** `held_bills.pick_list_printed_at` (`migrate.ts`); `holdBill` sets it when the list prints with the hold, `markPickListPrinted` on `Alt+K`, only on the person's own bill. A swap's held bill starts without one.
+- **The print:** `apps/pos/src/print/PickListPrint.tsx` (`pickListRows`, `PickListPrint`, `printPickList`), its styles under `.pick-*` in `styles.css`, the text under `pickList.*`. The racks are read when it prints, through `billItem`, which now carries the item's `bin_location` as `bin` (the bill never keeps it).
+- **The counter:** `CounterScreen` prints the list after the hold is kept and logs a failed print (`bill.pick_list_failed`); the notice says *pick list printed*. `App` passes the counter's code.
+- **One change from the design:** the *Alt+K* hint is in the recall dialog's help line (*… Alt+K prints its pick list*), not in the counter's key bar, because the key works only in the recall list and the counter's look stays as it is (`pos-look` unchanged).
+- **Still to do:** the print check at the shop on the HP LaserJet P1005, after the merge.
+
 ## Decision
 
 [D-140](../../../06-DECISION-LOG.md).

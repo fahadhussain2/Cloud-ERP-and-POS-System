@@ -561,7 +561,8 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   expect(list).toContain(pos.pickList.notABill);
   expect(list).toContain('White Corolla, bay 2');
   expect(list).toContain(SALESMAN.fullName);
-  expect(list).toMatch(/R3-B2\s+BRPD001\s+BRAKE PADS FRONT COROLLA · FRONT\s+1 PCS/);
+  // The print container is hidden on screen, so its text has no breaks between the cells.
+  expect(list).toMatch(/R3-B2\s*BRPD001\s*BRAKE PADS FRONT COROLLA · FRONT\s*1 PCS/);
   expect(list).not.toMatch(/Rs|4,275|3,975/);
 
   await page.keyboard.press('Shift+F8');

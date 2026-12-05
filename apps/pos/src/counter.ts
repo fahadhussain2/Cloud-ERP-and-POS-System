@@ -34,6 +34,7 @@ import type { DiagnosticsResult } from './sync/diagnostics';
 import type { DeviceInfo, PinEvent, TenantSettings } from './db/repo';
 import type { EnrollResult } from './device/session';
 import type { DeskPrintJob } from './print/DeskSlipPrint';
+import type { PickListJob } from './print/PickListPrint';
 import type { PrintJob } from './print/print-job';
 import type { BillItem, SearchOptions, SearchResult, Tier } from './search/search-index';
 import type { CheckResult } from './storage/checks';
@@ -114,12 +115,14 @@ export interface Counter {
   saveOpenBill(userId: string, bill: OpenBill): Promise<void>;
   clearOpenBill(userId: string): Promise<void>;
   /** Holds the person's open bill and leaves an empty one (POS spec §17); refused with checkHold's problem. */
-  holdBill(req: { userId: string; label: string | null }): Promise<HeldBill>;
+  holdBill(req: { userId: string; label: string | null; pickList?: boolean }): Promise<HeldBill>;
   /** The person's held bills, newest first; the expired ones are swept first. */
   heldBills(userId: string): Promise<HeldBill[]>;
   /** Makes a held bill the open bill again; `swap` holds the open bill first when it has lines. */
   recallBill(req: { id: string; userId: string; swap: { label: string | null } | null }): Promise<OpenBill>;
   clearHeld(id: string, userId: string): Promise<boolean>;
+  /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when it isn't the person's own. */
+  markPickListPrinted(id: string, userId: string): Promise<boolean>;
   /** This counter's bills of today that aren't voided, newest first, for the Void dialog (POS spec §18). */
   voidableBills(filter: string): Promise<VoidListBill[]>;
   /** Has the cash desk taken this bill's cash? What this device knows itself, else the live check (unknown offline). */
@@ -152,6 +155,8 @@ export interface Counter {
   creditFigures(customerId: string, offline: boolean): Promise<CreditView>;
   /** Prints a bill on the default printer (`window.print()` under `--kiosk-printing`, POS spec §13). */
   print(job: PrintJob): void;
+  /** Prints a held bill's pick list the same way: paper only, one copy (W2-28, D-140). */
+  printPickList(job: PickListJob): void;
   /** The cash desk (W1-10, cash desk spec): its session, the pulled queue and its own handovers. */
   deskState(): Promise<DeskState>;
   /** Opens a session with its float; the document is written with its outbox row, then signed. */

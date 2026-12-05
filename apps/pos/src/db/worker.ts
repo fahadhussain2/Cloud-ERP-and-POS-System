@@ -89,6 +89,9 @@ const ops = {
   heldBills: (userId: string) => held.heldBills(open(), userId, Date.now()),
   recallBill: (req: held.RecallRequest) => held.recallBill(open(), req),
   clearHeld: (id: string, userId: string) => held.clearHeld(open(), id, userId),
+  /** A held bill's pick list printed again from the recall list (W2-28, D-140). */
+  markPickListPrinted: (id: string, userId: string, atMs: number) =>
+    held.markPickListPrinted(open(), id, userId, atMs),
   /** Voiding a bill of this counter (POS spec §18, W1-12): one transaction with its outbox row. */
   voidableBills: (filter: string) => voids.voidableBills(open(), Date.now(), filter),
   localDeskStatus: (billNumber: string) => voids.localDeskStatus(open(), billNumber),

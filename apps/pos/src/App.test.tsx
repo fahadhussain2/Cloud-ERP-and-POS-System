@@ -1060,7 +1060,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       await add(box, '2*brpd');
       await add(box, 'hose');
       key('F8');
-      const tick = (await screen.findByRole('checkbox', { name: en.hold.pickList })) as HTMLInputElement;
+      const tick = await screen.findByRole<HTMLInputElement>('checkbox', { name: en.hold.pickList });
       expect(tick.checked).toBe(false);
       expect(action(en.hold.action)).toBeDefined();
       fireEvent.click(tick);
@@ -1081,7 +1081,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       // The next hold starts unticked again, and prints nothing.
       await add(box, 'brpd');
       key('F8');
-      const again = (await screen.findByRole('checkbox', { name: en.hold.pickList })) as HTMLInputElement;
+      const again = await screen.findByRole<HTMLInputElement>('checkbox', { name: en.hold.pickList });
       expect(again.checked).toBe(false);
       fireEvent.click(action(en.hold.action));
       await screen.findByText(en.bill.empty);

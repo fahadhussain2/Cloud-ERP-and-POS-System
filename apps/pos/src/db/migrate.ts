@@ -323,6 +323,12 @@ export const MIGRATIONS: readonly Migration[] = [
       'CREATE INDEX payment_method_banks_method ON payment_method_banks (payment_method_id, sort)',
     ],
   },
+  {
+    // A pick list printed from a held bill (W2-28, D-140, POS spec §17): when it was last printed, shown in the recall
+    // list. An added column only (rule 9): a bill held before has none, and held bills are still never pushed.
+    version: 16,
+    statements: ['ALTER TABLE held_bills ADD COLUMN pick_list_printed_at TEXT'],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;
