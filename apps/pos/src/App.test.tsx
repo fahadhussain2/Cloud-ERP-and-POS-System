@@ -1113,6 +1113,36 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(f.bills.has('u1')).toBe(false);
     });
 
+    // Bug (staging CI, 2026-12-05): Enter pressed right after Alt+K, while the list was still being marked printed,
+    // was dropped without a word and the recall list stayed open. It waits for the mark now, then recalls.
+    it('Enter right after Alt+K recalls the bill once its pick list is marked printed (W2-28)', async () => {
+      const f = billCounter();
+      const lists: PickListJob[] = [];
+      f.counter.printPickList = (job) => void lists.push(job);
+      let marked: () => void = () => undefined;
+      const mark = f.counter.markPickListPrinted.bind(f.counter);
+      f.counter.markPickListPrinted = (id, userId) =>
+        new Promise((done) => {
+          marked = () => void mark(id, userId).then(done);
+        });
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'brpd');
+      key('F8');
+      fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Civic, bay 1' } });
+      fireEvent.click(action(en.hold.action));
+      await screen.findByText(en.bill.empty);
+      key('F8', { shiftKey: true });
+      await waitFor(() => expect(plainText(recallList())).toContain('Civic, bay 1'));
+      key('k', { altKey: true });
+      await waitFor(() => expect(lists).toHaveLength(1));
+      key('Enter');
+      marked();
+      await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(f.held).toHaveLength(0);
+    });
+
     it('Del clears a held bill after a second Del', async () => {
       const f = billCounter();
       show(f.counter);
