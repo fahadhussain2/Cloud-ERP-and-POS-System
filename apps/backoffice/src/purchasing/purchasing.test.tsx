@@ -1056,3 +1056,42 @@ describe('a message after posting (W2-26, D-138)', () => {
     await toast('PR000001 is posted.');
   });
 });
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and Save draft, Post or Pay sends nothing; the cursor goes to the date.
+describe('a purchasing document with its date emptied (W2-29)', () => {
+  const emptyAndTry = async (label: string, button: string, f: ReturnType<typeof fakeApi>) => {
+    const date = await screen.findByLabelText<HTMLInputElement>(label);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  };
+
+  it('a goods receipt: Save draft and Post', async () => {
+    const f = fakeApi(lookups());
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    await emptyAndTry(en.purchasing.fields.receivedOn, en.purchasing.saveDraft, f);
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+  });
+
+  it('a purchase return: Save draft', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/purchasing/returns/p1': { status: 200, body: RETURN_DRAFT } });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    await emptyAndTry(en.purchasing.fields.returnedOn, en.purchasing.saveDraft, f);
+  });
+
+  it('a supplier payment', async () => {
+    const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }));
+    show(<SupplierScreen api={f.api} id="s1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
+    fireEvent.change(await screen.findByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
+    await emptyAndTry(en.purchasing.pay.date, en.purchasing.pay.confirm, f);
+  });
+});

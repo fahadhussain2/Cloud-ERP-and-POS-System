@@ -398,6 +398,14 @@ describe('a posted document', () => {
     expect(await screen.findByText('Journal J000004')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: a.document.reverse }));
     const dialog = await screen.findByRole('dialog');
+    // Emptied, the date stays empty and the reversal waits for it (W2-29, D-141).
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.path === '/api/accounting/reverse')).toBe(false);
+    fireEvent.change(date, { target: { value: '08/11/2026' } });
     fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/api/accounting/reverse')?.body).toEqual({
@@ -704,5 +712,36 @@ describe("a journal voucher's emptied date (W2-29)", () => {
     expect(fake.calls.length).toBe(before);
     fireEvent.change(date, { target: { value: '07/11/2026' } });
     expect(date.getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and Save is refused with focus on it.
+function emptied(date: HTMLInputElement) {
+  fireEvent.change(date, { target: { value: '' } });
+  fireEvent.blur(date);
+  expect(date.value).toBe('');
+}
+function asksForDate(date: HTMLInputElement) {
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+    en.app.date.required,
+  );
+}
+
+describe('a money form with its date emptied (W2-29)', () => {
+  it('is not sent, and the date says why', async () => {
+    const { api, calls } = fakeApi(lookups());
+    show(<MoneyListScreen api={api} list="expense" />);
+    expect(await screen.findByText('EX000001')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: a.lists.new.expense }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(a.fields.amount), { target: { value: '1,000' } });
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 });
