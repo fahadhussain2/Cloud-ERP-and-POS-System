@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #274 |
 | **Module** | platform (the back office's controls: `apps/backoffice/src/ui/`), and the screens with a date field or a date shown in the browser's language: accounting, inventory, purchasing, reports, settings. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed |
+| **Status** | Accepted by the owner (2026-12-05, PR #275): Monday first, the emptied-date rule, our own date box; D-141 |
 | **Refs** | W2-12 to W2-15 (the back office's own controls, D-127); W2-13 (the search pickers, owner answer 3); rule 10 (tenant-locale formatting); D-141 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 2 to 2½ days |

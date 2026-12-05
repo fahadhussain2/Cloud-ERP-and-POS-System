@@ -1483,4 +1483,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - set Chrome's language to English (United Kingdom) on each PC: no code, but every new PC or phone must be set up again, or it shows mm/dd/yyyy (owner chose the box, 2026-12-05);
   - a date-picker library: a new dependency for one control; the back office writes its own controls (D-127).
 - **Trade-off:** a date box and its month to keep, in place of the browser's.
-- **Status:** Proposed. Amends D-127 (the back office's own controls). [Plan](modules/platform/plans/W2-29-dates-and-dialog-picker.md).
+- **Status:** Accepted (owner, 2026-12-05, PR #275: our own date box, Monday first, the emptied-date rule). Amends D-127 (the back office's own controls). [Plan](modules/platform/plans/W2-29-dates-and-dialog-picker.md).
