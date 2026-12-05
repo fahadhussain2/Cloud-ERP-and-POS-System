@@ -15,7 +15,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { Check, Plus, Save, Send, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
@@ -216,6 +216,7 @@ function AdjustmentForm({
   // A date after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: Post waits, and
   // the date says why. Save draft still works.
   const locked = dateProblem(t, h.adjustedOn, lookups);
+  const adjustedOnId = useId();
   const check = checkAdjustment({
     locationId: h.locationId || null,
     locationKind: fixedAt ? 'transit' : (lookups.locations.find((l) => l.id === h.locationId)?.kind ?? null),
@@ -247,6 +248,11 @@ function AdjustmentForm({
     lines: used.map((l) => ({ itemId: l.item.id, qty: qtyValue(l.qty) ?? 0 })),
   });
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.adjustedOn) {
+      document.getElementById(adjustedOnId)?.focus();
+      return null;
+    }
     // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too.
     if (isEmptyDraft(body().lines)) {
       notify.problem(t('inventory.errors.empty_draft'));
@@ -353,6 +359,7 @@ function AdjustmentForm({
           />
           <DateInput
             label={t('inventory.fields.adjustedOn')}
+            id={adjustedOnId}
             error={locked}
             max={lookups.today}
             value={h.adjustedOn}

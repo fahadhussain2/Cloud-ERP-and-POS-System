@@ -254,6 +254,7 @@ function ReturnForm({
   // A date on or before the lock date can't post (D-108): the date says why, and Post marks it. Save draft still
   // works.
   const locked = dateProblem(t, h.returnedOn, lookups);
+  const returnedOnId = useId();
   const check = checkReturn({
     supplierId: h.supplierId || null,
     locationId: h.locationId || null,
@@ -322,6 +323,11 @@ function ReturnForm({
     })),
   });
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.returnedOn) {
+      document.getElementById(returnedOnId)?.focus();
+      return null;
+    }
     // A box that can't be read, or an amount over the limit, can't be kept: only those are marked (W2-17).
     const bad = unsaveable();
     if (bad.length > 0) {
@@ -450,6 +456,7 @@ function ReturnForm({
           />
           <DateInput
             label={t('purchasing.fields.returnedOn')}
+            id={returnedOnId}
             error={locked}
             max={lookups.today}
             value={h.returnedOn}

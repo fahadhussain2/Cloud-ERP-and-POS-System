@@ -21,7 +21,7 @@ import {
   type ChipTone,
 } from '@erp/ui';
 import { PackageCheck, Plus, Save, Send } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
@@ -257,6 +257,7 @@ function TransferForm({
   // A date after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: Post waits, and
   // the date says why. Save draft still works.
   const locked = dateProblem(t, h.movedOn, lookups);
+  const movedOnId = useId();
   const check = checkTransfer({
     fromLocationId: h.fromLocationId || null,
     toLocationId: h.toLocationId || null,
@@ -283,6 +284,11 @@ function TransferForm({
     lines: used.map((l) => ({ itemId: l.item.id, qty: qtyValue(l.qty) ?? 0 })),
   });
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.movedOn) {
+      document.getElementById(movedOnId)?.focus();
+      return null;
+    }
     // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too.
     if (isEmptyDraft(body().lines)) {
       notify.problem(t('inventory.errors.empty_draft'));
@@ -380,6 +386,7 @@ function TransferForm({
           ))}
           <DateInput
             label={t('inventory.fields.movedOn')}
+            id={movedOnId}
             error={locked}
             max={lookups.today}
             value={h.movedOn}

@@ -639,7 +639,17 @@ describe('a stock document with its date emptied (W2-29)', () => {
     const sent = { ...TRANSFER, transfer: { ...TRANSFER.transfer, status: 'in_transit' as const } };
     f = fakeApi(lookups(), { 'GET /api/inventory/transfers/t1': { status: 200, body: sent } });
     show(<TransferScreen api={f.api} id="t1" />);
-    await emptyAndTry(en.inventory.fields.receivedOn, en.inventory.transfers.receive, f);
+    // Receive, like Post here, is greyed while its date can't be used, and the date says why (owner's review of W1-19).
+    const received = await screen.findByLabelText<HTMLInputElement>(en.inventory.fields.receivedOn);
+    fireEvent.change(received, { target: { value: '' } });
+    fireEvent.blur(received);
+    expect(received.value).toBe('');
+    expect(document.getElementById(received.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: en.inventory.transfers.receive }).disabled,
+    ).toBe(true);
   });
 
   it('an adjustment: Save draft', async () => {

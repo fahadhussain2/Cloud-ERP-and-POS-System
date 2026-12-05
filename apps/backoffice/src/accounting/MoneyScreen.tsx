@@ -112,6 +112,8 @@ export function MoneyDialog({
     const fee = charges.trim() === '' ? 0 : moneyValue(charges, lookups.money.minorUnits);
     if (typeof fee !== 'number' || fee < 0) wrong.charges = t('accounting.problems.charges_invalid');
     if (kind === 'receipt' && !customer) wrong.customer = t('accounting.problems.customer_required');
+    // An emptied date is asked for, not sent (W2-29, D-141).
+    if (!date) wrong.date = t('app.date.required');
     setProblems(wrong);
     if (Object.keys(wrong).length > 0 || typeof value !== 'number' || typeof fee !== 'number') return;
     const common = {
@@ -466,6 +468,8 @@ function ReverseDialog({
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
+    // An emptied date is asked for, not sent (W2-29, D-141).
+    if (!date) return setError(t('app.date.required'));
     setBusy(true);
     const r = await api('POST', '/api/accounting/reverse', { type: doc.type, id: doc.id, date });
     setBusy(false);

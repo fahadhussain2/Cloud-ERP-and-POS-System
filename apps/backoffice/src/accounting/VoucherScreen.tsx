@@ -50,7 +50,6 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
   // Null until the date is set: a new voucher starts on the shop's business date. Emptied, it stays empty and Save asks
   // for it (W2-29, D-141, owner 2026-12-05): a document's date is never filled in silently.
   const [date, setDate] = useState<string | null>(null);
-  const [dateAsked, setDateAsked] = useState(false);
   const dateId = useId();
   const [narration, setNarration] = useState('');
   const [lines, setLines] = useState<Line[]>([blank(), blank()]);
@@ -116,7 +115,6 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
   /** Saves the draft and returns it as the server checked it. A new one opens at its own address, unless it posts next. */
   const save = async (posting = false): Promise<VoucherView | null> => {
     if (!day) {
-      setDateAsked(true);
       document.getElementById(dateId)?.focus();
       return null;
     }
@@ -235,7 +233,7 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
           id={dateId}
           label={t('accounting.fields.date')}
           value={day}
-          error={dateAsked && !day ? t('app.date.required') : undefined}
+          error={day ? undefined : t('app.date.required')}
           max={lookups.today}
           onChange={(v) => setDate(v)}
         />
