@@ -105,6 +105,9 @@ export function RecallDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  /** A pick list being printed again (`Alt+K`) until its bill is marked printed. It doesn't make the list busy: a
+   * recall or a clear pressed meanwhile waits for it, rather than being dropped (staging CI, 2026-12-05). */
+  const printing = useRef<Promise<void>>(Promise.resolve());
 
   const load = () =>
     void list().then((found) => {
@@ -127,6 +130,7 @@ export function RecallDialog({
     if (busy) return;
     setBusy(true);
     setError(null);
+    await printing.current;
     const problem = await work();
     setBusy(false);
     setConfirm(null);
@@ -188,7 +192,15 @@ export function RecallDialog({
           if (e.altKey && e.key.toLowerCase() === 'k') {
             e.preventDefault();
             const bill = bills?.[selected];
-            if (bill) void run(() => onPickList(bill));
+            if (!bill || busy) return;
+            printing.current = printing.current
+              .then(async () => {
+                const problem = await onPickList(bill);
+                if (problem) setError(t(problem));
+              })
+              // A failure says so and never holds up the list's next key.
+              .catch(() => setError(t('hold.failed')))
+              .finally(load);
             return;
           }
           const next = moveSelection(selected, e.key, bills?.length ?? 0);
