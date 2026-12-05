@@ -81,7 +81,7 @@ Dates kept as stored (*2026-12-05*, year first) in tables and CSV files aren't m
 **Typing:**
 - It shows **DD/MM/YYYY** (*05/12/2026*), with *DD/MM/YYYY* as its placeholder.
 - It takes the date typed **day first**: *05/12/2026*, *5/12/2026*, *5-12-2026*, *5.12.26*, *05122026*. A two-digit year is 20xx. It shows the date as *05/12/2026* when you leave the box.
-- A date that doesn't exist (*31/02/2026*) or is outside *min*/*max* says so under the box, *Enter the date as DD/MM/YYYY* or the field's own message, and the field keeps its last good date. Emptying a field that may be empty clears it.
+- A date that doesn't exist (*31/02/2026*) or is outside *min*/*max* says so under the box, *Enter the date as DD/MM/YYYY* or the field's own message, and the field keeps its last good date. Emptying the box empties the field, and each screen does what it does today with an empty date (question 2).
 - A report filter changes only when a whole date has been typed, not at each key.
 
 **The calendar:**
@@ -127,8 +127,8 @@ No new library: the box and its month are written here, as the other back-office
 
 ## Questions for the owner
 
-1. **The week starts on Monday** in the calendar. Or Sunday?
-2. **A date field that is required** (a voucher's date) can't be emptied: emptying it puts back the last good date. Fine?
+1. **The week starts on Monday** in the calendar. **Answered (owner, 2026-12-05): Monday.**
+2. **An emptied date field.** **Proposed: as today.** The Voucher's Date and Accounts' *Balances at* put back today's date; the other fields stay empty and Save says the date is missing. The box changes only how a date is shown and typed.
 
 ## Out of scope
 
