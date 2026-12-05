@@ -18,9 +18,10 @@ import { FIELD_BOX, FieldNote } from './Field';
 // reader follows the highlight while focus stays in the box. Used by the item search, the customer/supplier search
 // and the searchable pickers (owner answer 3).
 //
-// `floating`: `page` draws the list over the page, under the box (a box in a table line, whose scrolling container
-// would cut a list inside it off; owner, staging 2026-11-08); `inline` keeps it inside the box's container (a box in a
-// dialog, where a list outside the dialog couldn't be clicked).
+// The list is never drawn inside the box's container, which may cut it off: a dialog's scrolling middle, a table, a
+// panel that hides what overflows (owner, staging 2026-11-08; W2-29, owner 2026-12-05). In a dialog it hangs from the
+// dialog itself, over it, so it can still be clicked and scrolled (a list outside a modal dialog can't); anywhere else
+// it hangs from the page.
 
 /** The list's gap from its box and from the window's edge, its full height (`max-h-64`), and the room under the box
  * below which it opens above instead (about five rows), in px. */
@@ -41,7 +42,6 @@ export function SearchBox<T>({
   onBlur,
   placeholder,
   autoFocus,
-  floating = 'inline',
   error,
   className,
 }: {
@@ -60,7 +60,6 @@ export function SearchBox<T>({
   onBlur?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
-  floating?: 'page' | 'inline';
   /** The field's problem, shown under it (owner answer 6). */
   error?: ReactNode;
   className?: string;
@@ -76,6 +75,8 @@ export function SearchBox<T>({
   }, []);
   const [active, setActive] = useState(0);
   const [place, setPlace] = useState<CSSProperties | null>(null);
+  /** Where the list hangs: the dialog around the box, else the page. */
+  const [host, setHost] = useState<HTMLElement | null>(null);
   // New results start on their first hit (compared by their keys, so a caller may pass a fresh array each time).
   const keys = JSON.stringify(hits.map(hitKey));
   const [shown, setShown] = useState(keys);
@@ -86,10 +87,12 @@ export function SearchBox<T>({
   const open = hits.length > 0;
   const optionId = (i: number) => `${listId}-${i}`;
 
-  // Under the box, or above it when the window has no room under it (W2-16 point 3): kept there while the page
-  // scrolls or resizes. Drawn over the page (`page`), or inside the box's container (`inline`).
+  // Under the box, or above it when the window has no room under it (W2-16 point 3): kept there while the page or the
+  // dialog scrolls, or the window resizes.
   useLayoutEffect(() => {
     if (!open) return;
+    const dialog = field.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
+    setHost(dialog ?? document.body);
     const follow = () => {
       const r = field.current?.getBoundingClientRect();
       if (!r) return;
@@ -97,9 +100,20 @@ export function SearchBox<T>({
       const above = r.top - 2 * GAP;
       const up = below < ROOM && above > below;
       const maxHeight = Math.min(LIST_MAX, up ? above : below);
-      if (floating === 'inline') {
+      if (dialog) {
+        // The dialog is moved into place with a transform, so it is what `absolute` counts from: its padding edge.
+        const d = dialog.getBoundingClientRect();
+        const top = d.top + dialog.clientTop;
+        const at = {
+          position: 'absolute' as const,
+          left: r.left - d.left - dialog.clientLeft,
+          width: r.width,
+          maxHeight,
+        };
         setPlace(
-          up ? { bottom: '100%', marginBottom: GAP, maxHeight } : { top: '100%', marginTop: GAP, maxHeight },
+          up
+            ? { ...at, bottom: top + dialog.clientHeight - r.top + GAP }
+            : { ...at, top: r.bottom - top + GAP },
         );
         return;
       }
@@ -113,7 +127,7 @@ export function SearchBox<T>({
       window.removeEventListener('scroll', follow, true);
       window.removeEventListener('resize', follow);
     };
-  }, [floating, open]);
+  }, [open]);
 
   // The highlight stays in view as it moves.
   useEffect(() => {
@@ -126,11 +140,8 @@ export function SearchBox<T>({
       id={listId}
       role="listbox"
       aria-label={listLabel}
-      style={place ?? (floating === 'page' ? { position: 'fixed', visibility: 'hidden' } : { top: '100%' })}
-      className={cn(
-        'z-50 m-0 max-h-64 list-none overflow-auto rounded-xl border border-line bg-surface p-1 shadow-panel',
-        floating === 'inline' && 'absolute inset-x-0',
-      )}
+      style={place ?? { position: 'fixed', visibility: 'hidden' }}
+      className="z-50 m-0 max-h-64 list-none overflow-auto rounded-xl border border-line bg-surface p-1 shadow-panel"
     >
       {hits.map((h, i) => (
         <li
@@ -188,7 +199,7 @@ export function SearchBox<T>({
           setActive(next);
         }}
       />
-      {floating === 'page' && list ? createPortal(list, document.body) : list}
+      {list && host ? createPortal(list, host) : null}
       <FieldNote id={`${listId}-note`} error={error} />
     </div>
   );

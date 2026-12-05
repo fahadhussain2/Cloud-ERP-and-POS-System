@@ -133,7 +133,6 @@ export function ItemPicker<T extends Found = PickedItem>({
   return (
     <SearchBox
       autoFocus
-      floating="page"
       label={label}
       listLabel={t('purchasing.line.results')}
       placeholder={t('purchasing.line.searchHint')}
