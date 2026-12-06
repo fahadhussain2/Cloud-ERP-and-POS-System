@@ -282,7 +282,8 @@ describe('labels for a posted goods receipt', () => {
 });
 
 describe('a relabel of items', () => {
-  it('one each, with the last supplier, else the default supplier, else none', async () => {
+  // W2-30 (owner, 2026-12-06, D-142): no supplier abbreviation to start with, typed on the screen when needed.
+  it('one each, with no supplier abbreviation and no warning', async () => {
     const res = await send('POST', '/api/catalog/labels/items', 'maria', {
       itemIds: [items['ZZZ002'], items['ABEA001'], items['ZZZ001']],
     });
@@ -290,9 +291,9 @@ describe('a relabel of items', () => {
     const body = res.json<Labels>();
     expect(body.source).toBeNull();
     expect(body.lines.map((l) => [l.code, l.supplierAbbr, l.count, l.warnings])).toEqual([
-      ['ZZZ002', null, 1, ['supplier_abbr_missing']],
-      ['ABEA001', 'NG', 1, []],
-      ['ZZZ001', 'KH', 1, []],
+      ['ZZZ002', null, 1, []],
+      ['ABEA001', null, 1, []],
+      ['ZZZ001', null, 1, []],
     ]);
   });
 

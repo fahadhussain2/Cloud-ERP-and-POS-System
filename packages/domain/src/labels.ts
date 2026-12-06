@@ -127,9 +127,12 @@ export function receiptLabels(input: ReceiptLabelsInput): LabelLine[] {
   });
 }
 
-/** A relabel of items picked on the items screen: one label each. */
-export function itemLabels(items: LabelItem[]): LabelLine[] {
-  return items.map((i) => labelLine(i, 1));
+/**
+ * A relabel of items picked on the items screen: one label each, with no supplier abbreviation and so no warning
+ * (owner, 2026-12-06, D-142); one can be typed before printing.
+ */
+export function itemLabels(items: Omit<LabelItem, 'supplierAbbr'>[]): LabelLine[] {
+  return items.map((i) => ({ ...labelLine({ ...i, supplierAbbr: null }, 1), warnings: [] }));
 }
 
 export interface LabelPage {
