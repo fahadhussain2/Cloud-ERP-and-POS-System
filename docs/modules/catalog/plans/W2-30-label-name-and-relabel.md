@@ -51,3 +51,11 @@ In this order, for each label:
 
 - **5 pt on a thermal label:** readable on the GX420t at 203 dpi, but checked on paper before go-live; the floor is one constant if it must be 5.5.
 - **Arial Narrow missing on a PC:** the browser falls back to Arial for both the measure and the print, so the fit stays right; the name is simply smaller.
+
+## As built (2026-12-06)
+
+- `catalog/labelName.ts`: `nameFit` (quarter-point steps) and `measureName` (a canvas in the label's font). The label keeps 0.5 mm clear of the name's ends so the measure and the print never differ by a cut letter. Two lines are a CSS line clamp (`data-lines="2"`), which adds the "…".
+- Measured in Edge with Arial Narrow over the 19,552 names in `erp_dev`: **15,881 at 6 pt, 2,651 smaller on one line, 1,020 on two lines, none cut**. The widest is 54.6 mm at 6 pt.
+- Checked as printed (the browser's PDF of 40 × 28 mm pages): the owner's example takes two lines at 5 pt, whole; the bars lose about 2 mm of height, not their width.
+- The relabel's API no longer reads the last or default supplier; `itemLabels` starts every line empty, without a warning.
+- Left: a test print at 5 pt on the GX420t (the owner).
