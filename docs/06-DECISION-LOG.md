@@ -948,7 +948,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - A code Code 39 can't carry is listed and not printed.
 - **Why:** the shop keeps its labels and scanners as they are; another shop that relies on the maker's barcode doesn't waste labels; the browser prints the way the bill already does (D-055).
 - **Trade-off:** the browser's print dialog must be set once per PC (the label printer, margins none, scale 100 %); printing straight to the Zebra without a dialog would need a local helper.
-- **Status:** Accepted (with the W1-17 plan, owner answers 1–5)
+- **Status:** Accepted (with the W1-17 plan, owner answers 1–5). The name's cut and the relabel's abbreviation amended by D-142.
 
 ### D-107 Stock operations: the storekeeper drafts, the owner or manager posts; the owner approves large losses; receiving per route (2026-11-08)
 - **Context:** W1-18 (INV-04, INV-05, INV-07). Delux's Godown is in the same building as the shop; other shops keep stock elsewhere.
@@ -1490,3 +1490,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - The emptied-date rule needed more than the voucher: every saving screen now says *Enter the date.* and sends nothing.
   - Pop-ups (a picker's list, the month) share `ui/floating.ts`, so no container cuts them off.
   - [Plan, as built](modules/platform/plans/W2-29-dates-and-dialog-picker.md#as-built).
+
+### D-142 Item labels: a long name shrinks or wraps instead of being cut; a relabel starts with no supplier abbreviation (2026-12-06)
+- **Context:** the owner (2026-12-06, #279). D-106 copied the legacy label: the name on one line at 6 pt, a long one cut at both ends, so the start and end of a long name are lost. A relabel from the items page filled in the last or default supplier's abbreviation, which the owner doesn't want.
+- **Decision:**
+  - **The name fits the label:** 6 pt on one line when it fits; else smaller on one line, never below 5 pt; else two lines at 5 pt, the bars giving up the height (not their width); a name too long even for that ends with "…" on the second line.
+  - **A relabel starts with an empty supplier abbreviation** and no warning; it can still be typed. A goods receipt's labels keep the receipt's supplier.
+- **Alternatives:**
+  - shrink only: a 50-character name would print at about 4 pt, too small to read;
+  - two lines only, or cut at the end only: either loses readability or part of the name, when most long names fit on one line slightly smaller.
+- **Trade-off:** some names print at 5 pt; it must be checked on the GX420t before go-live.
+- **Status:** Accepted (owner, 2026-12-06, in chat). Amends D-106. [Plan](modules/catalog/plans/W2-30-label-name-and-relabel.md).
