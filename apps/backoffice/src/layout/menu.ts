@@ -119,7 +119,7 @@ export const MENU: readonly MenuGroup[] = [
         key: 'items',
         href: href.items,
         needs: ['cat.item.edit', 'cat.price.edit'],
-        screens: ['items', 'item', 'newItem'],
+        screens: ['items', 'item', 'itemEdit', 'newItem'],
       },
       {
         key: 'categories',
@@ -344,7 +344,8 @@ export function readMenuState(): MenuState {
     > | null;
     const open = Array.isArray(v?.open) ? v.open : [];
     return {
-      open: open.filter((g): g is GroupKey => typeof g === 'string' && GROUPS.has(g)),
+      // One group open at a time (W2-26, D-138): a menu remembered from before, with several open, keeps the first.
+      open: open.filter((g): g is GroupKey => typeof g === 'string' && GROUPS.has(g)).slice(0, 1),
       collapsed: v?.collapsed === true,
     };
   } catch {

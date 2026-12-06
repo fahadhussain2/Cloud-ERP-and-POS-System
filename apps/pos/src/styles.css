@@ -109,6 +109,10 @@
 .bill-lines .bill-wide {
   inline-size: 100%;
 }
+/* The unit's code after Qty (W2-27, D-139): PCS, SET, METER on one line. */
+.bill-lines .bill-unit {
+  white-space: nowrap;
+}
 .bill-foot {
   display: flex;
   justify-content: space-between;
@@ -154,4 +158,44 @@
   padding-block-start: 1mm;
   border-block-start: 0.3mm solid #000;
   max-inline-size: 70mm;
+}
+/* The pick list (W2-28, D-140): the label large, a box to tick per part, the rack bold, lines to sign. */
+.bill-head .pick-label {
+  margin-block: 2mm 1mm;
+  font-size: 16pt;
+  font-weight: 800;
+}
+.pick-lines tbody td {
+  padding-block: 1.4mm;
+  border-block-end: 0.1mm solid #000;
+  font-size: 10.5pt;
+}
+.pick-lines .pick-box {
+  text-align: center;
+}
+.pick-tick {
+  display: inline-block;
+  inline-size: 4mm;
+  block-size: 4mm;
+  border: 0.3mm solid #000;
+}
+.pick-lines .pick-rack {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pick-count {
+  margin-block: 1.5mm 0;
+}
+.pick-sign {
+  display: flex;
+  gap: 12mm;
+  margin-block-start: 8mm;
+}
+.pick-sign p,
+.pick-back {
+  margin: 0;
+}
+.pick-back {
+  margin-block-start: 3mm;
+  font-weight: 700;
 }

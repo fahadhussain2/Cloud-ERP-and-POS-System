@@ -43,8 +43,8 @@ export function tryEdit(
 
 /** Adds a catalog item (with a typed price when it has none) and keeps what its line shows. */
 export function addItem(ob: OpenBill, item: BillItem, qty: Qty, lineId: string, unitPrice?: Money) {
-  const { itemId, code, name, variant, spec } = item;
-  const shown: LineItem = { code, name, variant, spec };
+  const { itemId, code, name, variant, spec, unit } = item;
+  const shown: LineItem = { code, name, variant, spec, unit: unit ?? null };
   return tryEdit({ ...ob, items: { ...ob.items, [itemId]: shown } }, (b) =>
     addLine(b, item, qty, lineId, unitPrice),
   );

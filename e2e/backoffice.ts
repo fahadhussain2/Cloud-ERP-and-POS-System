@@ -7,16 +7,27 @@ import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 // menu that holds Sign out.
 
 /**
- * Follows a menu entry by its name. A closed group hides its entries, so the closed groups are opened first. For the
- * expanded menu, as a fresh browser shows it; the rail has its own flow (shell.spec).
+ * Follows a menu entry by its name. A closed group hides its entries, and only one group is open at a time (W2-26,
+ * D-138), so the entry's own group is opened: the one whose button controls the list the entry is in. Two entries
+ * share a name (Transfers, under Stock and Accounting): for those, `group` says which. For the expanded menu, as a
+ * fresh browser shows it; the rail has its own flow (shell.spec).
  */
-export async function menu(page: Page, name: string): Promise<void> {
+export async function menu(page: Page, name: string, group?: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: bo.nav.menu });
   await expect(nav).toBeVisible();
-  const link = nav.getByRole('link', { name, exact: true });
-  // Opening a group takes it out of this set, so always open the first one left.
-  const closed = nav.locator('button[aria-expanded="false"]');
-  while (!(await link.isVisible()) && (await closed.count()) > 0) await closed.first().click();
+  let link = nav.getByRole('link', { name, exact: true, includeHidden: true });
+  if (group !== undefined) {
+    const button = nav.getByRole('button', { name: new RegExp(`^${group}`) });
+    const list = nav.locator(`[id="${await button.getAttribute('aria-controls')}"]`);
+    link = list.getByRole('link', { name, exact: true, includeHidden: true });
+  }
+  // By the group's own state, not the entry's: an entry stays visible while its group slides shut (arriving at a
+  // screen in another group closes it), and a click then lands on the next row.
+  const list = await link.locator('xpath=ancestor::ul[1]').getAttribute('id');
+  const button = nav.locator(`button[aria-controls="${list}"]`);
+  if ((await button.count()) > 0 && (await button.getAttribute('aria-expanded')) !== 'true')
+    await button.click();
+  // The click waits for the slide to settle.
   await link.click();
 }
 
@@ -66,6 +77,12 @@ export async function pick(scope: Page | Locator, label: string, text: string): 
   await box.press('Enter');
 }
 
+/**
+ * A form field's name, whole: a needed field's label ends in its star ("Code*", W2-24). A plain `getByLabel('Code')`
+ * would also find "Barcodes and part numbers".
+ */
+export const field = (label: string): RegExp => new RegExp(`^${label}\\*?$`);
+
 /** The account's button at the foot of the side menu, whoever is signed in. */
 export const account = (page: Page) =>
   page.getByRole('button', { name: new RegExp(`^${bo.nav.account.replace('{{name}}', '')}`) });
@@ -97,3 +114,6 @@ export async function signInAsOwner(page: Page): Promise<void> {
   await page.getByRole('button', { name: bo.login.submit }).click();
   await expect(nav).toBeVisible();
 }
+
+/** A stored date (2026-12-05) as the back office's date box takes it, day first: 05/12/2026 (W2-29, D-141). */
+export const dayFirst = (iso: string): string => iso.split('-').reverse().join('/');

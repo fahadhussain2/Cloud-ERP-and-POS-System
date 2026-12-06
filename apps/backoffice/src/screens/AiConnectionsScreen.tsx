@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, Checkbox, ConfirmDialog, notify } from '../ui';
+import { Button, Checkbox, ConfirmDialog, notify, useDates } from '../ui';
 
 // AI connections (AIC-1 plan §6; AIC-04, AIC-05; D-134): the address to add to ChatGPT or Claude, the owner's switch
 // for the whole shop, and the connections: your own, or everyone's for the owner, each one ended here at once.
@@ -39,9 +39,9 @@ interface Settings {
   mcpUrl: string;
 }
 
-const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-
 export function AiConnectionsScreen({ api, permissions }: { api: Api; permissions: readonly string[] }) {
+  const { dateTime } = useDates();
+  const when = (at: string | null) => (at === null ? '' : dateTime(at));
   const { t } = useTranslation();
   const owner = permissions.includes('admin.settings');
   const [settings, setSettings] = useState<Settings | null>(null);

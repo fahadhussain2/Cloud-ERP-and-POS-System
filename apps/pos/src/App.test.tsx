@@ -15,6 +15,7 @@ import type { HeldBill } from './db/held';
 import type { DeskCheck } from './sync/bills';
 import type { DeviceInfo } from './db/repo';
 import { i18n } from './i18n';
+import type { PickListJob } from './print/PickListPrint';
 import type { PrintJob } from './print/print-job';
 import en from './locales/en.json';
 import {
@@ -151,6 +152,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     heldBills: () => Promise.resolve([]),
     recallBill: () => Promise.reject(new Error('no held bill')),
     clearHeld: () => Promise.resolve(false),
+    markPickListPrinted: () => Promise.resolve(false),
+    printPickList: () => {},
     voidableBills: () => Promise.resolve([]),
     deskCheck: () => Promise.resolve({ status: 'unknown', at: null, cashierName: null }),
     voidBill: () => Promise.reject(new Error('no bill')),
@@ -647,6 +650,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       list: 450000 as Money,
       floor: 400000 as Money,
       allowsFraction: false,
+      unit: 'PCS',
+      bin: 'A-03',
     },
     HOSE001: {
       itemId: 'HOSE001',
@@ -722,18 +727,20 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         return Promise.resolve();
       },
       // Held bills as the worker keeps them (db/held.ts): each person's own, newest first.
-      holdBill: ({ userId, label }) => {
+      holdBill: ({ userId, label, pickList }) => {
         const bill = bills.get(userId);
         if (!bill || bill.bill.lines.length === 0)
           return Promise.reject(new DomainError('empty_bill', 'nothing to hold'));
         if (held.length >= 20) return Promise.reject(new DomainError('too_many', 'too many'));
+        const at = new Date().toISOString();
         const h: HeldBill = {
           id: `held-${held.length + 1}-${Date.now()}`,
           userId,
-          heldAt: new Date().toISOString(),
+          heldAt: at,
           businessDate: '2026-11-03',
           label: label?.trim() || null,
           bill,
+          pickListPrintedAt: pickList ? at : null,
         };
         held.unshift(h);
         bills.delete(userId);
@@ -747,7 +754,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         const open = bills.get(userId);
         if (open && open.bill.lines.length > 0) {
           if (!swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
-          held.unshift({ ...h!, id: `held-swap-${Date.now()}`, label: swap.label, bill: open });
+          held.unshift({
+            ...h!,
+            id: `held-swap-${Date.now()}`,
+            label: swap.label,
+            bill: open,
+            pickListPrintedAt: null,
+          });
         }
         bills.set(userId, h!.bill);
         return Promise.resolve(h!.bill);
@@ -756,6 +769,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         const i = held.findIndex((h) => h.id === id && h.userId === userId);
         if (i >= 0) held.splice(i, 1);
         return Promise.resolve(i >= 0);
+      },
+      markPickListPrinted: (id, userId) => {
+        const h = held.find((x) => x.id === id && x.userId === userId);
+        if (h) h.pickListPrintedAt = new Date().toISOString();
+        return Promise.resolve(h !== undefined);
       },
       ...over,
     });
@@ -1031,6 +1049,127 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('Enter');
       await waitFor(() => expect(total()).toBe('Rs 4,500'));
       expect(f.held.map((h) => h.bill.bill.lines[0]?.unitPrice)).toEqual([20000]);
+    });
+
+    it('Print a pick list starts unticked; ticked, the hold prints the list once, after it (W2-28, D-140)', async () => {
+      const f = billCounter();
+      const lists: PickListJob[] = [];
+      f.counter.printPickList = (job) => void lists.push(job);
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, '2*brpd');
+      await add(box, 'hose');
+      key('F8');
+      const tick = await screen.findByRole<HTMLInputElement>('checkbox', { name: en.hold.pickList });
+      expect(tick.checked).toBe(false);
+      expect(action(en.hold.action)).toBeDefined();
+      fireEvent.click(tick);
+      expect(action(en.hold.actionPickList)).toBeDefined();
+      fireEvent.change(screen.getByLabelText(en.hold.label), { target: { value: 'White Corolla, bay 2' } });
+      fireEvent.click(action(en.hold.actionPickList));
+      expect(await screen.findByText(/White Corolla, bay 2 · pick list printed/)).toBeDefined();
+      expect(lists).toHaveLength(1);
+      expect(lists[0]).toMatchObject({
+        label: 'White Corolla, bay 2',
+        sellerName: 'Asif Khan',
+        // Read from the counter's items when it prints.
+        racks: { BRPD001: 'A-03', HOSE001: null },
+      });
+      expect(lists[0]!.bill.bill.lines.map((l) => l.itemId)).toEqual(['BRPD001', 'HOSE001']);
+      expect(f.held[0]!.pickListPrintedAt).not.toBeNull();
+
+      // The next hold starts unticked again, and prints nothing.
+      await add(box, 'brpd');
+      key('F8');
+      const again = await screen.findByRole<HTMLInputElement>('checkbox', { name: en.hold.pickList });
+      expect(again.checked).toBe(false);
+      fireEvent.click(action(en.hold.action));
+      await screen.findByText(en.bill.empty);
+      expect(lists).toHaveLength(1);
+      expect(f.held.map((h) => h.pickListPrintedAt === null)).toEqual([true, false]);
+    });
+
+    it('the recall list shows when a pick list was printed, and Alt+K prints one again (W2-28)', async () => {
+      const f = billCounter();
+      const lists: PickListJob[] = [];
+      f.counter.printPickList = (job) => void lists.push(job);
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'brpd');
+      key('F8');
+      fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Civic, bay 1' } });
+      fireEvent.click(action(en.hold.action));
+      await screen.findByText(en.bill.empty);
+      expect(lists).toHaveLength(0);
+      key('F8', { shiftKey: true });
+      await waitFor(() => expect(plainText(recallList())).toContain('Civic, bay 1'));
+      expect(plainText(recallList())).not.toContain('Pick list printed');
+      key('k', { altKey: true });
+      await waitFor(() => expect(lists).toHaveLength(1));
+      expect(lists[0]).toMatchObject({ label: 'Civic, bay 1', racks: { BRPD001: 'A-03' } });
+      await waitFor(() => expect(plainText(recallList())).toContain('Pick list printed'));
+      // Still held: printing the list recalls nothing.
+      expect(f.held).toHaveLength(1);
+      expect(f.bills.has('u1')).toBe(false);
+    });
+
+    // Bug (staging CI, 2026-12-05): Enter pressed right after Alt+K, while the list was still being marked printed,
+    // was dropped without a word and the recall list stayed open. It waits for the mark now, then recalls.
+    it('Enter right after Alt+K recalls the bill once its pick list is marked printed (W2-28)', async () => {
+      const f = billCounter();
+      const lists: PickListJob[] = [];
+      f.counter.printPickList = (job) => void lists.push(job);
+      let marked: () => void = () => undefined;
+      const mark = f.counter.markPickListPrinted.bind(f.counter);
+      f.counter.markPickListPrinted = (id, userId) =>
+        new Promise((done) => {
+          marked = () => void mark(id, userId).then(done);
+        });
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'brpd');
+      key('F8');
+      fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Civic, bay 1' } });
+      fireEvent.click(action(en.hold.action));
+      await screen.findByText(en.bill.empty);
+      key('F8', { shiftKey: true });
+      await waitFor(() => expect(plainText(recallList())).toContain('Civic, bay 1'));
+      key('k', { altKey: true });
+      await waitFor(() => expect(lists).toHaveLength(1));
+      key('Enter');
+      marked();
+      await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(f.held).toHaveLength(0);
+    });
+
+    // As the W2-28 mockup shows (owner, 2026-12-05): the printed time is a tag with a round border, and the list's keys
+    // are key chips in the bar, before Cancel (Esc) and Recall (Enter); the text at the top says only what the list is.
+    it('the recall list shows the printed time as a tag and its keys as chips in the bar (W2-28)', async () => {
+      const f = billCounter();
+      f.counter.printPickList = () => undefined;
+      show(f.counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'brpd');
+      key('F8');
+      fireEvent.click(await screen.findByRole('checkbox', { name: en.hold.pickList }));
+      fireEvent.click(action(en.hold.actionPickList));
+      await screen.findByText(en.bill.empty);
+      key('F8', { shiftKey: true });
+      const dialog = await screen.findByRole('dialog', { name: en.recall.title });
+      const tag = await within(dialog).findByText(/^Pick list printed /);
+      expect(tag.dataset.slot).toBe('tag');
+      expect(tag.className).toMatch(/rounded-full/);
+      expect(within(dialog).getByText(en.recall.help)).toBeDefined();
+      const bar = dialog.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!;
+      expect([...bar.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual([
+        '↑ ↓',
+        'Del',
+        'Alt+K',
+        'Esc',
+        'Enter',
+      ]);
+      expect(plainText(bar)).toContain(en.recall.keys.pickList);
     });
 
     it('Del clears a held bill after a second Del', async () => {
@@ -1381,9 +1520,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(f.printed.map((j) => [j.document.number, j.reprint, j.sellerName])).toEqual([
         ['C01-S000001', null, 'Asif Khan'],
       ]);
+      // With its unit, for the bill's Unit column (W2-27, D-139).
       expect(f.printed[0]!.items['BRPD001']).toEqual({
         code: 'BRPD001',
         name: 'BRAKE PADS FRONT COROLLA FRONT',
+        unit: 'PCS',
       });
       await waitFor(() =>
         expect(notice()).toBe('Bill C01-S000001 printed · bring Rs 4,500 to the cash desk'),

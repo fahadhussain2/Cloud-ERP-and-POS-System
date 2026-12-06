@@ -12,13 +12,13 @@ import {
   TableRow,
 } from '@erp/ui';
 import { Plus, Save, Send, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyText, moneyValue } from '../catalog/data';
 import { href, navigate } from '../router';
-import { Button, IconButton, notify, TextBox, TextInput } from '../ui';
+import { Button, DateInput, IconButton, notify, TextBox, TextInput } from '../ui';
 import {
   accountingRefusal,
   AccountSelect,
@@ -47,7 +47,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
   const lookups = useAccountingLookups(api);
   const [view, setView] = useState<VoucherView | null | undefined>(id === 'new' ? null : undefined);
-  const [date, setDate] = useState('');
+  // Null until the date is set: a new voucher starts on the shop's business date. Emptied, it stays empty and Save asks
+  // for it (W2-29, D-141, owner 2026-12-05): a document's date is never filled in silently.
+  const [date, setDate] = useState<string | null>(null);
+  const dateId = useId();
   const [narration, setNarration] = useState('');
   const [lines, setLines] = useState<Line[]>([blank(), blank()]);
   const [busy, setBusy] = useState(false);
@@ -87,7 +90,7 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     return <p className="text-muted-foreground">{t('app.loading')}</p>;
   if (id !== 'new' && view === null) return <PageHeader title={t('accounting.document.notFound')} />;
   const units = lookups.money.minorUnits;
-  const day = date || lookups.today;
+  const day = date ?? lookups.today;
   const accounts = voucherAccounts(lookups.accounts);
   const role = (accountId: string | null) => lookups.accounts.find((a) => a.id === accountId)?.role ?? null;
 
@@ -111,6 +114,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
   });
   /** Saves the draft and returns it as the server checked it. A new one opens at its own address, unless it posts next. */
   const save = async (posting = false): Promise<VoucherView | null> => {
+    if (!day) {
+      document.getElementById(dateId)?.focus();
+      return null;
+    }
     if (amounts.some((a) => a.debit === undefined || a.credit === undefined)) {
       notify.problem(t('accounting.problems.amount_invalid'));
       return null;
@@ -132,6 +139,8 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     if (r.status === 201) {
       const made = (r.body as { id: string }).id;
       if (!posting) {
+        // W2-26 (D-138): every save says so; a toast outlives the move to the draft's own address.
+        notify.done(t('accounting.voucher.saved'));
         navigate(href.voucher(made));
         return null;
       }
@@ -142,6 +151,7 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
     }
     if (r.status === 200) {
       show(r.body as VoucherView);
+      if (!posting) notify.done(t('accounting.voucher.saved'));
       return r.body as VoucherView;
     }
     notify.problem(accountingRefusal(t, r.body));
@@ -157,7 +167,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
       rowVersion: saved.rowVersion,
     });
     setBusy(false);
-    if (r.status === 200) return navigate(href.accountingDocument('journal_voucher', saved.id));
+    if (r.status === 200) {
+      notify.done(t('accounting.voucher.posted', { number: (r.body as { number: string }).number }));
+      return navigate(href.accountingDocument('journal_voucher', saved.id));
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   const remove = async () => {
@@ -168,7 +181,10 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
       `/api/accounting/vouchers/${encodeURIComponent(view.id)}?rowVersion=${encodeURIComponent(view.rowVersion)}`,
     );
     setBusy(false);
-    if (r.status === 200) return navigate(href.vouchers);
+    if (r.status === 200) {
+      notify.done(t('accounting.voucher.deleted'));
+      return navigate(href.vouchers);
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   const set = (i: number, patch: Partial<Line>) =>
@@ -213,12 +229,13 @@ export function VoucherScreen({ api, id }: { api: Api; id: string }) {
         }
       />
       <Panel className="grid grid-cols-1 gap-3.5 p-3.5 sm:grid-cols-[12rem_1fr]">
-        <TextInput
+        <DateInput
+          id={dateId}
           label={t('accounting.fields.date')}
-          type="date"
           value={day}
+          error={day ? undefined : t('app.date.required')}
           max={lookups.today}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(v) => setDate(v)}
         />
         <TextInput
           label={t('accounting.voucher.narration')}

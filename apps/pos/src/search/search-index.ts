@@ -53,8 +53,9 @@ export interface Tier {
   isDefault: boolean;
 }
 
-/** What adding an item to a bill needs (POS spec §10): the domain's new line, and what the line shows. */
-export type BillItem = NewLine & LineItem;
+/** What adding an item to a bill needs (POS spec §10): the domain's new line, and what the line shows. Its rack is for
+ * the pick list (W2-28), read when it prints; the bill never keeps it. */
+export type BillItem = NewLine & LineItem & { bin?: string | null };
 
 export interface SearchOptions {
   tierId?: string;
@@ -290,7 +291,7 @@ export class SearchIndex {
     return p ? money(p['price'] as number | string) : null;
   }
 
-  /** An item as a bill line takes it: its list price in `tierId`, its floor, whether its unit allows fractions. */
+  /** An item as a bill line takes it: its list price in `tierId`, its floor, its unit and whether that allows fractions. */
   billItem(itemId: string, tierId: string | null): BillItem | null {
     const item = this.rows.items.get(itemId);
     if (!item) return null;
@@ -306,6 +307,8 @@ export class SearchIndex {
       list: this.priceIn(itemId, tierId ?? this.defaultTier()),
       floor: floor === null || floor === undefined ? null : money(floor as number | string),
       allowsFraction: Boolean(unit?.['allows_fraction']),
+      unit: unit ? String(unit['code']) : null,
+      bin: text(item['bin_location']),
     };
   }
 

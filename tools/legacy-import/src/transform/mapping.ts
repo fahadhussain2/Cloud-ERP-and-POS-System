@@ -17,6 +17,11 @@ const MappingFile = z.strictObject({
   brandNames: Words,
   /** Origin spelling fixes; any other origin is title-cased. */
   originNames: Words,
+  /**
+   * Size spelling fixes (W2-25, D-137), e.g. RH → R/H, filled in by the owner from catalog/sizes.csv; any other size is
+   * kept as written.
+   */
+  sizeNames: Words.optional(),
   /** The vehicle-make allow-list, with spelling fixes: legacy Manufacture value → make. */
   vehicleMakes: Words,
   /** Manufacture values that name a model, e.g. HIACE → Toyota Hiace. */
@@ -81,6 +86,7 @@ export interface Mapping {
   countryBrands: ReadonlyMap<string, string>;
   brandNames: ReadonlyMap<string, string>;
   originNames: ReadonlyMap<string, string>;
+  sizeNames: ReadonlyMap<string, string>;
   vehicleMakes: ReadonlyMap<string, string>;
   manufactureModels: ReadonlyMap<string, { make: string; model: string }>;
   genericManufactures: ReadonlySet<string>;
@@ -147,6 +153,7 @@ export function parseMapping(raw: unknown): Mapping {
     countryBrands: keyed(f.countryBrands),
     brandNames: keyed(f.brandNames),
     originNames: keyed(f.originNames),
+    sizeNames: keyed(f.sizeNames ?? {}),
     vehicleMakes: keyed(f.vehicleMakes),
     manufactureModels: keyed(f.manufactureModels),
     genericManufactures: keySet(f.genericManufactures),

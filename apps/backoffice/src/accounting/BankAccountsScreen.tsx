@@ -46,7 +46,13 @@ export function BankAccountsScreen({ api }: { api: Api }) {
     const res = await api('PATCH', `/api/accounting/bank-accounts/${encodeURIComponent(row.id)}`, {
       active: !row.active,
     });
-    if (res.status === 200) return setVersion((v) => v + 1);
+    if (res.status === 200) {
+      // W2-26 (D-138): every save says so.
+      notify.done(
+        t(row.active ? 'accounting.accounts.stopped' : 'accounting.accounts.resumed', { name: row.name }),
+      );
+      return setVersion((v) => v + 1);
+    }
     notify.problem(bankRefusal(t, lookups, res.body));
   };
   return (
@@ -157,7 +163,12 @@ function BankDialog({
         ? await api('POST', '/api/accounting/bank-accounts', { name, kind })
         : await api('PATCH', `/api/accounting/bank-accounts/${encodeURIComponent(bank.id)}`, { name });
     setBusy(false);
-    if (r.status === 201 || r.status === 200) return onDone();
+    if (r.status === 201 || r.status === 200) {
+      notify.done(
+        t(bank === null ? 'accounting.banks.added' : 'accounting.banks.saved', { name: name.trim() }),
+      );
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (

@@ -161,3 +161,90 @@ export function proposeTierPrices(retail: Money): { RETAIL: Money; MECHANIC: Mon
   const tier = (bp: number) => roundCash(mulBp(retail, bp), money(100)).rounded;
   return { RETAIL: retail, MECHANIC: tier(9500), WHOLESALE: tier(9000) };
 }
+
+export interface ItemSaveInput {
+  item: ItemInput;
+  /** The calendar year today, for the vehicle years. */
+  thisYear: number;
+  identifiers: CatalogCodesInput['identifiers'];
+  vehicles: CatalogCodesInput['vehicles'];
+  /** null: this save leaves the prices as they are (no `cat.price.edit`, or none changed). */
+  prices: PriceChangeInput | null;
+}
+
+/**
+ * A problem and its place on the item form (W2-24, D-136): `code`; `details.<field>`; `identifiers` (the item's own
+ * barcode) or `identifiers.<row>`; `vehicles.<row>` or `vehicles.<row>.yearFrom|yearTo`; `prices.<tier>`,
+ * `prices.floor`, `prices.reason`, `prices.note`.
+ */
+export interface PlacedProblem {
+  code: ItemProblem | CatalogCodeProblem | PriceProblem;
+  at: string;
+}
+
+const DETAIL_PLACE: Partial<Record<ItemProblem, string>> = {
+  code_required: 'code',
+  code_format: 'code',
+  name_required: 'details.name',
+  name_too_long: 'details.name',
+  category_required: 'details.categoryId',
+  unit_required: 'details.unitId',
+  min_above_max: 'details.maxQty',
+};
+
+/**
+ * A whole item at once (W2-24, D-136): today's checks of its details, its identifiers and vehicles and its prices,
+ * all together, each problem at its field; the price changes for the history.
+ */
+export function itemSaveCheck(input: ItemSaveInput): {
+  code: string;
+  name: string;
+  problems: PlacedProblem[];
+  prices: { changes: ReturnType<typeof priceChange>['changes']; warnings: 'floor_above_retail'[] } | null;
+} {
+  const { item } = input;
+  const details = itemProblems(item);
+  const problems: PlacedProblem[] = details.problems.map((code) => {
+    const place = DETAIL_PLACE[code];
+    if (place) return { code, at: place };
+    // qty_negative or qty_fraction: the min when it is the one wrong, else the max.
+    const wrong = (q: number | null) =>
+      q !== null && (code === 'qty_negative' ? q < 0 : !item.allowsFraction && q % 1000 !== 0);
+    return { code, at: wrong(item.minQty) ? 'details.minQty' : 'details.maxQty' };
+  });
+
+  for (const p of catalogCodeProblems({ ...input, code: item.code })) {
+    if (p.row === null) problems.push({ code: p.problem, at: 'identifiers' });
+    else if (p.problem === 'value_required' || p.problem === 'duplicate')
+      problems.push({ code: p.problem, at: `identifiers.${p.row}` });
+    else if (p.problem === 'tag_empty') problems.push({ code: p.problem, at: `vehicles.${p.row}` });
+    else {
+      const v = input.vehicles[p.row]!;
+      const fromWrong =
+        p.problem === 'year_out_of_range' &&
+        v.yearFrom !== null &&
+        (!Number.isInteger(v.yearFrom) || v.yearFrom < FIRST_YEAR || v.yearFrom > input.thisYear + 1);
+      problems.push({ code: p.problem, at: `vehicles.${p.row}.${fromWrong ? 'yearFrom' : 'yearTo'}` });
+    }
+  }
+
+  if (input.prices === null) return { code: details.code, name: details.name, problems, prices: null };
+  const change = priceChange(input.prices);
+  const { after } = input.prices;
+  const invalid = (v: number | null) => v !== null && (!Number.isSafeInteger(v) || v < 0);
+  for (const code of change.problems) {
+    let at: string;
+    if (code === 'retail_required') at = 'prices.RETAIL';
+    else if (code === 'price_invalid')
+      at = `prices.${Object.keys(after.tiers).find((t) => invalid(after.tiers[t] ?? null)) ?? 'floor'}`;
+    else if (code === 'note_required') at = 'prices.note';
+    else at = 'prices.reason';
+    problems.push({ code, at });
+  }
+  return {
+    code: details.code,
+    name: details.name,
+    problems,
+    prices: { changes: change.changes, warnings: change.warnings },
+  };
+}

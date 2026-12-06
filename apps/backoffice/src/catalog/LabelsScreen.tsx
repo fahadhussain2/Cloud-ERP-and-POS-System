@@ -3,12 +3,13 @@ import { labelPages, type LabelPage } from '@erp/domain';
 import { code39Svg, code39Width } from '@erp/print';
 import { PageHeader, Panel, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
 import { Pencil, Printer, Save, Search } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { Button, Checkbox, FormDialog, notify, TextBox, TextInput } from '../ui';
+import { measureName, nameFit } from './labelName';
 
 // Printing item labels (W1-17, CAT-08, D-019, D-055): a posted goods receipt's labels (typed by number, or opened
 // from the receipt) or a relabel of items picked on the items screen. The counts and supplier abbreviations can be
@@ -163,7 +164,8 @@ export function LabelsScreen({
                           {t(`labels.problems.${p}`)}
                         </p>
                       ))}
-                      {!l.supplierAbbr && (
+                      {/* A relabel starts without one on purpose (owner, 2026-12-06, D-142). */}
+                      {view.source && !l.supplierAbbr && (
                         <p className="m-0 text-sm text-muted-foreground">
                           {t('labels.warnings.supplier_abbr_missing')}
                         </p>
@@ -248,11 +250,15 @@ export function LabelsScreen({
 
 /** The barcode's proportions: wide bars 2.5 × narrow, a quiet zone of 10 narrow on each side. */
 const BARCODE = { narrow: 1, wide: 2.5, height: 30, quiet: 10 };
+/** Kept clear at the name's ends, so the canvas's measure and the printed text never differ by a cut letter. */
+const NAME_SLACK_MM = 0.5;
 
 /** One label as printed: the legacy layout (owner answer 3), sized in millimetres. */
 function ItemLabel({ page, template }: { page: LabelPage; template: LabelTemplateRequest }) {
   const { t } = useTranslation();
   const svg = code39Svg(page.code, BARCODE);
+  const room = template.widthMm - 2 * template.marginMm - NAME_SLACK_MM;
+  const fit = useMemo(() => nameFit(room, measureName(page.name)), [room, page.name]);
   // The code under the bars spans the bars only, not the quiet zones on each side (owner review, 2026-11-07).
   const quiet = `${Math.round((BARCODE.quiet * BARCODE.narrow * 100_000) / code39Width(page.code, BARCODE)) / 1000}%`;
   return (
@@ -279,7 +285,8 @@ function ItemLabel({ page, template }: { page: LabelPage; template: LabelTemplat
         ))}
       </div>
       {template.showName && (
-        <div className="item-label-name">
+        // W2-30 (D-142): smaller, or on two lines, rather than cut.
+        <div className="item-label-name" data-lines={fit.lines} style={{ fontSize: `${fit.pt}pt` }}>
           <span>{page.name}</span>
         </div>
       )}
@@ -357,6 +364,8 @@ function TemplateDialog({
     setBusy(false);
     if (r.status === 200) {
       setProblems({});
+      // W2-26 (D-138): every save says so.
+      notify.done(t('labels.template.saved'));
       return onSaved(r.body as LabelTemplateRequest);
     }
     // The API's problems name their field (owner answer 6); anything else is a toast.

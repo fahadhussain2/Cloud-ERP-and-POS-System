@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Tables and import built (W0-13); on the counter: pull and search (W1-03, CAT-02); back-office maintenance built (W1-15, D-104): items, codes, vehicles, prices, floors, price history, the category margin; labels built (W1-17, D-106): from a posted receipt or a relabel, the owner's template; the items list shows each item's unit, average cost, Retail, Shop and Godown quantities, stock value and an Out/Low/OK level from its minimum, with a level filter, sorting and a total (W1-26). Only the owner prices; until go-live, items change in the legacy app |
+| **Status** | Tables and import built (W0-13); on the counter: pull and search (W1-03, CAT-02); back-office maintenance built (W1-15, D-104): items, codes, vehicles, prices, floors, price history, the category margin; labels built (W1-17, D-106): from a posted receipt or a relabel, the owner's template; the items list shows each item's unit, average cost, Retail, Shop and Godown quantities, stock value and an Out/Low/OK level from its minimum, with a level filter, sorting and a total (W1-26). Each item has a read-only page (prices, floor, stock, cost by permission, numbers, vehicles, price history) and an edit page with one Save; New item is the same form; Deactivate (dormant or discontinued) and Make active again on the page (W2-24, D-136). The size is picked from the sizes in use, or added, and stays text on the item (W2-25, D-137). Only the owner prices; until go-live, items change in the legacy app |
 | **Requirements** | 9 (CAT-01…CAT-09) |
 | **Feature spec needed** | No: the PRD and data model are enough |
 

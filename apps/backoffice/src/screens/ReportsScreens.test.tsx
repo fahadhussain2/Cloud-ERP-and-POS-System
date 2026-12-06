@@ -8,6 +8,7 @@ import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, queryOf } from '../router';
 import { CashVarianceScreen, DayReconciliationScreen } from './ReportsScreens';
+import { notify, Toaster } from '../ui';
 import { chooseValue } from '../ui/testing/choose';
 
 // The cash reports (W1-11, CSH-08, RPT-02) over a fake API: the day's status and what holds it, the sessions with
@@ -143,7 +144,7 @@ describe('the day reconciliation', () => {
     const f = fakeApi();
     wrap(<DayReconciliationScreen api={f.api} />);
     expect(await screen.findByText('Provisional')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(en.reports.day.date), { target: { value: '2026-11-02' } });
+    fireEvent.change(screen.getByLabelText(en.reports.day.date), { target: { value: '02/11/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({ branchId: 'b1', date: '2026-11-02' });
     await waitFor(() =>
       expect(f.calls).toContain('GET /api/reports/day-reconciliation?branchId=b1&date=2026-11-02'),
@@ -166,6 +167,23 @@ describe('the day reconciliation', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Acknowledge' }));
     expect(await screen.findByText('By Imran')).toBeTruthy();
     await waitFor(() => expect(f.calls).toContain('POST /api/reports/cash-sessions/s1/acknowledge'));
+  });
+});
+
+// W2-26 (D-138): acknowledging says so in the frame's green toast (W2-12, owner answer 6).
+describe('a message after acknowledging (W2-26, D-138)', () => {
+  afterEach(() => notify.clear());
+
+  it('names the cashier and the counter', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <DayReconciliationScreen api={fakeApi({ mayAcknowledge: true }).api} />
+        <Toaster />
+      </I18nextProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Acknowledge' }));
+    const el = await screen.findByText("Acknowledged: Ali's session on D01.");
+    expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
   });
 });
 

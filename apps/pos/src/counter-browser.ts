@@ -8,6 +8,7 @@ import { createTokenSource, enroll } from './device/session';
 import { httpApi } from './net/api';
 import { printDeskSlip } from './print/DeskSlipPrint';
 import { printBill } from './print/print-bill';
+import { printPickList } from './print/PickListPrint';
 import { checkDesk } from './sync/bills';
 import { browserStorage, runStorageChecks } from './storage/checks';
 import { openEventStream } from './sync/events';
@@ -202,6 +203,7 @@ export function browserCounter(): Counter {
         holdCurrent: req.swap && { id: uuidv7(), label: req.swap.label, atMs: Date.now() },
       }),
     clearHeld: (id, userId) => db.clearHeld(id, userId),
+    markPickListPrinted: (id, userId) => db.markPickListPrinted(id, userId, Date.now()),
     checkout: () => db.checkoutSettings(),
     finalize: async (req) => {
       const r = await db.finalizeSale(req);
@@ -232,6 +234,7 @@ export function browserCounter(): Counter {
     customers: () => db.customers(),
     creditFigures: (customerId, offline) => db.creditFigures(customerId, offline),
     print: (job) => printBill(job),
+    printPickList: (job) => printPickList(job),
     deskState: () => db.deskState(),
     openSession: async (req) => signStored(await db.openSession({ ...req, ...made() })),
     closeSession: async (req) => signStored(await db.closeSession({ ...req, ...made() })),

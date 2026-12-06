@@ -197,3 +197,38 @@ describe('the Bank accounts page (W2-23)', () => {
     expect(screen.queryByRole('button', { name: `${b.rename} Bank: Soneri` })).toBeNull();
   });
 });
+
+// W2-26 (D-138): each save says so in the frame's green toast (W2-12, owner answer 6). A deactivate said nothing.
+describe('the Bank accounts page says so after each save (W2-26, D-138)', () => {
+  const toast = async (text: string) => {
+    const el = await screen.findByText(text);
+    expect(el.closest('[data-toaster]')).not.toBeNull();
+    expect(el.closest('[role="status"]')).not.toBeNull();
+  };
+
+  it('a new bank', async () => {
+    show(fakeApi(true, { 'POST /api/accounting/bank-accounts': { status: 201, body: { id: 'new' } } }).api);
+    fireEvent.click(await screen.findByRole('button', { name: b.new }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(b.name), { target: { value: 'Meezan 3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.accounting.new.save }));
+    await toast('Meezan 3 added.');
+  });
+
+  it('a renamed bank', async () => {
+    show(fakeApi(true).api);
+    fireEvent.click(await screen.findByRole('button', { name: `${b.rename} Bank: Soneri` }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(b.name), { target: { value: 'Soneri' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.accounting.new.save }));
+    await toast('Soneri saved.');
+  });
+
+  it('Stop using and Use again', async () => {
+    show(fakeApi(true).api);
+    fireEvent.click(await screen.findByRole('button', { name: `${b.deactivate} Bank: HBL` }));
+    await toast('Bank: HBL is no longer used. Its history stays.');
+    fireEvent.click(screen.getByRole('button', { name: `${b.activate} Old wallet` }));
+    await toast('Old wallet is in use again.');
+  });
+});

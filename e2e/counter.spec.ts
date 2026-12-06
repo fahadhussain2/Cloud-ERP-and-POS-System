@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { choose, menu, pick } from './backoffice';
+import { choose, field, menu, pick } from './backoffice';
 import { expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
@@ -532,6 +532,57 @@ const printed = (page: Page) => page.evaluate(() => (window as unknown as { prin
 const notice = (page: Page) => billPanel(page).getByRole('status');
 const payDialog = (page: Page) => page.getByRole('dialog');
 
+// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity,
+// no price. The recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the
+// next flow.
+test('F8 with Print a pick list prints the parts by rack, no price; the recall list shows it and Alt+K reprints', async ({
+  page,
+}) => {
+  await recordPrints(page);
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+  await page.keyboard.press('F8');
+  const dialog = page.getByRole('dialog');
+  const tick = dialog.getByRole('checkbox', { name: pos.hold.pickList });
+  await expect(tick).not.toBeChecked();
+  await dialog.getByLabel(pos.hold.label).fill('White Corolla, bay 2');
+  await dialog.getByLabel(pos.hold.label).press('Tab');
+  await expect(tick).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(tick).toBeChecked();
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.hold.actionPickList}`) })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await expect(billPanel(page)).toContainText('White Corolla, bay 2 · pick list printed');
+
+  const [list] = await printed(page);
+  expect(list).toContain(pos.pickList.title);
+  expect(list).toContain(pos.pickList.notABill);
+  expect(list).toContain('White Corolla, bay 2');
+  expect(list).toContain(SALESMAN.fullName);
+  // The print container is hidden on screen, so its text has no breaks between the cells.
+  expect(list).toMatch(/R3-B2\s*BRPD001\s*BRAKE PADS FRONT COROLLA · FRONT\s*1 PCS/);
+  expect(list).not.toMatch(/Rs|4,275|3,975/);
+
+  await page.keyboard.press('Shift+F8');
+  await expect(dialog.getByRole('listbox')).toContainText('White Corolla, bay 2');
+  await expect(dialog.getByRole('listbox')).toContainText('Pick list printed');
+  await page.keyboard.press('Alt+K');
+  await expect.poll(async () => (await printed(page)).length).toBe(2);
+  expect((await printed(page))[1]).toContain('R3-B2');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+  await expect(billPanel(page)).toContainText('Mechanic prices');
+  // Paper only: nothing was sold.
+  expect(await printed(page)).toHaveLength(2);
+  // Read back as the next flow will, after every save (see the F7 flow).
+  await page.keyboard.press('Alt+L');
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(total(page)).toHaveText(/Rs\s3,975/);
+});
+
 test('pay is refused while a price waits for an approval; exact cash prints S000001 and reaches the server', async ({
   page,
 }) => {
@@ -619,6 +670,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   await addToBill(page, 'brpd001');
+  // Sold within the floor, below its list price (W2-27, D-139): the bill prints the list rate and the discount.
+  await page.getByRole('combobox').press('Tab');
+  await expect(billPanel(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('p');
+  await answer(page, pos.price.label, '4,200');
+  await expect(total(page)).toHaveText(/Rs\s4,200/);
   await billPanel(page)
     .getByRole('group', { name: pos.pay.pad })
     .getByRole('button', { name: 'Raast' })
@@ -627,7 +685,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(payDialog(page).getByRole('alert')).toHaveText(pos.tender.reference_required);
   await answer(page, pos.pay.reference.raast, 'RST-5512');
   await expect(notice(page)).toHaveText(/S000004 printed · paid by Raast$/);
-  expect((await printed(page))[0]).toContain('Raast · RST-5512');
+  const raast = (await printed(page))[0];
+  expect(raast).toContain('Raast · RST-5512');
+  // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
+  // print container is hidden on screen, so its text runs the cells together.
+  const h = pos.print.head;
+  expect(raast).toContain(`${h.qty}${h.unit}${h.rate}${h.discount}${h.amount}`);
+  expect(raast).toMatch(/BRPD001BRAKE PADS FRONT COROLLA FRONT1PCSRs\s4,500Rs\s300Rs\s4,200/);
 
   await addToBill(page, 'brpd001');
   await page.keyboard.press('Shift+F9');
@@ -824,20 +888,25 @@ test('the owner changes a price and adds an item in the back office; the counter
   await expect(bop.getByText(/legacy app/i)).toHaveCount(0); // no go-live notice (D-113)
   await bop.getByLabel(bo.catalog.items.search, { exact: true }).fill('enol001');
   await bop.getByRole('link', { name: 'ENOL001' }).click();
-  await bop.getByLabel('Retail').fill('7200');
-  await bop.getByRole('button', { name: bo.catalog.item.savePrices }).click();
-  await expect(bop.getByRole('status').filter({ hasText: bo.catalog.item.savedPrices })).toBeVisible();
-  await expect(bop.getByRole('table', { name: bo.catalog.item.history })).toContainText(/Rs\s?7,200/);
+  await bop.getByRole('link', { name: bo.catalog.page.edit, exact: true }).click();
+  // Wait for the edit page: until it shows, the item page's "Retail price" tile is there too (CI, 2026-12-04).
+  await expect(bop.getByRole('heading', { name: /ENOL001/, level: 1 })).toContainText(
+    bo.catalog.form.editTitle,
+  );
+  await bop.getByLabel('Retail', { exact: true }).fill('7200');
+  await bop.getByRole('button', { name: bo.catalog.form.save, exact: true }).click();
+  await expect(bop.getByRole('status').filter({ hasText: 'ENOL001 saved.' })).toBeVisible();
+  await expect(bop.getByRole('list', { name: bo.catalog.item.history })).toContainText(/Rs\s?7,200/);
 
   await bop.getByRole('link', { name: `← ${bo.catalog.item.back}` }).click();
   await bop.getByRole('link', { name: bo.catalog.items.add }).click();
-  await bop.getByLabel(bo.catalog.fields.code).fill('abea050');
-  await bop.getByLabel(bo.catalog.fields.name).fill('ADJUSTER BEARING VITZ');
+  await bop.getByRole('textbox', { name: field(bo.catalog.fields.code) }).fill('abea050');
+  await bop.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('ADJUSTER BEARING VITZ');
   await pick(bop, bo.catalog.fields.category, 'BRPD');
   await choose(bop, bo.catalog.fields.unit, 'PCS');
-  await bop.getByLabel('Retail').fill('3950');
-  await expect(bop.getByLabel('Mechanic')).toHaveValue('3753');
-  await bop.getByRole('button', { name: bo.catalog.newItem.create }).click();
+  await bop.getByLabel('Retail', { exact: true }).fill('3950');
+  await expect(bop.getByLabel('Mechanic', { exact: true })).toHaveValue('3753');
+  await bop.getByRole('button', { name: bo.catalog.form.create, exact: true }).click();
   await expect(bop.getByRole('heading', { name: /ABEA050/ })).toBeVisible();
   await office.close();
 

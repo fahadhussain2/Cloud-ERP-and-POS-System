@@ -101,7 +101,8 @@ describe('an item for a bill line (POS spec §10)', () => {
     return index;
   };
 
-  it('takes the price in the bill’s tier, the floor and whether the unit allows fractions', () => {
+  // W2-27 (D-139): and the unit's code, which the printed bill shows after Qty.
+  it('takes the price in the bill’s tier, the floor, the unit and whether it allows fractions', () => {
     expect(withUnits().billItem('i1', 't-mech')).toEqual({
       itemId: 'i1',
       code: 'BRPD001',
@@ -111,13 +112,25 @@ describe('an item for a bill line (POS spec §10)', () => {
       list: 427500,
       floor: null,
       allowsFraction: false,
+      // Its unit isn't on this counter: none, rather than a wrong one.
+      unit: null,
+      // W2-28 (D-140): its rack, for the pick list.
+      bin: 'R3-B2',
     });
+    // No rack: none (the pick list says so).
+    expect(withUnits().billItem('i4', null)?.bin).toBeNull();
     expect(withUnits().billItem('i4', 't-retail')).toMatchObject({
       list: 130000,
       floor: 120000,
       allowsFraction: false,
+      unit: 'PCS',
     });
-    expect(withUnits().billItem('i9', null)).toMatchObject({ list: null, floor: null, allowsFraction: true });
+    expect(withUnits().billItem('i9', null)).toMatchObject({
+      list: null,
+      floor: null,
+      allowsFraction: true,
+      unit: 'METER',
+    });
   });
 
   it("takes the floor from cost when the item has none of its own; the item's own floor wins (W1-14, D-092)", () => {

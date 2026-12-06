@@ -13,7 +13,17 @@
     "close": "Close",
     "notifications": "Notifications",
     "noOptions": "Nothing to choose",
-    "searchCodeName": "Type a code or name"
+    "searchCodeName": "Type a code or name",
+    "date": {
+      "placeholder": "DD/MM/YYYY",
+      "required": "Enter the date.",
+      "wrong": "Enter the date as DD/MM/YYYY.",
+      "tooEarly": "Not before {{date}}.",
+      "tooLate": "Not after {{date}}.",
+      "calendar": "Open the calendar",
+      "previous": "Previous month",
+      "next": "Next month"
+    }
   },
   "login": {
     "title": "Sign in",
@@ -400,7 +410,8 @@
       "already_acknowledged": "Someone acknowledged it already.",
       "nothing_to_acknowledge": "There is no variance to acknowledge.",
       "forbidden": "Your role can’t acknowledge a variance.",
-      "failed": "The acknowledgement was not saved."
+      "failed": "The acknowledgement was not saved.",
+      "done": "Acknowledged: {{cashier}}'s session on {{counter}}."
     },
     "severity": {
       "low": "low",
@@ -582,6 +593,11 @@
         "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken",
         "bank_missing": "Payment with no bank named: posted to the method’s first bank",
         "bank_not_linked": "Payment into a bank the method doesn’t take"
+      },
+      "done": {
+        "reviewed": "{{what}}: marked reviewed.",
+        "dismissed": "{{what}}: dismissed.",
+        "open": "{{what}}: open again."
       }
     },
     "home": {
@@ -1356,7 +1372,7 @@
       "unit": "Unit",
       "status": "Status",
       "supplier": "Default supplier",
-      "variant": "Position or size",
+      "variant": "Size",
       "spec": "Spec",
       "bin": "Bin location",
       "minQty": "Min quantity",
@@ -1396,37 +1412,15 @@
       "back": "Items",
       "notFound": "No such item.",
       "updated": "Last changed by {{by}}, {{at}}",
-      "details": "Details",
-      "saveDetails": "Save details",
-      "codes": "Codes and vehicles",
-      "identifiers": "Barcodes and part numbers",
       "kind": "Kind",
       "value": "Number",
       "remove": "Remove",
-      "addCode": "Add a number",
-      "saveCodes": "Save numbers",
-      "vehicles": "Vehicles",
-      "noVehicles": "No vehicles.",
-      "addVehicle": "Add a vehicle",
-      "saveVehicles": "Save vehicles",
-      "prices": "Prices and floor",
       "pricesOwnerOnly": "Only the owner changes prices.",
       "ownFloor": "Item's own floor",
-      "ownFloorHint": "Empty: cost + the category margin, else the list price",
-      "floorFrom": {
-        "item": "The counter's floor: {{floor}}, the item's own (cost + margin would be {{fromCost}}).",
-        "cost": "The counter's floor: {{floor}}, cost + the category margin.",
-        "list": "The counter's floor: {{floor}}, the list price (no cost yet)."
-      },
       "reason": "Why the price goes down",
       "note": "Note",
-      "savePrices": "Save prices",
       "history": "Price history",
       "noHistory": "No price changes yet.",
-      "savedDetails": "Details saved.",
-      "savedCodes": "Numbers saved.",
-      "savedVehicles": "Vehicles saved.",
-      "savedPrices": "Prices saved.",
       "stockCard": "Stock card"
     },
     "cost": {
@@ -1450,10 +1444,7 @@
     },
     "newItem": {
       "title": "New item",
-      "help": "The item's code becomes its barcode, as on the legacy labels.",
-      "codeHint": "Letters, digits and dashes, up to 20. It can't be changed later.",
       "ownerPrices": "The owner sets the prices after you save.",
-      "create": "Create item",
       "added": "{{code}} added."
     },
     "categories": {
@@ -1488,7 +1479,8 @@
       "reason_unknown": "Pick a reason from the list.",
       "reason_required": "Say why a price goes down.",
       "note_required": "Add a note for \"Other\".",
-      "floor_above_retail": "The floor is above Retail: every sale at Retail will need a manager."
+      "floor_above_retail": "The floor is above Retail: every sale at Retail will need a manager.",
+      "year_number": "A year is four digits."
     },
     "errors": {
       "stale": "{{by}} changed this in the meantime. Reload to see it, then make your change again.",
@@ -1498,6 +1490,103 @@
       "not_found": "No such item.",
       "forbidden": "You can't make this change.",
       "invalid_request": "That can't be saved."
+    },
+    "page": {
+      "edit": "Edit",
+      "printLabel": "Print label",
+      "deactivate": "Deactivate",
+      "activate": "Make active again",
+      "activated": "{{code}} is active again.",
+      "deactivated": "{{code}} is {{status}} now.",
+      "retail": "Retail price",
+      "floor": "Counter floor",
+      "floorFrom": {
+        "item": "The item's own floor. The counter can't sell below it without a manager.",
+        "cost": "Average cost + the category's margin. The counter can't sell below it without a manager.",
+        "list": "No cost yet, so the Retail price is the floor."
+      },
+      "stock": "In stock",
+      "level": {
+        "out": "Out",
+        "low": "Low",
+        "ok": "OK"
+      },
+      "cost": "Average cost",
+      "lastPurchase": "Last purchase",
+      "value": "Stock value",
+      "received": "{{supplier}}, received {{date}}",
+      "noCost": "No cost yet.",
+      "details": "Details",
+      "numbers": "Barcodes and part numbers",
+      "ownCode": "the item's code",
+      "vehicles": "Fits these vehicles",
+      "noVehicles": "No vehicles.",
+      "years": "Years",
+      "minMax": "Min – max quantity",
+      "reorder": "Reorder lists",
+      "included": "Included",
+      "leftOut": "Left out",
+      "since": "{{status}} since {{date}}, by {{by}}.",
+      "sinceNoBy": "{{status}} since {{date}}.",
+      "sinceNone": "{{status}}.",
+      "dormantText": "Not selling now; we may stock it again. At the counter it still shows, after active items, and can still be sold.",
+      "discontinuedText": "We won't stock it again, and it's left out of the reorder lists. At the counter it still shows, after active items, and can still be sold."
+    },
+    "form": {
+      "editTitle": "Edit item",
+      "required": "Fields marked * are needed. The rest can wait, and are here when you have them.",
+      "basics": "Basics",
+      "basicsHelp": "What the item is and how it is sold.",
+      "description": "Description",
+      "descriptionHelp": "Tells similar items apart at the counter.",
+      "stock": "Stock and reorder",
+      "stockHelp": "Where it sits, and when the reorder list asks for more.",
+      "prices": "Prices and floor",
+      "pricesHelp": "Only the owner changes prices. A lower price asks why.",
+      "numbers": "Barcodes and part numbers",
+      "numbersHelp": "Any of these finds the item at the counter.",
+      "vehicles": "Fits these vehicles",
+      "vehiclesHelp": "Optional. Make and model as the customer says them.",
+      "codeLocked": "On labels and bills, so it can't change.",
+      "codeHint": "Letters, digits and dashes. It becomes the barcode and can't change later.",
+      "ownBarcode": "The item's code, always kept.",
+      "proposed": "Proposed from Retail",
+      "floorHint": "Empty: cost + the category's margin.",
+      "kindOf": "Kind of number {{n}}",
+      "numberOf": "Number {{n}}",
+      "makeOf": "Make of vehicle {{n}}",
+      "modelOf": "Model of vehicle {{n}}",
+      "yearFromOf": "From year of vehicle {{n}}",
+      "yearToOf": "To year of vehicle {{n}}",
+      "noteOf": "Note of vehicle {{n}}",
+      "addNumber": "Add a number",
+      "addVehicle": "Add a vehicle",
+      "actions": "Save or cancel",
+      "save": "Save",
+      "cancel": "Cancel",
+      "create": "Create item",
+      "createAnother": "Create and add another",
+      "unsaved": "Unsaved changes",
+      "saved": "{{code}} saved.",
+      "discardTitle": "Discard your changes?",
+      "discardText": "What you typed here isn't saved yet. Discard it, or keep editing.",
+      "discard": "Discard",
+      "keep": "Keep editing",
+      "add": {
+        "brands": "Add brand \"{{name}}\"",
+        "origins": "Add origin \"{{name}}\"",
+        "makes": "Add make \"{{name}}\"",
+        "sizes": "Add size \"{{name}}\""
+      }
+    },
+    "deactivate": {
+      "title": "Deactivate {{code}}?",
+      "text": "Nothing is deleted: its bills, stock and price history stay. You can make it active again at any time.",
+      "choice": "Why",
+      "dormantHint": "Not selling now. We may stock it again.",
+      "discontinuedHint": "We won't stock it again. It leaves the reorder lists.",
+      "counter": "At the counter: it still shows in search, after active items, and can still be sold.",
+      "action": "Deactivate"
     }
   },
   "customers": {
@@ -1850,7 +1939,8 @@
       "balance_open": "The shop still owes this supplier {{amount}}. Settle it first, then deactivate.",
       "empty_draft": "Add at least one item before saving.",
       "bill_no_taken": "This bill is already on {{number}}."
-    }
+    },
+    "postedAs": "{{number}} is posted."
   },
   "labels": {
     "title": "Print labels",
@@ -1905,7 +1995,8 @@
         "height_out_of_range": "The height must be 10–200 mm.",
         "margin_out_of_range": "The margin must be 0–5 mm and leave at least 10 mm of label.",
         "shop_abbr_too_long": "The shop abbreviation can be at most 10 characters."
-      }
+      },
+      "saved": "Label layout saved."
     },
     "makeLabels": "Print labels",
     "pick": "Label {{code}}"
@@ -2087,7 +2178,15 @@
       "save": "Save settings",
       "saved": "Stock settings saved."
     },
-    "unnumbered": "Not posted yet"
+    "unnumbered": "Not posted yet",
+    "done": {
+      "posted": "{{number}} is posted.",
+      "sent": "{{number}} is on its way.",
+      "received": "{{number}} received.",
+      "waiting": "Sent for the owner's approval.",
+      "approved": "{{number}} approved and posted.",
+      "rejected": "Sent back with your note."
+    }
   },
   "accounting": {
     "cancel": "Cancel",
@@ -2154,7 +2253,8 @@
       "atDesk": "On the desk's clock",
       "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
-      "notPostedYet": "The server holds it and will post it shortly."
+      "notPostedYet": "The server holds it and will post it shortly.",
+      "reversed": "{{number}} is reversed by {{by}}."
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2176,7 +2276,10 @@
       "save": "Save draft",
       "post": "Post",
       "delete": "Delete draft",
-      "problems": "What stops it posting"
+      "problems": "What stops it posting",
+      "saved": "Draft saved.",
+      "posted": "{{number}} is posted.",
+      "deleted": "Draft deleted."
     },
     "periods": {
       "title": "Periods",
@@ -2199,7 +2302,9 @@
       "reason": "Reason",
       "history": "Changes to the lock date",
       "when": "When",
-      "change": "Lock date"
+      "change": "Lock date",
+      "lockedTo": "Locked up to {{date}}.",
+      "reopened": "Reopened: the lock date is now {{date}}."
     },
     "checklist": {
       "draft_vouchers": "Journal vouchers still drafts: {{count}}",
@@ -2223,7 +2328,10 @@
       "code": "Code",
       "name": "Name",
       "deactivate": "Deactivate",
-      "activate": "Activate"
+      "activate": "Activate",
+      "added": "{{name}} added.",
+      "stopped": "{{name}} is no longer used. Its history stays.",
+      "resumed": "{{name}} is in use again."
     },
     "ledger": {
       "help": "Every line on this account, with its running balance.",
@@ -2242,7 +2350,9 @@
       "new": "New category",
       "edit": "Edit",
       "dialogHelp": "Each category goes to an expense account.",
-      "active": "In use"
+      "active": "In use",
+      "added": "{{name}} added.",
+      "saved": "{{name}} saved."
     },
     "banks": {
       "title": "Bank accounts",
@@ -2261,7 +2371,9 @@
         "bank": "Bank",
         "wallet": "Wallet",
         "card_clearing": "Card settlement"
-      }
+      },
+      "added": "{{name}} added.",
+      "saved": "{{name}} saved."
     },
     "paymentMethods": {
       "title": "Payment methods",
@@ -2272,7 +2384,8 @@
       "edit": "Change the banks of",
       "dialogTitle": "Banks for {{method}}",
       "dialogHelp": "Tick the banks this method takes money into. The cashier sees them in this order and the first is used when a payment names none. A bank taken off here keeps what was paid into it.",
-      "moveUp": "Move up"
+      "moveUp": "Move up",
+      "saved": "{{method}}: banks saved."
     },
     "problems": {
       "row": "Line {{row}}: {{text}}",

@@ -174,13 +174,17 @@ async function themeOf(c: pg.PoolClient, userId: string): Promise<Theme> {
   return rows[0]?.theme ?? 'system';
 }
 
-const me = (a: Omit<AuthContext, 'sessionId'>, shopName: string, theme: Theme): MeResponse => ({
+const me = (
+  a: Omit<AuthContext, 'sessionId'>,
+  shop: { shopName: string; locale: string; timeZone: string },
+  theme: Theme,
+): MeResponse => ({
   tenantId: a.tenantId,
   user: { id: a.userId, username: a.username, fullName: a.fullName },
   permissions: expandPermissions(a.grants, null),
   limits: effectiveLimits(a.grants, null),
   mustChangePassword: a.mustChangePassword,
-  shopName,
+  ...shop,
   theme,
 });
 
@@ -299,7 +303,10 @@ export async function registerAuth(
           ],
         );
         await audit('login.success', user.id);
-        const shop = await c.query<{ name: string }>('SELECT name FROM erp.tenants');
+        const shop = await c.query<{ name: string; locale: string; timezone: string }>(
+          'SELECT name, locale, timezone FROM erp.tenants',
+        );
+        const tenant = shop.rows[0]!;
         return {
           token,
           me: me(
@@ -311,7 +318,7 @@ export async function registerAuth(
               grants: await loadGrants(c, user.id),
               mustChangePassword: user.must_change_password,
             },
-            shop.rows[0]!.name,
+            { shopName: tenant.name, locale: tenant.locale, timeZone: tenant.timezone },
             await themeOf(c, user.id),
           ),
         };
@@ -343,18 +350,24 @@ export async function registerAuth(
     return reply.code(204).send();
   });
 
-  // The shop's name comes with it: the reports print it in their header (W2-01).
+  // The shop's name comes with it, for the reports' print header (W2-01), and how it writes dates (W2-29, D-141).
   scope.get('/auth/me', { preHandler: requireSession }, async (req) => {
     const a = req.auth!;
-    const { shopName, theme } = await withTenant(
+    const { shop, theme } = await withTenant(
       pool,
       { tenantId: a.tenantId, requestId: req.id },
       async (_db, c) => {
-        const { rows } = await c.query<{ name: string }>('SELECT name FROM erp.tenants');
-        return { shopName: rows[0]!.name, theme: await themeOf(c, a.userId) };
+        const { rows } = await c.query<{ name: string; locale: string; timezone: string }>(
+          'SELECT name, locale, timezone FROM erp.tenants',
+        );
+        const t = rows[0]!;
+        return {
+          shop: { shopName: t.name, locale: t.locale, timeZone: t.timezone },
+          theme: await themeOf(c, a.userId),
+        };
       },
     );
-    return me(a, shopName, theme);
+    return me(a, shop, theme);
   });
 
   // Your own settings (W2-07, D-120): for now the theme. Refused while a password change is due (requireAuth, D-083).

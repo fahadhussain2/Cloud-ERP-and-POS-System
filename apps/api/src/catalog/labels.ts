@@ -137,27 +137,22 @@ export function registerLabels(scope: FastifyInstance, { pool, requireAuth }: De
     });
   });
 
-  // A relabel: the supplier is the item's last purchase supplier, else its default supplier (W1-17 plan).
+  // A relabel: no supplier abbreviation to start with, typed on the screen when needed (owner, 2026-12-06, D-142).
   scope.post('/catalog/labels/items', { preHandler: print }, async (req, reply) => {
     const parsed = LabelItemsRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     const ids = parsed.data.itemIds;
     return run(req, reply, async (c) => {
       const template = await templateOf(c);
-      const { rows } = await c.query<{ id: string; code: string; name: string; abbr: string | null }>(
-        `SELECT i.id, i.code, i.name, coalesce(last.label_abbr, def.label_abbr) AS abbr
-         FROM erp.items i
-         LEFT JOIN erp.item_costs k ON k.item_id = i.id
-         LEFT JOIN erp.parties last ON last.id = k.last_supplier_id AND last.deleted_at IS NULL
-         LEFT JOIN erp.parties def ON def.id = i.default_supplier_id AND def.deleted_at IS NULL
-         WHERE i.id = ANY($1::uuid[]) AND i.deleted_at IS NULL`,
+      const { rows } = await c.query<{ id: string; code: string; name: string }>(
+        `SELECT i.id, i.code, i.name FROM erp.items i WHERE i.id = ANY($1::uuid[]) AND i.deleted_at IS NULL`,
         [ids],
       );
       // In the order they were picked.
       const byId = new Map(rows.map((r) => [r.id, r]));
       const picked = ids.flatMap((id) => {
         const r = byId.get(id);
-        return r ? [{ itemId: r.id, code: r.code, name: r.name, supplierAbbr: r.abbr }] : [];
+        return r ? [{ itemId: r.id, code: r.code, name: r.name }] : [];
       });
       const out: LabelsView = { source: null, template, lines: itemLabels(picked) };
       return out;

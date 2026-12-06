@@ -27,20 +27,33 @@ export function useLookups(api: Api): { lookups: CatalogLookups | null; reload: 
   return { lookups, reload };
 }
 
+/** A problem's row from its place on the form (W2-24): `identifiers.2` or `vehicles.0.yearTo` → 2, 0. */
+const rowOf = (at: string) => {
+  const m = /^(?:identifiers|vehicles)\.(\d+)/.exec(at);
+  return m ? Number(m[1]) : null;
+};
+
 /** The words for a refusal from the catalog API: each problem, a stale save with who saved, or the generic error. */
 export function catalogRefusal(t: TFunction, exists: (key: string) => boolean, body: unknown): string {
   const b = body as {
     error?: string;
-    problems?: (string | { problem: string; row: number | null })[];
+    // W2-24: each problem at its place; `code_taken` and `barcode_taken` (with the item that has it) too.
+    problems?: (string | { code: string; at: string; item?: string })[];
     by?: string;
     code?: string;
   } | null;
   if (b?.error === 'invalid' && b.problems?.length)
     return b.problems
       .map((p) => {
-        const code = typeof p === 'string' ? p : p.problem;
-        const row = typeof p === 'string' || p.row === null ? null : p.row + 1;
-        const text = exists(`catalog.problems.${code}`) ? t(`catalog.problems.${code}`) : code;
+        const code = typeof p === 'string' ? p : p.code;
+        const at = typeof p === 'string' ? null : rowOf(p.at);
+        const row = at === null ? null : at + 1;
+        const item = typeof p === 'object' && 'item' in p ? p.item : undefined;
+        const text = exists(`catalog.problems.${code}`)
+          ? t(`catalog.problems.${code}`)
+          : exists(`catalog.errors.${code}`)
+            ? t(`catalog.errors.${code}`, { code: item })
+            : code;
         return row === null ? text : t('catalog.problems.row', { row, text });
       })
       .join(' ');

@@ -21,14 +21,14 @@ import {
   type ChipTone,
 } from '@erp/ui';
 import { PackageCheck, Plus, Save, Send } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, takeCarried } from '../router';
-import { Button, buttonClass, notify, Select, TextBox, TextInput, useOneAtATime } from '../ui';
+import { Button, buttonClass, DateInput, notify, Select, TextBox, TextInput, useOneAtATime } from '../ui';
 import { LineBox } from '../purchasing/lineFields';
 import { dateProblem, inventoryRefusal, locationName, problemText, useInventoryLookups } from './data';
 
@@ -257,6 +257,7 @@ function TransferForm({
   // A date after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: Post waits, and
   // the date says why. Save draft still works.
   const locked = dateProblem(t, h.movedOn, lookups);
+  const movedOnId = useId();
   const check = checkTransfer({
     fromLocationId: h.fromLocationId || null,
     toLocationId: h.toLocationId || null,
@@ -283,6 +284,11 @@ function TransferForm({
     lines: used.map((l) => ({ itemId: l.item.id, qty: qtyValue(l.qty) ?? 0 })),
   });
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.movedOn) {
+      document.getElementById(movedOnId)?.focus();
+      return null;
+    }
     // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too.
     if (isEmptyDraft(body().lines)) {
       notify.problem(t('inventory.errors.empty_draft'));
@@ -315,6 +321,15 @@ function TransferForm({
     // The draft was saved before Post was refused: it opens again, as saved, and the refusal is a toast, which
     // outlives the reload or the move to the new draft's own address.
     if (res.status !== 200) notify.problem(inventoryRefusal(t, exists, res.body));
+    else {
+      // W2-26 (D-138): every save says so, as the server did it: on its way, or posted.
+      const done = res.body as { number: string | null; status: string };
+      notify.done(
+        t(done.status === 'in_transit' ? 'inventory.done.sent' : 'inventory.done.posted', {
+          number: done.number,
+        }),
+      );
+    }
     after(s.id);
     return true;
   };
@@ -328,6 +343,7 @@ function TransferForm({
       notify.problem(inventoryRefusal(t, exists, res.body));
       return false;
     }
+    notify.done(t('inventory.done.received', { number: x!.number }));
     // Done once: the reload shows what changed, so the buttons come back at once.
     onSaved();
     return false;
@@ -368,13 +384,13 @@ function TransferForm({
               options={lookups.locations.map((l) => ({ value: l.id, label: l.name }))}
             />
           ))}
-          <TextInput
+          <DateInput
             label={t('inventory.fields.movedOn')}
-            type="date"
+            id={movedOnId}
             error={locked}
             max={lookups.today}
             value={h.movedOn}
-            onChange={(e) => set('movedOn', e.target.value)}
+            onChange={(v) => set('movedOn', v)}
           />
           <TextInput
             label={t('inventory.fields.note')}
@@ -512,13 +528,12 @@ function TransferForm({
       )}
       {x?.status === 'in_transit' && lookups.can.postTransfer && (
         <Panel className="flex flex-wrap items-end gap-3 p-3.5">
-          <TextInput
+          <DateInput
             label={t('inventory.fields.receivedOn')}
-            type="date"
             error={receiveLocked}
             max={lookups.today}
             value={receivedOn}
-            onChange={(e) => setReceivedOn(e.target.value)}
+            onChange={(v) => setReceivedOn(v)}
           />
           <Button
             icon={PackageCheck}

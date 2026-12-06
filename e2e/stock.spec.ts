@@ -55,7 +55,7 @@ test('the manager moves and corrects stock; a large loss waits for the owner', a
   await signIn(page, MANAGER.username, MANAGER.password);
 
   // 5 cans from the Shop to the Godown: the route moves at once.
-  await menu(page, bo.nav.transfers);
+  await menu(page, bo.nav.transfers, bo.nav.groups.stock);
   await expect(page.getByText(/legacy app/i)).toHaveCount(0); // no go-live notice (D-113)
   await page.getByRole('link', { name: bo.inventory.transfers.add }).click();
   await choose(page, bo.inventory.fields.from, 'Shop');
@@ -90,7 +90,8 @@ test('the manager moves and corrects stock; a large loss waits for the owner', a
   await choose(page, bo.inventory.fields.reason, bo.inventory.reasons.lost);
   await pickItem(page, 1, 'enol001');
   await page.getByLabel('Change of line 1').fill('-3');
-  await expect(page.getByRole('status')).toContainText(/Loss Rs\s?14,700/);
+  // The form's own figure, not a toast (W2-26: saves and posts say so in a toast, also a status).
+  await expect(page.getByRole('status').filter({ hasText: /^Gain/ })).toContainText(/Loss Rs\s?14,700/);
   await page.getByRole('button', { name: bo.inventory.adjustments.sendForApproval }).click();
   await expect(page.getByText(/Waiting for the owner's approval/)).toBeVisible();
   await expect.poll(shopStock).toEqual(['GODOWN 5.000', 'SHOP 2.000']);

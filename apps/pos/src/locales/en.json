@@ -384,7 +384,9 @@
       "code": "Code",
       "description": "Description",
       "qty": "Qty",
+      "unit": "Unit",
       "rate": "Rate",
+      "discount": "Disc",
       "amount": "Amount"
     },
     "subtotal": "Subtotal",
@@ -739,7 +741,10 @@
     "label": "Label (optional)",
     "labelHint": "e.g. Blue Suzuki, waiting for old part",
     "action": "Hold bill",
+    "pickList": "Print a pick list",
+    "actionPickList": "Hold & print pick list",
     "done": "Bill held: {{name}} · Shift+F8 to recall",
+    "donePickList": "Bill held: {{name}} · pick list printed · Shift+F8 to recall",
     "walkin": "Walk-in",
     "empty": "The bill is empty: there is nothing to hold.",
     "notPermitted": "Your role can't hold bills.",
@@ -755,7 +760,12 @@
   },
   "recall": {
     "title": "Recall a held bill",
-    "help": "Your bills held on this counter today, newest first. ↑ ↓ and Enter recall; Del clears one.",
+    "help": "Your bills held on this counter today, newest first.",
+    "keys": {
+      "select": "select",
+      "clear": "clear",
+      "pickList": "print pick list again"
+    },
     "action": "Recall",
     "swap": "Your open bill has lines. Enter again holds it and recalls {{name}}.",
     "swapAction": "Hold mine and recall",
@@ -763,7 +773,26 @@
     "clear": "Clear held bill",
     "empty": "You have no bills held on this counter.",
     "items_one": "{{count}} line",
-    "items_other": "{{count}} lines"
+    "items_other": "{{count}} lines",
+    "pickListPrinted": "Pick list printed {{at}}"
+  },
+  "pickList": {
+    "title": "PICK LIST",
+    "notABill": "Not a bill · no payment taken",
+    "held": "Held",
+    "head": {
+      "got": "✓",
+      "rack": "Rack",
+      "code": "Code",
+      "part": "Part",
+      "qty": "Qty"
+    },
+    "noRack": "no rack",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "collectedBy": "Collected by ____________",
+    "fittedBy": "Fitted by ____________",
+    "bringBack": "After fitting, bring this list to the counter."
   },
   "void": {
     "title": "Void a bill",

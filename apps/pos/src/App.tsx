@@ -484,6 +484,7 @@ export function App({ counter }: { counter: Counter }) {
             staff={staff}
             branchId={device?.branchId ?? null}
             shopName={settings?.name ?? ''}
+            deviceCode={device?.code ?? null}
             offline={connection.state !== 'online'}
             onLock={() => setPhase({ name: 'locked' })}
             onSaved={() => {

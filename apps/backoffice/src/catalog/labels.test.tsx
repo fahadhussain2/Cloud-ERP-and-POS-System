@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
+import { notify, Toaster } from '../ui';
 import { LabelsScreen } from './LabelsScreen';
 
 // Printing item labels (W1-17, CAT-08) over a fake API: a posted receipt's labels with their counts, the preview in
@@ -150,7 +151,59 @@ describe('labels for a posted receipt', () => {
   });
 });
 
+describe('a long item name (W2-30, owner 2026-12-06, D-142)', () => {
+  // A fake canvas: each character is 0.6 of the font size wide, in px (96 px = 25.4 mm). The label is 40 mm with 1 mm
+  // margins, so 38 mm of name: 23 characters fit at 6 pt, 40 at 5.75 pt, 50 need two lines.
+  const fakeCanvas = () => {
+    const ctx = { font: '', measureText: (s: string) => ({ width: s.length * parseFloat(ctx.font) * 0.6 }) };
+    return vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  };
+  const named = (name: string): LabelsView => ({
+    ...RECEIPT,
+    lines: [{ ...RECEIPT.lines[0]!, name, count: 1 }],
+  });
+  const nameOn = async (name: string) => {
+    const canvas = fakeCanvas();
+    const api = fakeApi({ 'GET /api/catalog/labels/receipt': { status: 200, body: named(name) } }).api;
+    show(<LabelsScreen api={api} source={{ receipt: 'GR000001' }} permissions={['cat.label.print']} />);
+    await waitFor(() => expect(labelsIn(preview())).toHaveLength(1));
+    const el = labelsIn(preview())[0]!.querySelector<HTMLElement>('.item-label-name')!;
+    canvas.mockRestore();
+    return el;
+  };
+
+  it('a name that fits prints at 6 pt on one line', async () => {
+    const el = await nameOn('ADJUSTER BEARING SALOON');
+    expect(el.style.fontSize).toBe('6pt');
+    expect(el.dataset.lines).toBe('1');
+  });
+
+  it('a little too long prints smaller, on one line', async () => {
+    const el = await nameOn('CLUSTER BEARING SALOON 1.6 (16620-22010)');
+    expect(el.style.fontSize).toBe('5.75pt');
+    expect(el.dataset.lines).toBe('1');
+    expect(el.textContent).toBe('CLUSTER BEARING SALOON 1.6 (16620-22010)');
+  });
+
+  it('too long at 5 pt prints whole on two lines at 5 pt', async () => {
+    const el = await nameOn('CLUSTER BEARING SALOON 1.6 (16620-22010) COROLLA 08');
+    expect(el.style.fontSize).toBe('5pt');
+    expect(el.dataset.lines).toBe('2');
+    expect(el.textContent).toBe('CLUSTER BEARING SALOON 1.6 (16620-22010) COROLLA 08');
+  });
+});
+
 describe('a relabel of items', () => {
+  // W2-30 (owner, 2026-12-06, D-142): a relabel starts with no supplier abbreviation, so none is asked for.
+  it('says nothing about a missing supplier abbreviation', async () => {
+    show(
+      <LabelsScreen api={fakeApi().api} source={{ items: ['i1', 'i3'] }} permissions={['cat.label.print']} />,
+    );
+    await waitFor(() => expect(labelsIn(preview()).length).toBeGreaterThan(0));
+    expect(screen.getByLabelText('Supplier abbreviation for OIL050')).toBeDefined();
+    expect(screen.queryByText(en.labels.warnings.supplier_abbr_missing)).toBeNull();
+  });
+
   it('asks for the items picked on the items screen', async () => {
     const f = fakeApi();
     show(<LabelsScreen api={f.api} source={{ items: ['i1', 'i3'] }} permissions={['cat.label.print']} />);
@@ -220,5 +273,30 @@ describe('the label template', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
       en.labels.template.problems.width_out_of_range,
     );
+  });
+});
+
+// W2-26 (D-138): saving the label layout says so in the frame's green toast (W2-12, owner answer 6).
+describe('a message after saving the label layout (W2-26, D-138)', () => {
+  afterEach(() => notify.clear());
+
+  it('says the layout is saved', async () => {
+    const f = fakeApi({ 'PUT /api/catalog/labels/template': { status: 200, body: TEMPLATE } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <LabelsScreen
+          api={f.api}
+          source={{ receipt: 'GR000001' }}
+          permissions={['cat.label.print', 'admin.settings']}
+        />
+        <Toaster />
+      </I18nextProvider>,
+    );
+    await screen.findByText(/GR000001/);
+    fireEvent.click(screen.getByRole('button', { name: en.labels.template.edit }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: en.labels.template.save }));
+    const el = await screen.findByText('Label layout saved.');
+    expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
   });
 });

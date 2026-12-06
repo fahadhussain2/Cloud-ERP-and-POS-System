@@ -948,7 +948,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - A code Code 39 can't carry is listed and not printed.
 - **Why:** the shop keeps its labels and scanners as they are; another shop that relies on the maker's barcode doesn't waste labels; the browser prints the way the bill already does (D-055).
 - **Trade-off:** the browser's print dialog must be set once per PC (the label printer, margins none, scale 100 %); printing straight to the Zebra without a dialog would need a local helper.
-- **Status:** Accepted (with the W1-17 plan, owner answers 1–5)
+- **Status:** Accepted (with the W1-17 plan, owner answers 1–5). The name's cut and the relabel's abbreviation amended by D-142.
 
 ### D-107 Stock operations: the storekeeper drafts, the owner or manager posts; the owner approves large losses; receiving per route (2026-11-08)
 - **Context:** W1-18 (INV-04, INV-05, INV-07). Delux's Godown is in the same building as the shop; other shops keep stock elsewhere.
@@ -1374,3 +1374,130 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** its own subdomain `mcp.zorbixtechnologies.com` (the first proposal: one more DNS record and certificate per environment, and a second origin for the same API; the owner chose the existing origin, 2026-12-03).
 - **Trade-off:** the path `/mcp` and the well-known OAuth paths on the back-office origin are reserved for the API; the back office may never use them as screens.
 - **Status:** Accepted (owner, 2026-12-03). Amends D-065's table of addresses and architecture §9.0.
+
+### D-136 An item has a page to read and an edit page with one Save; status changes only by Deactivate (2026-12-03)
+- **Context:** the owner's review of the item screens (#256). The item screen was a form with four Save buttons, one per part (W1-15, D-104: "a price change doesn't wait for a name check"). Clicking an item opened that form, the status was a dropdown inside it, and New item asked for four fields. Each part's save moved the item's row version on and rebuilt the other parts, so their unsaved edits were lost without a word.
+- **Decision:**
+  - **A page to read:** clicking an item opens a read-only page. At the top: price, counter floor, stock by location and cost (by permission). Below: details, numbers, vehicles and price history.
+  - **An edit page with one Save:**
+    - six titled sections;
+    - the whole item in one request and one transaction (`PUT /api/catalog/items/:id`), checked once against the row version;
+    - every problem returned at once with its place, and shown at its field;
+    - a stale save keeps what was typed;
+    - leaving with unsaved changes asks first (owner answer 1);
+    - Save returns to the item page (owner answer 2).
+  - **New item = the same form**, with every field including numbers and vehicles, and *Create and add another*.
+  - **Status only by Deactivate / Make active again** on the item page (`PUT /api/catalog/items/:id/status`). The dialog offers Dormant or Discontinued. Items are still never deleted (rule 3).
+  - **A deactivated item keeps selling at the counter**, listed after active items, as today (owner, 2026-12-03). Nothing changes on the POS.
+  - **The page's audience is unchanged:** whoever may edit items or prices (owner answer 3).
+  - **Fewer buttons:** *+ Add* for a brand, origin or make sits inside its searched list. The four part routes are removed.
+- **Alternatives:**
+  - keep a save per part and fix the rebuild: still four buttons, and a half-saved item when one part is refused;
+  - edit in place on the item page: easy to change something by accident while looking it up;
+  - block deactivated items at the counter: the owner chose not to.
+- **Why:**
+  - Most visits are look-ups.
+  - One Save is what people expect, and saving in one transaction can't leave the item half saved.
+  - The reason for a save per part went away once problems show at their field (owner answer 6 to W2-12).
+- **Trade-off:** a manager's save sends no prices, and a price refusal holds the whole save until it is fixed.
+- **Status:** Accepted (owner, 2026-12-03, questions 1–3 as recommended). Supersedes W1-15's save per part and the status field in the item form (D-104). [Plan](modules/catalog/plans/W2-24-item-pages.md).
+- **As built (2026-12-03):**
+  - **Part A, the API:** one check, `itemSaveCheck` in `packages/domain`; `code_taken` and `barcode_taken` are placed problems in the same 400 answer; a save never fails on the item's code.
+  - **Part B, the screens:** the form runs the same check before it sends; prices go only when changed and allowed; closing the tab with unsaved changes gets the browser's leave prompt.
+  - **Removed:** the four part routes and their contracts.
+  - [Plan, as built](modules/catalog/plans/W2-24-item-pages.md#as-built).
+
+### D-137 An item's size is picked from the sizes in use, and stays text (2026-12-04)
+- **Context:** the owner (2026-12-04, #262). The size (R/H, L/H, FRONT, SET…) is a free text box, so one size can be typed several ways, and search and reports then treat them as different. In the legacy app it was picked from a list (`INV_Size`). The real catalog uses 68 different sizes.
+- **Decision:**
+  - **The Size field is a dropdown, like Origin:** search the sizes already on the shop's items (only those in use), or *+ Add* a new one. It is labelled *Size*.
+  - **It stays text in `items.variant`.** There is no sizes table, so the database, sync and the POS are unchanged (D-127).
+  - **The import lists every legacy size** with its item count (`catalog/sizes.csv`). The owner's spelling fixes go in the mapping file (`sizeNames`), re-applied on every run; the importer never merges by itself (D-085).
+- **Alternatives:**
+  - keep free text: the variations keep coming;
+  - a sizes table, as for origins: one fix renames a size everywhere, but it needs a migration, an import change and a POS change, for about 70 short values (owner: no major change).
+- **Trade-off:** fixing a misspelled size after go-live means correcting it on each item.
+- **Status:** Accepted (owner, 2026-12-04: option 1; the dropdown offers only sizes in use, question 1 as recommended). [Plan](modules/catalog/plans/W2-25-size-dropdown.md).
+- **As built (2026-12-04):**
+  - **The API:** `lookups.sizes`, the distinct trimmed sizes on the shop's items.
+  - **The screens:** the Size box is the same picker as Origin; a new size goes with the item on Save, and an item keeps a size no other item has.
+  - **The import:** the `sizeName` rule applies `sizeNames`. `catalog/sizes.csv` has one line per legacy spelling, unused sizes included.
+  - [Plan, as built](modules/catalog/plans/W2-25-size-dropdown.md#as-built).
+
+### D-138 Every back-office save says so, and the side menu opens one group at a time (2026-12-04)
+- **Context:** the owner (2026-12-04, #265). Deactivating a bank account showed no message; about 25 other actions save just as silently, though W2-12 (owner answer 6) set a green toast for the result of an action. And the side menu's groups (D-114) can all be open together, so the menu grows past the screen.
+- **Decision:**
+  - **Every action that saves shows the green toast**, in words that name the thing and what happened. Where the result depends on the server (an adjustment that waits for approval), the words follow the server's answer.
+  - **One menu group is open at a time.** Opening one closes the other, both with a short slide (about 0.2 s, none with *reduce motion*). Clicking the open group closes it; arriving at a screen opens its group and closes the rest. Only that group is remembered.
+  - Back office only (D-127).
+- **Alternatives:**
+  - several groups open, as now: the menu runs past the screen;
+  - open groups without a slide: the change of place is abrupt (owner asked for a mild animation).
+- **Trade-off:** someone moving between two groups often opens one again each time.
+- **Status:** Accepted (owner, 2026-12-04: a 0.2 s slide, the messages as drafted). Amends D-114 (groups that open and close). [Plan](modules/platform/plans/W2-26-saved-messages-and-menu.md).
+- **As built (2026-12-04):**
+  - **The messages:** 26 actions on 14 screens now call `notify.done`, in words that follow the server's answer (posted, on its way, waiting for the owner).
+  - **The menu:** one group open, a 200 ms slide of its rows and opacity in CSS, none under *reduce motion*; a closed list stays in the page, invisible, inert and hidden from screen readers. One group is remembered.
+  - [Plan, as built](modules/platform/plans/W2-26-saved-messages-and-menu.md#as-built).
+
+### D-139 The printed bill shows each line's unit, and its discount when it has one (2026-12-04)
+- **Context:** the owner (2026-12-04, #266). The bill's lines print the price charged as *Rate*, so a line discount is hidden inside it, and the unit isn't printed (POS spec §13).
+- **Decision:**
+  - **A Unit column after Qty** on every bill (the unit's code: PCS, SET, METER).
+  - **A Disc column only on bills with a line discount.** A discounted line prints the list price as Rate, the discount in rupees and what is paid, so Qty × Rate − Disc = Amount. Other lines, lines above list and returned lines print as today, with no discount.
+  - The totals don't change. Only the printed bill changes: not the counter's screens (D-127), sync or the server.
+- **Alternatives:**
+  - leave the bill as it is: the customer can't see a discount they were given;
+  - the Disc column on every bill: most bills have none, and the column would sit empty;
+  - the discount as a percentage: discounts are given as a lower price, so percentages come out odd.
+- **Trade-off:** two bills can have different columns, with and without Disc.
+- **Status:** Accepted (owner, 2026-12-04: Disc only when used, in rupees, no "You saved" line). Amends POS spec §13 (what the bill shows). [Plan](modules/pos/plans/W2-27-bill-unit-discount.md).
+- **As built (2026-12-05):**
+  - The counter keeps each line's unit code with the open bill (`billItem`, reissue, returns) and hands it to the print job; nothing new syncs.
+  - The bill's Disc column shows when a sold line has a positive `lineDiscount` against a list price; that line prints the list price as Rate. Returned lines and lines above list print the price charged.
+  - [Plan, as built](modules/pos/plans/W2-27-bill-unit-discount.md#as-built).
+
+### D-140 A held bill can print a pick list for the parts to be fetched and fitted (2026-12-05)
+- **Context:** the owner (2026-12-05, #271). A customer often has the parts fitted in his car on the spot and pays once they are all fitted. The salesman needs a printed list for the shopkeeper, who brings the parts. A held bill (POS-08) already waits without selling anything, but it can't be printed.
+- **Decision:**
+  - **The hold dialog gets *Print a pick list*.** It starts unticked on every hold (owner, 2026-12-05); ticked, the list prints after the hold is saved.
+  - **The pick list is paper only:** the label (else the customer, else *Walk-in*), when, the counter, the salesman, and each part's rack, code, name with size, quantity and unit, sorted by rack, parts with no rack last. **No prices**, no bill number, no barcode, no document, nothing synced.
+  - **The recall list shows *Pick list printed* with its time, and `Alt+K` prints it again.**
+  - **Hold and recall don't change** (owner, 2026-12-05): only the person who held the bill recalls it, on the same counter, and it is deleted when its business day ends.
+- **Alternatives:**
+  - finalize first and collect at the cash desk after fitting: sells the parts before they are fitted, and a part that doesn't fit needs a void or a return;
+  - recall from any counter or the cash desk, or keep held bills overnight: held bills would have to sync (owner: keep it simple);
+  - a quotation or challan document: out of the MVP (PRD §9).
+- **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
+- **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall), §11 (keys) and §13 (printing). [Plan](modules/pos/plans/W2-28-pick-list.md).
+- **As built (W2-28):** local schema 16 adds `held_bills.pick_list_printed_at`; `print/PickListPrint.tsx` prints the list; the rack comes from the item's `bin_location` through `billItem` when it prints. `Alt+K` and its hint live in the recall list only: the counter's key bar doesn't change.
+
+### D-141 Back-office dates read day first: the shop's locale, and our own DD/MM/YYYY date box (2026-12-05)
+- **Context:** the owner (2026-12-05, #274). Back-office dates showed month first (*12/5/2026*) wherever they followed the browser's language, and the 12 date fields are the browser's own date box, which shows *mm/dd/yyyy* when Chrome is in English (US). *05-Dec-2026* is fine; only month-first dates must go.
+- **Decision:**
+  - **Every date and time the back office shows is formatted in the shop's locale and time zone** (*05-Dec-2026*, *05-Dec-2026, 2:35 pm*), as the POS prints them (rule 10), never in the browser's language.
+  - **Date fields are our own box, DD/MM/YYYY** (`ui/DateInput.tsx`), typed day first or picked from a month, not `<input type="date">`. What is stored and sent stays `YYYY-MM-DD`.
+  - **An emptied date (owner, 2026-12-05):** on a screen that saves, it stays empty and Save asks for it; a document's date is never filled in silently. On a screen that only shows, empty means today. Only the journal voucher changes (it put today's date back).
+  - Times stay 12-hour; chart months, stored dates in tables and CSV files don't change.
+- **Alternatives:**
+  - set Chrome's language to English (United Kingdom) on each PC: no code, but every new PC or phone must be set up again, or it shows mm/dd/yyyy (owner chose the box, 2026-12-05);
+  - a date-picker library: a new dependency for one control; the back office writes its own controls (D-127).
+- **Trade-off:** a date box and its month to keep, in place of the browser's.
+- **Status:** Accepted (owner, 2026-12-05, PR #275: our own date box, Monday first, the emptied-date rule). Amends D-127 (the back office's own controls). [Plan](modules/platform/plans/W2-29-dates-and-dialog-picker.md).
+- **As built (2026-12-05):**
+  - `ui/dates.tsx` formats in the shop's locale and time zone, which `/api/auth/me` now returns (`locale`, `timeZone`).
+  - `ui/DateInput.tsx` in the 12 fields; a day outside *min*/*max* is refused by the box itself.
+  - The emptied-date rule needed more than the voucher: every saving screen now says *Enter the date.* and sends nothing.
+  - Pop-ups (a picker's list, the month) share `ui/floating.ts`, so no container cuts them off.
+  - [Plan, as built](modules/platform/plans/W2-29-dates-and-dialog-picker.md#as-built).
+
+### D-142 Item labels: a long name shrinks or wraps instead of being cut; a relabel starts with no supplier abbreviation (2026-12-06)
+- **Context:** the owner (2026-12-06, #279). D-106 copied the legacy label: the name on one line at 6 pt, a long one cut at both ends, so the start and end of a long name are lost. A relabel from the items page filled in the last or default supplier's abbreviation, which the owner doesn't want.
+- **Decision:**
+  - **The name fits the label:** 6 pt on one line when it fits; else smaller on one line, never below 5 pt; else two lines at 5 pt, the bars giving up the height (not their width); a name too long even for that ends with "…" on the second line.
+  - **A relabel starts with an empty supplier abbreviation** and no warning; it can still be typed. A goods receipt's labels keep the receipt's supplier.
+- **Alternatives:**
+  - shrink only: a 50-character name would print at about 4 pt, too small to read;
+  - two lines only, or cut at the end only: either loses readability or part of the name, when most long names fit on one line slightly smaller.
+- **Trade-off:** some names print at 5 pt; it must be checked on the GX420t before go-live.
+- **Status:** Accepted (owner, 2026-12-06, in chat). Amends D-106. [Plan](modules/catalog/plans/W2-30-label-name-and-relabel.md).

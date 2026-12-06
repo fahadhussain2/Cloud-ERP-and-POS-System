@@ -20,18 +20,19 @@ runGolden(receiptCases as unknown as GoldenFile<ReceiptLabelsInput>, receiptLabe
 runGolden(templateCases as unknown as GoldenFile<LabelTemplate>, labelTemplateProblems);
 
 describe('a relabel from the items screen', () => {
-  it('starts at one label each, with the supplier given', () => {
+  // W2-30 (owner, 2026-12-06, D-142): no supplier abbreviation to start with, and so no warning; one can be typed.
+  it('starts at one label each, with no supplier abbreviation and no warning', () => {
     expect(
       itemLabels([
-        { itemId: 'i1', code: 'aces0021', name: 'REVERSE CAMERA', supplierAbbr: 'DCEN' },
-        { itemId: 'i2', code: 'X#1', name: 'OLD', supplierAbbr: null },
+        { itemId: 'i1', code: 'aces0021', name: 'REVERSE CAMERA' },
+        { itemId: 'i2', code: 'X#1', name: 'OLD' },
       ]),
     ).toStrictEqual([
       {
         itemId: 'i1',
         code: 'ACES0021',
         name: 'REVERSE CAMERA',
-        supplierAbbr: 'DCEN',
+        supplierAbbr: null,
         count: 1,
         problems: [],
         warnings: [],
@@ -43,7 +44,7 @@ describe('a relabel from the items screen', () => {
         supplierAbbr: null,
         count: 1,
         problems: ['code_unprintable'],
-        warnings: ['supplier_abbr_missing'],
+        warnings: [],
       },
     ]);
   });

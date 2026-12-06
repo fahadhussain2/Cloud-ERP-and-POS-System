@@ -16,6 +16,7 @@ import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, parseHash, queryOf } from '../router';
+import { notify, Toaster } from '../ui';
 import { chooseValue } from '../ui/testing/choose';
 import {
   AgeingScreen,
@@ -301,7 +302,7 @@ describe('ageing', () => {
       ]),
     );
     await chooseValue(r.ageing.side, 'suppliers');
-    fireEvent.change(screen.getByLabelText(r.ageing.asOf), { target: { value: '2026-10-31' } });
+    fireEvent.change(screen.getByLabelText(r.ageing.asOf), { target: { value: '31/10/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       side: 'suppliers',
       asOf: '2026-10-31',
@@ -419,6 +420,22 @@ describe('exceptions', () => {
     );
   });
 
+  // W2-26 (D-138): marking one reviewed says so in the frame's green toast (W2-12, owner answer 6).
+  it('says it is marked reviewed (W2-26, D-138)', async () => {
+    const f = fakeApi({ 'GET /api/reports/exceptions': view, 'POST /api/reports/exceptions/e1/review': {} });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ExceptionsScreen api={f.api} permissions={['reports.view', 'exceptions.review']} />
+        <Toaster />
+      </I18nextProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: r.exc.review }));
+    fireEvent.click(screen.getByRole('button', { name: r.exc.save }));
+    const el = await screen.findByText('S-C1-000001: marked reviewed.');
+    expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
+    notify.clear();
+  });
+
   it('shows the reviewed and dismissed ones too when asked, and keeps that in the address', async () => {
     window.location.hash = href.exceptions;
     const f = fakeApi({ 'GET /api/reports/exceptions': view });
@@ -512,7 +529,7 @@ describe('the dates of a W1 report on the frame', () => {
         '/api/reports/sales-register?from=2026-11-12&to=2026-11-19',
       ]),
     );
-    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '01/11/2026' } });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       from: '2026-11-01',
       to: '2026-11-19',

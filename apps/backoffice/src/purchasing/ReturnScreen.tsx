@@ -32,6 +32,7 @@ import {
   Button,
   buttonClass,
   ConfirmDialog,
+  DateInput,
   ListPicker,
   notify,
   Select,
@@ -253,6 +254,7 @@ function ReturnForm({
   // A date on or before the lock date can't post (D-108): the date says why, and Post marks it. Save draft still
   // works.
   const locked = dateProblem(t, h.returnedOn, lookups);
+  const returnedOnId = useId();
   const check = checkReturn({
     supplierId: h.supplierId || null,
     locationId: h.locationId || null,
@@ -321,6 +323,11 @@ function ReturnForm({
     })),
   });
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
+    // An emptied date is asked for, not sent (W2-29, D-141): the cursor goes to it, which says why.
+    if (!h.returnedOn) {
+      document.getElementById(returnedOnId)?.focus();
+      return null;
+    }
     // A box that can't be read, or an amount over the limit, can't be kept: only those are marked (W2-17).
     const bad = unsaveable();
     if (bad.length > 0) {
@@ -391,6 +398,8 @@ function ReturnForm({
     // The draft was saved before Post was refused: it opens again, as saved, and the refusal is a toast, which
     // outlives the reload or the move to the new draft's own address.
     if (res.status !== 200) notify.problem(purchasingRefusal(t, exists, res.body, m));
+    // W2-26 (D-138): every save says so.
+    else notify.done(t('purchasing.postedAs', { number: (res.body as { number: string }).number }));
     after(s.id);
     return true;
   };
@@ -445,13 +454,13 @@ function ReturnForm({
               label: l.name,
             }))}
           />
-          <TextInput
+          <DateInput
             label={t('purchasing.fields.returnedOn')}
-            type="date"
+            id={returnedOnId}
             error={locked}
             max={lookups.today}
             value={h.returnedOn}
-            onChange={(e) => set('returnedOn', e.target.value)}
+            onChange={(v) => set('returnedOn', v)}
           />
           <Select
             label={t('purchasing.fields.reason')}

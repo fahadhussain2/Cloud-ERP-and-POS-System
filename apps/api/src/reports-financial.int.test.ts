@@ -692,6 +692,11 @@ describe('who sees what, and the limits', () => {
     );
     expect(month.from).toBe(monthStart());
     expect((await view<{ shopName: string }>('/api/auth/me')).shopName).toBe(`${SHOP} shop`);
+    // W2-29 (D-141): and how the shop writes dates, for the back office to format them day first.
+    expect(await view<{ locale: string; timeZone: string }>('/api/auth/me')).toMatchObject({
+      locale: deluxSpec.locale,
+      timeZone: deluxSpec.timezone,
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import type { CatalogLookups, ItemDetail, ItemList } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -8,15 +8,16 @@ import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { CategoriesScreen, percentText, percentValue } from './CategoriesScreen';
 import { qtyText, qtyValue } from './data';
-import { ItemScreen } from './ItemScreen';
+import { ItemEditScreen, NewItemScreen } from './ItemForm';
+import { ItemPage } from './ItemPage';
 import { ItemsScreen } from './ItemsScreen';
-import { NewItemScreen } from './NewItemScreen';
+import { useRoute } from '../router';
 import { notify, Toaster } from '../ui';
 import { chooseOption } from '../ui/testing/choose';
 
-// The catalog screens (W1-15) over a fake API: the list and its search, an item's parts, the price form only for the
-// owner (owner answer 3) with a reason when a price goes down (owner answer 2), a stale save, the notice until the
-// shop is live (owner answer 1), a new item's proposed tier prices, and a category's margin.
+// The catalog screens (W1-15) over a fake API: the list and its search; the item page to read, its edit page with one
+// Save and the new item on the same form (W2-24, D-136), prices only for the owner (owner answer 3) with a reason when
+// a price goes down (owner answer 2), a stale save, Deactivate; a new item's proposed tier prices; a category's margin.
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const lookups = (over: Partial<CatalogLookups> = {}): CatalogLookups => ({
@@ -34,6 +35,7 @@ const lookups = (over: Partial<CatalogLookups> = {}): CatalogLookups => ({
   brands: [{ id: 'b1', name: 'CHINA' }],
   origins: [],
   makes: [{ id: 'm1', name: 'TOYOTA' }],
+  sizes: [],
   tiers: [
     { id: 't1', code: 'RETAIL', name: 'Retail' },
     { id: 't2', code: 'MECHANIC', name: 'Mechanic' },
@@ -78,7 +80,17 @@ const DETAIL: ItemDetail = {
     lastCost: 310000,
     lastSupplier: 'Naveed Glass',
     lastReceiptAt: '2026-11-03T05:00:00.000Z',
+    value: 3600000,
   },
+  stock: {
+    locations: [
+      { id: 'l-shop', name: 'Shop', qty: 8000 },
+      { id: 'l-godown', name: 'Godown', qty: 4000 },
+    ],
+    total: 12000,
+    level: 'ok',
+  },
+  statusSince: null,
   history: [
     {
       target: 'RETAIL',
@@ -317,133 +329,623 @@ describe('the item list with its stock (W1-26)', () => {
   });
 });
 
-describe('an item', () => {
-  it('shows its parts, its floor from cost and its cost, and the history', async () => {
-    show(<ItemScreen api={fakeApi(lookups()).api} id="i1" />);
-    expect(await screen.findByDisplayValue('ADJUSTER BEARING SALOON')).toBeDefined();
-    expect(screen.getByDisplayValue('16620-22010')).toBeDefined();
-    expect(screen.getByDisplayValue('COROLLA')).toBeDefined();
-    expect(screen.getByText(/The counter's floor: Rs\s?3,150, cost \+ the category margin/)).toBeDefined();
-    expect(screen.getByText('Naveed Glass')).toBeDefined();
-    const history = screen.getByRole('table', { name: en.catalog.item.history });
-    expect(within(history).getAllByText('Retail').length).toBeGreaterThan(0);
+const INACTIVE: ItemDetail = {
+  ...DETAIL,
+  item: { ...DETAIL.item, status: 'dormant' },
+  statusSince: { at: '2026-12-03T09:00:00.000Z', by: 'Maria' },
+};
+const MANAGER = {
+  editItems: true,
+  editPrices: false,
+  viewCost: false,
+  printLabels: true,
+  stockCard: true,
+};
+const writes = (f: ReturnType<typeof fakeApi>) => f.calls.filter((c) => c.method !== 'GET');
+
+describe('the item page (W2-24): to read, not to type into', () => {
+  it('shows the four boxes, the details, the numbers, the vehicles and the history, and no input box', async () => {
+    show(<ItemPage api={fakeApi(lookups()).api} id="i1" />);
+    expect(
+      await screen.findByRole('heading', {
+        name: /ABEA001\s*ADJUSTER BEARING SALOON/,
+      }),
+    ).toBeDefined();
+    const box = (name: string) => screen.getByRole('region', { name });
+    expect(within(box(en.catalog.page.retail)).getByText(/4,000/)).toBeDefined();
+    expect(within(box(en.catalog.page.retail)).getByText('Mechanic')).toBeDefined();
+    expect(within(box(en.catalog.page.floor)).getByText(/3,150/)).toBeDefined();
+    expect(within(box(en.catalog.page.floor)).getByText(en.catalog.page.floorFrom.cost)).toBeDefined();
+    const stock = box(en.catalog.page.stock);
+    expect(within(stock).getByText('12')).toBeDefined();
+    expect(within(stock).getByText('Godown')).toBeDefined();
+    expect(within(stock).getByRole('link', { name: en.catalog.item.stockCard }).getAttribute('href')).toBe(
+      '#/stock/card/i1',
+    );
+    expect(within(box(en.catalog.page.cost)).getByText(/3,000/)).toBeDefined();
+    expect(within(box(en.catalog.page.cost)).getByText(/36,000/)).toBeDefined();
+    expect(within(box(en.catalog.page.details)).getByText('CHINA')).toBeDefined();
+    expect(within(box(en.catalog.page.numbers)).getByText('16620-22010')).toBeDefined();
+    expect(within(box(en.catalog.page.vehicles)).getByText('COROLLA')).toBeDefined();
+    expect(within(box(en.catalog.page.vehicles)).getByText('TOYOTA')).toBeDefined();
+    expect(within(box(en.catalog.item.history)).getAllByText(/Retail/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: en.catalog.page.edit }).getAttribute('href')).toBe(
+      '#/catalog/items/i1/edit',
+    );
+    expect(screen.getByRole('link', { name: en.catalog.page.printLabel }).getAttribute('href')).toBe(
+      '#/catalog/labels/items/i1',
+    );
   });
 
-  it('asks why when a price goes down, and sends the reason with the row version', async () => {
-    const f = fakeApi(lookups());
-    show(<ItemScreen api={f.api} id="i1" />);
-    const mechanic = await screen.findByLabelText('Mechanic');
-    expect(screen.queryByLabelText(en.catalog.item.reason)).toBeNull();
-    fireEvent.change(mechanic, { target: { value: '3700' } });
-    await chooseOption(en.catalog.item.reason, en.catalog.reasons.market_price);
-    fireEvent.click(screen.getByRole('button', { name: en.catalog.item.savePrices }));
-    await waitFor(() => expect(f.calls.some((c) => c.method === 'PUT')).toBe(true));
-    expect(f.calls.find((c) => c.method === 'PUT')).toMatchObject({
-      path: '/api/catalog/items/i1/prices',
-      body: {
-        rowVersion: '41',
-        tiers: { RETAIL: 400000, MECHANIC: 370000, WHOLESALE: 360000 },
-        floor: null,
-        reason: 'market_price',
-      },
-    });
-  });
-
-  it('keeps the price form read-only for a manager, and hides the cost without cost.view', async () => {
+  it('shows the cost box only with cost.view, the stock card link only with its permission, Deactivate only with cat.item.edit', async () => {
     const noCost: ItemDetail = { ...DETAIL };
     delete noCost.cost;
-    const f = fakeApi(
-      lookups({
-        can: { editItems: true, editPrices: false, viewCost: false, printLabels: false, stockCard: true },
-      }),
-      {
-        'GET /api/catalog/items/i1': { status: 200, body: noCost },
-      },
+    show(
+      <ItemPage
+        api={
+          fakeApi(
+            lookups({
+              can: {
+                editItems: false,
+                editPrices: true,
+                viewCost: false,
+                printLabels: false,
+                stockCard: false,
+              },
+            }),
+            { 'GET /api/catalog/items/i1': { status: 200, body: noCost } },
+          ).api
+        }
+        id="i1"
+      />,
     );
-    show(<ItemScreen api={f.api} id="i1" />);
-    expect(await screen.findByText(en.catalog.item.pricesOwnerOnly)).toBeDefined();
-    expect(screen.getByLabelText('Retail').matches(':disabled')).toBe(true);
-    expect(screen.queryByRole('button', { name: en.catalog.item.savePrices })).toBeNull();
-    expect(screen.queryByText(en.catalog.cost.average)).toBeNull();
+    expect(await screen.findByRole('region', { name: en.catalog.page.stock })).toBeDefined();
+    expect(screen.queryByRole('region', { name: en.catalog.page.cost })).toBeNull();
+    expect(screen.queryByRole('link', { name: en.catalog.item.stockCard })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.catalog.page.deactivate })).toBeNull();
+    expect(screen.queryByRole('link', { name: en.catalog.page.printLabel })).toBeNull();
+    expect(screen.getByRole('link', { name: en.catalog.page.edit })).toBeDefined();
   });
 
-  it('says who changed the item in the meantime when a save is stale', async () => {
+  it('Deactivate asks Dormant or Discontinued, says it still sells, and sends the status with the row version', async () => {
+    const f = fakeApi(lookups());
+    show(<ItemPage api={f.api} id="i1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.catalog.page.deactivate }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Deactivate ABEA001?',
+    });
+    expect(within(dialog).getByText(en.catalog.deactivate.counter)).toBeDefined();
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Dormant/ }).checked).toBe(true);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Discontinued/ }));
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: en.catalog.deactivate.action,
+      }),
+    );
+    await waitFor(() =>
+      expect(writes(f)).toEqual([
+        {
+          method: 'PUT',
+          path: '/api/catalog/items/i1/status',
+          body: { rowVersion: '41', status: 'discontinued' },
+        },
+      ]),
+    );
+  });
+
+  it('an item that is not active says since when and by whom; Make active again asks nothing', async () => {
     const f = fakeApi(lookups(), {
-      'PATCH /api/catalog/items/i1': {
+      'GET /api/catalog/items/i1': { status: 200, body: INACTIVE },
+    });
+    show(<ItemPage api={f.api} id="i1" />);
+    expect(await screen.findByText(/Dormant since .*2026, by Maria\./)).toBeDefined();
+    expect(screen.queryByRole('button', { name: en.catalog.page.deactivate })).toBeNull();
+    const again = screen.getAllByRole('button', {
+      name: en.catalog.page.activate,
+    });
+    fireEvent.click(again[0]!);
+    await waitFor(() =>
+      expect(writes(f)).toEqual([
+        {
+          method: 'PUT',
+          path: '/api/catalog/items/i1/status',
+          body: { rowVersion: '41', status: 'active' },
+        },
+      ]),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('editing an item (W2-24): six sections, one Save', () => {
+  it('has the six sections and the column headings; the code is locked and the status is not here', async () => {
+    show(<ItemEditScreen api={fakeApi(lookups()).api} id="i1" />);
+    for (const s of ['basics', 'description', 'stock', 'prices', 'numbers', 'vehicles'] as const)
+      expect(await screen.findByRole('region', { name: en.catalog.form[s] })).toBeDefined();
+    const numbers = screen.getByRole('table', {
+      name: en.catalog.form.numbers,
+    });
+    expect(
+      within(numbers)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual([en.catalog.item.kind, en.catalog.item.value, '']);
+    const vehicles = screen.getByRole('table', {
+      name: en.catalog.form.vehicles,
+    });
+    expect(
+      within(vehicles)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual([
+      en.catalog.fields.make,
+      en.catalog.fields.model,
+      en.catalog.fields.yearFrom,
+      en.catalog.fields.yearTo,
+      en.catalog.fields.note,
+      '',
+    ]);
+    const code = screen.getByLabelText<HTMLInputElement>(/^Code/);
+    expect([code.value, code.disabled]).toEqual(['ABEA001', true]);
+    expect(screen.getByLabelText<HTMLInputElement>('Number 1').disabled).toBe(true);
+    expect(screen.queryByLabelText(en.catalog.fields.status)).toBeNull();
+    expect(screen.queryByText(en.catalog.form.unsaved)).toBeNull();
+  });
+
+  it("marks the server's problems at their fields and puts focus on the first", async () => {
+    const f = fakeApi(lookups(), {
+      'PUT /api/catalog/items/i1': {
+        status: 400,
+        body: {
+          error: 'invalid',
+          problems: [
+            { code: 'barcode_taken', at: 'identifiers.1', item: 'ABEA002' },
+            { code: 'year_range', at: 'vehicles.0.yearTo' },
+          ],
+        },
+      },
+    });
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    fireEvent.change(await screen.findByLabelText(en.catalog.fields.spec), {
+      target: { value: '20MM' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    const number = screen.getByLabelText('Number 2');
+    await waitFor(() => expect(document.activeElement).toBe(number));
+    expect(number.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Item ABEA002 has this barcode.')).toBeDefined();
+    expect(screen.getByLabelText('To year of vehicle 1').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText<HTMLInputElement>(en.catalog.fields.spec).value).toBe('20MM');
+  });
+
+  it('checks before it sends: every wrong field at once, focus on the first, nothing sent', async () => {
+    const f = fakeApi(lookups());
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    fireEvent.change(await screen.findByLabelText(/^Name/), {
+      target: { value: ' ' },
+    });
+    fireEvent.change(screen.getByLabelText(en.catalog.fields.minQty), {
+      target: { value: 'two' },
+    });
+    fireEvent.change(screen.getByLabelText('From year of vehicle 1'), {
+      target: { value: '2015' },
+    });
+    fireEvent.change(screen.getByLabelText('Retail'), {
+      target: { value: 'x' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    const name = screen.getByLabelText(/^Name/);
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    for (const label of [/^Name/, en.catalog.fields.minQty, 'To year of vehicle 1', 'Retail'])
+      expect(screen.getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
+    expect(writes(f)).toEqual([]);
+  });
+
+  it('a stale save says who saved in between, and keeps what was typed', async () => {
+    const f = fakeApi(lookups(), {
+      'PUT /api/catalog/items/i1': {
         status: 409,
         body: { error: 'stale', by: 'Maria', at: '2026-11-05T10:05:00.000Z' },
       },
     });
-    show(<ItemScreen api={f.api} id="i1" />);
-    fireEvent.click(await screen.findByRole('button', { name: en.catalog.item.saveDetails }));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    fireEvent.change(await screen.findByLabelText(/^Name/), {
+      target: { value: 'BEARING 20MM' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
     expect(await screen.findByText(/Maria changed this in the meantime/)).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe('BEARING 20MM');
+    expect(screen.getByText(en.catalog.form.unsaved)).toBeDefined();
+  });
+
+  it('asks why when a price goes down; saved, it says so and goes back to the item page', async () => {
+    const f = fakeApi(lookups());
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    expect(await screen.findByLabelText('Mechanic')).toBeDefined();
+    expect(screen.queryByLabelText(en.catalog.item.reason)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Mechanic'), {
+      target: { value: '3700' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(en.catalog.item.reason).getAttribute('aria-invalid')).toBe('true'),
+    );
+    expect(writes(f)).toEqual([]);
+    await chooseOption(en.catalog.item.reason, en.catalog.reasons.market_price);
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(window.location.hash).toBe('#/catalog/items/i1'));
+    expect(writes(f)).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/catalog/items/i1',
+        body: {
+          rowVersion: '41',
+          details: {
+            name: 'ADJUSTER BEARING SALOON',
+            categoryId: 'c1',
+            unitId: 'u1',
+            brandId: 'b1',
+            originId: null,
+            variant: null,
+            spec: null,
+            binLocation: null,
+            defaultSupplierId: null,
+            minQty: null,
+            maxQty: null,
+            excludeFromReorder: false,
+          },
+          identifiers: [
+            { kind: 'barcode', value: 'ABEA001' },
+            { kind: 'oem', value: '16620-22010' },
+          ],
+          vehicles: [
+            {
+              makeId: 'm1',
+              model: 'COROLLA',
+              yearFrom: 2008,
+              yearTo: 2014,
+              note: null,
+            },
+          ],
+          prices: {
+            tiers: { RETAIL: 400000, MECHANIC: 370000, WHOLESALE: 360000 },
+            floor: null,
+            reason: 'market_price',
+            note: null,
+          },
+        },
+      },
+    ]);
+    expect(await screen.findByText('ABEA001 saved.')).toBeDefined();
+  });
+
+  it('sends no prices when none changed, and none for a manager, whose prices section is read-only', async () => {
+    const owner = fakeApi(lookups());
+    show(<ItemEditScreen api={owner.api} id="i1" />);
+    fireEvent.change(await screen.findByLabelText(en.catalog.fields.bin), {
+      target: { value: 'R3-07' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(writes(owner)).toHaveLength(1));
+    expect(writes(owner)[0]!.body).not.toHaveProperty('prices');
+    cleanup();
+
+    const manager = fakeApi(lookups({ can: MANAGER }), {
+      'GET /api/catalog/items/i1': {
+        status: 200,
+        body: { ...DETAIL, cost: undefined },
+      },
+    });
+    show(<ItemEditScreen api={manager.api} id="i1" />);
+    expect(await screen.findByText(en.catalog.item.pricesOwnerOnly)).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>('Retail').disabled).toBe(true);
+    expect(screen.queryByText(en.catalog.cost.average)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Name/), {
+      target: { value: 'X' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(writes(manager)).toHaveLength(1));
+    expect(writes(manager)[0]!.body).not.toHaveProperty('prices');
+  });
+
+  it('says Unsaved changes after a change; Cancel then asks first, and without changes it does not', async () => {
+    window.location.hash = '#/catalog/items/i1/edit';
+    show(<ItemEditScreen api={fakeApi(lookups()).api} id="i1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.catalog.form.cancel }));
+    await waitFor(() => expect(window.location.hash).toBe('#/catalog/items/i1'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    window.location.hash = '#/catalog/items/i1/edit';
+    fireEvent.change(screen.getByLabelText(/^Name/), {
+      target: { value: 'CHANGED' },
+    });
+    expect(screen.getByText(en.catalog.form.unsaved)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.cancel }));
+    const ask = await screen.findByRole('dialog', {
+      name: en.catalog.form.discardTitle,
+    });
+    fireEvent.click(within(ask).getByRole('button', { name: en.catalog.form.keep }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.hash).toBe('#/catalog/items/i1/edit');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe('CHANGED');
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.cancel }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: en.catalog.form.discard,
+      }),
+    );
+    await waitFor(() => expect(window.location.hash).toBe('#/catalog/items/i1'));
+  });
+
+  it('going to another address with unsaved changes asks first, and stays until Discard', async () => {
+    window.location.hash = '#/catalog/items/i1/edit';
+    const Where = () => <output aria-label="screen">{useRoute().screen}</output>;
+    show(
+      <>
+        <Where />
+        <ItemEditScreen api={fakeApi(lookups()).api} id="i1" />
+      </>,
+    );
+    fireEvent.change(await screen.findByLabelText(/^Name/), {
+      target: { value: 'CHANGED' },
+    });
+    act(() => {
+      window.location.hash = '#/catalog';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const ask = await screen.findByRole('dialog', {
+      name: en.catalog.form.discardTitle,
+    });
+    expect(window.location.hash).toBe('#/catalog/items/i1/edit');
+    expect(screen.getByLabelText('screen').textContent).toBe('itemEdit');
+    fireEvent.click(within(ask).getByRole('button', { name: en.catalog.form.discard }));
+    await waitFor(() => expect(screen.getByLabelText('screen').textContent).toBe('items'));
+  });
+
+  it('a brand not in the list is added from the search: + Add brand "…", then picked', async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/catalog/brands': {
+        status: 201,
+        body: { id: 'b2', name: 'VALEO' },
+      },
+    });
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const brand = await screen.findByRole('combobox', {
+      name: en.catalog.fields.brand,
+    });
+    fireEvent.change(brand, { target: { value: 'chi' } });
+    expect(screen.getByRole('option', { name: 'CHINA' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: /Add brand/ })).toBeNull();
+    fireEvent.change(brand, { target: { value: 'VALEO' } });
+    fireEvent.click(screen.getByRole('option', { name: 'Add brand "VALEO"' }));
+    await waitFor(() => expect((brand as HTMLInputElement).value).toBe('VALEO'));
+    expect(f.calls.find((c) => c.method === 'POST')).toMatchObject({
+      path: '/api/catalog/brands',
+      body: { name: 'VALEO' },
+    });
+    expect(screen.queryByRole('button', { name: /^Add a brand/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(writes(f).find((c) => c.method === 'PUT')).toBeDefined());
+    expect(writes(f).find((c) => c.method === 'PUT')!.body).toMatchObject({
+      details: { brandId: 'b2' },
+    });
   });
 });
 
-describe('a new item', () => {
-  it('proposes Mechanic and Wholesale from Retail, and sends the code upper case', async () => {
-    const f = fakeApi(lookups(), { 'POST /api/catalog/items': { status: 201, body: { id: 'i9' } } });
-    show(<NewItemScreen api={f.api} />);
-    fireEvent.change(await screen.findByLabelText('Retail'), { target: { value: '3950' } });
-    expect(screen.getByLabelText<HTMLInputElement>('Mechanic').value).toBe('3753');
-    expect(screen.getByLabelText<HTMLInputElement>('Wholesale').value).toBe('3555');
-    fireEvent.change(screen.getByLabelText(en.catalog.fields.code), { target: { value: ' abea050 ' } });
-    fireEvent.change(screen.getByLabelText(en.catalog.fields.name), {
+describe('a new item (W2-24): the same form, every field', () => {
+  const fillBasics = async () => {
+    fireEvent.change(await screen.findByLabelText(/^Code/), {
+      target: { value: ' abea050 ' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Name/), {
       target: { value: 'ADJUSTER BEARING VITZ' },
     });
     // The category is searched (owner answer 3), and taken with Enter.
-    const category = screen.getByRole('combobox', { name: en.catalog.fields.category });
+    const category = screen.getByRole('combobox', { name: /^Category/ });
     fireEvent.change(category, { target: { value: 'abea' } });
     fireEvent.keyDown(category, { key: 'Enter' });
-    await chooseOption(en.catalog.fields.unit, 'PCS');
-    fireEvent.click(screen.getByRole('button', { name: en.catalog.newItem.create }));
+    await chooseOption(/^Unit/, 'PCS');
+  };
+
+  it('has every section; proposes Mechanic and Wholesale; sends the numbers and vehicles with the item', async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/catalog/items': { status: 201, body: { id: 'i9' } },
+    });
+    show(<NewItemScreen api={f.api} />);
+    for (const s of ['basics', 'description', 'stock', 'prices', 'numbers', 'vehicles'] as const)
+      expect(await screen.findByRole('region', { name: en.catalog.form[s] })).toBeDefined();
+    await fillBasics();
+    // The item's own barcode is shown as typed, locked.
+    expect(screen.getByLabelText<HTMLInputElement>('Number 1').value).toBe('ABEA050');
+    fireEvent.change(screen.getByLabelText('Retail'), {
+      target: { value: '3950' },
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('Mechanic').value).toBe('3753');
+    expect(screen.getByLabelText<HTMLInputElement>('Wholesale').value).toBe('3555');
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.addNumber }));
+    fireEvent.change(screen.getByLabelText('Number 2'), {
+      target: { value: '16620-50010' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.addVehicle }));
+    const make = screen.getByRole('combobox', { name: 'Make of vehicle 1' });
+    fireEvent.change(make, { target: { value: 'toy' } });
+    fireEvent.keyDown(make, { key: 'Enter' });
+    fireEvent.change(screen.getByLabelText('Model of vehicle 1'), {
+      target: { value: 'VITZ' },
+    });
+    fireEvent.change(screen.getByLabelText('From year of vehicle 1'), {
+      target: { value: '2010' },
+    });
+    fireEvent.change(screen.getByLabelText(en.catalog.fields.bin), {
+      target: { value: 'R1-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.create }));
     await waitFor(() => expect(window.location.hash).toBe('#/catalog/items/i9'));
     expect(f.calls.find((c) => c.method === 'POST')!.body).toEqual({
       code: 'ABEA050',
       name: 'ADJUSTER BEARING VITZ',
       categoryId: 'c1',
       unitId: 'u1',
+      brandId: null,
+      originId: null,
+      variant: null,
+      spec: null,
+      binLocation: 'R1-01',
+      defaultSupplierId: null,
+      minQty: null,
+      maxQty: null,
+      excludeFromReorder: false,
       prices: { RETAIL: 395000, MECHANIC: 375300, WHOLESALE: 355500 },
+      identifiers: [{ kind: 'oem', value: '16620-50010' }],
+      vehicles: [
+        {
+          makeId: 'm1',
+          model: 'VITZ',
+          yearFrom: 2010,
+          yearTo: null,
+          note: null,
+        },
+      ],
     });
+    expect(await screen.findByText('ABEA050 added.')).toBeDefined();
+  });
+
+  it('Create and add another: an empty form again, with the same category, brand and unit', async () => {
+    window.location.hash = '#/catalog/new';
+    const f = fakeApi(lookups(), {
+      'POST /api/catalog/items': { status: 201, body: { id: 'i9' } },
+    });
+    show(<NewItemScreen api={f.api} />);
+    await fillBasics();
+    const brand = screen.getByRole('combobox', {
+      name: en.catalog.fields.brand,
+    });
+    fireEvent.change(brand, { target: { value: 'chi' } });
+    fireEvent.keyDown(brand, { key: 'Enter' });
+    fireEvent.change(screen.getByLabelText('Retail'), {
+      target: { value: '100' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.createAnother }));
+    expect(await screen.findByText('ABEA050 added.')).toBeDefined();
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>(/^Code/).value).toBe(''));
+    expect(window.location.hash).toBe('#/catalog/new');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe('');
+    expect(screen.getByLabelText<HTMLInputElement>('Retail').value).toBe('');
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: /^Category/ }).value).toMatch(/ABEA/);
+    expect(
+      screen.getByRole<HTMLInputElement>('combobox', {
+        name: en.catalog.fields.brand,
+      }).value,
+    ).toBe('CHINA');
+    expect(screen.getByRole('combobox', { name: /^Unit/ }).textContent).toContain('PCS');
+    expect(screen.queryByText(en.catalog.form.unsaved)).toBeNull();
   });
 
   it('marks every wrong field at once and puts focus on the first; sends nothing (owner answer 6)', async () => {
     const f = fakeApi(lookups());
     show(<NewItemScreen api={f.api} />);
-    fireEvent.change(await screen.findByLabelText('Retail'), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: en.catalog.newItem.create }));
-    const code = screen.getByLabelText(en.catalog.fields.code);
+    fireEvent.change(await screen.findByLabelText('Retail'), {
+      target: { value: 'abc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.create }));
+    const code = screen.getByLabelText(/^Code/);
     await waitFor(() => expect(document.activeElement).toBe(code));
-    for (const label of [
-      en.catalog.fields.code,
-      en.catalog.fields.name,
-      en.catalog.fields.category,
-      'Retail',
-    ])
+    for (const label of [/^Code/, /^Name/, /^Category/, /^Unit/, 'Retail'])
       expect(screen.getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
-    expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(writes(f)).toEqual([]);
+  });
+
+  it("puts the server's problems at their fields; one with no field is a toast", async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/catalog/items': {
+        status: 400,
+        body: {
+          error: 'invalid',
+          problems: [
+            { code: 'code_taken', at: 'code' },
+            { code: 'something_new', at: 'elsewhere' },
+          ],
+        },
+      },
+    });
+    show(<NewItemScreen api={f.api} />);
+    await fillBasics();
+    fireEvent.change(screen.getByLabelText('Retail'), {
+      target: { value: '100' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.create }));
+    const code = screen.getByLabelText(/^Code/);
+    await waitFor(() => expect(code.getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText(en.catalog.errors.code_taken)).toBeDefined();
+    expect(await screen.findByText('something_new')).toBeDefined();
   });
 
   it('a manager adds one without prices', async () => {
-    show(
-      <NewItemScreen
-        api={
-          fakeApi(
-            lookups({
-              can: {
-                editItems: true,
-                editPrices: false,
-                viewCost: false,
-                printLabels: false,
-                stockCard: true,
-              },
-            }),
-          ).api
-        }
-      />,
-    );
+    show(<NewItemScreen api={fakeApi(lookups({ can: MANAGER })).api} />);
     expect(await screen.findByText(en.catalog.newItem.ownerPrices)).toBeDefined();
     expect(screen.queryByLabelText('Retail')).toBeNull();
+  });
+});
+describe('the size (W2-25, D-137): picked from the sizes in use, kept as text', () => {
+  const SIZES = { sizes: ['FRONT', 'R/H', 'REAR'] };
+  const sized = (variant: string) => ({
+    'GET /api/catalog/items/i1': { status: 200, body: { ...DETAIL, item: { ...DETAIL.item, variant } } },
+  });
+  const sentVariant = async (f: ReturnType<typeof fakeApi>) => {
+    fireEvent.click(screen.getByRole('button', { name: en.catalog.form.save }));
+    await waitFor(() => expect(writes(f).find((c) => c.method === 'PUT')).toBeDefined());
+    return (writes(f).find((c) => c.method === 'PUT')!.body as { details: { variant: string | null } })
+      .details.variant;
+  };
+
+  it('is labelled Size on the item page', async () => {
+    show(<ItemPage api={fakeApi(lookups(SIZES), sized('FRONT')).api} id="i1" />);
+    const details = await screen.findByRole('region', { name: en.catalog.page.details });
+    const term = within(details).getByText(en.catalog.fields.variant);
+    expect(en.catalog.fields.variant).toBe('Size');
+    expect(term.nextElementSibling?.textContent).toBe('FRONT');
+  });
+
+  it('typing "fr" offers FRONT; picked, the item is saved with it', async () => {
+    const f = fakeApi(lookups(SIZES));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    fireEvent.change(size, { target: { value: 'fr' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['FRONT']);
+    fireEvent.keyDown(size, { key: 'Enter' });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('FRONT'));
+    expect(await sentVariant(f)).toBe('FRONT');
+  });
+
+  it('a size no item has yet is added from the search: + Add size "UPPER", with nothing else sent', async () => {
+    const f = fakeApi(lookups(SIZES));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    fireEvent.change(size, { target: { value: 'UPPER' } });
+    fireEvent.click(screen.getByRole('option', { name: 'Add size "UPPER"' }));
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('UPPER'));
+    expect(writes(f)).toEqual([]);
+    expect(await sentVariant(f)).toBe('UPPER');
+  });
+
+  it('can be cleared: the item is saved with no size', async () => {
+    const f = fakeApi(lookups(SIZES), sized('REAR'));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('REAR'));
+    fireEvent.change(size, { target: { value: '' } });
+    expect(await sentVariant(f)).toBeNull();
+  });
+
+  it('an item keeps a size that is not in the list, and saves it unchanged', async () => {
+    const f = fakeApi(lookups(SIZES), sized('UPPER R/H'));
+    show(<ItemEditScreen api={f.api} id="i1" />);
+    const size = await screen.findByRole('combobox', { name: en.catalog.fields.variant });
+    await waitFor(() => expect((size as HTMLInputElement).value).toBe('UPPER R/H'));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'BEARING' } });
+    expect(await sentVariant(f)).toBe('UPPER R/H');
   });
 });
 

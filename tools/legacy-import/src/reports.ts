@@ -67,6 +67,13 @@ function reportsOf(r: ImportResult): Report[] {
       rows: f.modelText.map((x) => [x.value, x.items]),
     },
     {
+      file: 'catalog/sizes.csv',
+      title: 'Sizes',
+      why: 'Every legacy size and its items. The same size written two ways? Add the fix to sizeNames in the mapping, then run the import again (W2-25).',
+      header: ['Size', 'Legacy spelling', 'Items', 'Examples'],
+      rows: f.sizes.map((x) => [x.size, x.legacy, x.items, x.examples.join(' ')]),
+    },
+    {
       file: 'catalog/price-zero.csv',
       title: 'Price 0',
       why: 'Fix before go-live.',

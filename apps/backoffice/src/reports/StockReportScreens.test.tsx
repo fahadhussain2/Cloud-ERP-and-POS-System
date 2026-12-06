@@ -551,7 +551,7 @@ describe('inventory analysis', () => {
     show(<InventoryAnalysisScreen api={api} />);
     const table = await screen.findByRole('table', { name: en.nav.inventoryAnalysis });
     expect(calls).toContain('/api/reports/inventory-analysis?');
-    expect(screen.getByLabelText<HTMLInputElement>(en.reports.frame.from).value).toBe('2026-12-01');
+    expect(screen.getByLabelText<HTMLInputElement>(en.reports.frame.from).value).toBe('01/12/2026');
     const figures = plain(screen.getByLabelText(en.reports.frame.figures).textContent);
     expect(figures).toContain('Class A');
     expect(figures).toContain('0.22×');

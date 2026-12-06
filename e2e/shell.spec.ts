@@ -3,7 +3,8 @@ import { account, signOut } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 
-// W1-28 plan: the owner lands on the Dashboard (W2-06, D-118; Customers before it), folds the menu into a rail, opens
+// W1-28 plan: the owner lands on the Dashboard (W2-06, D-118; Customers before it), opens Stock and then Accounting,
+// which closes Stock (one group at a time, W2-26, D-138), folds the menu into a rail, opens
 // Stock → Transfers from it, finds the rail again after a reload, reaches Trace a bill by the search (Ctrl K), and signs
 // out from the account menu; signing in again opens the Dashboard, not Trace still in the address. Back office only, in
 // a browser context of its own so the folded menu stays out of the other flows; after counter.spec, which gives the
@@ -25,6 +26,14 @@ test('the owner folds the menu into a rail, opens a screen from it, and finds an
   const nav = page.getByRole('navigation', { name: bo.nav.menu });
   await expect(nav.getByRole('link', { name: bo.nav.dashboard })).toHaveAttribute('aria-current', 'page');
   await expect(account(page)).toContainText(OWNER.fullName);
+
+  // One group open at a time (W2-26, D-138): Accounting slides open as Stock slides shut.
+  await nav.getByRole('button', { name: bo.nav.groups.stock }).click();
+  await expect(nav.getByRole('link', { name: bo.nav.adjustments })).toBeVisible();
+  await nav.getByRole('button', { name: bo.nav.groups.accounting }).click();
+  await expect(nav.getByRole('link', { name: bo.nav.bankAccounts })).toBeVisible();
+  await expect(nav.getByRole('link', { name: bo.nav.adjustments })).toHaveCount(0);
+  await expect(nav.locator('button[aria-expanded="true"]')).toHaveCount(1);
 
   await page.getByRole('button', { name: bo.nav.collapse }).click();
   await expect(nav.getByRole('link', { name: bo.nav.items })).toHaveCount(0);

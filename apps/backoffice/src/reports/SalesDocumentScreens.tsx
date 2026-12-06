@@ -30,6 +30,7 @@ import {
   type PeriodValue,
 } from './frame/ReportFrame';
 import { SearchFilter } from './ReportViews';
+import { useDates } from '../ui';
 
 // Bills and Returns (W2-11 plan, D-126): the sales documents as lists on the report frame, under Sales in the menu.
 // The owner's columns; every row opens the bill's details page (W2-10, D-125). They open on today, up to 92 days; the
@@ -37,7 +38,6 @@ import { SearchFilter } from './ReportViews';
 // the address. Strings are i18n keys (rule 10), money in the shop's format, CSS logical properties.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`salesDocuments.${key}`, o ?? {});
-const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 const BILLS_QUERY = ['preset', 'from', 'to', 'q', 'salesmanId', 'method', 'status'];
 const RETURNS_QUERY = ['preset', 'from', 'to', 'q', 'salesmanId', 'kind', 'reason'];
@@ -90,6 +90,7 @@ function SalesmanFilter({
 }
 
 export function BillsScreen({ api }: { api: Api }) {
+  const { dateTime: when } = useDates();
   const { t } = useTranslation();
   const f = useListFilters('bills', BILLS_QUERY);
   const url = `/api/sales/bills?${apiQuery(f.query)}`;
@@ -211,6 +212,7 @@ export function BillsScreen({ api }: { api: Api }) {
 }
 
 export function SalesReturnsScreen({ api }: { api: Api }) {
+  const { dateTime: when } = useDates();
   const { t } = useTranslation();
   const f = useListFilters('returns', RETURNS_QUERY);
   const url = `/api/sales/returns?${apiQuery(f.query)}`;

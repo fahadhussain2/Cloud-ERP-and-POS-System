@@ -129,6 +129,10 @@ const files = (items: string[][]): Record<string, string[]> => ({
     [
       [...co, '1', s('None')],
       [...co, '2', s('FRONT')],
+      // W2-25: two spellings of one size, renamed by the mapping's sizeNames; a size no item uses.
+      [...co, '3', s('RH')],
+      [...co, '4', s('R/H')],
+      [...co, '5', s('REAR')],
     ],
   ),
   'dbo.INV_Item.Table.sql': I('INV_Item', ITEM_COLUMNS, items),
@@ -309,6 +313,7 @@ const ITEMS = [
     ManufactureID: '3',
     BrandID: '3',
     MakeID: '2',
+    SizeID: '3',
     Model: s(''),
     PartNo: s('04465-0K240'),
     MinQuantity: dec('1.5'),
@@ -460,7 +465,7 @@ describe('the first import', () => {
         brand: 'NGK',
         origin: 'Indonesia',
         spec: null,
-        variant: null,
+        variant: 'R/H',
         bin_location: null,
         unit: 'LITRE',
         category: 'BBCD',
@@ -689,6 +694,13 @@ describe('the first import', () => {
     expect(f.partNoNotOem).toEqual([{ item: 'ABEA002', partNo: 'WHITE' }]);
     expect(f.manufactureSpec).toEqual([{ value: 'H4', items: 1 }]);
     expect(f.modelText).toEqual([{ value: 'MEHRAN', items: 1 }]);
+    // W2-25: every legacy size after the owner's renames, its legacy spelling, its items; sorted by size.
+    expect(f.sizes).toEqual([
+      { size: 'FRONT', legacy: 'FRONT', items: 1, examples: ['ABEA002'] },
+      { size: 'R/H', legacy: 'R/H', items: 0, examples: [] },
+      { size: 'R/H', legacy: 'RH', items: 1, examples: ['BBCD001'] },
+      { size: 'REAR', legacy: 'REAR', items: 0, examples: [] },
+    ]);
     expect(f.priceZero).toEqual([{ item: 'ABEA002', name: 'BRAKE PAD' }]);
     expect(f.costAbovePrice).toEqual([{ item: 'BBCD001', name: 'OIL FILTER', cost: 50000, price: 45000 }]);
     expect(f.noCost.map((x) => x.item)).toEqual(['ABEA002', 'BBCD002']);
@@ -946,6 +958,7 @@ describe('the reports', () => {
           'summary.json',
           'catalog/brand-countries.csv',
           'catalog/partno-not-oem.csv',
+          'catalog/sizes.csv',
           'parties/credit-customers.csv',
           'company.md',
           'parties/no-phone.csv',
@@ -957,6 +970,12 @@ describe('the reports', () => {
       ) as Record<string, unknown>;
       expect(summary['queries']).toBe(first.queries);
       expect(JSON.stringify(summary)).not.toMatch(/KHAN|ADDI AUTOS/);
+      const sizes = await readFile(join(out, 'fixture', 'reports', 'catalog', 'sizes.csv'), 'utf8');
+      expect(sizes.split('\r\n').slice(0, 3)).toEqual([
+        '﻿Size,Legacy spelling,Items,Examples',
+        'FRONT,FRONT,1,ABEA002',
+        'R/H,R/H,0,',
+      ]);
       for (const name of names.filter((f) => /\.(csv|html|json)$/.test(f))) {
         const text = await readFile(join(out, 'fixture', 'reports', name), 'utf8');
         for (const phone of ['1234567', '7654321', '34567890']) expect(text, name).not.toContain(phone);

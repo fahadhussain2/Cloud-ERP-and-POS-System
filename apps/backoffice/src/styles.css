@@ -102,7 +102,10 @@ input[type='checkbox']:not(:disabled) {
   flex: 1 1 0;
   text-align: center;
 }
-/* Centred; a name too long for the label is cut at both ends, as legacy prints it. */
+/*
+ * Centred. The label sets the size that fits (W2-30, D-142: 6 pt, else smaller down to 5 pt); a name too long even at
+ * 5 pt takes two lines, the second ending with "…" if needed, and the bars above give up the height.
+ */
 .item-label-name {
   display: flex;
   justify-content: center;
@@ -113,6 +116,16 @@ input[type='checkbox']:not(:disabled) {
 }
 .item-label-name > span {
   flex-shrink: 0;
+}
+.item-label-name[data-lines='2'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  flex-shrink: 0;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .label-print {
   display: none;

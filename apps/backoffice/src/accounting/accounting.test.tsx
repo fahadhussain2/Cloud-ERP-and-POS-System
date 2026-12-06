@@ -4,6 +4,7 @@ import type {
   LockChecklist,
   MoneyListView,
   PeriodsView,
+  VoucherView,
 } from '@erp/contracts';
 import { formatMoney } from '@erp/ui';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -397,6 +398,14 @@ describe('a posted document', () => {
     expect(await screen.findByText('Journal J000004')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: a.document.reverse }));
     const dialog = await screen.findByRole('dialog');
+    // Emptied, the date stays empty and the reversal waits for it (W2-29, D-141).
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.path === '/api/accounting/reverse')).toBe(false);
+    fireEvent.change(date, { target: { value: '08/11/2026' } });
     fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/api/accounting/reverse')?.body).toEqual({
@@ -488,9 +497,15 @@ describe("the shop's business date (W2-05)", () => {
     vi.setSystemTime(new Date('2026-11-21T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+  // Shown day first (W2-29, D-141); a later day is refused and the box keeps the business date.
   const onToday = (input: HTMLInputElement) => {
-    expect(input.value).toBe('2026-11-08');
-    expect(input.max).toBe('2026-11-08');
+    expect(input.value).toBe('08/11/2026');
+    fireEvent.change(input, { target: { value: '09/11/2026' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('08/11/2026');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Not after 08/11/2026.',
+    );
   };
 
   it('a receipt, an expense and a transfer are dated on it, and no later', async () => {
@@ -511,5 +526,222 @@ describe("the shop's business date (W2-05)", () => {
   it('a new journal voucher is dated on it, and no later', async () => {
     show(<VoucherScreen api={fakeApi(lookups()).api} id="new" />);
     onToday(await screen.findByLabelText<HTMLInputElement>(a.fields.date));
+  });
+});
+
+// W2-26 (D-138): every action that saves says so in the frame's green toast (W2-12, owner answer 6), in words that
+// name the thing and what happened. These saved without a word before.
+describe('a message after each save (W2-26, D-138)', () => {
+  const toast = async (text: string) => {
+    const el = await screen.findByText(text);
+    expect(el.closest('[data-toaster]')).not.toBeNull();
+    expect(el.closest('[role="status"]')).not.toBeNull();
+  };
+  const DRAFT: VoucherView = {
+    id: 'jv1',
+    number: null,
+    status: 'draft',
+    date: '2026-11-08',
+    narration: 'Drawings',
+    rowVersion: '1',
+    lines: [
+      { accountId: 'a6300', partyId: null, partyName: null, debit: 500000, credit: 0, memo: null },
+      { accountId: 'a1130', partyId: null, partyName: null, debit: 0, credit: 500000, memo: null },
+    ],
+    check: { problems: [], debit: 500000, credit: 500000 },
+    updatedBy: null,
+    updatedAt: '2026-11-08T06:00:00.000Z',
+  };
+
+  it('a journal voucher: Save draft, Post and Delete draft each say so', async () => {
+    const answers = () => ({
+      'GET /api/accounting/vouchers/jv1': [{ status: 200, body: DRAFT }],
+      'PUT /api/accounting/vouchers/jv1': [{ status: 200, body: { ...DRAFT, rowVersion: '2' } }],
+      'POST /api/accounting/vouchers/jv1/post': [{ status: 200, body: { number: 'JV000001' } }],
+      'DELETE /api/accounting/vouchers/jv1': [{ status: 200, body: {} }],
+    });
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.save }));
+    await toast('Draft saved.');
+    cleanup();
+    notify.clear();
+
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    const post = await screen.findByRole('button', { name: a.voucher.post });
+    await waitFor(() => expect((post as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(post);
+    await toast('JV000001 is posted.');
+    cleanup();
+    notify.clear();
+
+    show(<VoucherScreen api={fakeApi(lookups(), answers()).api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.delete }));
+    await toast('Draft deleted.');
+  });
+
+  it('a new voucher saved as a draft says so', async () => {
+    const { api } = fakeApi(lookups(), {
+      'POST /api/accounting/vouchers': [{ status: 201, body: { id: 'jv9' } }],
+    });
+    show(<VoucherScreen api={api} id="new" />);
+    await screen.findByRole('button', { name: a.voucher.post });
+    pickAccount('Account, line 1', '6300');
+    fireEvent.change(screen.getByLabelText('Debit, line 1'), { target: { value: '5,000' } });
+    fireEvent.click(screen.getByRole('button', { name: a.voucher.save }));
+    await toast('Draft saved.');
+  });
+
+  it('a reversal names the document and the voucher that reverses it', async () => {
+    const view: AccountingDocumentView = {
+      ...ROW,
+      note: null,
+      createdBy: 'Alia',
+      createdAt: '2026-11-08T06:00:00.000Z',
+      journal: { number: 'J000004', entryDate: '2026-11-08', lines: [] },
+      canReverse: true,
+      source: 'office',
+      desk: null,
+      exception: null,
+    };
+    const { api } = fakeApi(lookups(), {
+      'GET /api/accounting/documents/expense/e1': [{ status: 200, body: view }],
+      'POST /api/accounting/reverse': [{ status: 201, body: { id: 'jv2', number: 'JV000002' } }],
+    });
+    show(<DocumentScreen api={api} type="expense" id="e1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.document.reverse }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: a.document.reverse }));
+    await toast('EX000001 is reversed by JV000002.');
+  });
+
+  it('locking and reopening say what the lock date is now', async () => {
+    const PERIODS: PeriodsView = {
+      startMonth: 1,
+      startMonthFixed: true,
+      lockDate: '2026-09-30',
+      today: '2026-11-08',
+      years: [
+        {
+          label: '2026',
+          start: '2026-01-01',
+          end: '2026-12-31',
+          months: Array.from({ length: 12 }, (_, i) => {
+            const m = String(i + 1).padStart(2, '0');
+            const end = new Date(Date.UTC(2026, i + 1, 0)).toISOString().slice(0, 10);
+            return { start: `2026-${m}-01`, end, locked: end <= '2026-09-30' };
+          }),
+        },
+      ],
+      next: '2026-10-31',
+      history: [],
+    };
+    const lock = fakeApi(lookups({ can: { ...CAN, reopen: true } }), {
+      'GET /api/accounting/periods': [{ status: 200, body: PERIODS }],
+      'GET /api/accounting/periods/checklist': [
+        { status: 200, body: { lockDate: '2026-10-31', items: [] } satisfies LockChecklist },
+      ],
+      'POST /api/accounting/lock': [{ status: 200, body: { lockDate: '2026-10-31' } }],
+    });
+    show(<PeriodsScreen api={lock.api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock up to 2026-10-31' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: a.periods.lock }));
+    await toast('Locked up to 2026-10-31.');
+    cleanup();
+    notify.clear();
+
+    const reopen = fakeApi(lookups({ can: { ...CAN, reopen: true } }), {
+      'GET /api/accounting/periods': [{ status: 200, body: PERIODS }],
+      'POST /api/accounting/lock': [{ status: 200, body: { lockDate: '2026-08-31' } }],
+    });
+    show(<PeriodsScreen api={reopen.api} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: a.periods.reopen }))[0]!);
+    const again = await screen.findByRole('dialog');
+    fireEvent.change(within(again).getByLabelText(a.periods.reason), {
+      target: { value: 'A missed receipt' },
+    });
+    fireEvent.click(within(again).getByRole('button', { name: a.periods.reopen }));
+    await toast('Reopened: the lock date is now 2026-08-31.');
+  });
+
+  it('a refused save shows only its problem, no green message', async () => {
+    const { api } = fakeApi(lookups(), {
+      'GET /api/accounting/vouchers/jv1': [{ status: 200, body: DRAFT }],
+      'PUT /api/accounting/vouchers/jv1': [{ status: 409, body: { error: 'stale' } }],
+    });
+    show(<VoucherScreen api={api} id="jv1" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.voucher.save }));
+    await screen.findByRole('alert');
+    expect(document.querySelector('[data-toaster] [role="status"]')).toBeNull();
+  });
+});
+
+// Bug (owner's screenshot, 2026-12-05, W2-29): a line's Account list in New journal voucher was cut off by the lines'
+// table, three accounts showing. It is drawn over the page now, outside the table.
+describe("a journal voucher line's lists (W2-29)", () => {
+  it('the Account list is drawn over the page, not inside the lines’ table, and picks with a click', async () => {
+    show(<VoucherScreen api={fakeApi(lookups()).api} id="new" />);
+    const account = await screen.findByRole('combobox', { name: 'Account, line 1' });
+    fireEvent.change(account, { target: { value: '1' } });
+    const list = screen.getByRole('listbox');
+    expect(list.closest('[data-slot="table-container"]')).toBeNull();
+    expect(list.parentElement).toBe(document.body);
+    fireEvent.click(within(list).getByRole('option', { name: /1200/ }));
+    expect((account as HTMLInputElement).value).toMatch(/^1200 · /);
+    expect(screen.getByRole('combobox', { name: 'Customer or supplier, line 1' })).toBeTruthy();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): an emptied date is never filled in again by itself. The voucher put today's date
+// back; now its Date stays empty, says so, and neither Save nor Post goes to the server until it is given.
+describe("a journal voucher's emptied date (W2-29)", () => {
+  it('stays empty, says Enter the date, and Save and Post are refused with focus on it', async () => {
+    const fake = fakeApi(lookups());
+    show(<VoucherScreen api={fake.api} id="new" />);
+    const date = await screen.findByLabelText<HTMLInputElement>(a.fields.date);
+    fireEvent.change(date, { target: { value: '' } });
+    fireEvent.blur(date);
+    expect(date.value).toBe('');
+    const before = fake.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: a.voucher.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+      en.app.date.required,
+    );
+    expect(fake.calls.length).toBe(before);
+    fireEvent.change(date, { target: { value: '07/11/2026' } });
+    expect(date.getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+// W2-29 (D-141, owner 2026-12-05): on a screen that saves, an emptied date stays empty, says "Enter the date." under
+// the box, and Save is refused with focus on it.
+function emptied(date: HTMLInputElement) {
+  fireEvent.change(date, { target: { value: '' } });
+  fireEvent.blur(date);
+  expect(date.value).toBe('');
+}
+function asksForDate(date: HTMLInputElement) {
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(date.getAttribute('aria-describedby')!)?.textContent).toBe(
+    en.app.date.required,
+  );
+}
+
+describe('a money form with its date emptied (W2-29)', () => {
+  it('is not sent, and the date says why', async () => {
+    const { api, calls } = fakeApi(lookups());
+    show(<MoneyListScreen api={api} list="expense" />);
+    expect(await screen.findByText('EX000001')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: a.lists.new.expense }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(a.fields.amount), { target: { value: '1,000' } });
+    const date = within(dialog).getByLabelText<HTMLInputElement>(a.fields.date);
+    emptied(date);
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    asksForDate(date);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 });

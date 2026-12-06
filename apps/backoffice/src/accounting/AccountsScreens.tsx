@@ -29,7 +29,7 @@ import {
   useReport,
 } from '../reports/frame/ReportFrame';
 import { href } from '../router';
-import { Button, Checkbox, FormDialog, IconButton, notify, TextInput } from '../ui';
+import { Button, Checkbox, DateInput, FormDialog, IconButton, notify, TextInput } from '../ui';
 import { accountingRefusal, AccountSelect, useAccountingLookups } from './data';
 
 // The chart with each account's balance at a date, an account's ledger with its running balance (part of ACC-07, owner
@@ -70,18 +70,22 @@ export function AccountsScreen({ api }: { api: Api }) {
     const res = await api('PATCH', `/api/accounting/accounts/${encodeURIComponent(r.id)}`, {
       active: !r.active,
     });
-    if (res.status === 200) return setVersion((v) => v + 1);
+    if (res.status === 200) {
+      // W2-26 (D-138): every save says so.
+      const name = `${r.code} ${r.name}`;
+      notify.done(t(r.active ? 'accounting.accounts.stopped' : 'accounting.accounts.resumed', { name }));
+      return setVersion((v) => v + 1);
+    }
     notify.problem(accountingRefusal(t, res.body));
   };
   return (
     <>
       <PageHeader title={t('accounting.accounts.title')} help={t('accounting.accounts.help')} />
       <Panel className="flex flex-wrap items-end gap-3 p-3.5">
-        <TextInput
+        <DateInput
           label={t('accounting.accounts.at')}
-          type="date"
           value={at || lookups.today}
-          onChange={(e) => setAt(e.target.value)}
+          onChange={(v) => setAt(v)}
           wrapperClassName="w-48"
         />
       </Panel>
@@ -179,7 +183,10 @@ function NewAccountDialog({
     setBusy(true);
     const r = await api('POST', '/api/accounting/accounts', { parentId: parent.id, code, name });
     setBusy(false);
-    if (r.status === 201) return onDone();
+    if (r.status === 201) {
+      notify.done(t('accounting.accounts.added', { name: `${code.trim()} ${name.trim()}` }));
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (
@@ -412,7 +419,14 @@ function CategoryDialog({
             active,
           });
     setBusy(false);
-    if (r.status === 201 || r.status === 200) return onDone();
+    if (r.status === 201 || r.status === 200) {
+      const done = { name: name.trim() };
+      if (category === null) notify.done(t('accounting.categories.added', done));
+      else if (active !== category.active)
+        notify.done(t(active ? 'accounting.accounts.resumed' : 'accounting.accounts.stopped', done));
+      else notify.done(t('accounting.categories.saved', done));
+      return onDone();
+    }
     notify.problem(accountingRefusal(t, r.body));
   };
   return (

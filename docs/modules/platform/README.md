@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved |
+| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138) |
 | **Requirements** | 13 (PLT-01…PLT-13) |
 | **Feature spec needed** | Yes: device enrollment + PIN security |
 
@@ -74,11 +74,12 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 ## The back-office frame (W1-28, D-114)
 
 - **Where:** `apps/backoffice/src/layout/`. `menu.ts` holds the menu (seven groups with their icons and entries, each entry's address and permissions) and the remembered state; `Sidebar.tsx`, `TopBar.tsx` and `ScreenSearch.tsx` draw it; `Shell.tsx` puts them together.
-- **The menu:** Customers, Catalog, Purchasing, Stock, Accounting, Reports, Settings. It lists only screens that exist and that the person may open (W1-04 owner answer 4). A group opens and closes; the current screen's group opens by itself; a group with one allowed entry is a direct link. A new screen adds its entry to a group in `menu.ts`; a test pins every entry's address and permissions.
+- **The menu:** Customers, Catalog, Purchasing, Stock, Accounting, Reports, Settings. It lists only screens that exist and that the person may open (W1-04 owner answer 4). A group opens and closes, **one at a time** with a 0.2 s slide (W2-26, D-138); the current screen's group opens by itself and closes the others; a group with one allowed entry is a direct link. A new screen adds its entry to a group in `menu.ts`; a test pins every entry's address and permissions.
 - **The rail:** the collapse button folds the menu into icons with tooltips; a group lists its entries in a flyout. Narrow windows (under 48rem) always show the rail.
-- **Remembered** in the browser only (`localStorage`, `erp.backoffice.menu`): the open groups and the fold. Unreadable state or a group that no longer exists is ignored.
+- **Remembered** in the browser only (`localStorage`, `erp.backoffice.menu`): the open group (one; an older state with several keeps the first) and the fold. Unreadable state or a group that no longer exists is ignored.
 - **The top bar:** where you are (group / entry, also on a detail screen), the search for screens (Ctrl K; the screens this person may open, by their name or their group's).
 - **The account** (`Account.tsx`) at the foot of the side menu: avatar, name and username; its menu opens beside the side menu with the theme buttons (System only until PLT-13) and Sign out. It shows even with no menu entries, so anyone signed in can sign out.
+- **A message after every save** (W2-12 owner answer 6, W2-26): each action that saves calls `notify.done` (`apps/backoffice/src/ui/notify.tsx`) with words that name the thing and what the server did. A new action that saves does the same.
 - **First screen after sign-in:** the first entry the person may open, in the menu's order (Customers for an owner or manager).
 
 ## The shop's name and bill header (W1-25, D-112)
@@ -110,6 +111,8 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 - **Tests** pick a kit dropdown with `chooseOption` (`src/ui/testing/choose.ts`) and, end to end, `choose` (`e2e/backoffice.ts`).
 - **The lint rule** (`eslint.config.js`) refuses packages/ui's Button, Input, TextField, Checkbox, LABEL_CLASS and DialogActions anywhere in the back office but the kit itself (every screen moved by W2-15).
 - **Searched choices:** `SearchBox` (a combobox worked from the keyboard), `ListPicker` (a list already on the screen) and `AccountSelect`; the report frame searches any choice past 15 options. Tests pick a dropdown option with `chooseOption` (by its name) or `chooseValue` (by `data-value`).
+- **Pop-ups are never cut off (W2-29):** a picker's list and a date's month hang from `useFloating` (`src/ui/floating.ts`), never inside the box's container: in a dialog over the dialog (still inside it, so they can be clicked), anywhere else over the page; above the box when there is no room under it. `FormDialog` no longer hides what reaches past its edge.
+- **Dates (W2-29, D-141):** dates and times shown are formatted with `useDates()` (`src/ui/dates.tsx`) in the shop's locale and time zone from `/api/auth/me` (*05-Dec-2026*, *05-Dec-2026, 2:35 pm*), never the browser's language. Date fields are `DateInput` / `DateBox` (`src/ui/DateInput.tsx`): DD/MM/YYYY typed day first or picked from a month (Monday first, worked from the keyboard), storing `YYYY-MM-DD`; *min*/*max* are refused by the box itself. An emptied date on a screen that saves stays empty, says *Enter the date.* and is never sent; on a screen that only shows, it means today. End-to-end tests type dates with `dayFirst` (`e2e/backoffice.ts`).
 - **The POS look** (`e2e/pos-look.spec.ts`, Linux Chromium in CI only) compares six counter screens with `e2e/pos-look.spec.ts-snapshots/`, pixel for pixel. Those pictures are only ever re-taken from `staging`, in a PR of their own.
 
 ## Related

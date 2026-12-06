@@ -1,3 +1,4 @@
+import type { ItemDetail } from '@erp/contracts';
 import { withTenant } from '@erp/db';
 import { createTenant, createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
 import { ROLE_TEMPLATES, type RoleTemplateKey } from '@erp/domain';
@@ -9,7 +10,9 @@ import { hashPassword } from './auth/password';
 
 // Catalog maintenance in the back office (W1-15 plan; CAT-01…CAT-05, CAT-07): search, item details, codes,
 // vehicle tags, prices and floors with their history, new items, the category margin. Under RLS, with the
-// permissions (only the owner prices, owner answer 3) and row versions.
+// permissions (only the owner prices, owner answer 3) and row versions. W2-24 (D-136): the whole item in one Save,
+// every problem at its place; the status only by Deactivate, with since when; a new item with its numbers and
+// vehicles.
 
 const SHOP = 'catalog-shop';
 const OTHER = 'catalog-other';
@@ -28,6 +31,7 @@ let unitPcs: string;
 let unitLitre: string;
 let categoryAbea: string;
 let categoryOils: string;
+let toyota: string;
 const cookies: Record<string, string> = {};
 const app = () => buildApp({ pool, now: () => new Date() });
 
@@ -79,6 +83,32 @@ type Detail = {
 };
 const detail = async (id: string, who = 'owner') =>
   (await send('GET', `/api/catalog/items/${id}`, who)).json<Detail>();
+const full = async (id: string) =>
+  (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>();
+/** The save the form sends for the item as it is. */
+const asIs = (d: ItemDetail) => {
+  const { item: i } = d;
+  return {
+    rowVersion: i.rowVersion,
+    details: {
+      name: i.name,
+      categoryId: i.categoryId,
+      unitId: i.unitId,
+      brandId: i.brandId,
+      originId: i.originId,
+      variant: i.variant,
+      spec: i.spec,
+      binLocation: i.binLocation,
+      defaultSupplierId: i.defaultSupplierId,
+      minQty: i.minQty,
+      maxQty: i.maxQty,
+      excludeFromReorder: i.excludeFromReorder,
+    },
+    identifiers: d.identifiers.map(({ kind, value }) => ({ kind, value })),
+    vehicles: d.vehicles,
+  };
+};
+const save = (id: string, who: string, body: unknown) => send('PUT', `/api/catalog/items/${id}`, who, body);
 const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await admin.query<T>(sql, params)).rows;
 
@@ -132,6 +162,11 @@ beforeAll(async () => {
       (await c.query<{ id: string }>("SELECT id FROM erp.categories WHERE code = 'OILS'")).rows[0]!.id,
     ],
   );
+  toyota = (
+    await withTenant(pool, { tenantId: tenant }, (_db, c) =>
+      c.query<{ id: string }>("SELECT id FROM erp.vehicle_makes WHERE name = 'TOYOTA'"),
+    )
+  ).rows[0]!.id;
   // ABEA001 has a cost: its floor from cost is 3,000 + 5 % = 3,150 (W1-14). The posting layer writes these.
   await admin.query(
     `INSERT INTO erp.item_costs (tenant_id, item_id, avg_cost, on_hand, last_cost) VALUES ($1, $2, 300000, 4, 310000)`,
@@ -221,75 +256,83 @@ describe('an item', () => {
     expect((await detail(items['ABEA001']!, 'maria')).cost).toBeUndefined();
   });
 
+  // The checks of the part routes (W1-15), on the one Save that replaced them (W2-24, D-136).
   it('saves its details, upper-casing nothing but the code, and refuses a stale row version', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'maria', {
-      rowVersion: d.item.rowVersion,
-      name: 'Adjuster bearing Every 20mm',
-      binLocation: 'R3-07',
-      minQty: 2000,
-      maxQty: 10000,
-      status: 'active',
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
+      details: {
+        ...asIs(d).details,
+        name: 'Adjuster bearing Every 20mm',
+        binLocation: 'R3-07',
+        minQty: 2000,
+        maxQty: 10000,
+      },
     });
     expect(res.statusCode).toBe(200);
     const after = await detail(items['ABEA002']!);
     expect(after.item).toMatchObject({ name: 'Adjuster bearing Every 20mm', binLocation: 'R3-07' });
     // The same row version again: someone saved in between.
-    const stale = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      name: 'Something else',
+    const stale = await save(items['ABEA002']!, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: 'Something else' },
     });
     expect(stale.statusCode).toBe(409);
     expect(stale.json()).toMatchObject({ error: 'stale', by: 'Maria' });
   });
 
   it('refuses details that break the rules, with the problems', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      name: ' ',
-      minQty: 1500,
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: ' ', minQty: 1500 },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'invalid', problems: ['name_required', 'qty_fraction'] });
+    expect(res.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'name_required', at: 'details.name' },
+        { code: 'qty_fraction', at: 'details.minQty' },
+      ],
+    });
   });
 
   it('never changes its code', async () => {
-    const d = await detail(items['ABEA002']!);
-    const res = await send('PATCH', `/api/catalog/items/${items['ABEA002']}`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      code: 'ABEA099',
-    });
+    const d = await full(items['ABEA002']!);
+    const res = await save(items['ABEA002']!, 'owner', { ...asIs(d), code: 'ABEA099' });
     expect(res.statusCode).toBe(400);
     expect((await detail(items['ABEA002']!)).item.code).toBe('ABEA002');
   });
 
   it('replaces its codes and vehicle tags; a barcode used by another item is refused', async () => {
-    let d = await detail(items['ABEA002']!);
-    const ok = await send('PUT', `/api/catalog/items/${items['ABEA002']}/identifiers`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    let d = await full(items['ABEA002']!);
+    const ok = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       identifiers: [
         { kind: 'barcode', value: 'ABEA002' },
         { kind: 'oem', value: '17540-63R30' },
       ],
     });
     expect(ok.statusCode).toBe(200);
-    d = await detail(items['ABEA002']!);
+    d = await full(items['ABEA002']!);
     expect(d.identifiers.map((i) => `${i.kind}:${i.value}`).sort()).toEqual([
       'barcode:ABEA002',
       'oem:17540-63R30',
     ]);
-    const taken = await send('PUT', `/api/catalog/items/${items['ABEA002']}/identifiers`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    const taken = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       identifiers: [
         { kind: 'barcode', value: 'ABEA002' },
         { kind: 'barcode', value: 'abea-001' },
       ],
     });
-    expect(taken.statusCode).toBe(409);
-    expect(taken.json()).toMatchObject({ error: 'barcode_taken', code: 'ABEA001' });
-    const vehicles = await send('PUT', `/api/catalog/items/${items['ABEA002']}/vehicles`, 'maria', {
-      rowVersion: d.item.rowVersion,
+    expect(taken.statusCode).toBe(400);
+    expect(taken.json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'barcode_taken', at: 'identifiers.1', item: 'ABEA001' }],
+    });
+    const vehicles = await save(items['ABEA002']!, 'maria', {
+      ...asIs(d),
       vehicles: [{ makeId: null, model: 'EVERY', yearFrom: 2005, yearTo: null, note: null }],
     });
     expect(vehicles.statusCode).toBe(200);
@@ -297,47 +340,64 @@ describe('an item', () => {
       expect.objectContaining({ model: 'EVERY', yearFrom: 2005, yearTo: null }),
     ]);
   });
+
+  it('the part routes are gone: everything goes through the one Save (W2-24)', async () => {
+    const d = await full(items['ABEA002']!);
+    for (const [method, path] of [
+      ['PATCH', ''],
+      ['PUT', '/identifiers'],
+      ['PUT', '/vehicles'],
+      ['PUT', '/prices'],
+    ] as const) {
+      const res = await send(method, `/api/catalog/items/${items['ABEA002']}${path}`, 'owner', {
+        rowVersion: d.item.rowVersion,
+      });
+      expect(res.statusCode).toBe(404);
+    }
+  });
 });
 
 describe('prices (only the owner, owner answer 3)', () => {
   it('a manager may not change prices', async () => {
-    const d = await detail(items['ABEA001']!);
-    const res = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'maria', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 },
-      floor: null,
+    const d = await full(items['ABEA001']!);
+    const res = await save(items['ABEA001']!, 'maria', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 }, floor: null },
     });
     expect(res.statusCode).toBe(403);
   });
 
   it('the owner changes them; each changed price is kept in the history with who and why', async () => {
-    let d = await detail(items['ABEA001']!);
-    const up = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 },
-      floor: null,
+    let d = await full(items['ABEA001']!);
+    const up = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 380000, WHOLESALE: 360000 }, floor: null },
     });
     expect(up.statusCode).toBe(200);
-    d = await detail(items['ABEA001']!);
-    const down = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
-      floor: 330000,
+    d = await full(items['ABEA001']!);
+    const down = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: { tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 }, floor: 330000 },
     });
     expect(down.statusCode).toBe(400);
-    expect(down.json()).toMatchObject({ error: 'invalid', problems: ['reason_required'] });
-    const withReason = await send('PUT', `/api/catalog/items/${items['ABEA001']}/prices`, 'owner', {
-      rowVersion: d.item.rowVersion,
-      tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
-      floor: 330000,
-      reason: 'market_price',
+    expect(down.json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'reason_required', at: 'prices.reason' }],
+    });
+    const withReason = await save(items['ABEA001']!, 'owner', {
+      ...asIs(d),
+      prices: {
+        tiers: { RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 },
+        floor: 330000,
+        reason: 'market_price',
+      },
     });
     expect(withReason.statusCode).toBe(200);
-    d = await detail(items['ABEA001']!);
-    expect(d.prices).toEqual({ RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 });
-    expect(d.floor).toEqual({ own: 330000, fromCost: 315000, effective: 330000, source: 'item' });
+    const after = await detail(items['ABEA001']!);
+    expect(after.prices).toEqual({ RETAIL: 420000, MECHANIC: 370000, WHOLESALE: 350000 });
+    expect(after.floor).toEqual({ own: 330000, fromCost: 315000, effective: 330000, source: 'item' });
     // Newest first.
-    expect(d.history).toEqual([
+    expect(after.history).toEqual([
       expect.objectContaining({
         target: 'floor',
         old: null,
@@ -402,15 +462,287 @@ describe('a new item', () => {
     });
   });
 
-  it('refuses a code already used', async () => {
+  it('refuses a code already used, at the code (W2-24)', async () => {
     const res = await send('POST', '/api/catalog/items', 'owner', {
       code: 'abea001',
       name: 'X',
       categoryId: categoryAbea,
       unitId: unitPcs,
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ error: 'code_taken' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'invalid', problems: [{ code: 'code_taken', at: 'code' }] });
+  });
+
+  it('takes its numbers and vehicles with it; its own barcode is added once (W2-24)', async () => {
+    const res = await send('POST', '/api/catalog/items', 'maria', {
+      code: 'abea060',
+      name: 'ADJUSTER BEARING ALTO',
+      categoryId: categoryAbea,
+      unitId: unitPcs,
+      identifiers: [
+        { kind: 'oem', value: '16620-60010' },
+        { kind: 'barcode', value: 'ABEA060' },
+        { kind: 'alternate', value: 'AB-60' },
+      ],
+      vehicles: [{ makeId: toyota, model: 'COROLLA', yearFrom: 2015, yearTo: null, note: 'Altis' }],
+    });
+    expect(res.statusCode).toBe(201);
+    const d = await detail(res.json<{ id: string }>().id);
+    expect(d.identifiers.map((i) => `${i.kind}:${i.value}`).sort()).toEqual([
+      'alternate:AB-60',
+      'barcode:ABEA060',
+      'oem:16620-60010',
+    ]);
+    expect(d.identifiers.find((i) => i.kind === 'barcode')).toMatchObject({ isPrimary: true });
+    expect(d.vehicles).toEqual([
+      { makeId: toyota, model: 'COROLLA', yearFrom: 2015, yearTo: null, note: 'Altis' },
+    ]);
+  });
+
+  it("refuses the item when a number is another item's barcode or breaks the rules, each at its row (W2-24)", async () => {
+    const res = await send('POST', '/api/catalog/items', 'owner', {
+      code: 'ABEA061',
+      name: ' ',
+      categoryId: categoryAbea,
+      unitId: unitPcs,
+      identifiers: [
+        { kind: 'barcode', value: 'abea-001' },
+        { kind: 'oem', value: '' },
+      ],
+      vehicles: [{ makeId: null, model: null, yearFrom: 2014, yearTo: 2008, note: null }],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'name_required', at: 'details.name' },
+        { code: 'value_required', at: 'identifiers.1' },
+        { code: 'year_range', at: 'vehicles.0.yearTo' },
+        { code: 'barcode_taken', at: 'identifiers.0', item: 'ABEA001' },
+      ],
+    });
+    expect(await q("SELECT 1 FROM erp.items WHERE code = 'ABEA061'")).toEqual([]);
+  });
+});
+
+describe('the whole item in one Save (W2-24, D-136)', () => {
+  let n = 0;
+  /** A new item of the owner's, priced, with one OEM number. */
+  const newItem = async () => {
+    const code = `SAVE${String(++n).padStart(3, '0')}`;
+    const res = await send('POST', '/api/catalog/items', 'owner', {
+      code,
+      name: `ITEM ${code}`,
+      categoryId: categoryAbea,
+      unitId: unitPcs,
+      prices: { RETAIL: 200000, MECHANIC: 190000, WHOLESALE: 180000 },
+      identifiers: [{ kind: 'oem', value: `OEM-${code}` }],
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json<{ id: string }>().id;
+  };
+
+  it('changes the details, numbers, vehicles and prices together, with one new row version and a history row per changed price', async () => {
+    const id = await newItem();
+    const d = await full(id);
+    const res = await save(id, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: 'Adjuster bearing Saloon 2', binLocation: 'R1-02', minQty: 2000 },
+      identifiers: [...asIs(d).identifiers, { kind: 'alternate', value: 'ALT-9' }],
+      vehicles: [{ makeId: toyota, model: 'VITZ', yearFrom: 2010, yearTo: 2016, note: null }],
+      prices: { tiers: { RETAIL: 210000, MECHANIC: 185000 }, floor: null, reason: 'market_price' },
+    });
+    expect(res.statusCode).toBe(200);
+    const after = await full(id);
+    expect(res.json()).toEqual({ rowVersion: after.item.rowVersion, warnings: [] });
+    expect(after.item).toMatchObject({
+      name: 'Adjuster bearing Saloon 2',
+      binLocation: 'R1-02',
+      minQty: 2000,
+    });
+    expect(after.identifiers.map((i) => `${i.kind}:${i.value}`).sort()).toEqual([
+      'alternate:ALT-9',
+      `barcode:${d.item.code}`,
+      `oem:OEM-${d.item.code}`,
+    ]);
+    expect(after.vehicles).toEqual([
+      { makeId: toyota, model: 'VITZ', yearFrom: 2010, yearTo: 2016, note: null },
+    ]);
+    // Wholesale not sent: as it was.
+    expect(after.prices).toEqual({ RETAIL: 210000, MECHANIC: 185000, WHOLESALE: 180000 });
+    expect(after.history.slice(0, 2)).toEqual([
+      expect.objectContaining({
+        target: 'MECHANIC',
+        old: 190000,
+        new: 185000,
+        reason: 'market_price',
+        by: 'Owner',
+      }),
+      expect.objectContaining({ target: 'RETAIL', old: 200000, new: 210000, reason: 'market_price' }),
+    ]);
+    expect(after.history).toHaveLength(5); // 3 when it was made, 2 now
+    // The version it was read at is now stale.
+    expect((await save(id, 'owner', asIs(d))).statusCode).toBe(409);
+  });
+
+  it('refuses the whole save on a stale row version, with who and when, and changes nothing', async () => {
+    const id = await newItem();
+    const d = await full(id);
+    expect(
+      (await save(id, 'maria', { ...asIs(d), details: { ...asIs(d).details, spec: '20MM' } })).statusCode,
+    ).toBe(200);
+    const stale = await save(id, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: 'Something else' },
+      identifiers: [],
+      vehicles: [{ makeId: toyota, model: null, yearFrom: null, yearTo: null, note: null }],
+      prices: { tiers: { RETAIL: 1 }, floor: null },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: 'stale', by: 'Maria', at: expect.any(String) as string });
+    const after = await full(id);
+    expect(after.item).toMatchObject({ name: d.item.name, spec: '20MM' });
+    expect(after.identifiers).toEqual(d.identifiers);
+    expect(after.vehicles).toEqual([]);
+    expect(after.prices).toEqual(d.prices);
+  });
+
+  it('gives every problem at once, each at its place, and saves nothing', async () => {
+    const id = await newItem();
+    const d = await full(id);
+    const res = await save(id, 'owner', {
+      ...asIs(d),
+      details: { ...asIs(d).details, name: ' ', minQty: 1500 },
+      identifiers: [
+        ...asIs(d).identifiers,
+        { kind: 'barcode', value: 'ABEA-002' },
+        { kind: 'oem', value: `oem ${d.item.code}` },
+      ],
+      vehicles: [
+        { makeId: toyota, model: null, yearFrom: 2014, yearTo: 2008, note: null },
+        { makeId: null, model: null, yearFrom: null, yearTo: null, note: null },
+      ],
+      prices: { tiers: { RETAIL: 200000, MECHANIC: 150000 }, floor: null },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'name_required', at: 'details.name' },
+        { code: 'qty_fraction', at: 'details.minQty' },
+        { code: 'duplicate', at: 'identifiers.3' },
+        { code: 'year_range', at: 'vehicles.0.yearTo' },
+        { code: 'tag_empty', at: 'vehicles.1' },
+        { code: 'reason_required', at: 'prices.reason' },
+        { code: 'barcode_taken', at: 'identifiers.2', item: 'ABEA002' },
+      ],
+    });
+    expect(await full(id)).toEqual(d);
+  });
+
+  it("keeps the item's own barcode, and refuses a tier the shop hasn't or a field that isn't a detail", async () => {
+    const id = await newItem();
+    const d = await full(id);
+    const own = await save(id, 'owner', { ...asIs(d), identifiers: [{ kind: 'oem', value: 'X1' }] });
+    expect(own.json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'code_barcode_missing', at: 'identifiers' }],
+    });
+    const tier = await save(id, 'owner', { ...asIs(d), prices: { tiers: { DEALER: 100 }, floor: null } });
+    expect(tier.statusCode).toBe(400);
+    expect(tier.json()).toEqual({ error: 'invalid_request' });
+    for (const details of [
+      { ...asIs(d).details, status: 'dormant' },
+      { ...asIs(d).details, code: 'NEW1' },
+    ])
+      expect((await save(id, 'owner', { ...asIs(d), details })).statusCode).toBe(400);
+    // Every detail is sent: one left out is refused, not kept.
+    const noName: Record<string, unknown> = { ...asIs(d).details };
+    delete noName['name'];
+    expect((await save(id, 'owner', { ...asIs(d), details: noName })).statusCode).toBe(400);
+    expect(await full(id)).toEqual(d);
+  });
+
+  it('a manager saves without prices; with prices it is refused, as today', async () => {
+    const id = await newItem();
+    const d = await full(id);
+    const priced = await save(id, 'maria', { ...asIs(d), prices: { tiers: { RETAIL: 1 }, floor: null } });
+    expect(priced.statusCode).toBe(403);
+    expect(priced.json()).toMatchObject({ error: 'forbidden', permission: 'cat.price.edit' });
+    const res = await save(id, 'maria', { ...asIs(d), details: { ...asIs(d).details, variant: 'FRONT' } });
+    expect(res.statusCode).toBe(200);
+    const after = await full(id);
+    expect(after.item.variant).toBe('FRONT');
+    expect(after.prices).toEqual(d.prices);
+    expect(after.history).toHaveLength(3);
+    expect((await save(id, 'sara', asIs(after))).statusCode).toBe(403);
+  });
+
+  it('saves a floor above Retail with the warning; an unchanged save adds no history', async () => {
+    const id = await newItem();
+    let d = await full(id);
+    const res = await save(id, 'owner', { ...asIs(d), prices: { tiers: {}, floor: 250000 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ warnings: string[] }>().warnings).toEqual(['floor_above_retail']);
+    d = await full(id);
+    expect(d.floor).toMatchObject({ own: 250000, source: 'item' });
+    expect(
+      (await save(id, 'owner', { ...asIs(d), prices: { tiers: d.prices, floor: 250000 } })).statusCode,
+    ).toBe(200);
+    expect((await full(id)).history).toHaveLength(4);
+  });
+
+  it("is a 404 for another shop's item", async () => {
+    const d = await full(items['ABEA001']!);
+    expect((await save(otherItem, 'owner', asIs(d))).statusCode).toBe(404);
+  });
+});
+
+describe('the status: Deactivate and Make active again (W2-24)', () => {
+  const status = (id: string, who: string, body: unknown) =>
+    send('PUT', `/api/catalog/items/${id}/status`, who, body);
+
+  it('goes dormant, discontinued and back to active; the item page says since when and by whom', async () => {
+    const id = items['OIL050']!;
+    let d = await detail(id);
+    expect(
+      (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>().statusSince,
+    ).toBeNull();
+    for (const [who, to, by] of [
+      ['maria', 'dormant', 'Maria'],
+      ['owner', 'discontinued', 'Owner'],
+      ['owner', 'active', 'Owner'],
+    ] as const) {
+      const res = await status(id, who, { rowVersion: d.item.rowVersion, status: to });
+      expect(res.statusCode).toBe(200);
+      const full = (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>();
+      expect(res.json()).toEqual({ rowVersion: full.item.rowVersion });
+      expect(full.item.status).toBe(to);
+      expect(full.statusSince).toEqual({ at: expect.any(String) as string, by });
+      d = await detail(id);
+    }
+  });
+
+  it('a change of something else leaves the since as it was', async () => {
+    const id = items['OIL050']!;
+    const before = (await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>();
+    await admin.query("UPDATE erp.items SET spec = 'SAE 20W-50' WHERE id = $1", [id]);
+    expect((await send('GET', `/api/catalog/items/${id}`, 'owner')).json<ItemDetail>().statusSince).toEqual(
+      before.statusSince,
+    );
+  });
+
+  it('refuses a stale version, someone without cat.item.edit, and an unknown status', async () => {
+    const id = items['OIL050']!;
+    const d = await detail(id);
+    expect((await status(id, 'sara', { rowVersion: d.item.rowVersion, status: 'dormant' })).statusCode).toBe(
+      403,
+    );
+    expect((await status(id, 'owner', { rowVersion: d.item.rowVersion, status: 'gone' })).statusCode).toBe(
+      400,
+    );
+    expect((await status(id, 'owner', { rowVersion: '1', status: 'dormant' })).statusCode).toBe(409);
+    expect((await detail(id)).item.status).toBe('active');
   });
 });
 
@@ -449,5 +781,25 @@ describe('the category margin', () => {
   it('says when the shop is live, so the screens stop warning that the final import overwrites them', async () => {
     await admin.query('UPDATE erp.tenants SET go_live_at = now() WHERE id = $1', [tenant]);
     expect((await send('GET', '/api/catalog/lookups', 'owner')).json<{ live: boolean }>().live).toBe(true);
+  });
+});
+
+describe('the sizes in use (W2-25, D-137)', () => {
+  it("lists each of the shop's sizes once, trimmed and sorted, any status, without empty ones or another shop's", async () => {
+    await admin.query("UPDATE erp.items SET variant = '' WHERE tenant_id = $1 AND variant IS NULL", [tenant]);
+    await admin.query("UPDATE erp.items SET variant = ' R/H ' WHERE id = $1", [items['ABEA001']]);
+    await admin.query("UPDATE erp.items SET variant = 'R/H' WHERE id = $1", [items['OIL050']]);
+    await admin.query("UPDATE erp.items SET variant = 'FRONT', status = 'dormant' WHERE id = $1", [
+      items['ABEA002'],
+    ]);
+    await admin.query("UPDATE erp.items SET variant = 'OTHER SIZE' WHERE id = $1", [otherItem]);
+    const { sizes } = (await send('GET', '/api/catalog/lookups', 'owner')).json<{ sizes: string[] }>();
+    expect(sizes).toContain('FRONT');
+    expect(sizes.filter((s) => s === 'R/H')).toHaveLength(1);
+    expect(sizes).not.toContain(' R/H ');
+    expect(sizes).not.toContain('');
+    expect(sizes).not.toContain('OTHER SIZE');
+    expect(new Set(sizes).size).toBe(sizes.length);
+    expect(sizes.indexOf('FRONT')).toBeLessThan(sizes.indexOf('R/H'));
   });
 });

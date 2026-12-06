@@ -2,27 +2,25 @@ import {
   AddNameRequest,
   CreateItemRequest,
   ITEM_LEVEL_FILTERS,
-  SetIdentifiersRequest,
-  SetPricesRequest,
-  SetVehiclesRequest,
+  SaveItemRequest,
+  SetItemStatusRequest,
   UpdateCategoryRequest,
-  UpdateItemRequest,
   type CatalogLookups,
   type ItemDetail,
   type ItemList,
   type ItemRow,
+  type ItemSaveRefusal,
   type StockLevel,
 } from '@erp/contracts';
 import { withTenant } from '@erp/db';
 import {
   can,
-  catalogCodeProblems,
-  itemProblems,
+  itemSaveCheck,
   money,
   normalizeIdentifier,
-  priceChange,
   proposeTierPrices,
   qty,
+  type IdentifierKind,
   type Permission,
 } from '@erp/domain';
 import { writeFloors } from '@erp/posting';
@@ -35,7 +33,9 @@ import { moneyOf } from '../reports/routes';
 // Catalog maintenance in the back office (W1-15 plan; CAT-01…CAT-05, CAT-07). Reading needs cat.item.edit or
 // cat.price.edit; details, codes, vehicles and new items need cat.item.edit; prices, floors and the category margin
 // cat.price.edit, the owner's only (owner answer 3). Every save sends the row version it read (stale = 409). The
-// counters get the changes through the change feed (sync spec §3): every table here is synced.
+// counters get the changes through the change feed (sync spec §3): every table here is synced. W2-24 (D-136): the
+// whole item is saved at once (PUT /catalog/items/:id), every problem at its place on the form; the status changes
+// only by its own route (Deactivate).
 
 interface Deps {
   pool: pg.Pool;
@@ -82,15 +82,6 @@ async function checkVersion(c: Client, table: 'items' | 'categories', id: string
     throw new Refusal(409, { error: 'stale', by: r.by, at: r.at.toISOString(), rowVersion: r.row_version });
 }
 
-/** Touches the item, so its row version moves with any change to its codes, vehicles or prices. */
-async function touchItem(c: Client, id: string): Promise<string> {
-  const { rows } = await c.query<{ row_version: string }>(
-    'UPDATE erp.items SET updated_at = now() WHERE id = $1 RETURNING row_version::text',
-    [id],
-  );
-  return rows[0]!.row_version;
-}
-
 async function tiersOf(c: Client) {
   return (
     await c.query<{ id: string; code: string; name: string }>(
@@ -111,16 +102,110 @@ async function pricesOf(c: Client, itemId: string, tiers: { id: string; code: st
   >;
 }
 
-/** The barcodes in `normalized` already used by another item: the first one's code, or null. */
-async function barcodeTaken(c: Client, itemId: string | null, normalized: string[]) {
-  if (normalized.length === 0) return null;
-  const { rows } = await c.query<{ code: string }>(
-    `SELECT i.code FROM erp.item_identifiers x JOIN erp.items i ON i.id = x.item_id
+/** The barcodes in `normalized` already used by another item: each one's item code. */
+async function barcodesTaken(c: Client, itemId: string | null, normalized: string[]) {
+  if (normalized.length === 0) return new Map<string, string>();
+  const { rows } = await c.query<{ normalized_value: string; code: string }>(
+    `SELECT DISTINCT ON (x.normalized_value) x.normalized_value, i.code
+     FROM erp.item_identifiers x JOIN erp.items i ON i.id = x.item_id
      WHERE x.kind = 'barcode' AND x.deleted_at IS NULL AND x.normalized_value = ANY($1::text[])
-       AND ($2::uuid IS NULL OR x.item_id <> $2) ORDER BY i.code LIMIT 1`,
+       AND ($2::uuid IS NULL OR x.item_id <> $2) ORDER BY x.normalized_value, i.code`,
     [normalized, itemId],
   );
-  return rows[0]?.code ?? null;
+  return new Map(rows.map((r) => [r.normalized_value, r.code]));
+}
+
+type Identifier = { kind: IdentifierKind; value: string };
+type Vehicle = {
+  makeId: string | null;
+  model: string | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  note: string | null;
+};
+
+/** Each barcode row another item has, at its row (W2-24); a row past `placed` is the item's own code. */
+async function barcodeProblems(c: Client, itemId: string | null, identifiers: Identifier[], placed: number) {
+  const norm = identifiers.map((i) => (i.kind === 'barcode' ? normalizeIdentifier(i.value.trim()) : ''));
+  const taken = await barcodesTaken(
+    c,
+    itemId,
+    norm.filter((n) => n !== ''),
+  );
+  return norm.flatMap((n, row) => {
+    const item = n === '' ? undefined : taken.get(n);
+    return item === undefined
+      ? []
+      : [{ code: 'barcode_taken', at: row < placed ? `identifiers.${row}` : 'code', item }];
+  });
+}
+
+/** Makes the item's identifiers these: drops the others, adds the new ones; its code's barcode is the primary. */
+async function writeIdentifiers(
+  c: Client,
+  tenantId: string,
+  id: string,
+  code: string,
+  identifiers: Identifier[],
+) {
+  const wanted = identifiers.map((i) => ({
+    kind: i.kind,
+    value: i.value.trim(),
+    normalized: normalizeIdentifier(i.value.trim()),
+  }));
+  const current = (
+    await c.query<{ id: string; kind: string; normalized_value: string }>(
+      'SELECT id, kind, normalized_value FROM erp.item_identifiers WHERE item_id = $1 AND deleted_at IS NULL',
+      [id],
+    )
+  ).rows;
+  const key = (kind: string, n: string) => `${kind}|${n}`;
+  const keep = new Set(wanted.map((w) => key(w.kind, w.normalized)));
+  const have = new Set(current.map((r) => key(r.kind, r.normalized_value)));
+  const drop = current.filter((r) => !keep.has(key(r.kind, r.normalized_value))).map((r) => r.id);
+  if (drop.length > 0)
+    await c.query('UPDATE erp.item_identifiers SET deleted_at = now() WHERE id = ANY($1::uuid[])', [drop]);
+  const codeKey = normalizeIdentifier(code);
+  for (const w of wanted.filter((w) => !have.has(key(w.kind, w.normalized))))
+    await c.query(
+      `INSERT INTO erp.item_identifiers (tenant_id, item_id, kind, value, normalized_value, is_primary)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [tenantId, id, w.kind, w.value, w.normalized, w.kind === 'barcode' && w.normalized === codeKey],
+    );
+}
+
+/** Makes the item's vehicle tags these: drops the others, adds the new ones. */
+async function writeVehicles(c: Client, tenantId: string, id: string, vehicles: Vehicle[]) {
+  const key = (v: Row | Vehicle) =>
+    JSON.stringify(
+      'makeId' in v
+        ? [v.makeId, v.model, v.yearFrom, v.yearTo, v.note]
+        : [
+            v['make_id'] ?? null,
+            v['model'] ?? null,
+            num(v['year_from']),
+            num(v['year_to']),
+            v['note'] ?? null,
+          ],
+    );
+  const current = (
+    await c.query<Row>(
+      `SELECT id, make_id, model, year_from, year_to, note FROM erp.item_compatibility
+       WHERE item_id = $1 AND deleted_at IS NULL`,
+      [id],
+    )
+  ).rows;
+  const keep = new Set(vehicles.map(key));
+  const have = new Set(current.map(key));
+  const drop = current.filter((r) => !keep.has(key(r))).map((r) => r['id'] as string);
+  if (drop.length > 0)
+    await c.query('UPDATE erp.item_compatibility SET deleted_at = now() WHERE id = ANY($1::uuid[])', [drop]);
+  for (const v of vehicles.filter((v) => !have.has(key(v))))
+    await c.query(
+      `INSERT INTO erp.item_compatibility (tenant_id, item_id, make_id, model, year_from, year_to, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenantId, id, v.makeId, v.model, v.yearFrom, v.yearTo, v.note],
+    );
 }
 
 async function writePrices(
@@ -392,6 +477,31 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
         by: (r['full_name'] as string | null) ?? null,
         at: (r['at'] as Date).toISOString(),
       }));
+      // The stock as on the list (W1-26): Shop and Godown, each even at 0; the level from the item's minimum.
+      const stockRows = (
+        await c.query<{ id: string; name: string; qty: string }>(
+          `SELECT l.id, l.name, (coalesce(sum(sb.qty), 0) * 1000)::bigint::text AS qty
+           FROM erp.locations l
+           LEFT JOIN erp.stock_balances sb ON sb.location_id = l.id AND sb.item_id = $1
+           WHERE l.deleted_at IS NULL AND l.kind IN ('shop', 'storage')
+           GROUP BY l.id ORDER BY l.kind = 'shop' DESC, l.code`,
+          [id],
+        )
+      ).rows.map((r) => ({ id: r.id, name: r.name, qty: Number(r.qty) }));
+      const total = stockRows.reduce((a, r) => a + r.qty, 0);
+      const minQty = thousandths(item['min_qty']);
+      const level: StockLevel =
+        total <= 0 ? 'out' : minQty !== null && minQty > 0 && total <= minQty ? 'low' : 'ok';
+      // Since when it has its status: the audit log's last change of it (W2-24); none for one made so.
+      const since = (
+        await c.query<{ at: Date; by: string | null }>(
+          `SELECT a.at, u.full_name AS by FROM erp.audit_log a LEFT JOIN erp.users u ON u.id = a.user_id
+           WHERE a.entity = 'items' AND a.entity_id = $1 AND a.action = 'update'
+             AND a.before->>'status' IS DISTINCT FROM a.after->>'status'
+           ORDER BY a.at DESC LIMIT 1`,
+          [id],
+        )
+      ).rows[0];
       const detail: ItemDetail = {
         item: {
           id,
@@ -423,13 +533,19 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
           source: own !== null ? 'item' : fromCost !== null ? 'cost' : 'list',
         },
         history,
+        stock: { locations: stockRows, total, level },
+        statusSince: since ? { at: since.at.toISOString(), by: since.by } : null,
       };
       if (allowed(req, 'cost.view')) {
+        // The value as on the list: rounded half away from zero; no cost yet counts 0, as posting does.
         const cost = (
           await c.query<Row>(
-            `SELECT k.avg_cost, k.last_cost, p.name AS supplier, k.last_receipt_at FROM erp.item_costs k
-             LEFT JOIN erp.parties p ON p.id = k.last_supplier_id WHERE k.item_id = $1`,
-            [id],
+            `SELECT k.avg_cost, k.last_cost, p.name AS supplier, k.last_receipt_at,
+               CASE WHEN k.avg_cost IS NULL THEN 0 ELSE round($2::numeric / 1000 * k.avg_cost)::bigint END AS value
+             FROM (SELECT 1) one
+             LEFT JOIN erp.item_costs k ON k.item_id = $1
+             LEFT JOIN erp.parties p ON p.id = k.last_supplier_id`,
+            [id, total],
           )
         ).rows[0];
         detail.cost = {
@@ -437,6 +553,7 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
           lastCost: num(cost?.['last_cost']),
           lastSupplier: (cost?.['supplier'] as string | null) ?? null,
           lastReceiptAt: cost?.['last_receipt_at'] ? (cost['last_receipt_at'] as Date).toISOString() : null,
+          value: Number(cost?.['value'] ?? 0),
         };
       }
       return detail;
@@ -454,6 +571,10 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
     return u.allows_fraction;
   };
 
+  /** A refusal with every problem at its place (W2-24). */
+  const invalid = (problems: ItemSaveRefusal['problems']) =>
+    new Refusal(400, { error: 'invalid', problems } satisfies ItemSaveRefusal);
+
   scope.post('/catalog/items', { preHandler: editItems }, async (req, reply) => {
     const parsed = CreateItemRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -461,46 +582,60 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
     if (b.prices !== undefined && !allowed(req, 'cat.price.edit'))
       return reply.code(403).send({ error: 'forbidden', permission: 'cat.price.edit' });
     return run(req, reply, async (c) => {
-      const checked = itemProblems({
-        code: b.code,
-        name: b.name,
-        categoryId: b.categoryId,
-        unitId: b.unitId,
-        allowsFraction: await unitAllowsFraction(c, b.unitId),
-        minQty: b.minQty ?? null,
-        maxQty: b.maxQty ?? null,
-      });
-      if (checked.problems.length > 0)
-        throw new Refusal(400, { error: 'invalid', problems: checked.problems });
-      const code = checked.code;
-      if ((await c.query('SELECT 1 FROM erp.items WHERE code = $1', [code])).rowCount)
-        throw new Refusal(409, { error: 'code_taken' });
-      const taken = await barcodeTaken(c, null, [normalizeIdentifier(code)]);
-      if (taken) throw new Refusal(409, { error: 'barcode_taken', code: taken });
+      // Every item's code is also its barcode: legacy labels encode the code (data model §4). Added after the
+      // numbers sent, unless they have it, so each problem keeps its row.
+      const code = b.code.trim().toUpperCase();
+      const sent = b.identifiers ?? [];
+      const own = normalizeIdentifier(code);
+      const identifiers: Identifier[] = sent.some(
+        (i) => i.kind === 'barcode' && normalizeIdentifier(i.value.trim()) === own,
+      )
+        ? sent
+        : [...sent, { kind: 'barcode', value: code }];
       const tiers = await tiersOf(c);
-      let changes: { target: string; old: number | null; new: number | null }[] = [];
+      let prices = null;
       if (b.prices !== undefined) {
+        if (Object.keys(b.prices).some((t) => !tiers.some((x) => x.code === t)))
+          throw new Refusal(400, { error: 'invalid_request' });
         const retail = b.prices['RETAIL'];
-        const proposed =
+        const proposed: Record<string, number> =
           retail !== null && retail !== undefined && Number.isSafeInteger(retail) && retail >= 0
             ? proposeTierPrices(money(retail))
             : {};
-        const after = Object.fromEntries(
-          tiers.map((t) => [
-            t.code,
-            b.prices![t.code] ?? (proposed as Record<string, number>)[t.code] ?? null,
-          ]),
-        );
-        const change = priceChange({
+        prices = {
           before: { tiers: Object.fromEntries(tiers.map((t) => [t.code, null])), floor: null },
-          after: { tiers: after, floor: null },
+          after: {
+            tiers: Object.fromEntries(
+              tiers.map((t) => [t.code, b.prices![t.code] ?? proposed[t.code] ?? null]),
+            ),
+            floor: null,
+          },
           reason: null,
           note: null,
-        });
-        if (change.problems.length > 0)
-          throw new Refusal(400, { error: 'invalid', problems: change.problems });
-        changes = change.changes;
+        };
       }
+      const checked = itemSaveCheck({
+        item: {
+          code,
+          name: b.name,
+          categoryId: b.categoryId,
+          unitId: b.unitId,
+          allowsFraction: await unitAllowsFraction(c, b.unitId),
+          minQty: b.minQty ?? null,
+          maxQty: b.maxQty ?? null,
+        },
+        thisYear: now().getUTCFullYear(),
+        identifiers,
+        vehicles: b.vehicles ?? [],
+        prices,
+      });
+      const problems: ItemSaveRefusal['problems'] = [...checked.problems];
+      if (!problems.some((p) => p.at === 'code')) {
+        if ((await c.query('SELECT 1 FROM erp.items WHERE code = $1', [code])).rowCount)
+          problems.push({ code: 'code_taken', at: 'code' });
+        else problems.push(...(await barcodeProblems(c, null, identifiers, sent.length)));
+      }
+      if (problems.length > 0) throw invalid(problems);
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO erp.items (tenant_id, code, name, category_id, brand_id, origin_id, unit_id, variant, spec,
            bin_location, default_supplier_id, min_qty, max_qty, exclude_from_reorder, status)
@@ -524,205 +659,119 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
         ],
       );
       const id = rows[0]!.id;
-      // Every item's code is also its barcode: legacy labels encode the code (data model §4).
-      await c.query(
-        `INSERT INTO erp.item_identifiers (tenant_id, item_id, kind, value, normalized_value, is_primary)
-         VALUES ($1, $2, 'barcode', $3, $4, true)`,
-        [req.auth!.tenantId, id, code, normalizeIdentifier(code)],
-      );
-      await writePrices(c, req.auth!.tenantId, id, tiers, changes, { reason: null, note: null });
+      await writeIdentifiers(c, req.auth!.tenantId, id, code, identifiers);
+      await writeVehicles(c, req.auth!.tenantId, id, b.vehicles ?? []);
+      await writePrices(c, req.auth!.tenantId, id, tiers, checked.prices?.changes ?? [], {
+        reason: null,
+        note: null,
+      });
       return new Created({ id });
     });
   });
 
-  scope.patch('/catalog/items/:id', { preHandler: editItems }, async (req, reply) => {
+  // The whole item in one Save, one transaction (W2-24, D-136): the row version checked once and moved on once;
+  // every check of the part routes at once, each problem at its place; prices only with cat.price.edit.
+  scope.put('/catalog/items/:id', { preHandler: editItems }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const parsed = UpdateItemRequest.safeParse(req.body);
+    const parsed = SaveItemRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     const b = parsed.data;
+    if (b.prices !== undefined && !allowed(req, 'cat.price.edit'))
+      return reply.code(403).send({ error: 'forbidden', permission: 'cat.price.edit' });
     return run(req, reply, async (c) => {
       await checkVersion(c, 'items', id, b.rowVersion);
-      const cur = (await c.query<Row>('SELECT * FROM erp.items WHERE id = $1', [id])).rows[0]!;
-      const pick = <T>(key: keyof typeof b, column: string): T =>
-        (b[key] !== undefined ? b[key] : cur[column]) as T;
-      const minQty = b.minQty !== undefined ? b.minQty : thousandths(cur['min_qty']);
-      const maxQty = b.maxQty !== undefined ? b.maxQty : thousandths(cur['max_qty']);
-      const unitId = pick<string>('unitId', 'unit_id');
-      const checked = itemProblems({
-        code: cur['code'] as string,
-        name: pick<string>('name', 'name'),
-        categoryId: pick<string>('categoryId', 'category_id'),
-        unitId,
-        allowsFraction: await unitAllowsFraction(c, unitId),
-        minQty,
-        maxQty,
+      const cur = (
+        await c.query<{ code: string; floor_price: string | null }>(
+          'SELECT code, floor_price::text FROM erp.items WHERE id = $1',
+          [id],
+        )
+      ).rows[0]!;
+      const tiers = await tiersOf(c);
+      const reason = b.prices?.reason ?? null;
+      const note = (b.prices?.note ?? '').trim() || null;
+      let prices = null;
+      if (b.prices !== undefined) {
+        const sent = b.prices.tiers;
+        if (Object.keys(sent).some((t) => !tiers.some((x) => x.code === t)))
+          throw new Refusal(400, { error: 'invalid_request' });
+        const before = await pricesOf(c, id, tiers);
+        prices = {
+          before: { tiers: before, floor: num(cur.floor_price) },
+          after: {
+            tiers: Object.fromEntries(
+              tiers.map((t) => [t.code, t.code in sent ? sent[t.code]! : before[t.code]!]),
+            ),
+            floor: b.prices.floor,
+          },
+          reason,
+          note,
+        };
+      }
+      const d = b.details;
+      const checked = itemSaveCheck({
+        item: {
+          code: cur.code,
+          name: d.name,
+          categoryId: d.categoryId,
+          unitId: d.unitId,
+          allowsFraction: await unitAllowsFraction(c, d.unitId),
+          minQty: d.minQty,
+          maxQty: d.maxQty,
+        },
+        thisYear: now().getUTCFullYear(),
+        identifiers: b.identifiers,
+        vehicles: b.vehicles,
+        prices,
       });
-      if (checked.problems.length > 0)
-        throw new Refusal(400, { error: 'invalid', problems: checked.problems });
+      // The code never changes, so its own problems (an imported code) are not this save's to fix.
+      const problems: ItemSaveRefusal['problems'] = [
+        ...checked.problems.filter((p) => p.at !== 'code'),
+        ...(await barcodeProblems(c, id, b.identifiers, b.identifiers.length)),
+      ];
+      if (problems.length > 0) throw invalid(problems);
+      await writePrices(c, req.auth!.tenantId, id, tiers, checked.prices?.changes ?? [], { reason, note });
+      await writeIdentifiers(c, req.auth!.tenantId, id, cur.code, b.identifiers);
+      await writeVehicles(c, req.auth!.tenantId, id, b.vehicles);
+      // Last, so the row version moves on once, with everything above.
       const { rows } = await c.query<{ row_version: string }>(
         `UPDATE erp.items SET name = $2, category_id = $3, unit_id = $4, brand_id = $5, origin_id = $6,
            variant = $7, spec = $8, bin_location = $9, default_supplier_id = $10, min_qty = $11, max_qty = $12,
-           exclude_from_reorder = $13, status = $14
+           exclude_from_reorder = $13
          WHERE id = $1 RETURNING row_version::text`,
         [
           id,
           checked.name,
-          pick('categoryId', 'category_id'),
-          unitId,
-          pick('brandId', 'brand_id'),
-          pick('originId', 'origin_id'),
-          pick('variant', 'variant'),
-          pick('spec', 'spec'),
-          pick('binLocation', 'bin_location'),
-          pick('defaultSupplierId', 'default_supplier_id'),
-          units(minQty),
-          units(maxQty),
-          pick('excludeFromReorder', 'exclude_from_reorder'),
-          pick('status', 'status'),
+          d.categoryId,
+          d.unitId,
+          d.brandId,
+          d.originId,
+          d.variant,
+          d.spec,
+          d.binLocation,
+          d.defaultSupplierId,
+          units(d.minQty),
+          units(d.maxQty),
+          d.excludeFromReorder,
         ],
       );
+      return { rowVersion: rows[0]!.row_version, warnings: checked.prices?.warnings ?? [] };
+    });
+  });
+
+  // Deactivate (dormant or discontinued) or make active again (W2-24): the status changes only here. The audit
+  // log keeps who and when, which the item page shows. A deactivated item still sells (owner, 2026-12-03).
+  scope.put('/catalog/items/:id/status', { preHandler: editItems }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = SetItemStatusRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    return run(req, reply, async (c) => {
+      await checkVersion(c, 'items', id, b.rowVersion);
+      const { rows } = await c.query<{ row_version: string }>(
+        'UPDATE erp.items SET status = $2 WHERE id = $1 RETURNING row_version::text',
+        [id, b.status],
+      );
       return { rowVersion: rows[0]!.row_version };
-    });
-  });
-
-  scope.put('/catalog/items/:id/identifiers', { preHandler: editItems }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const parsed = SetIdentifiersRequest.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    const b = parsed.data;
-    return run(req, reply, async (c) => {
-      await checkVersion(c, 'items', id, b.rowVersion);
-      const code = (await c.query<{ code: string }>('SELECT code FROM erp.items WHERE id = $1', [id]))
-        .rows[0]!.code;
-      const problems = catalogCodeProblems({
-        code,
-        thisYear: now().getUTCFullYear(),
-        identifiers: b.identifiers,
-        vehicles: [],
-      });
-      if (problems.length > 0) throw new Refusal(400, { error: 'invalid', problems });
-      const wanted = b.identifiers.map((i) => ({
-        kind: i.kind,
-        value: i.value.trim(),
-        normalized: normalizeIdentifier(i.value.trim()),
-      }));
-      const taken = await barcodeTaken(
-        c,
-        id,
-        wanted.filter((w) => w.kind === 'barcode').map((w) => w.normalized),
-      );
-      if (taken) throw new Refusal(409, { error: 'barcode_taken', code: taken });
-      const current = (
-        await c.query<{ id: string; kind: string; normalized_value: string }>(
-          'SELECT id, kind, normalized_value FROM erp.item_identifiers WHERE item_id = $1 AND deleted_at IS NULL',
-          [id],
-        )
-      ).rows;
-      const key = (kind: string, n: string) => `${kind}|${n}`;
-      const keep = new Set(wanted.map((w) => key(w.kind, w.normalized)));
-      const have = new Set(current.map((r) => key(r.kind, r.normalized_value)));
-      const drop = current.filter((r) => !keep.has(key(r.kind, r.normalized_value))).map((r) => r.id);
-      if (drop.length > 0)
-        await c.query('UPDATE erp.item_identifiers SET deleted_at = now() WHERE id = ANY($1::uuid[])', [
-          drop,
-        ]);
-      const codeKey = normalizeIdentifier(code);
-      for (const w of wanted.filter((w) => !have.has(key(w.kind, w.normalized))))
-        await c.query(
-          `INSERT INTO erp.item_identifiers (tenant_id, item_id, kind, value, normalized_value, is_primary)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [
-            req.auth!.tenantId,
-            id,
-            w.kind,
-            w.value,
-            w.normalized,
-            w.kind === 'barcode' && w.normalized === codeKey,
-          ],
-        );
-      return { rowVersion: await touchItem(c, id) };
-    });
-  });
-
-  scope.put('/catalog/items/:id/vehicles', { preHandler: editItems }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const parsed = SetVehiclesRequest.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    const b = parsed.data;
-    return run(req, reply, async (c) => {
-      await checkVersion(c, 'items', id, b.rowVersion);
-      const problems = catalogCodeProblems({
-        code: 'X',
-        thisYear: now().getUTCFullYear(),
-        identifiers: [{ kind: 'barcode', value: 'X' }],
-        vehicles: b.vehicles,
-      });
-      if (problems.length > 0) throw new Refusal(400, { error: 'invalid', problems });
-      const key = (v: Row | (typeof b.vehicles)[number]) =>
-        JSON.stringify(
-          'makeId' in v
-            ? [v.makeId, v.model, v.yearFrom, v.yearTo, v.note]
-            : [
-                v['make_id'] ?? null,
-                v['model'] ?? null,
-                num(v['year_from']),
-                num(v['year_to']),
-                v['note'] ?? null,
-              ],
-        );
-      const current = (
-        await c.query<Row>(
-          `SELECT id, make_id, model, year_from, year_to, note FROM erp.item_compatibility
-           WHERE item_id = $1 AND deleted_at IS NULL`,
-          [id],
-        )
-      ).rows;
-      const keep = new Set(b.vehicles.map(key));
-      const have = new Set(current.map(key));
-      const drop = current.filter((r) => !keep.has(key(r))).map((r) => r['id'] as string);
-      if (drop.length > 0)
-        await c.query('UPDATE erp.item_compatibility SET deleted_at = now() WHERE id = ANY($1::uuid[])', [
-          drop,
-        ]);
-      for (const v of b.vehicles.filter((v) => !have.has(key(v))))
-        await c.query(
-          `INSERT INTO erp.item_compatibility (tenant_id, item_id, make_id, model, year_from, year_to, note)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [req.auth!.tenantId, id, v.makeId, v.model, v.yearFrom, v.yearTo, v.note],
-        );
-      return { rowVersion: await touchItem(c, id) };
-    });
-  });
-
-  scope.put('/catalog/items/:id/prices', { preHandler: editPrices }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const parsed = SetPricesRequest.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    const b = parsed.data;
-    return run(req, reply, async (c) => {
-      await checkVersion(c, 'items', id, b.rowVersion);
-      const tiers = await tiersOf(c);
-      if (Object.keys(b.tiers).some((code) => !tiers.some((t) => t.code === code)))
-        throw new Refusal(400, { error: 'invalid_request' });
-      const before = await pricesOf(c, id, tiers);
-      const floor = num(
-        (await c.query<Row>('SELECT floor_price FROM erp.items WHERE id = $1', [id])).rows[0]!['floor_price'],
-      );
-      const after = Object.fromEntries(
-        tiers.map((t) => [t.code, t.code in b.tiers ? b.tiers[t.code]! : before[t.code]!]),
-      );
-      const reason = b.reason ?? null;
-      const note = (b.note ?? '').trim() || null;
-      const change = priceChange({
-        before: { tiers: before, floor },
-        after: { tiers: after, floor: b.floor },
-        reason,
-        note,
-      });
-      if (change.problems.length > 0)
-        throw new Refusal(400, { error: 'invalid', problems: change.problems, warnings: change.warnings });
-      await writePrices(c, req.auth!.tenantId, id, tiers, change.changes, { reason, note });
-      return { rowVersion: await touchItem(c, id), warnings: change.warnings };
     });
   });
 
@@ -764,6 +813,13 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
         makes: await list(
           'SELECT id, name FROM erp.vehicle_makes WHERE deleted_at IS NULL ORDER BY lower(name)',
         ),
+        // W2-25 (D-137): the sizes in use, any status; a size is text on the item, so this is the list.
+        sizes: (
+          await list<{ size: string }>(
+            `SELECT DISTINCT btrim(variant) AS size FROM erp.items
+             WHERE deleted_at IS NULL AND btrim(variant) <> '' ORDER BY 1`,
+          )
+        ).map((r) => r.size),
         tiers: (await tiersOf(c)).map((t) => ({ id: t.id, code: t.code, name: t.name })),
         suppliers: await list(
           `SELECT p.id, p.code, p.name FROM erp.parties p

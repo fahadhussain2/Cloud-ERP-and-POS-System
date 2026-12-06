@@ -22,6 +22,7 @@ import { href, navigate, withQuery } from '../router';
 import {
   Button,
   ConfirmDialog,
+  DateInput,
   FIELD_LABEL,
   FormDialog,
   IconButton,
@@ -712,13 +713,12 @@ export function PayDialog({
             setProblems({});
           }}
         />
-        <TextInput
+        <DateInput
           label={t('purchasing.pay.date')}
-          type="date"
           error={locked}
           max={lookups.today}
           value={paidOn}
-          onChange={(e) => setPaidOn(e.target.value)}
+          onChange={(v) => setPaidOn(v)}
         />
         <TextInput
           label={t('purchasing.pay.reference')}

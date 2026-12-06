@@ -1,16 +1,9 @@
 import { cn, Input, moveSelection } from '@erp/ui';
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { FIELD_BOX, FieldNote } from './Field';
+import { useFloating } from './floating';
 
 // A search box with its results under it, worked from the keyboard (W2-13; PRD §1 principle 2, keyboard first): the
 // first hit is highlighted, ↑ ↓ PageUp PageDown move the highlight (the shared moveSelection), Enter takes the
@@ -18,15 +11,14 @@ import { FIELD_BOX, FieldNote } from './Field';
 // reader follows the highlight while focus stays in the box. Used by the item search, the customer/supplier search
 // and the searchable pickers (owner answer 3).
 //
-// `floating`: `page` draws the list over the page, under the box (a box in a table line, whose scrolling container
-// would cut a list inside it off; owner, staging 2026-11-08); `inline` keeps it inside the box's container (a box in a
-// dialog, where a list outside the dialog couldn't be clicked).
+// The list is never drawn inside the box's container, which may cut it off: a dialog's scrolling middle, a table, a
+// panel that hides what overflows (owner, staging 2026-11-08; W2-29, owner 2026-12-05). In a dialog it hangs from the
+// dialog itself, over it, so it can still be clicked and scrolled (a list outside a modal dialog can't); anywhere else
+// it hangs from the page.
 
-/** The list's gap from its box and from the window's edge, its full height (`max-h-64`), and the room under the box
- * below which it opens above instead (about five rows), in px. */
-const GAP = 4;
-const LIST_MAX = 256;
-const ROOM = 160;
+/** The list's full height (`max-h-64`), and the room under the box below which it opens above instead (about five
+ * rows), in px. */
+const LIST = { max: 256, room: 160, boxWidth: true };
 
 export function SearchBox<T>({
   label,
@@ -41,7 +33,6 @@ export function SearchBox<T>({
   onBlur,
   placeholder,
   autoFocus,
-  floating = 'inline',
   error,
   className,
 }: {
@@ -60,7 +51,6 @@ export function SearchBox<T>({
   onBlur?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
-  floating?: 'page' | 'inline';
   /** The field's problem, shown under it (owner answer 6). */
   error?: ReactNode;
   className?: string;
@@ -75,7 +65,6 @@ export function SearchBox<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the box opens
   }, []);
   const [active, setActive] = useState(0);
-  const [place, setPlace] = useState<CSSProperties | null>(null);
   // New results start on their first hit (compared by their keys, so a caller may pass a fresh array each time).
   const keys = JSON.stringify(hits.map(hitKey));
   const [shown, setShown] = useState(keys);
@@ -86,34 +75,7 @@ export function SearchBox<T>({
   const open = hits.length > 0;
   const optionId = (i: number) => `${listId}-${i}`;
 
-  // Under the box, or above it when the window has no room under it (W2-16 point 3): kept there while the page
-  // scrolls or resizes. Drawn over the page (`page`), or inside the box's container (`inline`).
-  useLayoutEffect(() => {
-    if (!open) return;
-    const follow = () => {
-      const r = field.current?.getBoundingClientRect();
-      if (!r) return;
-      const below = window.innerHeight - r.bottom - 2 * GAP;
-      const above = r.top - 2 * GAP;
-      const up = below < ROOM && above > below;
-      const maxHeight = Math.min(LIST_MAX, up ? above : below);
-      if (floating === 'inline') {
-        setPlace(
-          up ? { bottom: '100%', marginBottom: GAP, maxHeight } : { top: '100%', marginTop: GAP, maxHeight },
-        );
-        return;
-      }
-      const at = { position: 'fixed' as const, left: r.left, width: Math.max(r.width, 280), maxHeight };
-      setPlace(up ? { ...at, bottom: window.innerHeight - r.top + GAP } : { ...at, top: r.bottom + GAP });
-    };
-    follow();
-    window.addEventListener('scroll', follow, true);
-    window.addEventListener('resize', follow);
-    return () => {
-      window.removeEventListener('scroll', follow, true);
-      window.removeEventListener('resize', follow);
-    };
-  }, [floating, open]);
+  const { host, place } = useFloating(field, open, LIST);
 
   // The highlight stays in view as it moves.
   useEffect(() => {
@@ -126,11 +88,8 @@ export function SearchBox<T>({
       id={listId}
       role="listbox"
       aria-label={listLabel}
-      style={place ?? (floating === 'page' ? { position: 'fixed', visibility: 'hidden' } : { top: '100%' })}
-      className={cn(
-        'z-50 m-0 max-h-64 list-none overflow-auto rounded-xl border border-line bg-surface p-1 shadow-panel',
-        floating === 'inline' && 'absolute inset-x-0',
-      )}
+      style={place}
+      className="z-50 m-0 max-h-64 list-none overflow-auto rounded-xl border border-line bg-surface p-1 shadow-panel"
     >
       {hits.map((h, i) => (
         <li
@@ -188,7 +147,7 @@ export function SearchBox<T>({
           setActive(next);
         }}
       />
-      {floating === 'page' && list ? createPortal(list, document.body) : list}
+      {list && host ? createPortal(list, host) : null}
       <FieldNote id={`${listId}-note`} error={error} />
     </div>
   );

@@ -189,22 +189,70 @@ describe('the menu', () => {
     expect(link(en.nav.staff)?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('opens and closes a group on a click, keeps it open on another screen and after a reload', () => {
+  // W2-26 (D-138, amends D-114): one group open at a time; opening one closes the other.
+  it('opens one group at a time: opening Stock closes Catalog, and a click on the open group closes it', () => {
+    show({ route: { screen: 'items' } });
+    const expanded = () => within(nav()).queryAllByRole('button', { expanded: true });
+    fireEvent.click(group(en.nav.groups.stock));
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('true');
+    expect(link(en.nav.transfers)?.getAttribute('href')).toBe(href.transfers);
+    expect(group(en.nav.groups.catalog).getAttribute('aria-expanded')).toBe('false');
+    expect(link(en.nav.items)).toBeNull();
+    expect(expanded()).toHaveLength(1);
+
+    fireEvent.click(group(en.nav.groups.stock));
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('false');
+    expect(link(en.nav.transfers)).toBeNull();
+    expect(expanded()).toHaveLength(0);
+  });
+
+  it('going to a screen in another group opens that group and closes the others', () => {
     const { rerender } = show({ route: { screen: 'items' } });
     fireEvent.click(group(en.nav.groups.stock));
-    expect(link(en.nav.transfers)?.getAttribute('href')).toBe(href.transfers);
-    fireEvent.click(group(en.nav.groups.catalog));
-    expect(link(en.nav.items)).toBeNull();
-
     rerender(shellOf({ route: { screen: 'expenses' } }));
-    expect(link(en.nav.adjustments)).not.toBeNull();
+    expect(group(en.nav.groups.accounting).getAttribute('aria-expanded')).toBe('true');
     expect(link(en.nav.expenses)?.getAttribute('aria-current')).toBe('page');
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('false');
+    expect(link(en.nav.adjustments)).toBeNull();
+  });
 
+  it('remembers the open group in this browser, and only one', () => {
+    show({ route: { screen: 'home' } });
+    fireEvent.click(group(en.nav.groups.stock));
+    cleanup();
+    show({ route: { screen: 'home' } });
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('true');
+
+    // A menu remembered from before W2-26, with several open, keeps one.
+    cleanup();
+    localStorage.setItem(
+      'erp.backoffice.menu',
+      JSON.stringify({ open: ['stock', 'accounting'], collapsed: false }),
+    );
+    show({ route: { screen: 'home' } });
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('true');
+    expect(group(en.nav.groups.accounting).getAttribute('aria-expanded')).toBe('false');
     cleanup();
     show({ route: { screen: 'customers' } });
-    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('true');
-    expect(group(en.nav.groups.accounting).getAttribute('aria-expanded')).toBe('true');
-    expect(group(en.nav.groups.catalog).getAttribute('aria-expanded')).toBe('false');
+    expect(group(en.nav.groups.sales).getAttribute('aria-expanded')).toBe('true');
+    expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('slides a group open and shut, with no slide for reduce motion; a closed group keeps its entries out of reach', () => {
+    show({ route: { screen: 'items' } });
+    const panel = (name: string) =>
+      document
+        .getElementById(group(name).getAttribute('aria-controls')!)!
+        .closest('[data-slot="menu-panel"]')!;
+    expect(panel(en.nav.groups.catalog).getAttribute('data-state')).toBe('open');
+    expect(panel(en.nav.groups.stock).getAttribute('data-state')).toBe('closed');
+    expect(panel(en.nav.groups.stock).hasAttribute('inert')).toBe(true);
+    expect(panel(en.nav.groups.stock).className).toContain('invisible');
+    expect(panel(en.nav.groups.stock).className).toContain('motion-reduce:transition-none');
+    fireEvent.click(group(en.nav.groups.stock));
+    expect(panel(en.nav.groups.stock).getAttribute('data-state')).toBe('open');
+    expect(panel(en.nav.groups.stock).hasAttribute('inert')).toBe(false);
+    expect(panel(en.nav.groups.catalog).getAttribute('data-state')).toBe('closed');
   });
 
   it('ignores remembered groups that no longer exist, and a remembered state it can’t read', () => {
@@ -212,7 +260,7 @@ describe('the menu', () => {
       'erp.backoffice.menu',
       JSON.stringify({ open: ['people', 'stock'], collapsed: 'no' }),
     );
-    show({ route: { screen: 'customers' } });
+    show({ route: { screen: 'home' } });
     expect(group(en.nav.groups.stock).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: en.nav.collapse })).toBeDefined();
     cleanup();
@@ -449,10 +497,10 @@ describe('the search for screens', () => {
 
 // W2-21 (D-129): the money documents sit where their work belongs; a document's details light up its own list.
 describe('the money pages in the menu', () => {
-  const groupOf = (name: string) => {
+  // One group open at a time (W2-26): the entry is looked for in the group it belongs to.
+  const groupOf = (name: string, inGroup: string) => {
     show({ route: { screen: 'customers' } });
-    for (const g of [en.nav.groups.sales, en.nav.groups.purchasing, en.nav.groups.accounting])
-      if (group(g).getAttribute('aria-expanded') === 'false') fireEvent.click(group(g));
+    if (group(inGroup).getAttribute('aria-expanded') === 'false') fireEvent.click(group(inGroup));
     return link(name);
   };
 
@@ -475,16 +523,17 @@ describe('the money pages in the menu', () => {
       'paymentMethods',
       'periods',
     ]);
-    expect(groupOf(en.nav.customerPayments)?.getAttribute('href')).toBe(href.customerPayments);
+    expect(groupOf(en.nav.customerPayments, en.nav.groups.sales)?.getAttribute('href')).toBe(
+      href.customerPayments,
+    );
   });
 
   it('a manager sees none of them, under Sales or Purchasing', () => {
     show({ permissions: ['cust.edit', 'reports.view', 'pur.receive'], route: { screen: 'customers' } });
-    for (const g of [en.nav.groups.sales, en.nav.groups.purchasing])
-      if (group(g).getAttribute('aria-expanded') === 'false') fireEvent.click(group(g));
-    expect(link(en.nav.customerPayments)).toBeNull();
-    expect(link(en.nav.supplierPayments)).toBeNull();
     expect(link(en.nav.customers)).not.toBeNull();
+    expect(link(en.nav.customerPayments)).toBeNull();
+    fireEvent.click(group(en.nav.groups.purchasing));
+    expect(link(en.nav.supplierPayments)).toBeNull();
   });
 
   it("a document's details light up its list: a desk's supplier payment, Supplier payments", () => {
