@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #282 |
 | **Module** | purchasing (goods receipts), `packages/posting` (a new posting), `packages/domain` (the amendment's checks), `packages/db` (migration 0029), the purchasing API, the reports that read receipts, the back office's receipt screens. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed: owner questions 1–4 below |
+| **Status** | Owner's answers given in chat (2026-12-06, below); accepted when the owner merges this plan |
 | **Refs** | PUR-02, PUR-03; posting rules §1.5, §4.4, §5.1, §5.2; D-017 (average cost), D-057 (bill discount capitalized), D-105 (a posted mistake is corrected, never edited), D-108 (reversal), D-124 (stock sold before it arrived), W2-17 (*Reverse receipt* left for later), W2-18 (a supplier's bill is posted once); CLAUDE.md rules 1, 3, 4, 5; D-143 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 2½–3 days |
@@ -47,7 +47,7 @@ A purchase return is still the way to record goods that really went back to the 
 
 - **The month is locked:** the receipt's date is on or before the lock date. Reopen the month (owner) first.
 - **Returns were made from it** and an amendment would leave an item below what was returned; Cancel is refused when any return was made (amend it instead, keeping at least what was returned).
-- **The pieces are no longer there** (question 1): an amendment that takes pieces away, or a cancellation, when the receipt's location holds fewer of that item than are taken away.
+- **Not enough stock to take out** (owner answer 1): an amendment that takes pieces away, or a cancellation, when the receipt's location holds fewer of that item than are taken away. The message says how many are there (*only 6 left at Main; 9 can't be taken out*). In normal use this doesn't happen: pieces that never arrived can't be sold or moved, so the system still holds them. It happens when the stock was already corrected another way, most often by a stock count; then an adjustment adds them back first, and the amendment fixes the bill.
 - **Already replaced:** someone amended or cancelled it a moment earlier, or a draft amendment is already open (it opens that draft instead; Cancel says to delete or post the draft first).
 
 ## Design
@@ -69,7 +69,7 @@ Posting an amendment compares the new version with the one it replaces, item by 
 - **The 49 correct lines** match exactly, so they post nothing: their stock, value and average stay where they are.
 - **Rounding:** values split half away from zero, and the parts always sum to the lines' values (rule 7). When a removal leaves none of an item, the average stays and any paisa left over goes to cost of goods sold, so the item's value is exactly 0.
 - **Why the own cost, not the average** (as a purchase return does): the pieces never arrived at that cost, so taking them out at it leaves the books as they would have been had the receipt been right. A return is a real event at today's average; an amendment is not.
-- **Last cost and supplier** (`item_costs`, question 4): when the receipt is the item's latest, they follow the current version; an item removed goes back to its previous receipt's. The counter's floor follows the average as it does now (W1-14).
+- **Last cost and supplier** (`item_costs`, owner answer 4): when the receipt is the item's latest, they follow the current version; an item removed goes back to its previous receipt's. The counter's floor follows the average as it does now (W1-14).
 - **Balanced:** new bill − old bill = the change in Inventory + the change in COGS, in one entry. A rebuild replays it from the two versions and gets the same rows.
 
 ### Data (migration 0029)
@@ -88,7 +88,7 @@ Posting an amendment compares the new version with the one it replaces, item by 
 ### `packages/domain`
 
 - **`receiptVersionChanges(old, new)`:** per item, the pieces and value before and after, and the kind of change (the table above). Pure, golden-tested; the posting and the screen's summary both use it.
-- **`amendmentProblems`:** the version is current; the date isn't locked; each item keeps at least what was returned from any version; pieces taken away are on hand (question 1); a reason is given (question 3); and every check `checkReceipt` already makes. Empty lines are `use_cancel`.
+- **`amendmentProblems`:** the version is current; the date isn't locked; each item keeps at least what was returned from any version; pieces taken away are on hand (answer 1); a reason is given (answer 3); and every check `checkReceipt` already makes. Empty lines are `use_cancel`.
 
 ### `packages/posting`
 
@@ -102,7 +102,7 @@ Posting an amendment compares the new version with the one it replaces, item by 
 - The receipt's view gains *replaces*, *replaced by* (number, cancelled or amended, who, when, reason) and the changes; the list gains the status.
 - **The bill-number check** (W2-18) counts only current, not-cancelled versions, and a version never conflicts with its own chain.
 - **A return from a receipt** offers the current version's lines; the limit per item is the current pieces less what was returned from every version.
-- Permission (question 2), audited like every write.
+- Permission `pur.receipt.amend` (answer 2), audited like every write.
 
 ### The reports and other readers
 
@@ -127,12 +127,12 @@ Reports built from the ledgers (stock movements, journal, party entries) are rig
 - **Cancel receipt:** a dialog with the receipt's number, total and supplier, the reason, and what happens (*stock out, bill reversed; a payment made with it stays as an advance*).
 - Words through i18n keys (rule 10), logical CSS.
 
-## Owner questions
+## Owner answers (2026-12-06, in chat)
 
-1. **Pieces no longer there.** An amendment takes away 5 pieces of an item (or a cancellation takes all), but the shop has sold some or moved them to the godown. (a) **Refuse**, saying how many are left (recommended: the receipt can't be undone for stock that is gone; a return or an adjustment says what really happened), or (b) allow it: those pieces go out at the average, as a return does, stock goes below 0 and is flagged.
-2. **Who can amend and cancel.** (a) **The owner and the manager**, through a new permission `pur.receipt.amend` in their templates (recommended: it rewrites a posted bill), or (b) anyone who can post receipts (`pur.receive`: owner, manager, purchaser).
-3. **A reason.** (a) **Required**, shown on the receipt and in the audit (recommended), or (b) optional.
-4. **The item's last cost and supplier.** (a) **Follow the current version** (recommended), or (b) stay as the original receipt set them.
+1. **Not enough stock to take out: refuse**, saying how many are at the location. Stock never shows a false negative. (Not chosen: allow it, with stock below 0 and flagged.)
+2. **Who: the owner and the manager**, through a new permission `pur.receipt.amend` in their role templates (it rewrites a posted bill). The purchaser can post receipts but not amend or cancel them.
+3. **A reason is required**, shown on the receipt and in the audit.
+4. **The item's last cost and supplier follow the current version.**
 
 ## Tests (first)
 
@@ -153,7 +153,7 @@ Reports built from the ledgers (stock movements, journal, party entries) are rig
 | A report counts a purchase twice | The table above; the register's totals are tested against *Stock and purchases* |
 | The average jumps when pieces go out at their own cost while the item's other stock cost much less | The value left can't go below 0: such a removal goes at the average and the difference to purchase price variance, flagged |
 | An amendment in an old open month moves today's average | As any late document does (posting order, D-017); the lock date protects closed months |
-| A purchaser fixes a theft by amending a receipt | Question 2; the reason, the audit and both versions stay visible |
+| A purchaser fixes a theft by amending a receipt | Owner and manager only (answer 2); the reason, the audit and both versions stay visible |
 
 ## Out of scope
 

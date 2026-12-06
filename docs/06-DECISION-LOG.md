@@ -1515,4 +1515,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - edit the posted receipt, as QuickBooks does: later costs of goods sold would change, closed months with them, and the offline counters have already used the costs (rules 3 and 4);
   - the purchase return plus a new receipt, as today: no change, but the wrong bill number and a false return on the supplier's statement.
 - **Trade-off:** a new posting and a new way out of stock (at a receipt's own cost); every report that lists receipts must count only the current version.
-- **Status:** Proposed (owner questions 1–4 in the plan). Amends D-105 and W2-18 (a cancelled or replaced receipt doesn't hold its bill number). [Plan](modules/purchasing/plans/W2-31-amend-cancel-receipt.md).
+- **Status:** Proposed; the owner's answers (2026-12-06): refuse when there isn't enough stock to take out; owner and manager only (`pur.receipt.amend`); a reason required; last cost and supplier follow the current version. Amends D-105 and W2-18 (a cancelled or replaced receipt doesn't hold its bill number). [Plan](modules/purchasing/plans/W2-31-amend-cancel-receipt.md).
