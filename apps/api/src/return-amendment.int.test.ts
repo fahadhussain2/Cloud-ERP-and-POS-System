@@ -410,9 +410,13 @@ describe('Amend return (W2-34)', () => {
       }));
     const tooMany = await amendAndPost(second, { lines: take(11000), amendReason: 'All ten went back' });
     expect(tooMany.statusCode).toBe(400);
+    // 11 is more than the receipt had (10), and more than the shop can give (9 held + the 1 this replaces; D-145).
     expect(tooMany.json()).toMatchObject({
       error: 'invalid',
-      problems: [{ problem: 'more_than_received', row: 0 }],
+      problems: [
+        { problem: 'more_than_received', row: 0 },
+        { problem: 'not_on_hand', row: 0 },
+      ],
     });
     const all = await amendAndPost(second, { lines: take(10000), amendReason: 'All ten went back' });
     expect(all.statusCode).toBe(200);

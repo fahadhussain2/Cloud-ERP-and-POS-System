@@ -257,6 +257,11 @@ export interface ReturnCheckInput {
     allowsFraction: boolean;
     /** What the linked receipt line still has (received less earlier returns); null = not linked. */
     returnable: number | null;
+    /**
+     * What the return's location can give to it of this line's item (D-145): what it holds now, plus what the version
+     * an amendment replaces sent back. Null or absent = not checked (a posted return, or not known yet).
+     */
+    onHand?: number | null;
   }[];
   /** The most any amount may be, in minor units (`amountLimit`); none given = the safe-integer range (W2-17). */
   maxAmount?: number;
@@ -277,6 +282,7 @@ export type ReturnProblem =
   | 'cost_too_large'
   | 'line_too_large'
   | 'more_than_received'
+  | 'not_on_hand'
   | 'total_too_large';
 
 /** A purchase return before posting (PUR-03): problems, and its total once every line is valid. */
@@ -293,13 +299,22 @@ export function checkReturn(input: ReturnCheckInput): {
   else if (input.reason === 'other' && (input.note ?? '').trim() === '') header('note_required');
   if (input.lines.length === 0) header('lines_required');
   const max = input.maxAmount ?? Number.MAX_SAFE_INTEGER;
+  const own = input.lines.map((l) => lineProblems(l, max) as ReturnProblem[]);
+  const sized = (row: number) => !own[row]!.includes('qty_positive') && !own[row]!.includes('qty_too_large');
+  // What the lines of each item send back together: never more than the location holds (D-145).
+  const out = new Map<string, number>();
+  input.lines.forEach((l, row) => {
+    if (l.itemId !== null && sized(row)) out.set(l.itemId, (out.get(l.itemId) ?? 0) + l.qty);
+  });
   let ok = true;
   input.lines.forEach((l, row) => {
-    const own: ReturnProblem[] = lineProblems(l, max);
-    const sized = !own.includes('qty_positive') && !own.includes('qty_too_large');
-    if (sized && l.returnable !== null && l.qty > l.returnable) own.push('more_than_received');
-    for (const p of own) problems.push({ problem: p, row });
-    if (own.length > 0) ok = false;
+    const mine = own[row]!;
+    if (sized(row) && l.returnable !== null && l.qty > l.returnable) mine.push('more_than_received');
+    const held = l.onHand ?? null;
+    if (sized(row) && l.itemId !== null && held !== null && out.get(l.itemId)! > held)
+      mine.push('not_on_hand');
+    for (const p of mine) problems.push({ problem: p, row });
+    if (mine.length > 0) ok = false;
   });
   if (!ok) return { problems, total: null };
   // The lines together, in a big integer: over the limit is a problem of the return (W2-17).

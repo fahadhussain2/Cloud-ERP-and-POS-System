@@ -40,6 +40,7 @@ const LINE_FIELD: Readonly<Record<string, LineField>> = {
   qty_fraction: 'qty',
   qty_too_large: 'qty',
   more_than_received: 'qty',
+  not_on_hand: 'qty',
   cost_invalid: 'unitCost',
   cost_too_large: 'unitCost',
   line_too_large: 'unitCost',
