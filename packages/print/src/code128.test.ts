@@ -50,7 +50,7 @@ describe('code128Svg', () => {
     expect(drawn.slice(0, 3)).toStrictEqual([
       { x: 10, width: 2 },
       { x: 13, width: 1 },
-      { x: 15, width: 2 },
+      { x: 16, width: 1 },
     ]);
     // The stop's bars: 2 at 0, 3 after a 3-wide space, 1 after a 1-wide space, 2 after another; 10 modules of quiet.
     const stop = 88 - 10 - 13;

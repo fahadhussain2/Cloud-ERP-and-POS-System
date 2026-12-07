@@ -199,8 +199,8 @@ describe('the printed bill', () => {
     expect(drawn.width).toBe(53.086);
     expect(drawn.height).toBe('11mm');
     // Start B (2 1 1 2 1 4) after a quiet zone of 10 modules: Code 128, not Code 39.
-    expect(drawn.xs.slice(0, 3)).toStrictEqual([2.54, 3.302, 3.81]);
-    expect(drawn.widths.slice(0, 3)).toStrictEqual([0.508, 0.254, 0.508]);
+    expect(drawn.xs.slice(0, 3)).toStrictEqual([2.54, 3.302, 4.064]);
+    expect(drawn.widths.slice(0, 3)).toStrictEqual([0.508, 0.254, 0.254]);
     expect(Math.min(...drawn.widths)).toBe(0.254);
     expect(Math.max(...drawn.widths)).toBeLessThanOrEqual(1.016);
   });
