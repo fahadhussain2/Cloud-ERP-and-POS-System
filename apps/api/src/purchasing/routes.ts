@@ -908,13 +908,13 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     return run(req, reply, async (c) => {
       const { rows } = await c.query<Row>(
         `SELECT g.id, g.number, g.status, p.name AS supplier_name, g.business_date::text AS date, g.supplier_bill_no,
-           coalesce(g.total, g.bill_total) AS amount, g.cancelled, o.number AS replaces,
-           n.number AS replaced_by, coalesce(n.cancelled, false) AS replaced_by_cancellation,
-           CASE WHEN n.cancelled THEN n.amend_reason END AS cancel_reason
+           coalesce(g.total, g.bill_total) AS amount, coalesce(n.cancelled, false) AS cancelled
          FROM erp.goods_receipts g LEFT JOIN erp.parties p ON p.id = g.supplier_party_id
-         LEFT JOIN erp.goods_receipts o ON o.id = g.replaces_id
          LEFT JOIN erp.goods_receipts n ON n.replaces_id = g.id AND n.status = 'posted'
          WHERE ($1::text IS NULL OR g.status = $1) AND ($2::uuid IS NULL OR g.supplier_party_id = $2)
+           -- W2-33: each receipt once, as it stands now: not a version a posted amendment replaced, nor a
+           -- cancellation (the receipt it cancelled is listed, marked cancelled).
+           AND NOT g.cancelled AND (n.id IS NULL OR n.cancelled)
          ORDER BY g.status = 'draft' DESC, g.business_date DESC, g.number DESC NULLS FIRST LIMIT 200`,
         [qs['status'] || null, qs['supplier'] || null],
       );
@@ -926,12 +926,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         date: r['date'] as string,
         billNo: (r['supplier_bill_no'] as string | null) ?? null,
         amount: num(r['amount']),
-        replacedBy: (r['replaced_by'] as string | null) ?? null,
         cancelled: r['cancelled'] === true,
-        // W2-32: which receipt a cancellation undoes; a cancelled receipt, and why.
-        replaces: (r['replaces'] as string | null) ?? null,
-        replacedByCancellation: r['replaced_by_cancellation'] === true,
-        cancelReason: (r['cancel_reason'] as string | null) ?? null,
       }));
       return { receipts: out };
     });

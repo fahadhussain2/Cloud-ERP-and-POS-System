@@ -151,35 +151,10 @@ export function DocumentList({
                       <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
                     </span>
                   )}
-                  {/* W2-31: a version no longer current, and a cancellation. W2-32: a cancelled receipt says so,
-                      with why, and a cancellation says which receipt it undoes. */}
-                  {d.replacedBy && !d.replacedByCancellation && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="neutral">
-                        {t('purchasing.amend.listReplaced', { number: d.replacedBy })}
-                      </StatusChip>
-                    </span>
-                  )}
-                  {d.replacedByCancellation && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="bad">{t('purchasing.amend.cancelled')}</StatusChip>
-                    </span>
-                  )}
+                  {/* W2-33: each receipt once, as it stands now; a cancelled one is marked (its reason is on its page). */}
                   {d.cancelled && (
                     <span className="ms-2 inline-block">
-                      <StatusChip tone="neutral">
-                        {d.replaces
-                          ? t('purchasing.amend.listCancellation', { number: d.replaces })
-                          : t('purchasing.amend.cancellation')}
-                      </StatusChip>
-                    </span>
-                  )}
-                  {d.cancelReason && (
-                    <span
-                      className="mt-0.5 block max-w-xs truncate text-xs text-muted-foreground"
-                      title={d.cancelReason}
-                    >
-                      {t('purchasing.amend.reasonIs', { reason: d.cancelReason })}
+                      <StatusChip tone="bad">{t('purchasing.amend.cancelled')}</StatusChip>
                     </span>
                   )}
                 </TableCell>

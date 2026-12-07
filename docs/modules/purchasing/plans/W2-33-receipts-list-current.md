@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #287 |
 | **Module** | purchasing (`apps/api/src/purchasing/routes.ts`, `apps/backoffice/src/purchasing/ReceiptScreen.tsx`, `packages/contracts/src/purchasing.ts`). **Not** `apps/pos` or `packages/ui` |
-| **Status** | Accepted by the owner in chat (2026-12-07): the list below; one PR, this plan its first commit |
+| **Status** | Accepted by the owner in chat (2026-12-07): the list below; one PR, this plan its first commit. Built |
 | **Refs** | W2-31 (#282, D-143); W2-32 (#285), whose list part this replaces; PUR-01 |
 | **Size** | a couple of hours |
 
@@ -50,3 +50,8 @@ It is cluttered and confusing, and the reason has no purpose in the Number colum
 ## Risks
 
 - A replaced version can't be opened from the list any more; it is one click from the current version's note. The purchases register still lists every version.
+
+## As built (2026-12-07)
+
+- As planned. The list query joins each receipt to the version posted to replace it, if any. It keeps a row when the row isn't itself a cancellation and either nothing replaced it or a cancellation did; `cancelled` comes from that cancellation.
+- The list's *Replaced by* and *Cancellation of* texts are removed from `en.json`. The W2-32 plan notes that its list part was replaced.
