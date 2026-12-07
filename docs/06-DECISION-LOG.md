@@ -1534,4 +1534,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - reverse the whole return and post the new one in full: every correct line comes back in and goes out again, and the average can shift;
   - bring the pieces back at today's average: the books would not end as if the return had been right.
 - **Trade-off:** a second amendment posting, beside D-143's. Every report that lists returns must count only the current version.
-- **Status:** Proposed (owner questions 1–4 in the plan). Amends D-143 (*Out of scope*: amending a purchase return; a receipt's returns count only current versions). [Plan](modules/purchasing/plans/W2-34-amend-cancel-return.md).
+- **Status:** Proposed; the owner's answers (2026-12-07): owner and manager only (`pur.return.amend`); allowed when the debit note was already settled; a reason required; returning more than the location holds posts as a normal return does, flagged. Amends D-143 (*Out of scope*: amending a purchase return; a receipt's returns count only current versions). [Plan](modules/purchasing/plans/W2-34-amend-cancel-return.md).

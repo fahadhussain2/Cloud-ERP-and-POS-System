@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #289 |
 | **Module** | purchasing (purchase returns), `packages/posting` (a new posting), `packages/domain` (the amendment's checks), `packages/db` (migration 0030), the purchasing API, the reports that read returns, the back office's return screens. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed: waiting for the owner's answers and acceptance |
+| **Status** | Proposed: the owner's answers recorded (2026-12-07); accepted when this plan's PR (#290) is merged |
 | **Refs** | PUR-03; posting rules §5.1, §5.1a, §5.2; D-017 (average cost), D-105 (a posted mistake is corrected, never edited), D-124 (stock sold before it arrived), D-143 (receipts amended or cancelled, W2-31, whose *Out of scope* this takes up), W2-33 (one list row per document); CLAUDE.md rules 1, 3, 4, 5; D-144 (proposed here) |
 | **Depends on** | nothing (W2-31 to W2-33 are merged) |
 | **Size** | about 2 days: most of it reuses what W2-31 built |
@@ -96,7 +96,7 @@ Posting an amendment compares the new version with the one it replaces, item by 
 - The number is the original's with `-1`, `-2`… (`UNIQUE (tenant_id, number)` stays).
 - **Source type and permission:**
   - a new posting source type, `return_amendment` (source = the new version);
-  - `pur.return.amend` (answer 2) is added to the roles made from the manager template, as 0029 does for `pur.receipt.amend`; the owner has every permission.
+  - `pur.return.amend` (answer 1) is added to the roles made from the manager template, as 0029 does for `pur.receipt.amend`; the owner has every permission.
 - **Unchanged:**
   - the posted-document guard (0017): a draft amendment is a draft, and a posted one is never changed;
   - `schema.ts` mirrors the new columns, and the pilot wipe and the rebuild know the new source.
@@ -150,12 +150,12 @@ Golden-tested.
 - **Cancel return:** a dialog with the return's number, total and supplier, the reason, and what happens (*the pieces come back into stock; the debit note is reversed*).
 - Words through i18n keys (rule 10), logical CSS.
 
-## Questions for the owner
+## Owner answers (2026-12-07, in chat)
 
-1. **Who can amend or cancel a return?** Proposed: the owner and the manager, through a new permission `pur.return.amend`, as for receipts. Today anyone who can post receipts can post returns. (Other choice: anyone who can post returns.)
-2. **The supplier already settled the debit note** (paid less on a later bill, or refunded it): proposed **allow** the amendment or cancellation. The supplier's account then shows the shop owing the difference again, which is the truth. (Other choice: refuse once the debit note has been settled; but the system can't tell a settled debit note from an open one, since payments aren't matched to bills.)
-3. **A reason for the amendment or cancellation is required**, shown on the return and in the audit, as for receipts. Proposed: yes.
-4. **An amendment that returns more pieces than the location holds:** proposed **as a normal return does today**: it posts and is flagged as stock below 0. (Other choice: refuse, as W2-31's answer 1 does for a receipt. A receipt removal on stock that isn't there means the books are wrong; a return of goods that really went back is a real event.)
+1. **Who: the owner and the manager**, through a new permission `pur.return.amend` in their role templates. Whoever posts returns today can't amend or cancel one unless they have it. (Not chosen: anyone who can post returns.)
+2. **A debit note the supplier already settled: allow** the amendment or cancellation. The supplier's account then shows the shop owing the difference again, which is the truth. The system can't tell a settled debit note from an open one anyway, since payments aren't matched to bills. (Not chosen: refuse.)
+3. **A reason is required**, shown on the return and in the audit.
+4. **Returning more pieces than the location holds: as a normal return.** It posts, flagged as stock below 0. A return of goods that really went back is a real event; a receipt's removal of stock that isn't there (W2-31, answer 1) is not. (Not chosen: refuse.)
 
 ## Tests (first)
 
