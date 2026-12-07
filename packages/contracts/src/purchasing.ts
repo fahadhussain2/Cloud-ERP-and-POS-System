@@ -280,6 +280,11 @@ export interface ReturnView {
   }[];
   check: { problems: { problem: string; row: number | null }[]; total: number | null };
   /**
+   * A draft's: what its location can give to it of each item on its lines, in thousandths (D-145): what it holds now,
+   * plus what the version an amendment replaces sent back. More than that is not_on_hand. Null once posted.
+   */
+  onHand: Record<string, number> | null;
+  /**
    * An amendment's changes from the version it replaces, item by item (`receiptVersionChanges`, each line valued at
    * qty × its cost back); null on an original or while the draft's lines can't be valued.
    */

@@ -1223,12 +1223,35 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         returnable: receiptLine === null ? null : (left.get(receiptLine) ?? 0),
       };
     });
+    // A draft never sends back more than its location holds (D-145): what it holds now, plus what the version an
+    // amendment replaces sent back (it comes back in first). A posted return checks nothing more.
+    let onHand: Record<string, number> | null = null;
+    if (h['status'] === 'draft') {
+      const ids = [...new Set(lines.map((l) => l.itemId).filter((x): x is string => x !== null))];
+      const held = ids.length === 0 ? {} : await onHandAt(c, h['location_id'] as string, ids);
+      const back =
+        h['replaces_id'] === null
+          ? []
+          : (
+              await c.query<{ item_id: string; qty: string }>(
+                `SELECT item_id, (sum(qty) * 1000)::bigint::text AS qty FROM erp.purchase_return_lines
+                 WHERE return_id = $1 AND item_id IS NOT NULL GROUP BY item_id`,
+                [h['replaces_id']],
+              )
+            ).rows;
+      onHand = Object.fromEntries(
+        ids.map((i) => [i, (held[i] ?? 0) + Number(back.find((b) => b.item_id === i)?.qty ?? 0)]),
+      );
+    }
     const check = checkReturn({
       supplierId: (h['supplier_party_id'] as string | null) ?? null,
       locationId: h['location_id'] as string,
       reason: (h['reason_code'] as string | null) ?? null,
       note: (h['note'] as string | null) ?? null,
-      lines,
+      lines: lines.map((l) => ({
+        ...l,
+        onHand: onHand === null || l.itemId === null ? null : onHand[l.itemId]!,
+      })),
       maxAmount: await limitOf(c),
     });
     // W2-34: the version it replaces, the one that replaced it, and an amendment's changes item by item.
@@ -1299,6 +1322,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       },
       lines,
       check,
+      onHand,
       changes,
     };
   };

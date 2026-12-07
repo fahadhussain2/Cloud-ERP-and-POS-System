@@ -270,6 +270,11 @@ function ReturnForm({
   // works.
   const locked = dateProblem(t, h.returnedOn, lookups);
   const returnedOnId = useId();
+  // What the location can give to this return of each item (D-145), as of the last save: known only while the
+  // location is still the one saved; a new item is checked once saved, and the server checks again at Post.
+  const heldAt = view?.onHand != null && h.locationId === view.purchaseReturn.locationId ? view.onHand : null;
+  const held = (itemId: string | null) =>
+    heldAt === null || itemId === null ? null : (heldAt[itemId] ?? null);
   const check = checkReturn({
     supplierId: h.supplierId || null,
     locationId: h.locationId || null,
@@ -281,6 +286,7 @@ function ReturnForm({
       unitCost: nan(moneyValue(l.unitCost, m.minorUnits)),
       allowsFraction: l.item.allowsFraction,
       returnable: l.returnable,
+      onHand: held(l.item.id),
     })),
     maxAmount: limit,
   });
@@ -751,14 +757,25 @@ function ReturnForm({
                           value={l.qty}
                           error={lineProblem(l, i, 'qty')}
                           notes={
-                            l.returnable === null || posted
+                            posted
                               ? []
                               : [
-                                  {
-                                    text: t('purchasing.returns.upTo', {
-                                      qty: qtyText(l.returnable),
-                                    }),
-                                  },
+                                  ...(l.returnable === null
+                                    ? []
+                                    : [
+                                        {
+                                          text: t('purchasing.returns.upTo', { qty: qtyText(l.returnable) }),
+                                        },
+                                      ]),
+                                  ...(held(l.item.id) === null
+                                    ? []
+                                    : [
+                                        {
+                                          text: t('purchasing.returns.inStock', {
+                                            qty: qtyText(held(l.item.id)),
+                                          }),
+                                        },
+                                      ]),
                                 ]
                           }
                           onBlur={problems.touch(`${i}:qty`)}

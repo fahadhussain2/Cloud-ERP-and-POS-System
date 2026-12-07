@@ -114,6 +114,8 @@ interface ReturnViewBody {
     createdBy: string | null;
   };
   lines: ReturnLineView[];
+  check: { problems: { problem: string; row: number | null }[]; total: number | null };
+  onHand: Record<string, number> | null;
   changes: { itemId: string; before: { qty: number }; after: { qty: number } }[] | null;
 }
 const view = async (id: string, who = 'maria') =>
@@ -245,6 +247,7 @@ beforeAll(async () => {
       { code: 'ABEA001', name: 'ADJUSTER BEARING SALOON', category: 'ABEA', prices: { RETAIL: 160000 } },
       { code: 'ABEA002', name: 'ADJUSTER BEARING EVERY', category: 'ABEA', prices: { RETAIL: 60000 } },
       { code: 'AFLT001', name: 'AIR FILTER', category: 'ABEA', prices: { RETAIL: 90000 } },
+      { code: 'OILF001', name: 'OIL FILTER', category: 'ABEA', prices: { RETAIL: 50000 } },
     ]),
   );
   shop = await withTenant(
@@ -407,9 +410,13 @@ describe('Amend return (W2-34)', () => {
       }));
     const tooMany = await amendAndPost(second, { lines: take(11000), amendReason: 'All ten went back' });
     expect(tooMany.statusCode).toBe(400);
+    // 11 is more than the receipt had (10), and more than the shop can give (9 held + the 1 this replaces; D-145).
     expect(tooMany.json()).toMatchObject({
       error: 'invalid',
-      problems: [{ problem: 'more_than_received', row: 0 }],
+      problems: [
+        { problem: 'more_than_received', row: 0 },
+        { problem: 'not_on_hand', row: 0 },
+      ],
     });
     const all = await amendAndPost(second, { lines: take(10000), amendReason: 'All ten went back' });
     expect(all.statusCode).toBe(200);
@@ -592,6 +599,84 @@ describe('the lists, the reports and the books after return amendments (W2-34)',
   });
 
   it('a rebuild from the documents finds the same ledgers', async () => {
+    expect((await checkRebuild(pool, tenant)).differences).toEqual([]);
+  });
+});
+
+// Owner review of W2-34 (D-145): a return never sends back more than its location holds, new or amended. The owner
+// had 15 in stock, returned 15, then amended the return to 20: stock went to -5. Now refused; the stock is corrected
+// first (an adjustment).
+describe('more than the location holds (D-145)', () => {
+  let oil = { id: '', number: '' };
+  const free = (qty: number) =>
+    send('POST', '/api/purchasing/returns', 'maria', {
+      supplierId: naveed,
+      goodsReceiptId: null,
+      locationId: shop,
+      returnedOn: DAY,
+      reason: 'damaged',
+      note: null,
+      lines: [{ itemId: items['OILF001'], receiptLineId: null, qty, unitCost: 30000 }],
+    });
+
+  it('refuses a new return of more than the location holds; the draft says how many it holds', async () => {
+    oil = await postReceipt('OIL-30', [{ code: 'OILF001', qty: 30000, cost: 30000 }]);
+    const made = await free(31000);
+    expect(made.statusCode).toBe(201);
+    const id = made.json<{ id: string }>().id;
+    const v = await view(id);
+    expect(v.onHand).toEqual({ [items['OILF001']!]: 30000 });
+    expect(v.check.problems).toEqual([{ problem: 'not_on_hand', row: 0 }]);
+    const posted = await send('POST', `/api/purchasing/returns/${id}/post`, 'maria', {
+      rowVersion: v.purchaseReturn.rowVersion,
+    });
+    expect(posted.statusCode).toBe(400);
+    expect(posted.json()).toEqual({ error: 'invalid', problems: [{ problem: 'not_on_hand', row: 0 }] });
+    expect(await onHand('OILF001')).toBe(30);
+    expect((await send('DELETE', `/api/purchasing/returns/${id}`, 'maria')).statusCode).toBe(200);
+  });
+
+  it("the owner's case: 15 held, all 15 returned, the amendment to 20 is refused; to 12 it posts", async () => {
+    // 15 go back without the receipt, so the shop holds 15 and the receipt still has 30 to send back.
+    const other = await free(15000);
+    expect(
+      (
+        await send('POST', `/api/purchasing/returns/${other.json<{ id: string }>().id}/post`, 'maria', {
+          rowVersion: other.json<{ rowVersion: string }>().rowVersion,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(await onHand('OILF001')).toBe(15);
+    const all = await postReturn(oil.id, { OILF001: 15000 });
+    expect(await onHand('OILF001')).toBe(0);
+
+    const amended = (await send('POST', `/api/purchasing/returns/${all.id}/amend`, 'maria')).json<{
+      id: string;
+    }>().id;
+    // What it can give: the 0 held now, plus the 15 the version it replaces sent back.
+    expect((await view(amended)).onHand).toEqual({ [items['OILF001']!]: 15000 });
+    const take = async (n: number) =>
+      (await view(amended)).lines.map((l) => ({
+        itemId: l.itemId,
+        receiptLineId: l.receiptLineId,
+        qty: n,
+        unitCost: l.unitCost,
+      }));
+    const twenty = await amendAndPost(amended, { lines: await take(20000), amendReason: '20 went back' });
+    expect(twenty.statusCode).toBe(400);
+    expect(twenty.json()).toEqual({ error: 'invalid', problems: [{ problem: 'not_on_hand', row: 0 }] });
+    expect(await onHand('OILF001')).toBe(0);
+
+    const twelve = await amendAndPost(amended, {
+      lines: await take(12000),
+      amendReason: 'Only 12 went back',
+    });
+    expect(twelve.statusCode).toBe(200);
+    expect(await onHand('OILF001')).toBe(3);
+    // Posted, it checks nothing more: the stock it left is not a problem of its own.
+    const done = await view(amended);
+    expect(done.onHand).toBeNull();
+    expect(done.check.problems).toEqual([]);
     expect((await checkRebuild(pool, tenant)).differences).toEqual([]);
   });
 });

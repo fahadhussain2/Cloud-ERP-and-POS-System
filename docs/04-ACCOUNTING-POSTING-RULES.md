@@ -181,7 +181,7 @@ A posted return never changes (rule 3). A new version replaces it (`PR000007-1`,
 |---|---|---|
 | Same pieces, same cost back | none | none |
 | **Fewer pieces returned** (or the item removed) | back **in at the cost they went out at**: the share of what the replaced version had taken out (from its versions' own stock movements, cost corrections left out), all of it when none are left on the return; settling a shortfall first (D-124) | `Dr INVENTORY` (and the D-124 correction to `COGS`) |
-| **More pieces returned** | out at the current average, as §5.2 (no cost known: the line's cost back, flagged `no_cost`); the average doesn't change; below 0 is flagged `negative_stock` and posts (owner answer 4) | `Cr INVENTORY` |
+| **More pieces returned** | out at the current average, as §5.2 (no cost known: the line's cost back, flagged `no_cost`); the average doesn't change; the API refuses more than the location can give (D-145, reversing owner answer 4), and below 0 reached anyway is flagged `negative_stock` and posts | `Cr INVENTORY` |
 | **A different cost back** | none | the debit note only |
 | The debit note | — | `Cr AP_CONTROL (old supplier)` the old value, `Dr AP_CONTROL (new supplier)` the new value, both due on the entry date |
 
@@ -204,6 +204,8 @@ Stock ledger only (out of one location, into another, at the same cost). **No GL
 - Stock below 0 is flagged `negative_stock`, never refused.
 
 **As built (W1-16):** `postPurchaseReturn`; with no cost known the stock leaves at the return's cost (flagged `no_cost`), and stock below 0 is flagged, never refused.
+
+**Since D-145:** the API refuses a purchase return (new or amended) that sends back more of an item than its location holds (an amendment: plus what the version it replaces sent back). The posting itself still never refuses; stock below 0 reached between the check and the posting is flagged.
 
 ## 6. Back-office documents
 | Document | Entry |

@@ -156,6 +156,7 @@ Golden-tested.
 2. **A debit note the supplier already settled: allow** the amendment or cancellation. The supplier's account then shows the shop owing the difference again, which is the truth. The system can't tell a settled debit note from an open one anyway, since payments aren't matched to bills. (Not chosen: refuse.)
 3. **A reason is required**, shown on the return and in the audit.
 4. **Returning more pieces than the location holds: as a normal return.** It posts, flagged as stock below 0. A return of goods that really went back is a real event; a receipt's removal of stock that isn't there (W2-31, answer 1) is not. (Not chosen: refuse.)
+   **Reversed 2026-12-07 (D-145):** the owner tested it (15 in stock, 15 returned, amended to 20: -5) and chose to refuse, for new returns and amendments alike.
 
 ## Tests (first)
 
@@ -205,6 +206,7 @@ Golden-tested.
 
 1. **The reason's label** on a return is *Reason for the change*, not *Reason*: a return already has a *Reason* (why the goods went back), and two fields of one name confused the screen (found by the component test). The tests were changed to the new label.
 2. **The receipt amended after the return:** the copy's lines move to the receipt's current version's first line of the same item; a line whose item the receipt no longer has is kept unlinked.
+3. **More than the location holds is refused (D-145),** reversing answer 4 after the owner's test. `checkReturn` gains `not_on_hand`: the lines of one item together against what the location can give (held now, plus what the replaced version sent back). The draft view carries `onHand`; the screen shows *In stock: N* and marks more; Post is refused. Two existing integration tests that returned 11 of 10 now expect `not_on_hand` beside `more_than_received`.
 
 ## Out of scope
 

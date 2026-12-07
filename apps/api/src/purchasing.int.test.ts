@@ -426,7 +426,13 @@ describe('a purchase return (PUR-03)', () => {
       rowVersion: await rvOf(tooMany),
     });
     expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ problems: [{ problem: 'more_than_received', row: 0 }] });
+    // 11 is more than the receipt had, and more than the shop holds (10; D-145).
+    expect(refused.json()).toMatchObject({
+      problems: [
+        { problem: 'more_than_received', row: 0 },
+        { problem: 'not_on_hand', row: 0 },
+      ],
+    });
     const ok = (await create(2000)).json<{ id: string }>().id;
     const posted = await send('POST', `/api/purchasing/returns/${ok}/post`, 'maria', {
       rowVersion: await rvOf(ok),

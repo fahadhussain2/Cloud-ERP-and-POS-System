@@ -1736,6 +1736,7 @@
       "line_too_large": "The line is over {{limit}}",
       "discount_invalid": "More than the line",
       "more_than_received": "More than the receipt has",
+      "not_on_hand": "More than in stock",
       "not_number": "Not a number",
       "not_amount": "Not an amount"
     },
@@ -1857,7 +1858,8 @@
       "lines": "Lines",
       "total": "Supplier owes back: {{amount}}",
       "saved": "Draft saved.",
-      "upTo": "Up to {{qty}}"
+      "upTo": "Up to {{qty}}",
+      "inStock": "In stock: {{qty}}"
     },
     "line": {
       "item": "Item",
@@ -1932,6 +1934,7 @@
       "reason_unknown": "Pick a reason from the list.",
       "note_required": "Add a note for \"Other\".",
       "more_than_received": "More than the receipt still has.",
+      "not_on_hand": "More than the location holds. Correct the stock first (an adjustment), then try again.",
       "terms": "Terms are days, 0 to 365.",
       "amount": "Type an amount above 0.",
       "name": "Type the supplier's name."
