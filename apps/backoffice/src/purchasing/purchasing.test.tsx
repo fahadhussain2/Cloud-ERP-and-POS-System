@@ -1355,35 +1355,22 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
     date: '2026-11-06',
     billNo: 'INV-4471',
     amount: 1340100,
-    replacedBy: null,
     cancelled: false,
-    replaces: null,
-    replacedByCancellation: false,
-    cancelReason: null,
     ...over,
   });
 
-  it('the list says Cancelled on a cancelled receipt, with the reason, and of which receipt a cancellation is', () => {
+  it('the list marks a cancelled receipt Cancelled, without its reason, and a current one with nothing (W2-33)', () => {
     const list = [
-      row({ id: 'r3', number: 'GR000005-1', amount: 0, cancelled: true, replaces: 'GR000005' }),
-      row({
-        id: 'r2',
-        number: 'GR000005',
-        replacedBy: 'GR000005-1',
-        replacedByCancellation: true,
-        cancelReason: 'Typed on the wrong bill',
-      }),
-      row({ id: 'r1', number: 'GR000002', replacedBy: 'GR000002-1' }),
+      row({ id: 'r2', number: 'GR000006-1', amount: 270200, cancelled: true }),
+      row({ id: 'r1', number: 'GR000002-1' }),
     ];
     show(<DocumentList list={list} lookups={lookups()} link={href.receipt} label="Receipts" />);
-    // By the number's link: jsdom joins the chips to the number without the space a browser puts there.
     const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
-    const cancelled = rowOf('GR000005');
+    const cancelled = rowOf('GR000006-1');
     expect(within(cancelled).getByText(en.purchasing.amend.cancelled)).toBeDefined();
-    expect(cancelled.textContent).toContain('Reason: Typed on the wrong bill');
-    expect(cancelled.textContent).not.toContain('Replaced by');
-    expect(rowOf('GR000005-1').textContent).toContain('Cancellation of GR000005');
-    expect(rowOf('GR000002').textContent).toContain('Replaced by GR000002-1');
+    expect(cancelled.textContent).not.toContain('Reason');
+    expect(cancelled.textContent).toMatch(/Rs\s?2,702/);
+    expect(rowOf('GR000002-1').textContent).not.toMatch(/Cancel|Replaced/);
   });
 
   it('a cancellation shows who cancelled it and what went out of stock, not an empty receipt', async () => {

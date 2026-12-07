@@ -515,21 +515,17 @@ describe('Cancel receipt (W2-31)', () => {
       cancelled: true,
       reason: 'Posted under the wrong bill',
     });
-    // W2-32: the cancellation says who made it; the list says which was cancelled, why, and by which.
+    // W2-32: the cancellation says who made it. W2-33: the list shows the receipt cancelled, not the cancellation.
     const cancellationId = (await view(twice.id)).receipt.replacedBy!.id;
     expect((await view(cancellationId)).receipt).toMatchObject({ cancelled: true, createdBy: 'Maria' });
     const listed = (await send('GET', '/api/purchasing/receipts', 'maria')).json<{
       receipts: { number: string | null }[];
     }>().receipts;
-    expect(listed.find((x) => x.number === twice.number)).toMatchObject({
-      replacedBy: `${twice.number}-1`,
-      replacedByCancellation: true,
-      cancelReason: 'Posted under the wrong bill',
-    });
-    expect(listed.find((x) => x.number === `${twice.number}-1`)).toMatchObject({
-      cancelled: true,
-      replaces: twice.number,
-    });
+    expect(listed.find((x) => x.number === twice.number)).toEqual(
+      expect.objectContaining({ cancelled: true, amount: 180000 }),
+    );
+    expect(listed.find((x) => x.number === twice.number)).not.toHaveProperty('cancelReason');
+    expect(listed.find((x) => x.number === `${twice.number}-1`)).toBeUndefined();
     expect(
       (await send('POST', `/api/purchasing/receipts/${twice.id}/cancel`, 'maria', { reason: 'x' }))
         .statusCode,
@@ -576,17 +572,19 @@ describe('the reports and the books after amendments and cancellations', () => {
     expect(register.total.receipts).toBe(pl.stock.purchases);
   });
 
-  it('the receipts list says which are amended or cancelled', async () => {
+  it('the receipts list shows each receipt once, as it stands now (W2-33)', async () => {
     const list = (await send('GET', '/api/purchasing/receipts', 'maria')).json<{
-      receipts: { number: string | null; replacedBy: string | null; cancelled: boolean }[];
+      receipts: { number: string | null; cancelled: boolean }[];
     }>().receipts;
-    expect(list.find((r) => r.number === 'GR000001')).toMatchObject({
-      replacedBy: 'GR000001-1',
-      replacedByCancellation: false,
-      cancelReason: null,
-      replaces: null,
-    });
-    expect(list.find((r) => r.number === 'GR000002-1')).toMatchObject({ cancelled: true });
+    const numbers = list.map((r) => r.number);
+    // Amended twice: only the latest version.
+    expect(numbers).not.toContain('GR000001');
+    expect(numbers).not.toContain('GR000001-1');
+    expect(list.find((r) => r.number === 'GR000001-2')).toMatchObject({ cancelled: false });
+    // Cancelled: the receipt, marked; not the cancellation.
+    expect(list.find((r) => r.number === 'GR000002')).toMatchObject({ cancelled: true });
+    expect(numbers).not.toContain('GR000002-1');
+    expect(list.every((r) => !('replacedBy' in r))).toBe(true);
   });
 
   it('a rebuild from the documents finds the same ledgers', async () => {

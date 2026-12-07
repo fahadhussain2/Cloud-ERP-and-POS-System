@@ -264,13 +264,11 @@ export interface DocumentRow {
   date: string;
   billNo: string | null;
   amount: number | null;
-  /** A receipt's (W2-31): the number of the posted version that replaced it, and whether it is a cancellation. */
-  replacedBy?: string | null;
+  /**
+   * A receipt's (W2-33): it was cancelled. The list shows each receipt once, as it stands now: an amended one's latest
+   * version, a cancelled one marked; never a replaced version or a cancellation.
+   */
   cancelled?: boolean;
-  /** W2-32: the number of the version it replaces; the version that replaced it is a cancellation, and why. */
-  replaces?: string | null;
-  replacedByCancellation?: boolean;
-  cancelReason?: string | null;
 }
 
 export interface PurchasingLookups {

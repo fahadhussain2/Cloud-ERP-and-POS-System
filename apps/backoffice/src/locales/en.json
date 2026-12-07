@@ -1975,8 +1975,6 @@
       "cancelTitle": "Cancel {{number}}?",
       "cancelText": "The bill from {{supplier}} ({{total}}) is reversed and its pieces go out of stock. It is kept, marked cancelled, and its bill number can be posted again.",
       "cancelledAs": "Cancelled as {{number}}.",
-      "listReplaced": "Replaced by {{number}}",
-      "listCancellation": "Cancellation of {{number}}",
       "cancelled": "Cancelled",
       "replaced": "Replaced",
       "cancellation": "Cancellation",

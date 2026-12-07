@@ -307,13 +307,15 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   await bar.getByRole('button', { name: bo.purchasing.post }).click();
   await expect(page.getByRole('heading', { name: 'GR000004' })).toBeVisible();
 
-  // The list says which versions are no longer current.
+  // W2-33: the list shows each receipt once, as it stands now: the amended one's latest version, the cancelled one
+  // marked, and neither the replaced version nor the cancellation.
   await menu(page, bo.nav.receipts);
   const list = page.getByRole('table', { name: bo.purchasing.receipts.title });
-  await expect(list.getByRole('row', { name: /^GR000002 / })).toContainText('Replaced by GR000002-1');
+  await expect(list.getByRole('link', { name: 'GR000002-1', exact: true })).toBeVisible();
+  await expect(list.getByRole('link', { name: 'GR000002', exact: true })).toHaveCount(0);
   const cancelled = list.getByRole('row', { name: /^GR000003 / });
   await expect(cancelled).toContainText(bo.purchasing.amend.cancelled);
-  await expect(cancelled).toContainText('Reason: Typed on the wrong bill');
-  await expect(list.getByRole('row', { name: /^GR000003-1 / })).toContainText('Cancellation of GR000003');
+  await expect(cancelled).not.toContainText('Reason');
+  await expect(list.getByRole('link', { name: 'GR000003-1', exact: true })).toHaveCount(0);
   await office.close();
 });
