@@ -29,7 +29,7 @@ const lookups = (over: Partial<PurchasingLookups> = {}): PurchasingLookups => ({
   suppliers: [{ id: 's1', code: '0210', name: 'Naveed Glass' }],
   live: false,
   money: MONEY,
-  can: { receive: true, payByBank: false },
+  can: { receive: true, payByBank: false, amend: false },
   lockDate: null,
   today: TODAY,
   ...over,
@@ -53,6 +53,12 @@ const DRAFT: ReceiptView = {
     notes: null,
     rowVersion: '3',
     postedAt: null,
+    version: 0,
+    cancelled: false,
+    amendReason: null,
+    replaces: null,
+    replacedBy: null,
+    openAmendment: null,
   },
   lines: [
     {
@@ -88,6 +94,7 @@ const DRAFT: ReceiptView = {
       returnable: null,
     },
   ],
+  changes: null,
   check: { problems: [], warnings: [], total: null, difference: null },
 };
 const LEDGER: SupplierDetail = {
@@ -296,12 +303,17 @@ describe('a supplier', () => {
     expect(within(ledger).getAllByText(/Rs\s?10,901/).length).toBe(1);
     expect(screen.queryByRole('button', { name: en.purchasing.pay.action })).toBeNull();
     cleanup();
-    show(<SupplierScreen api={fakeApi(lookups({ can: { receive: false, payByBank: true } })).api} id="s1" />);
+    show(
+      <SupplierScreen
+        api={fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } })).api}
+        id="s1"
+      />,
+    );
     expect(await screen.findByRole('button', { name: en.purchasing.pay.action })).toBeDefined();
   });
 
   it('pays by bank with the amount in paisa', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }), {
+    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }), {
       'POST /api/purchasing/payments': { status: 201, body: { id: 'p9', number: 'SP000001' } },
     });
     show(<SupplierScreen api={f.api} id="s1" />);
@@ -723,7 +735,7 @@ describe("the shop's business date (W2-05)", () => {
   });
 
   it('a supplier payment is paid on it, and no later', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }));
+    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }));
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
     onToday(await screen.findByLabelText<HTMLInputElement>(en.purchasing.pay.date));
@@ -1088,10 +1100,185 @@ describe('a purchasing document with its date emptied (W2-29)', () => {
   });
 
   it('a supplier payment', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true } }));
+    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }));
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
     fireEvent.change(await screen.findByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
     await emptyAndTry(en.purchasing.pay.date, en.purchasing.pay.confirm, f);
+  });
+});
+
+// W2-31 (D-143): a posted receipt is amended (a draft copy posted as GR…-1 with a reason; the books take only the
+// difference) or cancelled, by the owner or a manager (pur.receipt.amend, owner answer 2); a reason is required (owner
+// answer 3). A replaced version says which one replaced it and offers nothing.
+describe('amending or cancelling a posted receipt (W2-31)', () => {
+  const POSTED: ReceiptView = {
+    ...DRAFT,
+    receipt: {
+      ...DRAFT.receipt,
+      status: 'posted',
+      number: 'GR000001',
+      total: 1340100,
+      dueDate: '2026-12-05',
+      postedAt: '2026-11-06T10:00:00Z',
+    },
+  };
+  const AMENDMENT: ReceiptView = {
+    ...DRAFT,
+    receipt: {
+      ...DRAFT.receipt,
+      id: 'r2',
+      billTotal: 1340100,
+      version: 1,
+      replaces: { id: 'r1', number: 'GR000001' },
+    },
+    changes: [
+      {
+        itemId: 'i1',
+        code: 'ABEA001',
+        name: 'ADJUSTER BEARING SALOON',
+        before: { qty: 12000, value: 1500000 },
+        after: { qty: 10000, value: 1250000 },
+        kept: 10000,
+        removed: { qty: 2000, value: 250000 },
+        added: { qty: 0, value: 0 },
+        costChange: 0,
+      },
+    ],
+  };
+  const amender = () => lookups({ can: { receive: true, payByBank: false, amend: true } });
+
+  it('offers Amend and Cancel receipt on a posted receipt only with pur.receipt.amend', async () => {
+    const answers = { 'GET /api/purchasing/receipts/r1': { status: 200, body: POSTED } };
+    show(<ReceiptScreen api={fakeApi(amender(), answers).api} id="r1" />);
+    expect(await screen.findByRole('button', { name: en.purchasing.amend.amend })).toBeDefined();
+    expect(screen.getByRole('button', { name: en.purchasing.amend.cancel })).toBeDefined();
+    cleanup();
+    show(<ReceiptScreen api={fakeApi(lookups(), answers).api} id="r1" />);
+    await screen.findByRole('link', { name: en.labels.makeLabels });
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.cancel })).toBeNull();
+  });
+
+  it('Amend opens the draft copy at its own address', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/receipts/r1': { status: 200, body: POSTED },
+      'POST /api/purchasing/receipts/r1/amend': { status: 201, body: { id: 'r2', rowVersion: '1' } },
+    });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.amend.amend }));
+    await waitFor(() => expect(window.location.hash).toBe(href.receipt('r2')));
+  });
+
+  it('an open amendment is opened, not started again', async () => {
+    const open = { ...POSTED, receipt: { ...POSTED.receipt, openAmendment: { id: 'r2' } } };
+    const f = fakeApi(amender(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: open } });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    const link = await screen.findByRole('link', { name: en.purchasing.amend.openDraft });
+    expect(link.getAttribute('href')).toBe(href.receipt('r2'));
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+  });
+
+  it('a replaced version links to the one that replaced it, with the reason, and offers nothing', async () => {
+    const replaced: ReceiptView = {
+      ...POSTED,
+      receipt: {
+        ...POSTED.receipt,
+        replacedBy: {
+          id: 'r2',
+          number: 'GR000001-1',
+          cancelled: false,
+          reason: 'Line 1 was 10, not 12',
+          by: 'Maria',
+          at: '2026-11-07T10:00:00Z',
+        },
+      },
+    };
+    const f = fakeApi(amender(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: replaced } });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    const link = await screen.findByRole('link', { name: 'GR000001-1' });
+    expect(link.getAttribute('href')).toBe(href.receipt('r2'));
+    expect(link.closest('p')!.textContent).toBe('Replaced by GR000001-1. Reason: Line 1 was 10, not 12');
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+    expect(screen.queryByRole('link', { name: en.labels.makeLabels })).toBeNull();
+    expect(screen.queryByRole('link', { name: en.purchasing.returns.fromReceipt })).toBeNull();
+  });
+
+  it('a draft amendment keeps the date, location and payment, shows what changes, and needs a reason to post', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/receipts/r2': { status: 200, body: AMENDMENT },
+      'POST /api/purchasing/receipts/r2/post': { status: 200, body: { number: 'GR000001-1' } },
+    });
+    show(<ReceiptScreen api={f.api} id="r2" />);
+    expect(await screen.findByRole('heading', { name: /Amending GR000001/ })).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>(en.purchasing.fields.receivedOn).disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('combobox', { name: en.purchasing.fields.location }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('combobox', { name: en.purchasing.fields.paid }).disabled,
+    ).toBe(true);
+    const changes = screen.getByRole('list', { name: en.purchasing.amend.changes });
+    expect(changes.textContent).toMatch(/ABEA001.*12 → 10 \(-Rs\s?2,500\)/);
+    // No reason: Post sends nothing and marks it.
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    const reason = screen.getByLabelText(en.purchasing.amend.reason);
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+    fireEvent.change(reason, { target: { value: 'Line 1 was 10, not 12' } });
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    await waitFor(() => expect(f.calls.some((c) => c.path.endsWith('/r2/post'))).toBe(true));
+    expect(f.calls.find((c) => c.method === 'PUT')).toMatchObject({
+      body: {
+        amendReason: 'Line 1 was 10, not 12',
+        receivedOn: '2026-11-06',
+        locationId: 'shop',
+        paidFrom: null,
+      },
+    });
+  });
+
+  it('says which item the location no longer holds enough of', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/receipts/r2': {
+        status: 200,
+        body: { ...AMENDMENT, receipt: { ...AMENDMENT.receipt, amendReason: 'Wrong qty' } },
+      },
+      'POST /api/purchasing/receipts/r2/post': {
+        status: 400,
+        body: { error: 'amendment', problems: [{ problem: 'not_on_hand', itemId: 'i1', onHand: 1000 }] },
+      },
+    });
+    show(<ReceiptScreen api={f.api} id="r2" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.post }));
+    expect(
+      await screen.findByText(
+        'ABEA001: the location holds only 1, fewer than this takes out. Correct the stock first (an adjustment), then try again.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('Cancel receipt asks for the reason, then cancels it', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/receipts/r1': { status: 200, body: POSTED },
+      'POST /api/purchasing/receipts/r1/cancel': { status: 200, body: { number: 'GR000001-1' } },
+    });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.amend.cancel }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/The bill from Naveed Glass \(Rs\s?13,401\) is reversed/)).toBeDefined();
+    const confirm = within(dialog).getByRole('button', { name: en.purchasing.amend.cancel });
+    fireEvent.click(confirm);
+    const reason = within(dialog).getByLabelText(en.purchasing.amend.reason);
+    await waitFor(() => expect(reason.getAttribute('aria-invalid')).toBe('true'));
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
+    fireEvent.change(reason, { target: { value: 'Wrong supplier' } });
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(f.calls.find((c) => c.path === '/api/purchasing/receipts/r1/cancel')?.body).toEqual({
+        reason: 'Wrong supplier',
+      }),
+    );
+    expect(await screen.findByText('Cancelled as GR000001-1.')).toBeDefined();
   });
 });

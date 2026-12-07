@@ -8,6 +8,7 @@ import type pg from 'pg';
 /** Where each back-office posting source keeps the day it posts on. */
 const DATED: Record<string, { table: string; column: string; by: 'id' | 'receipt_id' }> = {
   goods_receipt: { table: 'goods_receipts', column: 'business_date', by: 'id' },
+  receipt_amendment: { table: 'goods_receipts', column: 'business_date', by: 'id' },
   purchase_return: { table: 'purchase_returns', column: 'business_date', by: 'id' },
   supplier_payment: { table: 'supplier_payments', column: 'business_date', by: 'id' },
   stock_transfer: { table: 'stock_transfers', column: 'business_date', by: 'id' },

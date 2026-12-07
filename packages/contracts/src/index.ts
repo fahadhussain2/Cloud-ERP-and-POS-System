@@ -267,6 +267,7 @@ export {
   BillNoQuery,
   CreateSupplierRequest,
   PostRequest,
+  CancelReceiptRequest,
   ReceiptDraft,
   ReturnDraft,
   SaveReceiptRequest,

@@ -444,6 +444,7 @@ function SupplierDialog({
 
 const KIND_KEYS: Record<string, string> = {
   goods_receipt: 'purchasing.ledger.goods_receipt',
+  receipt_amendment: 'purchasing.ledger.receipt_amendment',
   purchase_return: 'purchasing.ledger.purchase_return',
   supplier_payment: 'purchasing.ledger.supplier_payment',
   cash_movement: 'purchasing.ledger.cash_movement',
@@ -566,7 +567,7 @@ export function SupplierScreen({ api, id, reports = false }: { api: Api; id: str
                     <TableCell>{e.entryDate}</TableCell>
                     <TableCell>
                       {t(KIND_KEYS[e.kind] ?? 'purchasing.ledger.other')}{' '}
-                      {e.kind === 'goods_receipt' ? (
+                      {e.kind === 'goods_receipt' || e.kind === 'receipt_amendment' ? (
                         <a
                           href={href.receipt(e.sourceId)}
                           className="font-mono underline-offset-4 hover:underline"

@@ -51,6 +51,8 @@ export const ReceiptDraft = z.strictObject({
   billTotal: z.number().int().nullable(),
   notes: Text(500),
   lines: z.array(ReceiptLine).max(200),
+  /** An amendment's reason (W2-31, owner answer 3: required to post it); ignored on any other receipt. */
+  amendReason: Text(500).optional(),
 });
 export type ReceiptDraft = z.infer<typeof ReceiptDraft>;
 export const SaveReceiptRequest = ReceiptDraft.extend({ rowVersion: RowVersion });
@@ -89,6 +91,9 @@ export type ReturnDraft = z.infer<typeof ReturnDraft>;
 export const SaveReturnRequest = ReturnDraft.extend({ rowVersion: RowVersion });
 
 export const PostRequest = z.strictObject({ rowVersion: RowVersion });
+
+/** Cancel a posted goods receipt (W2-31, D-143): the reason is required (owner answer 3). */
+export const CancelReceiptRequest = z.strictObject({ reason: z.string().max(500) });
 
 export const SupplierPaymentRequest = z.strictObject({
   supplierId: Id,
@@ -173,8 +178,42 @@ export interface ReceiptView {
     notes: string | null;
     rowVersion: string;
     postedAt: string | null;
+    /** W2-31 (D-143): 0 for an original, then 1, 2…; a cancellation; why it was amended or cancelled. */
+    version: number;
+    cancelled: boolean;
+    amendReason: string | null;
+    /** The version this one replaces. */
+    replaces: { id: string; number: string } | null;
+    /** The posted version that replaced this one: it is no longer current. */
+    replacedBy: {
+      id: string;
+      number: string;
+      cancelled: boolean;
+      reason: string | null;
+      by: string | null;
+      at: string;
+    } | null;
+    /** A draft amendment of this one, open now. */
+    openAmendment: { id: string } | null;
   };
   lines: ReceiptLineView[];
+  /**
+   * An amendment's changes from the version it replaces, item by item (`receiptVersionChanges`); null on an original
+   * or while the draft's lines can't be valued.
+   */
+  changes:
+    | {
+        itemId: string;
+        code: string | null;
+        name: string | null;
+        before: { qty: number; value: number };
+        after: { qty: number; value: number };
+        kept: number;
+        removed: { qty: number; value: number };
+        added: { qty: number; value: number };
+        costChange: number;
+      }[]
+    | null;
   check: {
     problems: { problem: string; row: number | null }[];
     warnings: { warning: string; row: number }[];
@@ -223,6 +262,9 @@ export interface DocumentRow {
   date: string;
   billNo: string | null;
   amount: number | null;
+  /** A receipt's (W2-31): the number of the posted version that replaced it, and whether it is a cancellation. */
+  replacedBy?: string | null;
+  cancelled?: boolean;
 }
 
 export interface PurchasingLookups {
@@ -231,7 +273,8 @@ export interface PurchasingLookups {
   suppliers: { id: string; code: string; name: string }[];
   live: boolean;
   money: { locale: string; currency: string; minorUnits: number };
-  can: { receive: boolean; payByBank: boolean };
+  /** `amend`: amend or cancel a posted receipt (pur.receipt.amend, W2-31). */
+  can: { receive: boolean; payByBank: boolean; amend: boolean };
   /** The shop's lock date (D-108): a document dated on or before it can't post; null = none. */
   lockDate: string | null;
   /** The shop's business date now (04:00 cut-off): the forms' default and latest date (W2-05). */

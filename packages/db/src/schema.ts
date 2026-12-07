@@ -882,6 +882,11 @@ export const goodsReceipts = erp.table('goods_receipts', {
   deviceId: uuid('device_id'),
   exceptionCount: integer('exception_count').notNull(),
   rowVersion: bigint('row_version', { mode: 'bigint' }).notNull(),
+  // W2-31 (D-143): the version this one replaces, its number, a cancellation, and why.
+  replacesId: uuid('replaces_id'),
+  version: integer('version').notNull(),
+  cancelled: boolean('cancelled').notNull(),
+  amendReason: text('amend_reason'),
   ...auditColumns,
 });
 

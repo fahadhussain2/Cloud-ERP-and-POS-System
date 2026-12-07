@@ -368,9 +368,18 @@ export interface StockAndPurchases {
 export function stockAndPurchases(input: StockAndPurchasesInput): StockAndPurchases {
   const by = (types: readonly string[]) =>
     input.movements.filter((m) => types.includes(m.sourceType)).reduce((s, m) => s + m.amount, 0);
-  const named = ['opening', 'goods_receipt', 'purchase_return', 'stock_adjustment', 'sale', 'sales_void'];
+  const named = [
+    'opening',
+    'goods_receipt',
+    'receipt_amendment',
+    'purchase_return',
+    'stock_adjustment',
+    'sale',
+    'sales_void',
+  ];
   const opening = input.opening + by(['opening']);
-  const purchases = by(['goods_receipt']);
+  // An amended or cancelled receipt's difference is a purchase too (W2-31).
+  const purchases = by(['goods_receipt', 'receipt_amendment']);
   const purchaseReturns = by(['purchase_return']);
   const adjustments = by(['stock_adjustment']);
   const atCost = by(['sale', 'sales_void']);

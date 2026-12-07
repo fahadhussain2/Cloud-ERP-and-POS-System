@@ -11,7 +11,12 @@ import {
 import { postCashMovement, postCollection, postSession } from '../cash';
 import { postHandover } from '../handover';
 import { postOpening } from '../opening';
-import { postGoodsReceipt, postPurchaseReturn, postSupplierPayment } from '../purchasing';
+import {
+  postGoodsReceipt,
+  postPurchaseReturn,
+  postReceiptAmendment,
+  postSupplierPayment,
+} from '../purchasing';
 import { postSale } from '../sale';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
@@ -27,6 +32,7 @@ import {
   loadHandover,
   loadOpening,
   loadPurchaseReturn,
+  loadReceiptAmendment,
   loadSale,
   loadSessionEvent,
   loadStockAdjustment,
@@ -104,6 +110,9 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
     } else if (r.source_type === 'goods_receipt') {
       const doc = await loadGoodsReceipt(c, r.source_id);
       result = doc ? postGoodsReceipt(doc, r.context, state) : null;
+    } else if (r.source_type === 'receipt_amendment') {
+      const doc = await loadReceiptAmendment(c, r.source_id);
+      result = doc ? postReceiptAmendment(doc, r.context, state) : null;
     } else if (r.source_type === 'purchase_return') {
       const doc = await loadPurchaseReturn(c, r.source_id);
       result = doc ? postPurchaseReturn(doc, r.context, state) : null;
