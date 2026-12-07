@@ -124,7 +124,7 @@
   font-family: ui-monospace, monospace;
 }
 .bill-bars svg {
-  /* Its real size is on the drawing (W2-19): bars of 1/75 inch, as wide as the code needs. */
+  /* Its real size is on the drawing (W2-19, W2-35): Code 128, bars of 10 mil, as wide as the code needs. */
   display: block;
 }
 .bill-policy {
