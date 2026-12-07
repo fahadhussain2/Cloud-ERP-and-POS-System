@@ -373,6 +373,7 @@ export function stockAndPurchases(input: StockAndPurchasesInput): StockAndPurcha
     'goods_receipt',
     'receipt_amendment',
     'purchase_return',
+    'return_amendment',
     'stock_adjustment',
     'sale',
     'sales_void',
@@ -380,7 +381,8 @@ export function stockAndPurchases(input: StockAndPurchasesInput): StockAndPurcha
   const opening = input.opening + by(['opening']);
   // An amended or cancelled receipt's difference is a purchase too (W2-31).
   const purchases = by(['goods_receipt', 'receipt_amendment']);
-  const purchaseReturns = by(['purchase_return']);
+  // And an amended or cancelled return's is a purchase return (W2-34).
+  const purchaseReturns = by(['purchase_return', 'return_amendment']);
   const adjustments = by(['stock_adjustment']);
   const atCost = by(['sale', 'sales_void']);
   const other = input.movements

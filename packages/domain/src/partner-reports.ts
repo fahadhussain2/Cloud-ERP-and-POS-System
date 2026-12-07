@@ -321,6 +321,7 @@ const SOURCE_CLASSES: Record<string, CashFlowClass> = {
   goods_receipt: 'suppliers',
   receipt_amendment: 'suppliers',
   purchase_return: 'suppliers',
+  return_amendment: 'suppliers',
 };
 
 const ROLE_CLASSES: Record<string, CashFlowClass> = {

@@ -736,7 +736,12 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
            (SELECT count(*)::int FROM erp.purchase_return_lines x WHERE x.return_id = r.id),
            (SELECT (-coalesce(sum(x.qty), 0) * 1000)::bigint::text FROM erp.purchase_return_lines x
             WHERE x.return_id = r.id),
-           (-r.total)::text, 'current'
+           (-r.total)::text,
+           -- W2-34, as receipts: a version replaced by a later one, or a cancellation, is listed but not counted.
+           CASE WHEN r.cancelled THEN 'cancelled'
+             WHEN EXISTS (SELECT 1 FROM erp.purchase_returns n WHERE n.replaces_id = r.id AND n.status = 'posted')
+               THEN 'replaced'
+             ELSE 'current' END
          FROM erp.purchase_returns r JOIN erp.locations l ON l.id = r.location_id
          LEFT JOIN erp.parties sp ON sp.id = r.supplier_party_id
          LEFT JOIN erp.goods_receipts gr ON gr.id = r.goods_receipt_id

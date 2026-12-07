@@ -42,6 +42,8 @@ export type MovementBucket = (typeof MOVEMENT_BUCKETS)[number];
 export function bucketOf(source: string, qty: number): MovementBucket {
   // An amended or cancelled receipt's difference, value-only movements included, is purchases (W2-31).
   if (source === 'receipt_amendment') return 'purchases';
+  // And an amended or cancelled return's is purchase returns (W2-34).
+  if (source === 'return_amendment') return 'purchaseReturns';
   const bucket = bySource(source, qty);
   // A cost correction (D-124): value with no quantity, for stock sold before it arrived, so cost of goods sold.
   return qty === 0 ? 'sales' : bucket;

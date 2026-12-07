@@ -65,6 +65,8 @@ export function purchasingRefusal(
   body: unknown,
   money?: PurchasingLookups['money'],
   codeOf: (itemId: string) => string = () => '',
+  /** Whose amendment texts: a receipt's (W2-31) or a return's (W2-34). */
+  amendTexts: 'purchasing.amend' | 'purchasing.returnAmend' = 'purchasing.amend',
 ): string {
   const b = body as {
     error?: string;
@@ -85,11 +87,12 @@ export function purchasingRefusal(
   } | null;
   if (b?.error === 'invalid' && b.problems?.length)
     return b.problems.map((p) => problemText(t, exists, p.problem, p.row ?? null)).join(' ');
-  // Why a receipt can't be amended or cancelled as asked (W2-31, D-143), an item's problem naming the item.
+  // Why a receipt (or return, W2-34) can't be amended or cancelled as asked (W2-31, D-143), an item's problem naming
+  // the item.
   if (b?.error === 'amendment' && b.problems?.length)
     return b.problems
       .map((p) =>
-        t(`purchasing.amend.problems.${p.problem}`, {
+        t(`${amendTexts}.problems.${p.problem}`, {
           code: p.itemId ? codeOf(p.itemId) : '',
           returned: qtyText(p.returned ?? 0),
           onHand: qtyText(p.onHand ?? 0),
@@ -98,8 +101,8 @@ export function purchasingRefusal(
       .join(' ');
   if (b?.error === 'replaced')
     return b.number
-      ? t('purchasing.amend.problems.replacedBy', { number: b.number })
-      : t('purchasing.amend.problems.replaced');
+      ? t(`${amendTexts}.problems.replacedBy`, { number: b.number })
+      : t(`${amendTexts}.problems.replaced`);
   // An amount over Rs 1 crore (W2-17): the screen marks it first, so this is only for a page out of date.
   if (b?.error === 'too_large' && b.problems?.length) {
     const limit = b.limit !== undefined && money ? formatMoney(b.limit, money) : undefined;

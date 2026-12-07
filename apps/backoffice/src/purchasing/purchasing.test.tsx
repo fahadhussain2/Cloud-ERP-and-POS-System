@@ -36,7 +36,7 @@ const lookups = (over: Partial<PurchasingLookups> = {}): PurchasingLookups => ({
   suppliers: [{ id: 's1', code: '0210', name: 'Naveed Glass' }],
   live: false,
   money: MONEY,
-  can: { receive: true, payByBank: false, amend: false },
+  can: { receive: true, payByBank: false, amend: false, amendReturn: false },
   lockDate: null,
   today: TODAY,
   ...over,
@@ -313,7 +313,9 @@ describe('a supplier', () => {
     cleanup();
     show(
       <SupplierScreen
-        api={fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } })).api}
+        api={
+          fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false, amendReturn: false } })).api
+        }
         id="s1"
       />,
     );
@@ -321,9 +323,12 @@ describe('a supplier', () => {
   });
 
   it('pays by bank with the amount in paisa', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }), {
-      'POST /api/purchasing/payments': { status: 201, body: { id: 'p9', number: 'SP000001' } },
-    });
+    const f = fakeApi(
+      lookups({ can: { receive: false, payByBank: true, amend: false, amendReturn: false } }),
+      {
+        'POST /api/purchasing/payments': { status: 201, body: { id: 'p9', number: 'SP000001' } },
+      },
+    );
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
     fireEvent.change(screen.getByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
@@ -485,6 +490,14 @@ const RETURN_DRAFT: ReturnView = {
     note: null,
     total: null,
     rowVersion: '2',
+    postedAt: null,
+    version: 0,
+    cancelled: false,
+    amendReason: null,
+    replaces: null,
+    replacedBy: null,
+    openAmendment: null,
+    createdBy: null,
   },
   lines: [
     {
@@ -501,6 +514,7 @@ const RETURN_DRAFT: ReturnView = {
     },
   ],
   check: { problems: [], total: 125000 },
+  changes: null,
 };
 
 describe('deleting a draft, and the labels of a receipt (W2-16)', () => {
@@ -743,7 +757,9 @@ describe("the shop's business date (W2-05)", () => {
   });
 
   it('a supplier payment is paid on it, and no later', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }));
+    const f = fakeApi(
+      lookups({ can: { receive: false, payByBank: true, amend: false, amendReturn: false } }),
+    );
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
     onToday(await screen.findByLabelText<HTMLInputElement>(en.purchasing.pay.date));
@@ -1108,7 +1124,9 @@ describe('a purchasing document with its date emptied (W2-29)', () => {
   });
 
   it('a supplier payment', async () => {
-    const f = fakeApi(lookups({ can: { receive: false, payByBank: true, amend: false } }));
+    const f = fakeApi(
+      lookups({ can: { receive: false, payByBank: true, amend: false, amendReturn: false } }),
+    );
     show(<SupplierScreen api={f.api} id="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
     fireEvent.change(await screen.findByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
@@ -1154,7 +1172,8 @@ describe('amending or cancelling a posted receipt (W2-31)', () => {
       },
     ],
   };
-  const amender = () => lookups({ can: { receive: true, payByBank: false, amend: true } });
+  const amender = () =>
+    lookups({ can: { receive: true, payByBank: false, amend: true, amendReturn: false } });
 
   it('offers Amend and Cancel receipt on a posted receipt only with pur.receipt.amend', async () => {
     const answers = { 'GET /api/purchasing/receipts/r1': { status: 200, body: POSTED } };
@@ -1601,7 +1620,7 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     expect(changes.textContent).toMatch(/ABEA001.*3 → 1 \(-Rs\s?2,500\)/);
     // No reason: Post sends nothing and marks it.
     fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
-    const reason = screen.getByLabelText(en.purchasing.amend.reason);
+    const reason = screen.getByLabelText(en.purchasing.returnAmend.reason);
     expect(reason.getAttribute('aria-invalid')).toBe('true');
     expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
     fireEvent.change(reason, { target: { value: 'Only 1 went back' } });
@@ -1641,7 +1660,7 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     ).toBeDefined();
     const confirm = within(dialog).getByRole('button', { name: en.purchasing.returnAmend.cancel });
     fireEvent.click(confirm);
-    const reason = within(dialog).getByLabelText(en.purchasing.amend.reason);
+    const reason = within(dialog).getByLabelText(en.purchasing.returnAmend.reason);
     await waitFor(() => expect(reason.getAttribute('aria-invalid')).toBe('true'));
     expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
     fireEvent.change(reason, { target: { value: 'Sent back by mistake' } });

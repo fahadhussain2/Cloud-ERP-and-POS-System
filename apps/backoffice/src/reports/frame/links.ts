@@ -7,7 +7,7 @@ export function documentHref(type: string, id: string, number: string | null): s
   if (['customer_receipt', 'expense', 'fund_transfer', 'supplier_payment', 'journal_voucher'].includes(type))
     return href.accountingDocument(type, id);
   if (type === 'goods_receipt' || type === 'receipt_amendment') return href.receipt(id);
-  if (type === 'purchase_return') return href.purchaseReturn(id);
+  if (type === 'purchase_return' || type === 'return_amendment') return href.purchaseReturn(id);
   if (type === 'stock_transfer' || type === 'stock_transfer_receipt') return href.transfer(id);
   if (type === 'stock_adjustment') return href.adjustment(id);
   if (type === 'sale' && number) return href.bill(number);

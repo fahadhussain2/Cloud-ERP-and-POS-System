@@ -26,6 +26,7 @@ export {
   postGoodsReceipt,
   postPurchaseReturn,
   postReceiptAmendment,
+  postReturnAmendment,
   postSupplierPayment,
 } from './purchasing';
 export { emptyState, replay, type ReplayStep } from './replay';
@@ -51,6 +52,7 @@ export type {
   PostingHandover,
   PostingOpening,
   PostingReceiptAmendment,
+  PostingReturnAmendment,
   LastPurchase,
   PostingResult,
   PostingRole,

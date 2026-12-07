@@ -15,6 +15,8 @@ import {
   postGoodsReceipt,
   postPurchaseReturn,
   postReceiptAmendment,
+  postReturnAmendment,
+  returnOut,
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
@@ -33,6 +35,7 @@ import {
   loadOpening,
   loadPurchaseReturn,
   loadReceiptAmendment,
+  loadReturnAmendment,
   loadSale,
   loadSessionEvent,
   loadStockAdjustment,
@@ -90,6 +93,8 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
   const lineCosts = new Map<string, LineCost>();
   // Each back-office money document's replayed posting, for its reversal to swap (W1-19).
   const money = new Map<string, Posting>();
+  // Each purchase return version's replayed movements, for the version that replaces it (W2-34).
+  const returned = new Map<string, Posting['movements']>();
   for (const r of rows.rows) {
     let result: PostingResult | null;
     if (r.source_type === 'cash_handover') {
@@ -116,6 +121,11 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
     } else if (r.source_type === 'purchase_return') {
       const doc = await loadPurchaseReturn(c, r.source_id);
       result = doc ? postPurchaseReturn(doc, r.context, state) : null;
+    } else if (r.source_type === 'return_amendment') {
+      const doc = await loadReturnAmendment(c, r.source_id);
+      // What the versions before it took out, as replayed, never as stored.
+      const out = doc && returnOut(doc.chain.flatMap((id) => returned.get(id) ?? []));
+      result = doc && out ? postReturnAmendment({ ...doc, out }, r.context, state) : null;
     } else if (r.source_type === 'supplier_payment') {
       const doc = await loadSupplierPayment(c, r.source_id);
       result = doc ? postSupplierPayment(doc, r.context) : null;
@@ -162,6 +172,8 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
         if (m.qtyDelta < 0)
           lineCosts.set(m.sourceLineId, { unitCost: m.unitCost, avgCostAfter: m.avgCostAfter });
     }
+    if (posting && (r.source_type === 'purchase_return' || r.source_type === 'return_amendment'))
+      returned.set(r.source_id, posting.movements);
     if (posting && posting.movements.length === 0) money.set(`${r.source_type} ${r.source_id}`, posting);
     if (posting) state = withChanges(state, posting.state);
     const journalNumber =

@@ -920,6 +920,11 @@ export const purchaseReturns = erp.table('purchase_returns', {
   deviceId: uuid('device_id'),
   exceptionCount: integer('exception_count').notNull(),
   rowVersion: bigint('row_version', { mode: 'bigint' }).notNull(),
+  // W2-34 (D-144): the version this one replaces, its number, a cancellation, and why.
+  replacesId: uuid('replaces_id'),
+  version: integer('version').notNull(),
+  cancelled: boolean('cancelled').notNull(),
+  amendReason: text('amend_reason'),
   ...auditColumns,
 });
 

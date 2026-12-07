@@ -16,6 +16,7 @@ export const JOURNAL_SOURCES = [
   'goods_receipt',
   'receipt_amendment',
   'purchase_return',
+  'return_amendment',
   'supplier_payment',
   'stock_transfer',
   'stock_transfer_receipt',

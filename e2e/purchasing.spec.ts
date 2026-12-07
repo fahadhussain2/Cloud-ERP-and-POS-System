@@ -388,8 +388,8 @@ test('the owner amends one wrong line of a posted return, cancels it, then cance
   await page.getByLabel('Quantity of line 1').fill('2');
   // No reason: Post sends nothing and goes to it (owner answer 3).
   await bar.getByRole('button', { name: bo.purchasing.post }).click();
-  await expect(page.getByLabel(bo.purchasing.amend.reason)).toBeFocused();
-  await page.getByLabel(bo.purchasing.amend.reason).fill('Only 2 m went back');
+  await expect(page.getByLabel(bo.purchasing.returnAmend.reason)).toBeFocused();
+  await page.getByLabel(bo.purchasing.returnAmend.reason).fill('Only 2 m went back');
   await bar.getByRole('button', { name: bo.purchasing.post }).click();
   await expect(page.getByRole('heading', { name: 'PR000002-1' })).toBeVisible();
   await expect(page.getByRole('note')).toContainText('Amends PR000002.');
@@ -400,7 +400,7 @@ test('the owner amends one wrong line of a posted return, cancels it, then cance
   // The return was a mistake after all: cancelled with a reason; everything comes back.
   await page.getByRole('button', { name: bo.purchasing.returnAmend.cancel }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(bo.purchasing.amend.reason).fill('Nothing went back');
+  await dialog.getByLabel(bo.purchasing.returnAmend.reason).fill('Nothing went back');
   await dialog.getByRole('button', { name: bo.purchasing.returnAmend.cancel }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Cancelled as PR000002-2.' })).toBeVisible();
   await expect(page.getByRole('note')).toContainText('Cancelled by PR000002-2.');

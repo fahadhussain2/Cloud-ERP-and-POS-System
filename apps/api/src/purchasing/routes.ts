@@ -1,6 +1,7 @@
 import {
   BillNoQuery,
   CancelReceiptRequest,
+  CancelReturnRequest,
   CreateSupplierRequest,
   PostRequest,
   ReceiptDraft,
@@ -26,9 +27,13 @@ import {
   checkReceipt,
   checkReturn,
   isEmptyDraft,
+  money as moneyOfMinor,
+  mulQty,
   normalizeIdentifier,
+  qty as qtyOf,
   receiptTotals,
   receiptVersionChanges,
+  returnAmendmentProblems,
   type AmendmentRefusal,
   type ItemChange,
   type Permission,
@@ -49,7 +54,8 @@ import { moneyOf } from '../reports/routes';
 // and posts it in the same transaction; a posting that fails rolls the whole post back. Posted = never changed.
 // A posted receipt is amended or cancelled by a new version that replaces it (W2-31, D-143; pur.receipt.amend, owner
 // answer 2): Amend makes a draft copy, posted with a reason; Cancel posts a version with no lines. Its posting is the
-// difference from the version before (`receipt_amendment`).
+// difference from the version before (`receipt_amendment`). A posted return is amended or cancelled the same way
+// (W2-34, D-144; pur.return.amend, owner answer 1; `return_amendment`), and a receipt counts only current returns.
 
 interface Deps {
   pool: pg.Pool;
@@ -154,17 +160,20 @@ async function checkVersion(
     throw new Refusal(409, { error: 'stale', by: r.by, at: r.at.toISOString(), rowVersion: r.row_version });
 }
 
-/** Every version of the receipt `id` belongs to, from the original on (W2-31). */
-async function chainOf(c: Client, id: string): Promise<string[]> {
+/** A versioned document's table: receipts (W2-31) and returns (W2-34). Constants, never input. */
+type Versioned = 'goods_receipts' | 'purchase_returns';
+
+/** Every version of the receipt (or return) `id` belongs to, from the original on (W2-31, W2-34). */
+async function chainOf(c: Client, id: string, table: Versioned = 'goods_receipts'): Promise<string[]> {
   const { rows } = await c.query<{ id: string }>(
     `WITH RECURSIVE up AS (
-       SELECT id, replaces_id FROM erp.goods_receipts WHERE id = $1
+       SELECT id, replaces_id FROM erp.${table} WHERE id = $1
        UNION ALL
-       SELECT g.id, g.replaces_id FROM erp.goods_receipts g JOIN up ON g.id = up.replaces_id
+       SELECT g.id, g.replaces_id FROM erp.${table} g JOIN up ON g.id = up.replaces_id
      ), down AS (
        SELECT id FROM up WHERE replaces_id IS NULL
        UNION ALL
-       SELECT g.id FROM erp.goods_receipts g JOIN down ON g.replaces_id = down.id
+       SELECT g.id FROM erp.${table} g JOIN down ON g.replaces_id = down.id
      )
      SELECT id FROM down`,
     [id],
@@ -173,7 +182,7 @@ async function chainOf(c: Client, id: string): Promise<string[]> {
 }
 
 /** The version that replaces `id`, posted or a draft (at most one, W2-31). */
-async function successorOf(c: Client, id: string) {
+async function successorOf(c: Client, id: string, table: Versioned = 'goods_receipts') {
   return (
     await c.query<{
       id: string;
@@ -187,20 +196,35 @@ async function successorOf(c: Client, id: string) {
     }>(
       `SELECT n.id, n.number, n.status, n.cancelled, n.amend_reason AS reason, u.full_name AS by, n.posted_at AS at,
          n.row_version::text AS rv
-       FROM erp.goods_receipts n LEFT JOIN erp.users u ON u.id = n.created_by_user_id WHERE n.replaces_id = $1`,
+       FROM erp.${table} n LEFT JOIN erp.users u ON u.id = n.created_by_user_id WHERE n.replaces_id = $1`,
       [id],
     )
   ).rows[0];
 }
 
-/** Pieces sent back from every version of a receipt (posted returns, except `exceptReturn`), by item (W2-31). */
-async function returnedOf(c: Client, chain: string[], exceptReturn: string): Promise<Record<string, number>> {
+/**
+ * Returns that count against a receipt (W2-34): posted and current, not a version a posted amendment replaced (a
+ * cancellation has no lines). `r` is the return.
+ */
+const CURRENT_RETURN = `r.status = 'posted'
+  AND NOT EXISTS (SELECT 1 FROM erp.purchase_returns n WHERE n.replaces_id = r.id AND n.status = 'posted')`;
+
+/**
+ * Pieces sent back from every version of a receipt (current returns, except the versions of one return being changed,
+ * `exceptReturns`), by item (W2-31, W2-34).
+ */
+async function returnedOf(
+  c: Client,
+  chain: string[],
+  exceptReturns: string[],
+): Promise<Record<string, number>> {
   const { rows } = await c.query<{ item_id: string; qty: string }>(
     `SELECT l.item_id, (sum(x.qty) * 1000)::bigint::text AS qty FROM erp.purchase_return_lines x
      JOIN erp.purchase_returns r ON r.id = x.return_id JOIN erp.goods_receipt_lines l ON l.id = x.receipt_line_id
-     WHERE l.receipt_id = ANY($1::uuid[]) AND r.status = 'posted' AND r.id <> $2 AND l.item_id IS NOT NULL
+     WHERE l.receipt_id = ANY($1::uuid[]) AND ${CURRENT_RETURN} AND NOT (r.id = ANY($2::uuid[]))
+       AND l.item_id IS NOT NULL
      GROUP BY l.item_id`,
-    [chain, exceptReturn],
+    [chain, exceptReturns],
   );
   return Object.fromEntries(rows.map((r) => [r.item_id, Number(r.qty)]));
 }
@@ -238,6 +262,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
   const receive = requirePermission(requireAuth, 'pur.receive');
   const payByBank = requirePermission(requireAuth, 'acc.payment.create');
   const amend = requirePermission(requireAuth, 'pur.receipt.amend');
+  const amendReturn = requirePermission(requireAuth, 'pur.return.amend');
   const allowed = (req: FastifyRequest, p: Permission) => can(req.auth!.grants, p, null);
 
   const run = async <T>(req: FastifyRequest, reply: FastifyReply, fn: (c: Client) => Promise<T>) => {
@@ -254,7 +279,10 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       if (e.code === '23505' && e.constraint === 'parties_tenant_id_code_key')
         return reply.code(409).send({ error: 'code_taken' });
       // Two people amending or cancelling one version at once (W2-31): the second is refused.
-      if (e.code === '23505' && e.constraint === 'goods_receipts_replaces_key')
+      if (
+        e.code === '23505' &&
+        (e.constraint === 'goods_receipts_replaces_key' || e.constraint === 'purchase_returns_replaces_key')
+      )
         return reply.code(409).send({ error: 'replaced' });
       if (e.code === '23503' || e.code === '22P02') return reply.code(400).send({ error: 'invalid_request' });
       throw err;
@@ -265,7 +293,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
   const post = async (
     req: FastifyRequest,
     c: Client,
-    type: 'goods_receipt' | 'receipt_amendment' | 'purchase_return' | 'supplier_payment',
+    type: 'goods_receipt' | 'receipt_amendment' | 'purchase_return' | 'return_amendment' | 'supplier_payment',
     id: string,
   ) => {
     // Nothing posts after the shop's business date (W2-05) or into a locked month (D-108); pick another date.
@@ -308,6 +336,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
           receive: allowed(req, 'pur.receive'),
           payByBank: allowed(req, 'acc.payment.create'),
           amend: allowed(req, 'pur.receipt.amend'),
+          amendReturn: allowed(req, 'pur.return.amend'),
         },
         lockDate: shop?.lock_date ?? null,
         today: (await shopDay(c, now())).today,
@@ -395,19 +424,24 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       const entries = await c.query<Row>(
         `SELECT e.entry_date::text, e.due_date::text, e.source_type, e.source_id, e.amount,
            coalesce(CASE WHEN e.source_type = 'receipt_amendment' AND e.amount < 0 THEN gp.number ELSE g.number END,
-             pr.number, sp.number, m.number, o.label, e.source_type) AS number
+             CASE WHEN e.source_type = 'return_amendment' AND e.amount > 0 THEN prp.number ELSE pr.number END,
+             sp.number, m.number, o.label, e.source_type) AS number
          FROM erp.party_ledger_entries e
          LEFT JOIN erp.goods_receipts g
            ON e.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = e.source_id
          -- An amendment reverses the version before it and posts its own (W2-31): the reversal is named after it.
          LEFT JOIN erp.goods_receipts gp ON gp.id = g.replaces_id
-         LEFT JOIN erp.purchase_returns pr ON e.source_type = 'purchase_return' AND pr.id = e.source_id
+         -- And a return's (W2-34): the old debit note reversed, named after the version before.
+         LEFT JOIN erp.purchase_returns pr
+           ON e.source_type IN ('purchase_return', 'return_amendment') AND pr.id = e.source_id
+         LEFT JOIN erp.purchase_returns prp ON prp.id = pr.replaces_id
          LEFT JOIN erp.supplier_payments sp ON e.source_type = 'supplier_payment' AND sp.id = e.source_id
          LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
          LEFT JOIN erp.opening_balances o ON e.source_type = 'opening' AND o.id = e.source_id
          WHERE e.party_id = $1 AND e.role = 'supplier'
-         -- An amendment's two rows (W2-31): the old bill reversed, then the new one.
-         ORDER BY e.entry_date, e.posting_seq, (e.source_type = 'receipt_amendment' AND e.amount < 0) DESC, e.id`,
+         -- An amendment's two rows (W2-31, W2-34): the old document reversed, then the new one.
+         ORDER BY e.entry_date, e.posting_seq, (e.source_type = 'receipt_amendment' AND e.amount < 0) DESC,
+           (e.source_type = 'return_amendment' AND e.amount > 0) DESC, e.id`,
         [id],
       );
       let running = 0;
@@ -548,7 +582,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
    * with versions (W2-31): a replaced version's lines have nothing left; the current one's, per item, its pieces less
    * what was returned from every version, taken from its lines in order.
    */
-  const returnable = async (c: Client, lineIds: string[], exceptReturn: string = NO_RETURN) => {
+  const returnable = async (c: Client, lineIds: string[], exceptReturns: string[] = []) => {
     const { rows } = await c.query<{
       id: string;
       receipt_id: string;
@@ -561,14 +595,15 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       `SELECT l.id, l.receipt_id, l.item_id, (l.qty * 1000)::bigint AS qty,
          ((l.qty - coalesce((SELECT sum(x.qty) FROM erp.purchase_return_lines x
            JOIN erp.purchase_returns r ON r.id = x.return_id
-           WHERE x.receipt_line_id = l.id AND r.status = 'posted' AND r.id <> $2), 0)) * 1000)::bigint AS left,
+           WHERE x.receipt_line_id = l.id AND ${CURRENT_RETURN} AND NOT (r.id = ANY($2::uuid[]))), 0)) * 1000)::bigint
+           AS left,
          (g.replaces_id IS NOT NULL
            OR EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted'))
            AS versioned,
          EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted') AS replaced
        FROM erp.goods_receipt_lines l JOIN erp.goods_receipts g ON g.id = l.receipt_id
        WHERE l.id = ANY($1::uuid[])`,
-      [lineIds, exceptReturn],
+      [lineIds, exceptReturns],
     );
     const out = new Map(rows.map((r) => [r.id, Number(r.left)]));
     for (const receipt of new Set(rows.filter((r) => r.versioned).map((r) => r.receipt_id))) {
@@ -577,7 +612,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         for (const r of mine) out.set(r.id, 0);
         continue;
       }
-      const returned = await returnedOf(c, await chainOf(c, receipt), exceptReturn);
+      const returned = await returnedOf(c, await chainOf(c, receipt), exceptReturns);
       const all = (
         await c.query<{ id: string; item_id: string | null; qty: string }>(
           `SELECT id, item_id, (qty * 1000)::bigint::text AS qty FROM erp.goods_receipt_lines
@@ -658,7 +693,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
    * The posted, current version `id`, locked for this transaction so an amendment and a cancellation of it go one at a
    * time; refuses one that is missing, a draft, a cancellation or replaced (W2-31).
    */
-  const currentVersion = async (c: Client, id: string) => {
+  const currentVersion = async (c: Client, id: string, table: Versioned = 'goods_receipts') => {
     const h = (
       await c.query<{
         id: string;
@@ -666,14 +701,12 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         status: string;
         version: number;
         cancelled: boolean;
-      }>('SELECT id, number, status, version, cancelled FROM erp.goods_receipts WHERE id = $1 FOR UPDATE', [
-        id,
-      ])
+      }>(`SELECT id, number, status, version, cancelled FROM erp.${table} WHERE id = $1 FOR UPDATE`, [id])
     ).rows[0];
     if (!h) throw new Refusal(404, { error: 'not_found' });
     if (h.status !== 'posted') throw new Refusal(409, { error: 'not_posted' });
     if (h.cancelled) throw new Refusal(409, { error: 'cancelled' });
-    const next = await successorOf(c, id);
+    const next = await successorOf(c, id, table);
     if (next?.status === 'posted') throw new Refusal(409, { error: 'replaced', number: next.number });
     return { id: h.id, number: h.number ?? '', version: h.version };
   };
@@ -702,7 +735,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       replacedBy: next?.status === 'posted' ? next.number : null,
       cancelled: prev.cancelled,
       locked: (await lockedOn(c, 'goods_receipt', previousId)) !== null,
-      returned: await returnedOf(c, await chainOf(c, previousId), NO_RETURN),
+      returned: await returnedOf(c, await chainOf(c, previousId), []),
       onHand: items.length === 0 ? {} : await onHandAt(c, prev.location_id, items),
     });
   };
@@ -1150,9 +1183,11 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     const h = (
       await c.query<Row>(
         `SELECT r.*, r.row_version::text AS rv, p.name AS supplier_name, g.number AS receipt_number,
-           r.business_date::text AS returned_on
+           r.business_date::text AS returned_on, o.number AS replaces_number, u.full_name AS created_by
          FROM erp.purchase_returns r LEFT JOIN erp.parties p ON p.id = r.supplier_party_id
-         LEFT JOIN erp.goods_receipts g ON g.id = r.goods_receipt_id WHERE r.id = $1`,
+         LEFT JOIN erp.goods_receipts g ON g.id = r.goods_receipt_id
+         LEFT JOIN erp.purchase_returns o ON o.id = r.replaces_id
+         LEFT JOIN erp.users u ON u.id = r.created_by_user_id WHERE r.id = $1`,
         [id],
       )
     ).rows[0];
@@ -1166,10 +1201,11 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       c,
       rows.map((r) => r['item_id'] as string | null).filter((x): x is string => x !== null),
     );
+    // What a receipt line has left, without this return's own versions (W2-34): an amendment replaces them.
     const left = await returnable(
       c,
       rows.map((r) => r['receipt_line_id'] as string | null).filter((x): x is string => x !== null),
-      id,
+      await chainOf(c, id, 'purchase_returns'),
     );
     const lines = rows.map((r) => {
       const f = r['item_id'] ? facts.get(r['item_id'] as string) : undefined;
@@ -1195,6 +1231,35 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       lines,
       maxAmount: await limitOf(c),
     });
+    // W2-34: the version it replaces, the one that replaced it, and an amendment's changes item by item.
+    const replacesId = (h['replaces_id'] as string | null) ?? null;
+    const next = await successorOf(c, id, 'purchase_returns');
+    let changes: ReturnView['changes'] = null;
+    if (replacesId !== null && lines.every((l) => l.itemId !== null && Number.isSafeInteger(l.unitCost))) {
+      const valued = (ls: { itemId: string | null; qty: number; unitCost: number }[]) =>
+        ls.map((l) => ({
+          itemId: l.itemId!,
+          qty: l.qty,
+          value: mulQty(qtyOf(l.qty), moneyOfMinor(l.unitCost)),
+        }));
+      const before = (
+        await c.query<{ item_id: string; qty: string; unit_cost: string }>(
+          `SELECT item_id, (qty * 1000)::bigint::text AS qty, unit_cost::text FROM erp.purchase_return_lines
+           WHERE return_id = $1 ORDER BY line_no`,
+          [replacesId],
+        )
+      ).rows.map((r) => ({ itemId: r.item_id, qty: Number(r.qty), unitCost: Number(r.unit_cost) }));
+      const found = receiptVersionChanges(valued(before), valued(lines));
+      const named = await itemFacts(
+        c,
+        found.map((x) => x.itemId),
+      );
+      changes = found.map((x: ItemChange) => ({
+        ...x,
+        code: named.get(x.itemId)?.code ?? null,
+        name: named.get(x.itemId)?.name ?? null,
+      }));
+    }
     return {
       purchaseReturn: {
         id,
@@ -1210,10 +1275,84 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         note: (h['note'] as string | null) ?? null,
         total: num(h['total']),
         rowVersion: h['rv'] as string,
+        postedAt: h['posted_at'] ? (h['posted_at'] as Date).toISOString() : null,
+        version: Number(h['version']),
+        cancelled: h['cancelled'] === true,
+        amendReason: (h['amend_reason'] as string | null) ?? null,
+        replaces:
+          replacesId === null
+            ? null
+            : { id: replacesId, number: (h['replaces_number'] as string | null) ?? '' },
+        replacedBy:
+          next?.status === 'posted'
+            ? {
+                id: next.id,
+                number: next.number ?? '',
+                cancelled: next.cancelled,
+                reason: next.reason,
+                by: next.by,
+                at: next.at!.toISOString(),
+              }
+            : null,
+        openAmendment: next?.status === 'draft' ? { id: next.id } : null,
+        createdBy: (h['created_by'] as string | null) ?? null,
       },
       lines,
       check,
+      changes,
     };
+  };
+
+  /**
+   * A draft that amends a posted return (W2-34), or null for any other return. Refuses one without pur.return.amend
+   * (owner answer 1).
+   */
+  const returnAmendmentDraft = async (req: FastifyRequest, c: Client, id: string) => {
+    const r = (
+      await c.query<{
+        replaces_id: string | null;
+        replaces_number: string | null;
+        returned_on: string;
+        location_id: string;
+        goods_receipt_id: string | null;
+        supplier_party_id: string | null;
+      }>(
+        `SELECT r.replaces_id, o.number AS replaces_number, r.business_date::text AS returned_on, r.location_id,
+           r.goods_receipt_id, r.supplier_party_id
+         FROM erp.purchase_returns r LEFT JOIN erp.purchase_returns o ON o.id = r.replaces_id WHERE r.id = $1`,
+        [id],
+      )
+    ).rows[0];
+    if (!r || r.replaces_id === null) return null;
+    if (!allowed(req, 'pur.return.amend')) throw new Refusal(403, { error: 'forbidden' });
+    return {
+      replacesId: r.replaces_id,
+      replacesNumber: r.replaces_number ?? '',
+      returnedOn: r.returned_on,
+      locationId: r.location_id,
+      goodsReceiptId: r.goods_receipt_id,
+      supplierId: r.supplier_party_id,
+    };
+  };
+
+  /** Why the posted return `previousId` can't be amended or cancelled as asked (`returnAmendmentProblems`). */
+  const returnAmendmentRefusals = async (
+    c: Client,
+    previousId: string,
+    ask: { kind: 'amend' | 'cancel'; reason: string | null; linesEmpty: boolean },
+  ): Promise<AmendmentRefusal[]> => {
+    const prev = (
+      await c.query<{ cancelled: boolean }>('SELECT cancelled FROM erp.purchase_returns WHERE id = $1', [
+        previousId,
+      ])
+    ).rows[0]!;
+    const next = await successorOf(c, previousId, 'purchase_returns');
+    return returnAmendmentProblems({
+      ...ask,
+      replacedBy: next?.status === 'posted' ? next.number : null,
+      cancelled: prev.cancelled,
+      locked: (await lockedOn(c, 'purchase_return', previousId)) !== null,
+    });
   };
 
   const writeReturn = async (c: Client, tenantId: string, id: string | null, b: ReturnDraft) => {
@@ -1261,9 +1400,10 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       rv = (
         await c.query<{ rv: string }>(
           `UPDATE erp.purchase_returns SET branch_id = $2, supplier_party_id = $3, goods_receipt_id = $4,
-             location_id = $5, business_date = $6, reason_code = $7, note = $8, row_version = row_version + 1
+             location_id = $5, business_date = $6, reason_code = $7, note = $8, row_version = row_version + 1,
+             amend_reason = CASE WHEN replaces_id IS NULL THEN NULL ELSE $9 END
            WHERE id = $1 RETURNING row_version::text AS rv`,
-          [id, ...values],
+          [id, ...values, b.amendReason ?? null],
         )
       ).rows[0]!.rv;
       returnId = id;
@@ -1284,8 +1424,13 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
   scope.get('/purchasing/returns', { preHandler: read }, async (req, reply) =>
     run(req, reply, async (c) => {
       const { rows } = await c.query<Row>(
-        `SELECT r.id, r.number, r.status, p.name AS supplier_name, r.business_date::text AS date, r.total AS amount
+        `SELECT r.id, r.number, r.status, p.name AS supplier_name, r.business_date::text AS date, r.total AS amount,
+           coalesce(n.cancelled, false) AS cancelled
          FROM erp.purchase_returns r LEFT JOIN erp.parties p ON p.id = r.supplier_party_id
+         LEFT JOIN erp.purchase_returns n ON n.replaces_id = r.id AND n.status = 'posted'
+         -- W2-34, as receipts (W2-33): each return once, as it stands now: not a version a posted amendment replaced,
+         -- nor a cancellation (the return it cancelled is listed, marked cancelled).
+         WHERE NOT r.cancelled AND (n.id IS NULL OR n.cancelled)
          ORDER BY r.status = 'draft' DESC, r.business_date DESC, r.number DESC NULLS FIRST LIMIT 200`,
       );
       const out: DocumentRow[] = rows.map((r) => ({
@@ -1296,6 +1441,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         date: r['date'] as string,
         billNo: null,
         amount: num(r['amount']),
+        cancelled: r['cancelled'] === true,
       }));
       return { returns: out };
     }),
@@ -1328,9 +1474,22 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     return run(req, reply, async (c) => {
       await checkVersion(c, 'purchase_returns', id, parsed.data.rowVersion);
-      // Nothing typed on any line is nothing to keep (owner's review of W1-19); posted or stale is said first.
-      if (isEmptyDraft(parsed.data.lines)) throw new Refusal(400, { error: 'empty_draft' });
-      const { rowVersion } = await writeReturn(c, req.auth!.tenantId, id, parsed.data);
+      const b = parsed.data;
+      // A draft amendment (W2-34): only with pur.return.amend; the date, location and receipt stay the return's, and
+      // so does the supplier of a return from a receipt.
+      const amending = await returnAmendmentDraft(req, c, id);
+      if (
+        amending &&
+        (b.returnedOn !== amending.returnedOn ||
+          b.locationId !== amending.locationId ||
+          (b.goodsReceiptId ?? null) !== amending.goodsReceiptId ||
+          (amending.goodsReceiptId !== null && b.supplierId !== amending.supplierId))
+      )
+        throw new Refusal(400, { error: 'amend_keeps_date_and_location' });
+      // Nothing typed on any line is nothing to keep (owner's review of W1-19); posted or stale is said first. An
+      // amendment's lines may all go: that is a cancellation, said at Post.
+      if (!amending && isEmptyDraft(b.lines)) throw new Refusal(400, { error: 'empty_draft' });
+      const { rowVersion } = await writeReturn(c, req.auth!.tenantId, id, b);
       return { rowVersion };
     });
   });
@@ -1343,6 +1502,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       ).rows[0];
       if (!r) throw new Refusal(404, { error: 'not_found' });
       if (r.status === 'posted') throw new Refusal(409, { error: 'posted' });
+      await returnAmendmentDraft(req, c, id);
       await c.query('DELETE FROM erp.purchase_return_lines WHERE return_id = $1', [id]);
       await c.query('DELETE FROM erp.purchase_returns WHERE id = $1', [id]);
       return { deleted: true };
@@ -1357,16 +1517,112 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       await checkVersion(c, 'purchase_returns', id, parsed.data.rowVersion);
       // Returns of the same receipt line post one at a time, so two can't both take what is left.
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`purchase_return:${req.auth!.tenantId}`]);
+      const amending = await returnAmendmentDraft(req, c, id);
       const v = (await returnView(c, id))!;
+      // An amendment's own refusals come first (W2-34): replaced, locked, the reason, a cancellation in disguise.
+      if (amending) {
+        const problems = await returnAmendmentRefusals(c, amending.replacesId, {
+          kind: 'amend',
+          reason: v.purchaseReturn.amendReason,
+          linesEmpty: v.lines.length === 0,
+        });
+        if (problems.length > 0) throw refusalOf(problems);
+      }
       if (v.check.problems.length > 0)
         throw new Refusal(400, { error: 'invalid', problems: v.check.problems });
-      const number = await nextNumber(c, req.auth!.tenantId, 'PR');
+      const number = amending
+        ? versionNumber(amending.replacesNumber, v.purchaseReturn.version)
+        : await nextNumber(c, req.auth!.tenantId, 'PR');
       await c.query(
         `UPDATE erp.purchase_returns SET status = 'posted', posted_at = $2, number = $3, total = $4,
            row_version = row_version + 1 WHERE id = $1`,
         [id, now(), number, v.check.total],
       );
-      await post(req, c, 'purchase_return', id);
+      await post(req, c, amending ? 'return_amendment' : 'purchase_return', id);
+      return { number };
+    });
+  });
+
+  // ---- Amend and cancel a posted return (W2-34, D-144; owner answers 1–4) ----
+
+  /**
+   * Amend: a draft copy of the current version, or the one already open. A return from a receipt amended since links
+   * to the receipt's current version: each line to that version's first line of the same item (W2-31's limits).
+   */
+  scope.post('/purchasing/returns/:id/amend', { preHandler: amendReturn }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    return run(req, reply, async (c) => {
+      const h = await currentVersion(c, id, 'purchase_returns');
+      const open = await successorOf(c, id, 'purchase_returns');
+      if (open) return { id: open.id, rowVersion: open.rv };
+      const from = (
+        await c.query<{ goods_receipt_id: string | null }>(
+          'SELECT goods_receipt_id FROM erp.purchase_returns WHERE id = $1',
+          [h.id],
+        )
+      ).rows[0]!.goods_receipt_id;
+      let receipt = from;
+      if (from !== null) {
+        const versions = await chainOf(c, from);
+        receipt =
+          (
+            await c.query<{ id: string }>(
+              `SELECT g.id FROM erp.goods_receipts g WHERE g.id = ANY($1::uuid[]) AND g.status = 'posted'
+                 AND NOT EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted')`,
+              [versions],
+            )
+          ).rows[0]?.id ?? from;
+      }
+      const { rows } = await c.query<{ id: string; rv: string }>(
+        `INSERT INTO erp.purchase_returns (tenant_id, branch_id, supplier_party_id, goods_receipt_id, location_id,
+           business_date, reason_code, note, replaces_id, version)
+         SELECT tenant_id, branch_id, supplier_party_id, $2, location_id, business_date, reason_code, note, id,
+           version + 1
+         FROM erp.purchase_returns WHERE id = $1 RETURNING id, row_version::text AS rv`,
+        [h.id, receipt],
+      );
+      const copy = rows[0]!;
+      await c.query(
+        `INSERT INTO erp.purchase_return_lines (tenant_id, return_id, line_no, item_id, receipt_line_id, qty, unit_cost)
+         SELECT x.tenant_id, $2, x.line_no, x.item_id,
+           CASE WHEN $3::uuid IS NULL OR l.receipt_id = $3 THEN x.receipt_line_id
+             ELSE (SELECT k.id FROM erp.goods_receipt_lines k WHERE k.receipt_id = $3 AND k.item_id = x.item_id
+                   ORDER BY k.line_no LIMIT 1) END,
+           x.qty, x.unit_cost
+         FROM erp.purchase_return_lines x LEFT JOIN erp.goods_receipt_lines l ON l.id = x.receipt_line_id
+         WHERE x.return_id = $1 ORDER BY x.line_no`,
+        [h.id, copy.id, receipt],
+      );
+      return new Created({ id: copy.id, rowVersion: copy.rv });
+    });
+  });
+
+  /** Cancel: a version with no lines, posted at once with a reason; the pieces come back and the debit note is reversed. */
+  scope.post('/purchasing/returns/:id/cancel', { preHandler: amendReturn }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = CancelReturnRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    return run(req, reply, async (c) => {
+      const h = await currentVersion(c, id, 'purchase_returns');
+      const open = await successorOf(c, id, 'purchase_returns');
+      if (open) throw new Refusal(409, { error: 'draft_open', id: open.id });
+      const problems = await returnAmendmentRefusals(c, id, {
+        kind: 'cancel',
+        reason: parsed.data.reason,
+        linesEmpty: true,
+      });
+      if (problems.length > 0) throw refusalOf(problems);
+      const number = versionNumber(h.number, h.version + 1);
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO erp.purchase_returns (tenant_id, branch_id, supplier_party_id, goods_receipt_id, location_id,
+           business_date, reason_code, note, total, status, posted_at, number, replaces_id, version, cancelled,
+           amend_reason)
+         SELECT tenant_id, branch_id, supplier_party_id, goods_receipt_id, location_id, business_date, reason_code,
+           note, 0, 'posted', $2, $3, id, version + 1, true, $4
+         FROM erp.purchase_returns WHERE id = $1 RETURNING id`,
+        [id, now(), number, parsed.data.reason.trim()],
+      );
+      await post(req, c, 'return_amendment', rows[0]!.id);
       return { number };
     });
   });

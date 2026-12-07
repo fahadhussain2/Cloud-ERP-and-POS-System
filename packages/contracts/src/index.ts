@@ -268,6 +268,7 @@ export {
   CreateSupplierRequest,
   PostRequest,
   CancelReceiptRequest,
+  CancelReturnRequest,
   ReceiptDraft,
   ReturnDraft,
   SaveReceiptRequest,

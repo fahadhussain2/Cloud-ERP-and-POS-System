@@ -712,7 +712,8 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
          LEFT JOIN erp.sales_documents sd ON m.source_type = 'sale' AND sd.id = m.source_id
          LEFT JOIN erp.goods_receipts g
            ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
-         LEFT JOIN erp.purchase_returns pr ON m.source_type = 'purchase_return' AND pr.id = m.source_id
+         LEFT JOIN erp.purchase_returns pr
+           ON m.source_type IN ('purchase_return', 'return_amendment') AND pr.id = m.source_id
          LEFT JOIN erp.stock_transfers t ON m.source_type = 'stock_transfer' AND t.id = m.source_id
          LEFT JOIN erp.stock_transfers tr ON m.source_type = 'stock_transfer_receipt' AND tr.receipt_id = m.source_id
          LEFT JOIN erp.stock_adjustments a ON m.source_type = 'stock_adjustment' AND a.id = m.source_id
