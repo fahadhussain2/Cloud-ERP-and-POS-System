@@ -731,7 +731,7 @@
       }
     },
     {
-      "name": "a cancellation: every piece out at its own cost, the bill reversed; the item's earlier last purchase comes back",
+      "name": "a cancellation: every piece out, the item at exactly 0 (the paisa over to cost of goods sold), the bill reversed; the item's earlier last purchase comes back",
       "input": {
         "amendment": {
           "previous": {
@@ -802,7 +802,13 @@
                 "accountId": "1300",
                 "partyId": null,
                 "debit": 0,
-                "credit": 100000
+                "credit": 99999
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 1
               },
               {
                 "accountId": "2100",
@@ -819,7 +825,7 @@
               "locationId": "loc-shop",
               "qtyDelta": -3000,
               "unitCost": 33333,
-              "valueDelta": -100000,
+              "valueDelta": -99999,
               "avgCostAfter": 33333
             }
           ],
@@ -849,6 +855,141 @@
             {
               "itemId": "item-a",
               "lastCost": 30000,
+              "lastSupplierId": "sup-0",
+              "lastReceiptAt": "2026-10-01T10:00:00.000Z",
+              "when": {
+                "was": "2026-11-06T09:30:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a cancellation after some of the item was sold at the average it raised: the item ends at 0, and the sold pieces' extra cost comes off cost of goods sold",
+      "input": {
+        "amendment": {
+          "previous": {
+            "id": "gr-14",
+            "number": "GR000014",
+            "branchId": "br-main",
+            "businessDate": "2026-11-06",
+            "supplierId": "sup-1",
+            "dueDate": "2026-12-05",
+            "total": 200000,
+            "receivedAt": "2026-11-06T09:30:00.000Z",
+            "paidFrom": null,
+            "lines": [
+              {
+                "id": "l1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 10000,
+                "value": 200000
+              }
+            ]
+          },
+          "current": {
+            "id": "gr-14-1",
+            "number": "GR000014-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-06",
+            "supplierId": "sup-1",
+            "dueDate": "2026-12-05",
+            "total": 0,
+            "receivedAt": "2026-11-06T09:30:00.000Z",
+            "paidFrom": null,
+            "lines": []
+          },
+          "firstReceivedAt": "2026-11-06T09:30:00.000Z",
+          "earlier": [
+            {
+              "itemId": "item-a",
+              "lastCost": 10000,
+              "lastSupplierId": "sup-0",
+              "lastReceiptAt": "2026-10-01T10:00:00.000Z"
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 15000,
+              "onHand": 10000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 10000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-06",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "GR000014-1 GR000014",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 150000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 50000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 200000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "l1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": -10000,
+              "unitCost": 15000,
+              "valueDelta": -150000,
+              "avgCostAfter": 15000
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -200000,
+              "dueDate": "2026-12-05"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-a": {
+                "avgCost": 15000,
+                "onHand": 0
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-a": 0
+              }
+            }
+          },
+          "lastPurchases": [
+            {
+              "itemId": "item-a",
+              "lastCost": 10000,
               "lastSupplierId": "sup-0",
               "lastReceiptAt": "2026-10-01T10:00:00.000Z",
               "when": {

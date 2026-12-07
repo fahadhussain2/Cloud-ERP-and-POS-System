@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #282 |
 | **Module** | purchasing (goods receipts), `packages/posting` (a new posting), `packages/domain` (the amendment's checks), `packages/db` (migration 0029), the purchasing API, the reports that read receipts, the back office's receipt screens. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Owner's answers given in chat (2026-12-06, below); accepted when the owner merges this plan |
+| **Status** | Accepted (plan merged 2026-12-06, #283); built (see *As built*) |
 | **Refs** | PUR-02, PUR-03; posting rules §1.5, §4.4, §5.1, §5.2; D-017 (average cost), D-057 (bill discount capitalized), D-105 (a posted mistake is corrected, never edited), D-108 (reversal), D-124 (stock sold before it arrived), W2-17 (*Reverse receipt* left for later), W2-18 (a supplier's bill is posted once); CLAUDE.md rules 1, 3, 4, 5; D-143 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 2½–3 days |
@@ -160,3 +160,21 @@ Reports built from the ledgers (stock movements, journal, party entries) are rig
 - Amending a purchase return (a return is corrected by another return or a receipt).
 - Changing a receipt's date or location in an amendment (Cancel and enter again; a transfer for the location).
 - Printing labels only for the lines an amendment added.
+
+## As built
+
+- **Migration 0029:** `goods_receipts` gains `replaces_id` (unique per tenant: one version replaces another once), `version`, `cancelled` and `amend_reason`, with checks (an original is version 0; a cancellation is posted with a total of 0; a posted amendment has a reason). `postings.source_type` takes `receipt_amendment`. `pur.receipt.amend` is added to the roles made from the manager template; the owner has every permission.
+- **`packages/domain`:** `receiptVersionChanges` (kept, removed, added and the cost change per item; old value − removed + cost change + added = new value, exactly) and `amendmentProblems` (in order: replaced, cancelled, date locked, reason required, use Cancel, has returns; then per item below returned and not on hand). Both are golden-tested (`receipt-version-changes.json`, `amendment-problems.json`).
+- **`packages/posting`:** `postReceiptAmendment` (posting rules §5.1a), golden-tested with ten hand-worked cases (`post-receipt-amendment.json`), with property tests (balanced; the stock equals that of a receipt posted right the first time; the same version moves nothing). The rebuild replays it; `checkRebuild` finds no difference after an amendment, a second amendment and a cancellation.
+- **API:** `POST /purchasing/receipts/:id/amend` (the draft copy, or the one already open), `POST /purchasing/receipts/:id/cancel` (`{ reason }`, posted at once, answering its number). A draft amendment is saved and posted through the usual `PUT` and `/post`; it keeps its date, location and no payment (`amend_keeps_date_and_location`). The receipt's view gives the version, *replaces*, *replaced by*, an open amendment and the changes; the list gives *replaced by* and *cancelled*. A replaced version has nothing left to return; the current one counts what was returned against every version. A replaced or cancelled receipt no longer holds its supplier's bill number.
+- **Reports:** the purchase register lists every version with its state (current, replaced, cancellation, also in the CSV) and counts only the current ones, so its totals equal *Stock and purchases* (integration test). Stock reports count an amendment as purchases; the stock card, the stock ledger and the supplier ledger link it to the receipt.
+- **Screens (back office only):** *Amend* and *Cancel receipt* on a posted, current receipt for the owner and managers; *Open the amendment* when one is open; a note on a replaced version (*Replaced by* / *Cancelled by*, with the reason) and on an amendment (*Amends*); on a draft amendment the heading *Amending GR…*, a required reason, the date, location and payment locked, and *What changes* (as last saved); the cancel dialog with the reason; the list and the register mark the versions no longer counted. No change to `apps/pos` or `packages/ui`.
+
+**Differences from the plan, and what was corrected on the way:**
+
+1. **A removal that leaves none of an item** is as planned: the item ends worth exactly 0 (its shortfall at the average when the item's stock is below 0, D-124), the average stays, and the difference from the pieces' own value goes to cost of goods sold. That difference is more than paisa when some of the item was sold at an average this receipt had raised: 10 at Rs 100 and this receipt's 10 at Rs 200 make Rs 150; 10 sold; cancelling takes Rs 1,500 out of Inventory and Rs 500 off cost of goods sold. The first golden file had the pieces go out at their own value (which would have left −Rs 500 on no stock); it was corrected, with a new case for this example, before the PR.
+2. **The clamp** (a cost lowered by more than the stock is worth) puts the rest into purchase price variance, as planned, but raises no exception of its own: the difference is in the entry, and the receipt shows both versions.
+3. **Both refusals for one item:** an amendment may be refused for an item both because it goes below what was returned and because the location no longer holds the pieces; both are listed, so the owner sees everything to fix at once.
+4. **The payment stays on the original:** an amendment's `paid_from` is always empty; the bank payment made with the first version is never moved, so lowering the bill leaves an advance on the supplier's account.
+5. **An item removed with no earlier receipt** keeps its last cost and supplier (there is nothing to go back to).
+6. Two integration expectations, written before the code, were incomplete: cancelling (and amending down) after a stock count and a return also finds items the location no longer holds. The tests were corrected to the full list, which the golden cases already gave.

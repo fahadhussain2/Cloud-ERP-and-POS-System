@@ -154,18 +154,26 @@ export async function writePosting(
         costs.map(([, k]) => k.onHand),
       ],
     );
-  // An opening's last purchases (migration doc §5): rows its stock lines just wrote.
+  // The last purchases an opening or a receipt sets (migration doc §5), on rows its stock lines just wrote. An
+  // amendment's only when no later receipt has the item (`not_later`), or, for an item it takes away, only when the
+  // item's last purchase was this receipt (`was`, W2-31).
   const last = posting.lastPurchases ?? [];
   if (last.length > 0)
     await c.query(
       `UPDATE erp.item_costs k SET last_cost = p.cost, last_supplier_id = p.supplier_id, last_receipt_at = p.at
-       FROM unnest($1::uuid[], $2::bigint[], $3::uuid[], $4::timestamptz[]) AS p (item_id, cost, supplier_id, at)
-       WHERE k.item_id = p.item_id`,
+       FROM unnest($1::uuid[], $2::bigint[], $3::uuid[], $4::timestamptz[], $5::text[], $6::timestamptz[])
+         AS p (item_id, cost, supplier_id, at, mode, was)
+       WHERE k.item_id = p.item_id
+         AND (p.mode = 'always'
+           OR (p.mode = 'not_later' AND (k.last_receipt_at IS NULL OR k.last_receipt_at <= p.at))
+           OR (p.mode = 'was' AND k.last_receipt_at = p.was))`,
       [
         last.map((p) => p.itemId),
         last.map((p) => p.lastCost),
         last.map((p) => p.lastSupplierId),
         last.map((p) => p.lastReceiptAt),
+        last.map((p) => (p.when === undefined ? 'always' : typeof p.when === 'string' ? p.when : 'was')),
+        last.map((p) => (typeof p.when === 'object' ? p.when.was : null)),
       ],
     );
   await writeFloors(c, tenantId, posting.state.costs, postedAt);

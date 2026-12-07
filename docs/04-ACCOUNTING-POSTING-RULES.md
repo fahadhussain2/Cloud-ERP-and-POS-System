@@ -150,6 +150,24 @@ is posted in the same entry: above 0 `Dr COGS / Cr INVENTORY`, below 0 the rever
 
 **As built (W1-16, D-105):** `postGoodsReceipt` posts each line's exact net value (the bill discount already in it) and computes the average from that value; paid by bank adds `Dr AP_CONTROL / Cr <bank>` in the same entry. A cash purchase is paid at the desk (§4.5).
 
+### 5.1a Amended or cancelled goods receipt (D-143, W2-31)
+
+A posted receipt never changes (rule 3). A new version replaces it (`GR000014-1`, `-2`…; a cancellation is a version with no lines), and its posting (`source_type = receipt_amendment`) takes only the difference from the version it replaces, item by item at the receipt's location (`receiptVersionChanges` in `packages/domain`). It is dated the receipt's business date; the average moves in posting order (D-017).
+
+| For an item | Stock movement | Entry |
+|---|---|---|
+| Same pieces, same value | none | none |
+| **Pieces taken away** | out at the **old line's own value** (not the average). Pieces left (*H* > 0) and value left ≥ 0: `avg = (value − own) ÷ H`. Value left would be below 0: out at the average instead, the difference to `PURCHASE_PRICE_VARIANCE`. None left (*H* ≤ 0): the item ends worth *H* × avg (0 when none, D-124 below), the average stays, and the own value's difference from what goes out is `COGS` (pieces sold earlier at an average this receipt had raised or lowered, and any paisa). | `Cr INVENTORY` (and `Dr/Cr COGS` or `PURCHASE_PRICE_VARIANCE` as said) |
+| **A new cost for the kept pieces** (*k* pieces, change *c*) | on hand *H*: the share `c × H ÷ k` (all of it when *H* ≥ *k*, none when *H* ≤ 0) is a value-only movement (qty 0) and moves the average; the item's value never goes below 0, the rest to `PURCHASE_PRICE_VARIANCE` | `Dr/Cr INVENTORY` (on-hand share), `Dr/Cr COGS` (the share for pieces already sold; past sales never change) |
+| **Pieces added** | in at the new line's value, as §5.1, settling a shortfall first (D-124) | `Dr INVENTORY` (and the D-124 correction to `COGS`) |
+| The bill | — | `Dr AP_CONTROL (old supplier)` old total, on its due date; `Cr AP_CONTROL (new supplier)` new total, on its new due date |
+
+- One entry, balanced: new total − old total = Δ INVENTORY + Δ COGS + Δ PURCHASE_PRICE_VARIANCE. Lines that didn't change post nothing.
+- A payment made with the receipt (`Dr AP_CONTROL / Cr <bank>`) is never touched; lowering the bill leaves an advance.
+- **Last cost and supplier** follow the current version (owner answer 4): each item of the new version takes its cost, unless a later receipt already set it; an item taken away gets back its earlier receipt's purchase, if it still shows this one.
+- The API refuses an amendment or cancellation that takes away more pieces than the location holds, or fewer than were returned (owner answer 1); the posting itself never refuses for a business reason.
+- A rebuild replays it from the two versions and gets the same rows.
+
 ### 5.2 Purchase return (debit note)
 `Dr AP_CONTROL (party)`: return value at the return line's unit_cost (normally the original purchase cost).
 `Cr INVENTORY`: qty × current avg cost.

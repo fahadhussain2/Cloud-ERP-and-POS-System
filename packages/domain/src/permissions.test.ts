@@ -120,6 +120,13 @@ describe('role templates', () => {
     expect(terms).toEqual(['owner']);
   });
 
+  it('let only the owner and a manager amend or cancel a posted receipt (W2-31, owner answer 2)', () => {
+    const amend = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
+      can([grant(k)], 'pur.receipt.amend', 'b1'),
+    );
+    expect(amend).toEqual(['owner', 'manager']);
+  });
+
   it('expand * to the whole catalog for display', () => {
     expect(expandPermissions([grant('owner')], 'b1')).toEqual([...PERMISSIONS]);
     expect(expandPermissions([grant('salesman', 'b2')], 'b1')).toEqual([]);

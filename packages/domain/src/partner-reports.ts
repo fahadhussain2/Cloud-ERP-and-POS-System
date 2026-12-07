@@ -319,6 +319,7 @@ const SOURCE_CLASSES: Record<string, CashFlowClass> = {
   sale: 'sales',
   sales_void: 'sales',
   goods_receipt: 'suppliers',
+  receipt_amendment: 'suppliers',
   purchase_return: 'suppliers',
 };
 

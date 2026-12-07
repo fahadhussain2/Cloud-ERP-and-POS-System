@@ -919,7 +919,8 @@ export function registerInventory(scope: FastifyInstance, { pool, now, requireAu
            coalesce(s.number, g.number, pr.number, t.number, tr.number, a.number, v.number, o.label) AS number
          FROM m
          LEFT JOIN erp.sales_documents s ON m.source_type = 'sale' AND s.id = m.source_id
-         LEFT JOIN erp.goods_receipts g ON m.source_type = 'goods_receipt' AND g.id = m.source_id
+         LEFT JOIN erp.goods_receipts g
+           ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
          LEFT JOIN erp.purchase_returns pr ON m.source_type = 'purchase_return' AND pr.id = m.source_id
          LEFT JOIN erp.stock_transfers t ON m.source_type = 'stock_transfer' AND t.id = m.source_id
          LEFT JOIN erp.stock_transfers tr ON m.source_type = 'stock_transfer_receipt' AND tr.receipt_id = m.source_id

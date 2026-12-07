@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { CircleAlert, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -25,9 +25,11 @@ import {
   buttonClass,
   ConfirmDialog,
   DateInput,
+  FormDialog,
   IconButton,
   ListPicker,
   notify,
+  REQUIRED,
   Select,
   TextInput,
   useOneAtATime,
@@ -63,6 +65,8 @@ import {
 // over Rs 1 crore (owner answer 1); a box that can't be read is never 0 and can't be saved; Save draft marks nothing
 // red but says what is left (owner answer 2); one save at a time; short words under a line's boxes. W2-18: a
 // supplier's bill is posted once: the bill number says which receipt already has it, or that another draft does.
+// W2-31 (D-143): a posted receipt is amended (a draft copy, posted as GR…-1 with a reason; the books take only the
+// difference) or cancelled; a replaced version says which one replaced it and takes no action.
 
 export function ReceiptsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
@@ -144,6 +148,19 @@ export function DocumentList({
                   {d.status === 'draft' && (
                     <span className="ms-2 inline-block">
                       <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
+                    </span>
+                  )}
+                  {/* W2-31: a version no longer current, and a cancellation. */}
+                  {d.replacedBy && (
+                    <span className="ms-2 inline-block">
+                      <StatusChip tone="neutral">
+                        {t('purchasing.amend.listReplaced', { number: d.replacedBy })}
+                      </StatusChip>
+                    </span>
+                  )}
+                  {d.cancelled && (
+                    <span className="ms-2 inline-block">
+                      <StatusChip tone="bad">{t('purchasing.amend.listCancelled')}</StatusChip>
                     </span>
                   )}
                 </TableCell>
@@ -252,7 +269,13 @@ function ReceiptForm({
   const limitText = formatMoney(limit, m);
   const r = view?.receipt;
   const posted = r?.status === 'posted';
-  const can = lookups.can.receive && !posted;
+  // A draft amendment of a posted receipt (W2-31): only with pur.receipt.amend; its date, location and payment stay.
+  const amending = !posted && r?.replaces != null;
+  const can = !posted && (amending ? lookups.can.amend : lookups.can.receive);
+  // Posted and still current: it may be amended or cancelled.
+  const current = posted && r !== undefined && r.replacedBy === null && !r.cancelled;
+  const [reason, setReason] = useState(r?.amendReason ?? '');
+  const reasonMissing = amending && reason.trim() === '';
   const shop = lookups.locations.find((l) => l.code === 'SHOP')?.id ?? lookups.locations[0]?.id ?? '';
   const [h, setH] = useState({
     supplierId: r?.supplierId ?? '',
@@ -383,7 +406,7 @@ function ReceiptForm({
         });
   const show = (minor: number | null) => (minor === null ? '—' : formatMoney(minor, m));
   const exists = (k: string) => t(k) !== k;
-  const toFix = check.problems.length + (locked === null ? 0 : 1);
+  const toFix = check.problems.length + (locked === null ? 0 : 1) + (reasonMissing ? 1 : 0);
 
   // A box whose text isn't a number (W2-17): its problem says so, and Save draft can't keep it.
   const unreadable = (text: string, value: number | null | undefined) =>
@@ -494,6 +517,7 @@ function ReceiptForm({
     billDiscount: moneyValue(h.billDiscount, m.minorUnits) ?? 0,
     billTotal: typeof billTotal === 'number' ? billTotal : null,
     notes: h.notes,
+    ...(amending ? { amendReason: reason } : {}),
     lines: parsed.map((p) => ({
       itemId: p.itemId,
       qty: Number.isFinite(p.qty) ? p.qty : 0,
@@ -501,6 +525,13 @@ function ReceiptForm({
       lineDiscount: Number.isFinite(p.lineDiscount) ? p.lineDiscount : 0,
     })),
   });
+
+  // An amendment's refusal names its item by code (W2-31): from the lines, or from the changes for an item taken away.
+  const codeOf = (itemId: string) =>
+    view?.lines.find((l) => l.itemId === itemId)?.code ??
+    view?.changes?.find((c) => c.itemId === itemId)?.code ??
+    '';
+  const refusal = (b: unknown) => purchasingRefusal(t, exists, b, m, codeOf);
 
   /** Saves the draft; returns its id and row version, or null after showing why not. */
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
@@ -516,8 +547,9 @@ function ReceiptForm({
       notify.problem(t('purchasing.cantSave'));
       return null;
     }
-    // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too.
-    if (isEmptyDraft(body().lines)) {
+    // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too. An amendment may
+    // take every line away: Post then says to cancel instead (W2-31).
+    if (!amending && isEmptyDraft(body().lines)) {
       notify.problem(t('purchasing.errors.empty_draft'));
       return null;
     }
@@ -533,12 +565,12 @@ function ReceiptForm({
         rowVersion: (res.body as { rowVersion: string }).rowVersion,
       };
     if (res.status === 201) return res.body as { id: string; rowVersion: string };
-    notify.problem(purchasingRefusal(t, exists, res.body, m));
+    notify.problem(refusal(res.body));
     return null;
   };
   // One save at a time (W2-17): each action says whether its form is about to be replaced (true), so the buttons stay
   // busy until the new version is on the screen.
-  const act = useOneAtATime<'save' | 'post' | 'delete'>();
+  const act = useOneAtATime<'save' | 'post' | 'delete' | 'amend' | 'cancel'>();
   // A draft may be incomplete: Save draft keeps it, marks nothing, and says what is left before posting (W2-17, owner
   // answer 2).
   const saveDraft = async () => {
@@ -568,7 +600,7 @@ function ReceiptForm({
       return true;
     }
     // The draft was saved before Post was refused: open it again, as saved, with the refusal.
-    const text = purchasingRefusal(t, exists, res.body, m);
+    const text = refusal(res.body);
     // A new draft opens at its own address and shows it there; a toast outlives this form's reload.
     if (!r) navigate(href.receipt(s.id), text);
     else {
@@ -587,7 +619,41 @@ function ReceiptForm({
       navigate(href.receipts);
       return true;
     }
-    notify.problem(purchasingRefusal(t, exists, res.body, m));
+    notify.problem(refusal(res.body));
+    return false;
+  };
+
+  // Amend (W2-31): a draft copy of this version, or the one already open, at its own address.
+  const amendIt = async () => {
+    if (!r) return false;
+    const res = await api('POST', `/api/purchasing/receipts/${encodeURIComponent(r.id)}/amend`);
+    if (res.status === 200 || res.status === 201) {
+      navigate(href.receipt((res.body as { id: string }).id));
+      return true;
+    }
+    notify.problem(refusal(res.body));
+    return false;
+  };
+  // Cancel (W2-31): asks first, with the reason (owner answer 3); posted at once.
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelTried, setCancelTried] = useState(false);
+  const cancelReasonProblem =
+    cancelTried && cancelReason.trim() === '' ? t('purchasing.amend.problems.reason_required') : undefined;
+  const cancelIt = async () => {
+    if (!r) return false;
+    setCancelTried(true);
+    if (cancelReason.trim() === '') return false;
+    const res = await api('POST', `/api/purchasing/receipts/${encodeURIComponent(r.id)}/cancel`, {
+      reason: cancelReason,
+    });
+    if (res.status === 200) {
+      notify.done(t('purchasing.amend.cancelledAs', { number: (res.body as { number: string }).number }));
+      setCancelling(false);
+      await onSaved();
+      return true;
+    }
+    notify.problem(refusal(res.body));
     return false;
   };
 
@@ -607,7 +673,9 @@ function ReceiptForm({
         title={
           r?.number ?? (
             <>
-              {t('purchasing.receipts.new')}
+              {amending && r?.replaces
+                ? t('purchasing.amend.amending', { number: r.replaces.number })
+                : t('purchasing.receipts.new')}
               {r && (
                 <span className="ms-2.5 inline-block align-middle text-base">
                   <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
@@ -622,13 +690,14 @@ function ReceiptForm({
               <StatusChip tone="ok">{t('purchasing.posted')}</StatusChip>
               {t('purchasing.receipts.due', { date: r?.dueDate ?? '' })}
             </span>
+          ) : amending ? (
+            t('purchasing.amend.editHelp')
           ) : (
             t('purchasing.receipts.editHelp')
           )
         }
         actions={
-          posted &&
-          r && (
+          current && (
             <span className="flex flex-wrap gap-2">
               {/* W1-17: the received pieces' labels (CAT-08), by the receipt's number, which the labels page shows
                   in its field (W2-16 point 8); a posted receipt has one. */}
@@ -640,10 +709,108 @@ function ReceiptForm({
                 <Undo2 aria-hidden="true" className="size-4" />
                 {t('purchasing.returns.fromReceipt')}
               </a>
+              {/* W2-31 (D-143): owner and manager (pur.receipt.amend, owner answer 2). */}
+              {lookups.can.amend &&
+                (r.openAmendment ? (
+                  <a href={href.receipt(r.openAmendment.id)} className={buttonClass('outline')}>
+                    <FilePenLine aria-hidden="true" className="size-4" />
+                    {t('purchasing.amend.openDraft')}
+                  </a>
+                ) : (
+                  <Button
+                    variant="outline"
+                    icon={FilePenLine}
+                    busy={act.busy === 'amend'}
+                    disabled={act.busy !== null}
+                    onClick={() => void act.run('amend', amendIt)()}
+                  >
+                    {t('purchasing.amend.amend')}
+                  </Button>
+                ))}
+              {lookups.can.amend && (
+                <Button
+                  variant="outline"
+                  icon={Ban}
+                  className="text-bad hover:bg-bad-soft hover:text-bad"
+                  disabled={act.busy !== null}
+                  onClick={() => {
+                    setCancelReason('');
+                    setCancelTried(false);
+                    setCancelling(true);
+                  }}
+                >
+                  {t('purchasing.amend.cancel')}
+                </Button>
+              )}
             </span>
           )
         }
       />
+
+      {/* W2-31: which version this is, and why. A replaced version takes no action: the link opens the current one. */}
+      {r && (r.replacedBy || r.replaces) && (
+        <Panel
+          role="note"
+          className={`flex flex-col gap-1 px-3.5 py-3 text-sm ${r.replacedBy ? 'border-warn bg-warn-soft' : ''}`}
+        >
+          {r.replacedBy && (
+            <p className="m-0 font-semibold">
+              <VersionLink
+                text={t(
+                  r.replacedBy.cancelled ? 'purchasing.amend.cancelledBy' : 'purchasing.amend.replacedBy',
+                  { number: '\u2063' },
+                )}
+                id={r.replacedBy.id}
+                number={r.replacedBy.number}
+              />
+              {r.replacedBy.reason && ' '}
+              {r.replacedBy.reason && (
+                <span className="font-normal">
+                  {t('purchasing.amend.reasonIs', { reason: r.replacedBy.reason })}
+                </span>
+              )}
+            </p>
+          )}
+          {r.replaces && (
+            <p className="m-0">
+              <VersionLink
+                text={t(r.cancelled ? 'purchasing.amend.cancels' : 'purchasing.amend.replaces', {
+                  number: '\u2063',
+                })}
+                id={r.replaces.id}
+                number={r.replaces.number}
+              />
+              {posted && r.amendReason && ` ${t('purchasing.amend.reasonIs', { reason: r.amendReason })}`}
+            </p>
+          )}
+        </Panel>
+      )}
+
+      {/* A draft amendment (W2-31): why, required to post (owner answer 3), and what changes, as last saved. */}
+      {amending && (
+        <Panel role="region" aria-labelledby={`${lineId}-why`}>
+          <h2 id={`${lineId}-why`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
+            {t('purchasing.amend.why')}
+          </h2>
+          <div className="grid grid-cols-1 gap-3.5 p-3.5 md:grid-cols-2">
+            <TextInput
+              label={<span className={REQUIRED}>{t('purchasing.amend.reason')}</span>}
+              hint={t('purchasing.amend.reasonHint')}
+              disabled={!can}
+              maxLength={500}
+              value={reason}
+              error={
+                reasonMissing && problems.shown('reason')
+                  ? t('purchasing.amend.problems.reason_required')
+                  : undefined
+              }
+              onBlur={problems.touch('reason')}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <ChangesList view={view} money={m} />
+          </div>
+        </Panel>
+      )}
 
       {/* The head of the bill, in the order it is printed (W2-16). */}
       <Panel role="region" aria-labelledby={`${lineId}-bill`}>
@@ -696,12 +863,13 @@ function ReceiptForm({
             id={receivedOnId}
             error={locked}
             max={lookups.today}
+            disabled={amending}
             value={h.receivedOn}
             onChange={(v) => set('receivedOn', v)}
           />
           <Select
             label={t('purchasing.fields.location')}
-            disabled={!can}
+            disabled={!can || amending}
             value={h.locationId}
             error={headProblem('location')}
             onValueChange={(v) => set('locationId', v)}
@@ -714,10 +882,10 @@ function ReceiptForm({
           <Select
             label={t('purchasing.fields.paid')}
             wrapperClassName="md:col-span-2"
-            disabled={!can}
+            disabled={!can || amending}
             value={h.paidFrom || ON_ACCOUNT}
             onValueChange={(v) => set('paidFrom', v === ON_ACCOUNT ? '' : v)}
-            note={t('purchasing.receipts.cashNote')}
+            note={amending ? t('purchasing.amend.keeps') : t('purchasing.receipts.cashNote')}
             options={[
               { value: ON_ACCOUNT, label: t('purchasing.receipts.onAccount') },
               ...lookups.bankAccounts.map((b) => ({
@@ -841,13 +1009,15 @@ function ReceiptForm({
                   {show(totals?.lines[rowOf(i)]?.value ?? null)}
                 </TableCell>
                 <TableCell className="align-top">
-                  {can && lines.length > 1 && (
+                  {can && (lines.length > 1 || (amending && !blank(l))) && (
                     <IconButton
                       icon={Trash2}
                       tone="bad"
                       className="mt-0.5"
                       label={t('purchasing.line.removeOf', { row: i + 1 })}
-                      onClick={() => setLines(lines.filter((_, k) => k !== i))}
+                      onClick={() =>
+                        setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : [blankLine()])
+                      }
                     />
                   )}
                 </TableCell>
@@ -1002,6 +1172,84 @@ function ReceiptForm({
       >
         {t('purchasing.deleteText', { count: Math.max(used.length, 1) })}
       </ConfirmDialog>
+      {r && posted && (
+        <FormDialog
+          open={cancelling}
+          onOpenChange={setCancelling}
+          size="sm"
+          title={t('purchasing.amend.cancelTitle', { number: r.number ?? '' })}
+          actionLabel={t('purchasing.amend.cancel')}
+          actionIcon={Ban}
+          cancelLabel={t('purchasing.cancel')}
+          tone="danger"
+          busy={act.busy === 'cancel'}
+          errors={{ reason: cancelReasonProblem }}
+          onSubmit={() => void act.run('cancel', cancelIt)()}
+        >
+          <p className="m-0 text-sm text-muted-foreground">
+            {t('purchasing.amend.cancelText', {
+              supplier: r.supplierName ?? '',
+              total: show(r.total),
+            })}
+          </p>
+          <TextInput
+            label={<span className={REQUIRED}>{t('purchasing.amend.reason')}</span>}
+            maxLength={500}
+            value={cancelReason}
+            error={cancelReasonProblem}
+            onChange={(e) => setCancelReason(e.target.value)}
+          />
+        </FormDialog>
+      )}
+    </div>
+  );
+}
+
+/** A sentence with a receipt's number in it as a link (W2-31): `text` has U+2063 where the number goes. */
+function VersionLink({ text, id, number }: { text: string; id: string; number: string }) {
+  const [before = '', after = ''] = text.split('⁣');
+  return (
+    <>
+      {before}
+      <a href={href.receipt(id)} className="font-mono underline underline-offset-4">
+        {number}
+      </a>
+      {after}
+    </>
+  );
+}
+
+/**
+ * What a draft amendment changes, item by item, as last saved (W2-31): the server's `receiptVersionChanges`, the same
+ * changes the books will take.
+ */
+function ChangesList({ view, money }: { view: ReceiptView | null; money: PurchasingLookups['money'] }) {
+  const { t } = useTranslation();
+  const changes = view?.changes ?? null;
+  if (changes === null) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+      <span className="font-semibold">{t('purchasing.amend.changes')}</span>
+      {changes.length === 0 ? (
+        <span className="text-muted-foreground">{t('purchasing.amend.noChanges')}</span>
+      ) : (
+        <ul aria-label={t('purchasing.amend.changes')} className="m-0 flex list-none flex-col gap-1 p-0">
+          {changes.map((c) => (
+            <li key={c.itemId} className="flex flex-wrap gap-x-2">
+              <span className="font-mono font-semibold">{c.code}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{c.name}</span>
+              <span className="ms-auto tabular-nums">
+                {t('purchasing.amend.change', {
+                  before: qtyText(c.before.qty),
+                  after: qtyText(c.after.qty),
+                  value: formatMoney(c.after.value - c.before.value, money),
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="text-xs text-muted-foreground">{t('purchasing.amend.changesHint')}</span>
     </div>
   );
 }

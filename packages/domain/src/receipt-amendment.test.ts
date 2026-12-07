@@ -39,6 +39,10 @@ describe('version change properties', () => {
     );
   });
   it('a version compared with itself changes nothing', () => {
-    fc.assert(fc.property(lines, (l) => expect(receiptVersionChanges(l, l)).toEqual([])));
+    fc.assert(
+      fc.property(lines, (l) => {
+        expect(receiptVersionChanges(l, l)).toEqual([]);
+      }),
+    );
   });
 });

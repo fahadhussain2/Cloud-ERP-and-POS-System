@@ -6,7 +6,7 @@ import { href, withQuery } from '../../router';
 export function documentHref(type: string, id: string, number: string | null): string | null {
   if (['customer_receipt', 'expense', 'fund_transfer', 'supplier_payment', 'journal_voucher'].includes(type))
     return href.accountingDocument(type, id);
-  if (type === 'goods_receipt') return href.receipt(id);
+  if (type === 'goods_receipt' || type === 'receipt_amendment') return href.receipt(id);
   if (type === 'purchase_return') return href.purchaseReturn(id);
   if (type === 'stock_transfer' || type === 'stock_transfer_receipt') return href.transfer(id);
   if (type === 'stock_adjustment') return href.adjustment(id);

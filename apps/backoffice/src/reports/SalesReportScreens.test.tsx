@@ -302,6 +302,7 @@ describe('the purchase register', () => {
         lineCount: 1,
         qty: 10000,
         total: 1000000,
+        state: 'current',
         lines: [
           { itemId: 'i1', code: 'OIL001', name: 'ENGINE OIL', qty: 10000, rate: 100000, value: 1000000 },
         ],
@@ -321,6 +322,7 @@ describe('the purchase register', () => {
         lineCount: 1,
         qty: -1000,
         total: -100000,
+        state: 'current',
         lines: [],
       },
     ],
@@ -343,6 +345,26 @@ describe('the purchase register', () => {
     expect(plain(table.textContent)).toContain('OIL001');
     expect(plain(screen.getByRole('table', { name: r.register.bySupplier }).textContent)).toContain('9,000');
     expect(plain(screen.getByLabelText(en.reports.frame.figures).textContent)).toContain('9,000');
+    expect(untranslated()).toEqual([]);
+  });
+
+  // W2-31 (D-143): a replaced version and a cancellation are listed, marked as not counted.
+  it('marks a replaced version and a cancellation', async () => {
+    window.location.hash = href.purchaseRegister;
+    const g1 = REGISTER.rows[0]!;
+    const rows = [
+      { ...g1, state: 'replaced' as const, lines: null },
+      { ...g1, id: 'g2', number: 'GR-0001-1', state: 'cancelled' as const, qty: 0, total: 0, lines: null },
+    ];
+    const { api } = fakeApi({
+      'GET /api/reports/purchase-register': { ...REGISTER, withLines: false, rows },
+      ...CHOICES,
+    });
+    show(<PurchaseRegisterScreen api={api} />);
+    const table = await screen.findByRole('table', { name: en.nav.purchaseRegister });
+    const text = plain(table.textContent);
+    expect(text).toContain(`${r.register.kinds.receipt} · ${r.register.states.replaced}`);
+    expect(text).toContain(`${r.register.kinds.receipt} · ${r.register.states.cancelled}`);
     expect(untranslated()).toEqual([]);
   });
 });

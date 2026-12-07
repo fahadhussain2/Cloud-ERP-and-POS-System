@@ -4,7 +4,7 @@ import type { ReportMoney } from './reports';
 // the journal by @erp/domain's statements.ts. Money in whole minor units (rule 1); a percentage is basis points.
 // Every one needs reports.financial (owner, accountant).
 
-/** Every source a journal entry can have (postings_source_type_check, migration 0019): the day book's filter. */
+/** Every source a journal entry can have (postings_source_type_check, migrations 0019, 0029): the day book's filter. */
 export const JOURNAL_SOURCES = [
   'opening',
   'sale',
@@ -14,6 +14,7 @@ export const JOURNAL_SOURCES = [
   'cash_movement',
   'cash_session',
   'goods_receipt',
+  'receipt_amendment',
   'purchase_return',
   'supplier_payment',
   'stock_transfer',

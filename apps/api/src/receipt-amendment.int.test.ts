@@ -433,7 +433,15 @@ describe('Amend receipt (W2-31)', () => {
       reason: 'Twice',
     });
     expect(cancel.statusCode).toBe(400);
-    expect(cancel.json()).toMatchObject({ error: 'amendment', problems: [{ problem: 'has_returns' }] });
+    // Earlier steps also took pieces away (the count, the return): a cancel can't take out what isn't there.
+    expect(cancel.json()).toEqual({
+      error: 'amendment',
+      problems: [
+        { problem: 'has_returns', itemId: null },
+        { problem: 'not_on_hand', itemId: items['ABEA001'], onHand: 2000 },
+        { problem: 'not_on_hand', itemId: items['AFLT001'], onHand: 1000 },
+      ],
+    });
 
     const next = (await send('POST', `/api/purchasing/receipts/${draftId}/amend`, 'owner')).json<{
       id: string;
@@ -452,7 +460,11 @@ describe('Amend receipt (W2-31)', () => {
     expect(posted.statusCode).toBe(400);
     expect(posted.json()).toMatchObject({
       error: 'amendment',
-      problems: [{ problem: 'below_returned', itemId: items['AFLT001'], returned: 1000 }],
+      // The returned filter is gone from the shop too, so taking both away also finds only 1 there.
+      problems: [
+        { problem: 'below_returned', itemId: items['AFLT001'], returned: 1000 },
+        { problem: 'not_on_hand', itemId: items['AFLT001'], onHand: 1000 },
+      ],
     });
     expect((await send('DELETE', `/api/purchasing/receipts/${next}`, 'owner')).statusCode).toBe(200);
   });

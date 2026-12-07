@@ -132,6 +132,11 @@ export interface PurchaseDocumentRow {
   qty: number;
   /** Signed: a return is negative. Null without cost.view. */
   total: number | null;
+  /**
+   * A receipt's version (W2-31, D-143): current, replaced by a later version, or a cancellation. Only current ones
+   * count in the totals, so the register equals the purchases in Stock and purchases. A return is always current.
+   */
+  state: 'current' | 'replaced' | 'cancelled';
   lines: PurchaseLineView[] | null;
 }
 

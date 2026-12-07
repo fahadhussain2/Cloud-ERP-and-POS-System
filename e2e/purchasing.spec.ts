@@ -193,3 +193,120 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await expect(page.getByText(/The shop owes Rs\s?29,200/)).toBeVisible();
   await office.close();
 });
+
+// W2-31 (D-143): one wrong line on a posted bill is amended: the books take only that line's difference, and the other
+// line's stock never moves. A receipt typed against the wrong bill is cancelled, and its bill can be posted again.
+// HOSE001 and BRPD003 are received by no other flow.
+test('the owner amends one wrong line of a posted bill, and cancels a receipt whose bill is posted again', async ({
+  browser,
+}) => {
+  const office = await browser.newContext();
+  const page = await office.newPage();
+  await signIn(page);
+  const stock = async () =>
+    (
+      await sql<{ code: string; q: string }>(
+        `SELECT i.code, b.qty::text AS q FROM erp.stock_balances b JOIN erp.items i ON i.id = b.item_id
+         JOIN erp.locations l ON l.id = b.location_id
+         WHERE i.code IN ('HOSE001', 'BRPD003') AND l.code = 'SHOP' ORDER BY i.code`,
+      )
+    ).map((r) => `${r.code} ${r.q}`);
+  const movements = async (code: string) =>
+    (
+      await sql<{ n: string }>(
+        `SELECT count(*)::text AS n FROM erp.stock_movements m JOIN erp.items i ON i.id = m.item_id
+         WHERE i.code = $1`,
+        [code],
+      )
+    )[0]!.n;
+  const item = async (row: number, code: string) => {
+    await page.getByRole('button', { name: `Item of line ${row}` }).click();
+    await page.getByRole('combobox', { name: `Item of line ${row}` }).fill(code);
+    await expect(page.getByRole('listbox', { name: bo.purchasing.line.results })).toContainText(code);
+    await page.getByRole('combobox', { name: `Item of line ${row}` }).press('Enter');
+    await expect(page.getByRole('button', { name: `Item of line ${row}` })).toContainText(code);
+  };
+  const bar = page.getByRole('region', { name: bo.purchasing.bar });
+  const newReceipt = async (billNo: string) => {
+    await menu(page, bo.nav.receipts);
+    await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+    await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
+    await page.getByLabel(bo.purchasing.fields.billNo).fill(billNo);
+  };
+
+  // The bill: 20 m of hose at Rs 100 and 4 brake pads at Rs 2,500 = Rs 12,000.
+  await newReceipt('INV-5001');
+  await item(1, 'HOSE001');
+  await page.getByLabel('Quantity of line 1').fill('20');
+  await page.getByLabel('Unit cost of line 1').fill('100');
+  await page.getByRole('button', { name: bo.purchasing.line.add }).click();
+  await item(2, 'BRPD003');
+  await page.getByLabel('Quantity of line 2').fill('4');
+  await page.getByLabel('Unit cost of line 2').fill('2500');
+  await page.getByLabel(bo.purchasing.fields.billTotal).fill('12000');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'GR000002' })).toBeVisible();
+  await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 20.000']);
+
+  // The hose was 15 m, not 20: amend that line only. The date, location and payment stay the receipt's.
+  await page.getByRole('button', { name: bo.purchasing.amend.amend }).click();
+  await expect(page.getByRole('heading', { name: /Amending GR000002/ })).toBeVisible();
+  await expect(page.getByLabel(bo.purchasing.fields.receivedOn)).toBeDisabled();
+  await page.getByLabel('Quantity of line 1').fill('15');
+  await page.getByLabel(bo.purchasing.fields.billTotal).fill('11500');
+  // No reason: Post sends nothing and goes to it (owner answer 3).
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByLabel(bo.purchasing.amend.reason)).toBeFocused();
+  await page.getByLabel(bo.purchasing.amend.reason).fill('Hose was 15 m on the bill');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'GR000002-1' })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Amends GR000002.');
+  await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 15.000']);
+  // Only the difference moved: the brake pads have just their receipt's movement.
+  expect(await movements('BRPD003')).toBe('1');
+  expect(await movements('HOSE001')).toBe('2');
+
+  // The first version says what replaced it, and offers nothing more.
+  await page.getByRole('note').getByRole('link', { name: 'GR000002' }).click();
+  await expect(page.getByRole('heading', { name: 'GR000002', exact: true })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText(
+    'Replaced by GR000002-1. Reason: Hose was 15 m on the bill',
+  );
+  await expect(page.getByRole('button', { name: bo.purchasing.amend.amend })).toHaveCount(0);
+
+  // A receipt typed against the wrong bill: cancelled with a reason; its pieces go out and its bill is free again.
+  await newReceipt('INV-5002');
+  await item(1, 'HOSE001');
+  await page.getByLabel('Quantity of line 1').fill('5');
+  await page.getByLabel('Unit cost of line 1').fill('100');
+  await page.getByLabel(bo.purchasing.fields.billTotal).fill('500');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'GR000003' })).toBeVisible();
+  await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 20.000']);
+  await page.getByRole('button', { name: bo.purchasing.amend.cancel }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(bo.purchasing.amend.reason).fill('Typed on the wrong bill');
+  await dialog.getByRole('button', { name: bo.purchasing.amend.cancel }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cancelled as GR000003-1.' })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Cancelled by GR000003-1.');
+  await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 15.000']);
+
+  await newReceipt('INV-5002');
+  await page.getByLabel(bo.purchasing.fields.billNo).press('Tab');
+  await expect(page.getByLabel(bo.purchasing.fields.billNo)).not.toHaveAttribute('aria-invalid', 'true');
+  await item(1, 'HOSE001');
+  await page.getByLabel('Quantity of line 1').fill('5');
+  await page.getByLabel('Unit cost of line 1').fill('100');
+  await page.getByLabel(bo.purchasing.fields.billTotal).fill('500');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'GR000004' })).toBeVisible();
+
+  // The list says which versions are no longer current.
+  await menu(page, bo.nav.receipts);
+  const list = page.getByRole('table', { name: bo.purchasing.receipts.title });
+  await expect(list.getByRole('row', { name: /^GR000002 / })).toContainText('Replaced by GR000002-1');
+  await expect(list.getByRole('row', { name: /^GR000003-1 / })).toContainText(
+    bo.purchasing.amend.listCancelled,
+  );
+  await office.close();
+});

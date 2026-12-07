@@ -772,6 +772,7 @@
       "cash_movement": "Cash movement",
       "cash_session": "Cash session",
       "goods_receipt": "Goods receipt",
+      "receipt_amendment": "Receipt amendment",
       "purchase_return": "Purchase return",
       "supplier_payment": "Supplier payment",
       "stock_transfer": "Stock transfer",
@@ -862,6 +863,7 @@
         "sale": "Bill or return",
         "sales_void": "Voided bill",
         "goods_receipt": "Goods receipt",
+        "receipt_amendment": "Receipt amendment",
         "purchase_return": "Purchase return",
         "stock_transfer": "Transfer",
         "stock_transfer_receipt": "Transfer received",
@@ -989,7 +991,11 @@
         "receipts": "Received",
         "returns": "Returned",
         "net": "Net purchases",
-        "bySupplier": "By supplier"
+        "bySupplier": "By supplier",
+        "states": {
+          "replaced": "replaced, not counted",
+          "cancelled": "cancellation, not counted"
+        }
       },
       "rates": {
         "item": "Item",
@@ -1076,6 +1082,7 @@
         "journal_voucher": "Voucher",
         "opening": "Opening balance",
         "goods_receipt": "Goods receipt",
+        "receipt_amendment": "Receipt amendment",
         "purchase_return": "Purchase return",
         "supplier_payment": "Bank payment",
         "cash_movement": "Paid at the desk"
@@ -1799,6 +1806,7 @@
       "amount": "Amount",
       "balance": "Balance",
       "goods_receipt": "Goods receipt",
+      "receipt_amendment": "Receipt amendment",
       "purchase_return": "Purchase return",
       "supplier_payment": "Paid by bank",
       "cash_movement": "Paid at the desk",
@@ -1938,9 +1946,49 @@
       "date_in_future": "The date can't be after {{today}}, the shop's business date.",
       "balance_open": "The shop still owes this supplier {{amount}}. Settle it first, then deactivate.",
       "empty_draft": "Add at least one item before saving.",
-      "bill_no_taken": "This bill is already on {{number}}."
+      "bill_no_taken": "This bill is already on {{number}}.",
+      "draft_open": "An amendment of this receipt is open. Post it or delete it first.",
+      "not_posted": "Only a posted receipt can be amended or cancelled.",
+      "cancelled": "This receipt is cancelled.",
+      "amend_keeps_date_and_location": "An amendment keeps the receipt's date, location and payment."
     },
-    "postedAs": "{{number}} is posted."
+    "postedAs": "{{number}} is posted.",
+    "amend": {
+      "amend": "Amend",
+      "cancel": "Cancel receipt",
+      "openDraft": "Open the amendment",
+      "amending": "Amending {{number}}",
+      "editHelp": "Correct what was wrong, give the reason and post: the books take only the difference.",
+      "keeps": "An amendment keeps the receipt's date, location and payment.",
+      "why": "Why it is amended",
+      "reason": "Reason",
+      "reasonHint": "For example: wrong quantity on line 3.",
+      "changes": "What changes",
+      "changesHint": "As last saved. Save draft to see the latest.",
+      "noChanges": "Nothing changed yet.",
+      "change": "{{before}} → {{after}} ({{value}})",
+      "replacedBy": "Replaced by {{number}}.",
+      "cancelledBy": "Cancelled by {{number}}.",
+      "replaces": "Amends {{number}}.",
+      "cancels": "Cancels {{number}}: the stock went out and the bill was reversed.",
+      "reasonIs": "Reason: {{reason}}",
+      "cancelTitle": "Cancel {{number}}?",
+      "cancelText": "The bill from {{supplier}} ({{total}}) is reversed and its pieces go out of stock. It is kept, marked cancelled, and its bill number can be posted again.",
+      "cancelledAs": "Cancelled as {{number}}.",
+      "listReplaced": "Replaced by {{number}}",
+      "listCancelled": "Cancellation",
+      "problems": {
+        "replaced": "This receipt was amended or cancelled in the meantime. Open the current version.",
+        "replacedBy": "This receipt was already replaced by {{number}}. Open that one.",
+        "cancelled": "This receipt is cancelled.",
+        "date_locked": "The books are locked up to this receipt's date, so it can't be amended or cancelled.",
+        "reason_required": "Say why.",
+        "use_cancel": "Every line is taken away: cancel the receipt instead.",
+        "has_returns": "Some of it was returned to the supplier, so it can't be cancelled. Amend it instead.",
+        "below_returned": "{{code}}: {{returned}} were returned to the supplier, so the receipt can't have fewer.",
+        "not_on_hand": "{{code}}: the location holds only {{onHand}}, fewer than this takes out. Correct the stock first (an adjustment), then try again."
+      }
+    }
   },
   "labels": {
     "title": "Print labels",

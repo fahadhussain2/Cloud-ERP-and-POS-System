@@ -712,6 +712,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         line_count: number;
         qty: string;
         total: string | null;
+        state: 'current' | 'replaced' | 'cancelled';
       }>(
         `SELECT 'receipt' AS kind, g.id, g.number, g.business_date::text AS date, g.supplier_party_id AS supplier_id,
            sp.name AS supplier, g.supplier_bill_no AS bill_no, g.supplier_bill_date::text AS bill_date,
@@ -719,7 +720,12 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
            (SELECT count(*)::int FROM erp.goods_receipt_lines x WHERE x.receipt_id = g.id) AS line_count,
            (SELECT (coalesce(sum(x.qty), 0) * 1000)::bigint::text FROM erp.goods_receipt_lines x
             WHERE x.receipt_id = g.id) AS qty,
-           (SELECT sum(x.value)::text FROM erp.goods_receipt_lines x WHERE x.receipt_id = g.id) AS total
+           (SELECT sum(x.value)::text FROM erp.goods_receipt_lines x WHERE x.receipt_id = g.id) AS total,
+           -- W2-31: a version replaced by a later one, or a cancellation, is listed but not counted.
+           CASE WHEN g.cancelled THEN 'cancelled'
+             WHEN EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted')
+               THEN 'replaced'
+             ELSE 'current' END AS state
          FROM erp.goods_receipts g JOIN erp.locations l ON l.id = g.location_id
          LEFT JOIN erp.parties sp ON sp.id = g.supplier_party_id
          WHERE g.status = 'posted' AND g.business_date BETWEEN $1 AND $2
@@ -730,7 +736,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
            (SELECT count(*)::int FROM erp.purchase_return_lines x WHERE x.return_id = r.id),
            (SELECT (-coalesce(sum(x.qty), 0) * 1000)::bigint::text FROM erp.purchase_return_lines x
             WHERE x.return_id = r.id),
-           (-r.total)::text
+           (-r.total)::text, 'current'
          FROM erp.purchase_returns r JOIN erp.locations l ON l.id = r.location_id
          LEFT JOIN erp.parties sp ON sp.id = r.supplier_party_id
          LEFT JOIN erp.goods_receipts gr ON gr.id = r.goods_receipt_id
@@ -790,6 +796,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         lineCount: d.line_count,
         qty: Number(d.qty),
         total: values ? Number(d.total ?? 0) : null,
+        state: d.state,
         lines: withLines ? (lines.get(d.id) ?? []) : null,
       }));
       const bySupplier = new Map<string, PurchaseRegisterView['suppliers'][number]>();
@@ -803,11 +810,13 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         };
         bySupplier.set(k, x);
         x.count += 1;
-        if (x.total !== null) x.total += r.total ?? 0;
+        if (x.total !== null && r.state === 'current') x.total += r.total ?? 0;
       }
       const sum = (kind: PurchaseDocumentRow['kind'] | null) =>
         values
-          ? rows.filter((r) => kind === null || r.kind === kind).reduce((t, r) => t + (r.total ?? 0), 0)
+          ? rows
+              .filter((r) => r.state === 'current' && (kind === null || r.kind === kind))
+              .reduce((t, r) => t + (r.total ?? 0), 0)
           : null;
       const result: PurchaseRegisterView = {
         money: await moneyOf(c),
@@ -827,6 +836,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
           [
             'date',
             'kind',
+            'state',
             'number',
             'supplier',
             'supplier_bill',
@@ -842,6 +852,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
             ...rows.map((r): Cell[] => [
               r.date,
               r.kind,
+              r.state,
               r.number,
               r.supplier,
               r.supplierBillNo,
@@ -853,7 +864,21 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
               r.qty / 1000,
               ...(values ? [r.total] : []),
             ]),
-            ['', 'total', '', '', '', '', '', '', '', rows.length, '', ...(values ? [result.total.net] : [])],
+            [
+              '',
+              'total',
+              '',
+              '',
+              '',
+              '',
+              '',
+              '',
+              '',
+              '',
+              rows.length,
+              '',
+              ...(values ? [result.total.net] : []),
+            ],
           ],
         ),
       );
@@ -931,6 +956,8 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
                JOIN erp.items i ON i.id = x.item_id LEFT JOIN erp.parties sp ON sp.id = g.supplier_party_id
                WHERE g.status = 'posted' AND x.qty > 0 AND g.business_date BETWEEN $1 AND $2
                  AND ($3::uuid IS NULL OR x.item_id = $3) AND ($4::uuid IS NULL OR g.supplier_party_id = $4)
+                 -- Only a receipt's current version (W2-31): a replaced one's rates were corrected.
+                 AND NOT EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted')
                ORDER BY g.business_date, g.number, x.line_no`,
               [p.from, p.to, itemId, partyId],
             )

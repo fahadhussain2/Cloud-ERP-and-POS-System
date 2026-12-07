@@ -22,7 +22,12 @@ export { applyRebuild, checkRebuild, RebuildRefused, type RebuildCheck } from '.
 export { KEPT_TABLES, markLive, WIPED_TABLES, WipeRefused, wipePilot, type WipeReport } from './db/wipe';
 export { postHandover } from './handover';
 export { postOpening } from './opening';
-export { postGoodsReceipt, postPurchaseReturn, postSupplierPayment } from './purchasing';
+export {
+  postGoodsReceipt,
+  postPurchaseReturn,
+  postReceiptAmendment,
+  postSupplierPayment,
+} from './purchasing';
 export { emptyState, replay, type ReplayStep } from './replay';
 export { postSale } from './sale';
 export { postStockAdjustment, postStockTransfer } from './stock';
@@ -45,6 +50,7 @@ export type {
   PostingException,
   PostingHandover,
   PostingOpening,
+  PostingReceiptAmendment,
   LastPurchase,
   PostingResult,
   PostingRole,

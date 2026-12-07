@@ -133,7 +133,7 @@ describe('amendment properties (W2-31, D-143)', () => {
   );
   const receipt = (
     id: string,
-    ls: { item: number; q: number; v: number }[],
+    ls: readonly { item: number; q: number; v: number }[],
     supplierId = 's',
   ): PostingGoodsReceipt => ({
     id,
