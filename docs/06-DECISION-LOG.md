@@ -1516,3 +1516,22 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - the purchase return plus a new receipt, as today: no change, but the wrong bill number and a false return on the supplier's statement.
 - **Trade-off:** a new posting and a new way out of stock (at a receipt's own cost); every report that lists receipts must count only the current version.
 - **Status:** Accepted (plan merged 2026-12-06, #283) and built (W2-31); the owner's answers (2026-12-06): refuse when there isn't enough stock to take out; owner and manager only (`pur.receipt.amend`); a reason required; last cost and supplier follow the current version. Amends D-105 and W2-18 (a cancelled or replaced receipt doesn't hold its bill number). [Plan](modules/purchasing/plans/W2-31-amend-cancel-receipt.md).
+
+### D-144 A posted purchase return is amended or cancelled by a new version; the books take only the difference (2026-12-07)
+- **Context:** the owner (2026-12-07, #289). A posted return can't be edited (rule 3, D-105). Undoing a wrong one takes a fake goods receipt, and a wrong return blocks amending or cancelling its receipt (D-143). D-143 had left returns out of scope.
+- **Decision (proposed):**
+  - **Amend:** a draft copy of the posted return (PR000007-1, -2…), changed and posted with a reason. It replaces the version before it, and only the current version can be amended. The date, the location and the receipt it came from are kept.
+  - **Cancel:** a version with no lines, posted at once with a reason.
+  - **The books take only the difference, item by item** (posting rules §5.2a, new):
+    - fewer pieces returned come back in at the cost they went out at;
+    - more go out at the average, as a return does;
+    - the old debit note is reversed and the new one posted;
+    - what is left over goes to purchase price variance;
+    - unchanged lines post nothing, and a cancellation is the original's entry turned around.
+  - **Only current returns count:** against a receipt's lines and in the reports, so a cancelled return no longer blocks fixing its receipt.
+- **Alternatives:**
+  - a fake goods receipt to bring the pieces back, as today: a made-up bill number and a purchase that never happened;
+  - reverse the whole return and post the new one in full: every correct line comes back in and goes out again, and the average can shift;
+  - bring the pieces back at today's average: the books would not end as if the return had been right.
+- **Trade-off:** a second amendment posting, beside D-143's. Every report that lists returns must count only the current version.
+- **Status:** Proposed; the owner's answers (2026-12-07): owner and manager only (`pur.return.amend`); allowed when the debit note was already settled; a reason required; returning more than the location holds posts as a normal return does, flagged. Amends D-143 (*Out of scope*: amending a purchase return; a receipt's returns count only current versions). [Plan](modules/purchasing/plans/W2-34-amend-cancel-return.md).
