@@ -514,6 +514,7 @@ const RETURN_DRAFT: ReturnView = {
     },
   ],
   check: { problems: [], total: 125000 },
+  onHand: null,
   changes: null,
 };
 
@@ -1603,6 +1604,33 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     expect(screen.getByRole('link', { name: 'PR000001-1' }).closest('p')!.textContent).toBe(
       'Cancelled by PR000001-1. Reason: Only 1 went back',
     );
+  });
+
+  // Owner review (D-145): a return never sends back more than its location holds. The draft says how many it holds,
+  // what the version it amends sent back included, and marks more than that as it is typed.
+  it('says how many the location holds, and marks more than that before posting (D-145)', async () => {
+    const held: ReturnView = { ...AMENDMENT, onHand: { i1: 15000 } };
+    const f = fakeApi(amender(), { 'GET /api/purchasing/returns/p2': { status: 200, body: held } });
+    show(<ReturnScreen api={f.api} id="p2" />);
+    const qty = await screen.findByLabelText('Quantity of line 1');
+    expect(noteOf(qty)).toContain('In stock: 15');
+    fireEvent.change(qty, { target: { value: '20' } });
+    fireEvent.blur(qty);
+    expect(qty.getAttribute('aria-invalid')).toBe('true');
+    expect(noteOf(qty)).toContain(en.purchasing.short.not_on_hand);
+    fireEvent.change(qty, { target: { value: '15' } });
+    expect(qty.getAttribute('aria-invalid')).not.toBe('true');
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+    cleanup();
+    // A posted return says nothing of stock.
+    show(
+      <ReturnScreen
+        api={fakeApi(amender(), { 'GET /api/purchasing/returns/p1': { status: 200, body: POSTED } }).api}
+        id="p1"
+      />,
+    );
+    expect(await screen.findByRole('heading', { name: 'PR000001' })).toBeDefined();
+    expect(screen.queryByText(/In stock/)).toBeNull();
   });
 
   it('a draft amendment keeps the date, location and receipt, shows what changes, and needs a reason to post', async () => {

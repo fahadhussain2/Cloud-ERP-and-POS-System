@@ -1,5 +1,5 @@
 {
-  "description": "Checking a purchase return before it is posted (PUR-03, W1-16, owner answer 3). Problems: a supplier, a location, a reason from the list (damaged, wrong_item, excess, poor_quality, price_dispute, other) and a note for other, at least one line; each line an item, a quantity above 0 (whole for pieces), a unit cost of 0 or more in whole paisa, and, when the return is linked to a goods receipt, no more than that receipt line still has (received less earlier returns; null = not linked). The total = Σ qty × unit cost, half away from zero; null when a line is invalid. W2-17 (owner answer 1): with `maxAmount` (Rs 1 crore in minor units), a unit cost over it is cost_too_large, a quantity × cost over it line_too_large, the lines together over it total_too_large; a quantity over what the books hold is qty_too_large. Without `maxAmount` the limit is the safe-integer range; nothing too large is thrown.",
+  "description": "Checking a purchase return before it is posted (PUR-03, W1-16, owner answer 3). Problems: a supplier, a location, a reason from the list (damaged, wrong_item, excess, poor_quality, price_dispute, other) and a note for other, at least one line; each line an item, a quantity above 0 (whole for pieces), a unit cost of 0 or more in whole paisa, and, when the return is linked to a goods receipt, no more than that receipt line still has (received less earlier returns; null = not linked). The total = Σ qty × unit cost, half away from zero; null when a line is invalid. W2-17 (owner answer 1): with `maxAmount` (Rs 1 crore in minor units), a unit cost over it is cost_too_large, a quantity × cost over it line_too_large, the lines together over it total_too_large; a quantity over what the books hold is qty_too_large. Without `maxAmount` the limit is the safe-integer range; nothing too large is thrown. Owner review of W2-34 (D-145): with `onHand` on a line (what the return's location can give to it of that item, in thousandths: what it holds now, plus what the version an amendment replaces sent back; null or absent = not checked), the lines of one item together more than that is not_on_hand on each of that item's lines with a quantity; a return never takes the location below 0.",
   "cases": [
     {
       "name": "a return linked to a receipt, within what it still has",
@@ -316,6 +316,185 @@
         "problems": [
           {
             "problem": "line_too_large",
+            "row": 0
+          }
+        ],
+        "total": null
+      }
+    },
+    {
+      "name": "more than the location holds: not_on_hand (owner review of W2-34)",
+      "input": {
+        "supplierId": "s1",
+        "locationId": "shop",
+        "reason": "damaged",
+        "note": null,
+        "lines": [
+          {
+            "itemId": "i1",
+            "qty": 20000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 15000
+          }
+        ]
+      },
+      "expected": {
+        "problems": [
+          {
+            "problem": "not_on_hand",
+            "row": 0
+          }
+        ],
+        "total": null
+      }
+    },
+    {
+      "name": "exactly what the location holds posts; a line with on-hand not known is not checked",
+      "input": {
+        "supplierId": "s1",
+        "locationId": "shop",
+        "reason": "damaged",
+        "note": null,
+        "lines": [
+          {
+            "itemId": "i1",
+            "qty": 15000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 15000
+          },
+          {
+            "itemId": "i2",
+            "qty": 999000,
+            "unitCost": 100,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": null
+          }
+        ]
+      },
+      "expected": {
+        "problems": [],
+        "total": 549900
+      }
+    },
+    {
+      "name": "two lines of one item together more than the location holds: both lines; another item within its stock is fine",
+      "input": {
+        "supplierId": "s1",
+        "locationId": "shop",
+        "reason": "damaged",
+        "note": null,
+        "lines": [
+          {
+            "itemId": "i1",
+            "qty": 10000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 15000
+          },
+          {
+            "itemId": "i2",
+            "qty": 500,
+            "unitCost": 1999,
+            "allowsFraction": true,
+            "returnable": null,
+            "onHand": 500
+          },
+          {
+            "itemId": "i1",
+            "qty": 6000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 15000
+          }
+        ]
+      },
+      "expected": {
+        "problems": [
+          {
+            "problem": "not_on_hand",
+            "row": 0
+          },
+          {
+            "problem": "not_on_hand",
+            "row": 2
+          }
+        ],
+        "total": null
+      }
+    },
+    {
+      "name": "a line with no quantity yet is not counted; more than the receipt has and more than the location holds both show",
+      "input": {
+        "supplierId": "s1",
+        "locationId": "shop",
+        "reason": "damaged",
+        "note": null,
+        "lines": [
+          {
+            "itemId": "i1",
+            "qty": 0,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 1000
+          },
+          {
+            "itemId": "i1",
+            "qty": 2000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": 1500,
+            "onHand": 1000
+          }
+        ]
+      },
+      "expected": {
+        "problems": [
+          {
+            "problem": "qty_positive",
+            "row": 0
+          },
+          {
+            "problem": "more_than_received",
+            "row": 1
+          },
+          {
+            "problem": "not_on_hand",
+            "row": 1
+          }
+        ],
+        "total": null
+      }
+    },
+    {
+      "name": "nothing in stock at all: any quantity is not_on_hand",
+      "input": {
+        "supplierId": "s1",
+        "locationId": "shop",
+        "reason": "damaged",
+        "note": null,
+        "lines": [
+          {
+            "itemId": "i1",
+            "qty": 1000,
+            "unitCost": 30000,
+            "allowsFraction": false,
+            "returnable": null,
+            "onHand": 0
+          }
+        ]
+      },
+      "expected": {
+        "problems": [
+          {
+            "problem": "not_on_hand",
             "row": 0
           }
         ],
