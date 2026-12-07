@@ -179,24 +179,44 @@ describe('the printed bill', () => {
     expect(container.querySelectorAll('.bill-bars svg rect').length).toBeGreaterThan(50);
   });
 
-  // W2-19 (owner's scan test, 2026-11-28): the bars were squeezed into 62 mm, 0.2 mm wide, too thin to scan.
-  it('draws the bill code with bars of 1/75 inch, the barcode as wide as its code needs', () => {
-    const { container } = show(job());
+  // W2-35, D-146 (owner's scanner test, 2026-12-07): the scanner reads no code wider than about 78 mm, and no bars
+  // of 7.5 mil. W2-19's Code 39 at 13.3 mil was 95–110 mm. Code 128 at 10 mil is about 53–62 mm for any bill.
+  const barsOf = (container: HTMLElement) => {
     const svg = container.querySelector('.bill-bars svg')!;
-    // 'C03-S000412 3000': 18 characters with start and stop, 280 narrow widths of 0.339 mm.
-    expect(svg.getAttribute('width')).toBe('94.827mm');
-    expect(svg.getAttribute('height')).toBe('11mm');
-    const widths = [...svg.querySelectorAll('rect')].map((r) => Number(r.getAttribute('width')));
-    expect(Math.min(...widths)).toBe(0.339);
-    expect(Math.max(...widths)).toBe(0.847);
-    cleanup();
-    // A bigger cash due is a longer code: a wider barcode, never thinner bars.
-    const big = show(job({ document: { ...document, cashDue: 12_500_000 as Money } }));
-    const wide = big.container.querySelector('.bill-bars svg')!;
-    expect(Number(wide.getAttribute('width')!.replace('mm', ''))).toBeGreaterThan(94.827);
-    expect(Math.min(...[...wide.querySelectorAll('rect')].map((r) => Number(r.getAttribute('width'))))).toBe(
-      0.339,
-    );
+    const rects = [...svg.querySelectorAll('rect')];
+    return {
+      width: Number(svg.getAttribute('width')!.replace('mm', '')),
+      height: svg.getAttribute('height'),
+      xs: rects.map((r) => Number(r.getAttribute('x'))),
+      widths: rects.map((r) => Number(r.getAttribute('width'))),
+    };
+  };
+
+  it('draws the bill code as Code 128 with bars of 10 mil, short enough for the scanner', () => {
+    const drawn = barsOf(show(job()).container);
+    // 'C03-S000412 3000': Start B, 14 symbols, the check = 16 symbols × 11 + the stop's 13 + 2 × 10 quiet = 209
+    // modules of 0.254 mm.
+    expect(drawn.width).toBe(53.086);
+    expect(drawn.height).toBe('11mm');
+    // Start B (2 1 1 2 1 4) after a quiet zone of 10 modules: Code 128, not Code 39.
+    expect(drawn.xs.slice(0, 3)).toStrictEqual([2.54, 3.302, 3.81]);
+    expect(drawn.widths.slice(0, 3)).toStrictEqual([0.508, 0.254, 0.508]);
+    expect(Math.min(...drawn.widths)).toBe(0.254);
+    expect(Math.max(...drawn.widths)).toBeLessThanOrEqual(1.016);
+  });
+
+  it('keeps a 7-digit cash due under 62 mm, with the same bars', () => {
+    const big = barsOf(show(job({ document: { ...document, cashDue: 125_000_000 as Money } })).container);
+    expect(screen.getByTestId('bill-code').textContent).toBe('C03-S000412 1250000');
+    expect(big.width).toBeGreaterThan(53.086);
+    expect(big.width).toBeLessThan(62);
+    expect(Math.min(...big.widths)).toBe(0.254);
+  });
+
+  it('draws a refund code, its minus included', () => {
+    const refund = barsOf(show(job({ document: { ...document, cashDue: -50_000 as Money } })).container);
+    expect(screen.getByTestId('bill-code').textContent).toBe('C03-S000412 -500');
+    expect(refund.width).toBeLessThan(62);
   });
 
   it('keeps its 8 mm margin inside each page, whatever the print dialog says, and prints on a white page', () => {

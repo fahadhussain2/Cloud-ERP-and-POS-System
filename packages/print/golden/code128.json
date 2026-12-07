@@ -1,0 +1,61 @@
+{
+  "description": "Code 128 symbol values, start and check included, worked out by hand (POS spec §13, D-146)",
+  "note": "Code set B is the character code − 32 and code set C two digits; 99 = to C, 100 = to B, 104 = Start B, 105 = Start C. The check is (start + Σ value × position) mod 103. The stop is drawn, not listed.",
+  "cases": [
+    {
+      "name": "a short code stays in code set B",
+      "input": "C02",
+      "expected": [104, 35, 16, 18, 19]
+    },
+    {
+      "name": "two digits stay in code set B",
+      "input": "12",
+      "expected": [104, 17, 18, 54]
+    },
+    {
+      "name": "four digits from the start begin in code set C",
+      "input": "1234",
+      "expected": [105, 12, 34, 82]
+    },
+    {
+      "name": "an odd run of digits puts its first digit in code set B",
+      "input": "12345",
+      "expected": [104, 17, 99, 23, 45, 53]
+    },
+    {
+      "name": "a bill: the sequence in code set C, then back to B for the space, then C for the cash due",
+      "input": "C03-S000412 3000",
+      "expected": [104, 35, 16, 19, 13, 51, 99, 0, 4, 12, 100, 0, 99, 30, 0, 36]
+    },
+    {
+      "name": "a bill with an odd cash due: its first digit in code set B, the rest in C",
+      "input": "C02-S000001 18750",
+      "expected": [104, 35, 16, 18, 13, 51, 99, 0, 0, 1, 100, 0, 17, 99, 87, 50, 32]
+    },
+    {
+      "name": "a refund: the minus and three digits stay in code set B",
+      "input": "C03-R000012 -500",
+      "expected": [104, 35, 16, 19, 13, 50, 99, 0, 0, 12, 100, 0, 13, 21, 16, 16, 35]
+    },
+    {
+      "name": "a bill paid without cash",
+      "input": "C03-S000413 0",
+      "expected": [104, 35, 16, 19, 13, 51, 99, 0, 4, 13, 100, 0, 16, 101]
+    },
+    {
+      "name": "nothing to encode",
+      "input": "",
+      "error": "empty"
+    },
+    {
+      "name": "a character outside printable ASCII",
+      "input": "C03-S000412\n3000",
+      "error": "unsupported_character"
+    },
+    {
+      "name": "a letter outside ASCII",
+      "input": "Café",
+      "error": "unsupported_character"
+    }
+  ]
+}
