@@ -104,6 +104,21 @@ export interface PostingPurchaseReturn {
   lines: { id: string; itemId: string; locationId: string; qty: Qty; unitCost: Money }[];
 }
 
+/** An amended or cancelled purchase return (posting rules §5.2a, W2-34, D-144). */
+export interface PostingReturnAmendment {
+  /** The version posted now; a cancellation has no lines. */
+  current: PostingPurchaseReturn;
+  /** The version it replaces, as it was posted. */
+  previous: PostingPurchaseReturn;
+  /** The ids of every version up to the original, the one replaced first, the original last. */
+  chain: string[];
+  /**
+   * What the replaced version had taken out of stock, by item: the pieces and their value, summed over its versions'
+   * stock movements (cost corrections left out). Pieces no longer returned come back at this cost.
+   */
+  out: Record<string, { qty: Qty; value: Money }>;
+}
+
 /** A supplier payment by bank from the back office (posting rules §6, W1-16). */
 export interface PostingSupplierPayment {
   id: string;

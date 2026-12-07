@@ -446,6 +446,7 @@ const KIND_KEYS: Record<string, string> = {
   goods_receipt: 'purchasing.ledger.goods_receipt',
   receipt_amendment: 'purchasing.ledger.receipt_amendment',
   purchase_return: 'purchasing.ledger.purchase_return',
+  return_amendment: 'purchasing.ledger.return_amendment',
   supplier_payment: 'purchasing.ledger.supplier_payment',
   cash_movement: 'purchasing.ledger.cash_movement',
   opening: 'purchasing.ledger.opening',
@@ -574,7 +575,7 @@ export function SupplierScreen({ api, id, reports = false }: { api: Api; id: str
                         >
                           {e.number}
                         </a>
-                      ) : e.kind === 'purchase_return' ? (
+                      ) : e.kind === 'purchase_return' || e.kind === 'return_amendment' ? (
                         <a
                           href={href.purchaseReturn(e.sourceId)}
                           className="font-mono underline-offset-4 hover:underline"

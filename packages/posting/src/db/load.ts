@@ -9,6 +9,8 @@ import {
 } from '@erp/domain';
 import type pg from 'pg';
 
+import { returnOut } from '../purchasing';
+
 import type {
   LedgerState,
   PostingCashMovement,
@@ -23,6 +25,7 @@ import type {
   PostingVoid,
   PostingGoodsReceipt,
   PostingReceiptAmendment,
+  PostingReturnAmendment,
   PostingPurchaseReturn,
   PostingStockAdjustment,
   PostingStockTransfer,
@@ -685,6 +688,42 @@ export async function loadReceiptAmendment(
           lastReceiptAt: r.at.toISOString(),
         }));
   return { current, previous, firstReceivedAt, earlier };
+}
+
+/**
+ * A posted version that replaces a purchase return (W2-34, D-144): both versions as they were posted, the ids of the
+ * versions before it (the one replaced first, the original last) and what they took out of stock, read from their
+ * stored movements. The rebuild swaps `out` for the replayed movements.
+ */
+export async function loadReturnAmendment(
+  c: pg.ClientBase,
+  id: string,
+): Promise<PostingReturnAmendment | null> {
+  const current = await loadPurchaseReturn(c, id);
+  if (!current) return null;
+  const up = await c.query<{ id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT r.replaces_id AS id, 1 AS depth FROM erp.purchase_returns r WHERE r.id = $1 AND r.replaces_id IS NOT NULL
+       UNION ALL
+       SELECT r.replaces_id, up.depth + 1 FROM erp.purchase_returns r JOIN up ON r.id = up.id
+       WHERE r.replaces_id IS NOT NULL
+     )
+     SELECT id FROM up ORDER BY depth`,
+    [id],
+  );
+  const chain = up.rows.map((r) => r.id);
+  if (chain.length === 0) return null;
+  const previous = await loadPurchaseReturn(c, chain[0]!);
+  if (!previous) return null;
+  const moved = await c.query<{ item_id: string; qty: string; value: string }>(
+    `SELECT item_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value FROM erp.stock_movements
+     WHERE source_type IN ('purchase_return', 'return_amendment') AND source_id = ANY($1::uuid[]) AND qty_delta <> 0`,
+    [chain],
+  );
+  const out = returnOut(
+    moved.rows.map((m) => ({ itemId: m.item_id, qtyDelta: Number(m.qty), valueDelta: Number(m.value) })),
+  );
+  return { current, previous, chain, out };
 }
 
 /** A posted purchase return as posting needs it (W1-16). */

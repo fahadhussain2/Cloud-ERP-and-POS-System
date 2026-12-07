@@ -173,6 +173,23 @@ A posted receipt never changes (rule 3). A new version replaces it (`GR000014-1`
 `Cr INVENTORY`: qty × current avg cost.
 Any difference goes to `PURCHASE_PRICE_VARIANCE` (Dr or Cr).
 
+### 5.2a Amended or cancelled purchase return (D-144, W2-34)
+
+A posted return never changes (rule 3). A new version replaces it (`PR000007-1`, `-2`…; a cancellation is a version with no lines), and its posting (`source_type = return_amendment`) takes only the difference from the version it replaces, item by item at the return's location (`receiptVersionChanges`, each line valued at qty × its cost back). It is dated the return's business date.
+
+| For an item | Stock movement | Entry |
+|---|---|---|
+| Same pieces, same cost back | none | none |
+| **Fewer pieces returned** (or the item removed) | back **in at the cost they went out at**: the share of what the replaced version had taken out (from its versions' own stock movements, cost corrections left out), all of it when none are left on the return; settling a shortfall first (D-124) | `Dr INVENTORY` (and the D-124 correction to `COGS`) |
+| **More pieces returned** | out at the current average, as §5.2 (no cost known: the line's cost back, flagged `no_cost`); the average doesn't change; below 0 is flagged `negative_stock` and posts (owner answer 4) | `Cr INVENTORY` |
+| **A different cost back** | none | the debit note only |
+| The debit note | — | `Cr AP_CONTROL (old supplier)` the old value, `Dr AP_CONTROL (new supplier)` the new value, both due on the entry date |
+
+- One entry, balanced: what is left over (old note − new note − Δ INVENTORY − Δ COGS) goes to `PURCHASE_PRICE_VARIANCE`. Lines that didn't change post nothing.
+- A cancellation is the original's entry turned around exactly (when no shortfall is settled).
+- A debit note the supplier already settled is amended all the same (owner answer 2): the supplier's account shows the difference owed again.
+- The live posting reads `out` from the stored movements of the versions before; a rebuild takes it from their replayed movements, so both give the same rows.
+
 ### 5.3 Stock adjustment and cycle count
 - Gain: `Dr INVENTORY / Cr INVENTORY_ADJUSTMENT`: qty × avg cost.
 - Loss: `Dr INVENTORY_ADJUSTMENT / Cr INVENTORY`.

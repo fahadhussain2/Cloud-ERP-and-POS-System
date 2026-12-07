@@ -4,8 +4,8 @@
 |---|---|
 | **Issue** | #289 |
 | **Module** | purchasing (purchase returns), `packages/posting` (a new posting), `packages/domain` (the amendment's checks), `packages/db` (migration 0030), the purchasing API, the reports that read returns, the back office's return screens. **Not** `apps/pos` or `packages/ui` |
-| **Status** | Proposed: the owner's answers recorded (2026-12-07); accepted when this plan's PR (#290) is merged |
-| **Refs** | PUR-03; posting rules §5.1, §5.1a, §5.2; D-017 (average cost), D-105 (a posted mistake is corrected, never edited), D-124 (stock sold before it arrived), D-143 (receipts amended or cancelled, W2-31, whose *Out of scope* this takes up), W2-33 (one list row per document); CLAUDE.md rules 1, 3, 4, 5; D-144 (proposed here) |
+| **Status** | Accepted: plan PR #290 merged (2026-12-07) with the owner's answers. Built |
+| **Refs** | PUR-03; posting rules §5.1, §5.1a, §5.2, §5.2a; D-017 (average cost), D-105 (a posted mistake is corrected, never edited), D-124 (stock sold before it arrived), D-143 (receipts amended or cancelled, W2-31, whose *Out of scope* this takes up), W2-33 (one list row per document); CLAUDE.md rules 1, 3, 4, 5; D-144 |
 | **Depends on** | nothing (W2-31 to W2-33 are merged) |
 | **Size** | about 2 days: most of it reuses what W2-31 built |
 | **Test-first** | Yes: golden postings (`packages/posting`), the amendment's checks (`packages/domain`), the API under RLS and the reports (integration), written and committed before the code |
@@ -191,6 +191,20 @@ Golden-tested.
 | A report counts a return twice | The table above; the register's totals are tested |
 | Bringing pieces back at the old cost moves today's average | As any late document does (posting order, D-017); the lock date protects closed months |
 | A wrong return used to hide a theft (amended down later) | Owner and manager only (answer 1); the reason, the audit and both versions stay visible |
+
+## As built (2026-12-07)
+
+- **Migration 0030:** `purchase_returns` gains `replaces_id` (unique per tenant), `version`, `cancelled` and `amend_reason`, with 0029's checks. `postings.source_type` takes `return_amendment`. `pur.return.amend` is added to the roles made from the manager template (a migration test checks it, under RLS).
+- **`packages/domain`:** `returnAmendmentProblems` (replaced, cancelled, date locked, reason required, use Cancel; golden `return-amendment-problems.json`). Stock reports and *Stock and purchases* count `return_amendment` as purchase returns, value-only movements included.
+- **`packages/posting`:** `postReturnAmendment` (§5.2a, new in posting rules) with nine hand-worked golden cases (`post-return-amendment.json`) and property tests (balanced; the stock ends as if only the amended version had been returned; a cancellation brings back exactly what went out and restores the supplier's balance; the same version moves nothing). `returnOut` sums what a return's versions took out; the live posting reads it from the stored movements, the rebuild from the replayed ones. `checkRebuild` finds no difference after amendments, a second amendment, a supplier change and a cancellation.
+- **API:** `POST /purchasing/returns/:id/amend` and `/cancel` (`pur.return.amend`). A draft amendment keeps its date, location, receipt and, when from a receipt, its supplier (`amend_keeps_date_and_location`); without a receipt the supplier may change. A receipt line's limit leaves out the return's own versions. `returnable` and `returnedOf` count only current returns, so a cancelled return frees its receipt. The returns list shows each return once (W2-33's rule), with `cancelled`.
+- **Reports:** the purchases register gives each return version its state and totals only current ones; the stock card, stock ledger and supplier ledgers link the amendment (the old debit note's reversal named after the version before it, listed first); the lock date covers it.
+- **Screens (back office only):** *Amend* and *Cancel return* on a posted, current return; *Open the amendment*; the version notes and *Replaced* / *Cancelled* chips; a draft amendment headed *Amending PR…* with its reason, date and location locked and *What changes*; a cancellation's *Brought back into stock* panel. No change to `apps/pos` or `packages/ui`.
+
+**Differences from the plan:**
+
+1. **The reason's label** on a return is *Reason for the change*, not *Reason*: a return already has a *Reason* (why the goods went back), and two fields of one name confused the screen (found by the component test). The tests were changed to the new label.
+2. **The receipt amended after the return:** the copy's lines move to the receipt's current version's first line of the same item; a line whose item the receipt no longer has is kept unlinked.
 
 ## Out of scope
 

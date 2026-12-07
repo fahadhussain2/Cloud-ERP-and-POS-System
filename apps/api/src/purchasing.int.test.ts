@@ -556,8 +556,8 @@ describe('the books', () => {
     expect(l.live).toBe(false);
     expect(l.locations.map((x) => x.code)).toEqual(expect.arrayContaining(['SHOP', 'GODOWN']));
     expect(l.bankAccounts.map((b) => b.id)).toContain(hbl);
-    // A manager may amend or cancel a posted receipt (W2-31, owner answer 2).
-    expect(l.can).toEqual({ receive: true, payByBank: false, amend: true });
+    // A manager may amend or cancel a posted receipt (W2-31, owner answer 2) and a posted return (W2-34, answer 1).
+    expect(l.can).toEqual({ receive: true, payByBank: false, amend: true, amendReturn: true });
   });
 
   it('the lookups carry the lock date, so the screen greys out Post for a locked date (D-108)', async () => {

@@ -127,6 +127,13 @@ describe('role templates', () => {
     expect(amend).toEqual(['owner', 'manager']);
   });
 
+  it('let only the owner and a manager amend or cancel a posted purchase return (W2-34, owner answer 1)', () => {
+    const amend = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
+      can([grant(k)], 'pur.return.amend', 'b1'),
+    );
+    expect(amend).toEqual(['owner', 'manager']);
+  });
+
   it('expand * to the whole catalog for display', () => {
     expect(expandPermissions([grant('owner')], 'b1')).toEqual([...PERMISSIONS]);
     expect(expandPermissions([grant('salesman', 'b2')], 'b1')).toEqual([]);

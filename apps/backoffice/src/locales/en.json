@@ -774,6 +774,7 @@
       "goods_receipt": "Goods receipt",
       "receipt_amendment": "Receipt amendment",
       "purchase_return": "Purchase return",
+      "return_amendment": "Return amendment",
       "supplier_payment": "Supplier payment",
       "stock_transfer": "Stock transfer",
       "stock_transfer_receipt": "Transfer received",
@@ -865,6 +866,7 @@
         "goods_receipt": "Goods receipt",
         "receipt_amendment": "Receipt amendment",
         "purchase_return": "Purchase return",
+        "return_amendment": "Return amendment",
         "stock_transfer": "Transfer",
         "stock_transfer_receipt": "Transfer received",
         "stock_adjustment": "Adjustment",
@@ -1084,6 +1086,7 @@
         "goods_receipt": "Goods receipt",
         "receipt_amendment": "Receipt amendment",
         "purchase_return": "Purchase return",
+        "return_amendment": "Return amendment",
         "supplier_payment": "Bank payment",
         "cash_movement": "Paid at the desk"
       },
@@ -1808,6 +1811,7 @@
       "goods_receipt": "Goods receipt",
       "receipt_amendment": "Receipt amendment",
       "purchase_return": "Purchase return",
+      "return_amendment": "Return amendment",
       "supplier_payment": "Paid by bank",
       "cash_movement": "Paid at the desk",
       "opening": "Opening balance",
@@ -1993,6 +1997,24 @@
         "has_returns": "Some of it was returned to the supplier, so it can't be cancelled. Amend it instead.",
         "below_returned": "{{code}}: {{returned}} were returned to the supplier, so the receipt can't have fewer.",
         "not_on_hand": "{{code}}: the location holds only {{onHand}}, fewer than this takes out. Correct the stock first (an adjustment), then try again."
+      }
+    },
+    "returnAmend": {
+      "cancel": "Cancel return",
+      "reason": "Reason for the change",
+      "keeps": "An amendment keeps the return's date, location and receipt; the supplier too when it is from a receipt.",
+      "cancels": "Cancels {{number}}: the pieces came back into stock and the debit note was reversed.",
+      "cancelTitle": "Cancel {{number}}?",
+      "cancelText": "The debit note to {{supplier}} ({{total}}) is reversed and its pieces come back into stock. It is kept, marked cancelled.",
+      "broughtBack": "Brought back into stock",
+      "noteReversed": "The debit note to {{supplier}} was reversed: {{total}}.",
+      "problems": {
+        "replaced": "This return was amended or cancelled in the meantime. Open the current version.",
+        "replacedBy": "This return was already replaced by {{number}}. Open that one.",
+        "cancelled": "This return is cancelled.",
+        "date_locked": "The books are locked up to this return's date, so it can't be amended or cancelled.",
+        "reason_required": "Say why.",
+        "use_cancel": "Every line is taken away: cancel the return instead."
       }
     }
   },

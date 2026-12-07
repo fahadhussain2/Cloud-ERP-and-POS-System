@@ -1220,13 +1220,26 @@ function ReceiptForm({
   );
 }
 
-/** A sentence with a receipt's number in it as a link (W2-31): `text` has U+2063 where the number goes. */
-function VersionLink({ text, id, number }: { text: string; id: string; number: string }) {
+/**
+ * A sentence with a receipt's (or return's, W2-34) number in it as a link (W2-31): `text` has U+2063 where the number
+ * goes.
+ */
+export function VersionLink({
+  text,
+  id,
+  number,
+  link = href.receipt,
+}: {
+  text: string;
+  id: string;
+  number: string;
+  link?: (id: string) => string;
+}) {
   const [before = '', after = ''] = text.split('⁣');
   return (
     <>
       {before}
-      <a href={href.receipt(id)} className="font-mono underline underline-offset-4">
+      <a href={link(id)} className="font-mono underline underline-offset-4">
         {number}
       </a>
       {after}
@@ -1284,10 +1297,16 @@ function TakenOut({ view, money }: { view: ReceiptView; money: PurchasingLookups
 }
 
 /**
- * What a draft amendment changes, item by item, as last saved (W2-31): the server's `receiptVersionChanges`, the same
- * changes the books will take.
+ * What a draft amendment changes, item by item, as last saved (W2-31; a return's too, W2-34): the server's
+ * `receiptVersionChanges`, the same changes the books will take.
  */
-function ChangesList({ view, money }: { view: ReceiptView | null; money: PurchasingLookups['money'] }) {
+export function ChangesList({
+  view,
+  money,
+}: {
+  view: { changes: ReceiptView['changes'] } | null;
+  money: PurchasingLookups['money'];
+}) {
   const { t } = useTranslation();
   const changes = view?.changes ?? null;
   if (changes === null) return null;

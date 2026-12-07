@@ -131,3 +131,14 @@ export function amendmentProblems(input: AmendmentCheckInput): AmendmentRefusal[
   }
   return out;
 }
+
+export type ReturnAmendmentCheckInput = Omit<AmendmentCheckInput, 'changes' | 'returned' | 'onHand'>;
+
+/**
+ * Why a posted purchase return can't be amended or cancelled as asked (W2-34, D-144), in a receipt's order; empty = it
+ * may. A return has no stock check of its own (owner answer 4: more than the location holds posts as a return does,
+ * flagged); the receipt-line limit is the return's own check (`more_than_received`).
+ */
+export function returnAmendmentProblems(input: ReturnAmendmentCheckInput): AmendmentRefusal[] {
+  return amendmentProblems({ ...input, changes: [], returned: {}, onHand: {} });
+}

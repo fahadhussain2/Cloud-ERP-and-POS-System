@@ -50,6 +50,7 @@ describe('the stock movement, whatever the movements', () => {
     'stock_adjustment',
     'stock_transfer',
     'receipt_amendment',
+    'return_amendment',
   ];
   const moves = Array.from({ length: 60 }, (_, i) => ({
     source: sources[i % sources.length]!,
@@ -73,6 +74,16 @@ describe('a receipt amendment', () => {
     expect(bucketOf('receipt_amendment', -2000)).toBe('purchases');
     expect(bucketOf('receipt_amendment', 0)).toBe('purchases');
     expect(bucketOf('goods_receipt', 0)).toBe('sales');
+  });
+});
+
+// W2-34 (D-144): an amended or cancelled return's difference is purchase returns, in or out, value-only included.
+describe('a return amendment', () => {
+  it('is purchase returns, whatever its sign, value-only included', () => {
+    expect(bucketOf('return_amendment', 2000)).toBe('purchaseReturns');
+    expect(bucketOf('return_amendment', -2000)).toBe('purchaseReturns');
+    expect(bucketOf('return_amendment', 0)).toBe('purchaseReturns');
+    expect(bucketOf('purchase_return', 0)).toBe('sales');
   });
 });
 

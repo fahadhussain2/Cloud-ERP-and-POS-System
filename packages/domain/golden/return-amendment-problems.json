@@ -1,0 +1,164 @@
+{
+  "description": "Whether a posted purchase return may be amended or cancelled (W2-34, D-144, owner answer 3), in the order a receipt's are (W2-31): it is already replaced by a later version (replaced) or is itself a cancellation (cancelled); its date is on or before the lock date (date_locked); no reason, or only spaces (reason_required); an amendment with no lines (use_cancel: that is a cancellation). A return has no stock check of its own (owner answer 4: returning more than the location holds posts as a return does, flagged), and the receipt-line limit is the return's own check (`more_than_received`). Empty = it may.",
+  "cases": [
+    {
+      "name": "an amendment with lines and a reason",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false
+      },
+      "expected": []
+    },
+    {
+      "name": "a cancellation with a reason",
+      "input": {
+        "kind": "cancel",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": true
+      },
+      "expected": []
+    },
+    {
+      "name": "already replaced by a later version",
+      "input": {
+        "kind": "amend",
+        "replacedBy": "PR000007-1",
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false
+      },
+      "expected": [
+        {
+          "problem": "replaced",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "itself a cancellation",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": true,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false
+      },
+      "expected": [
+        {
+          "problem": "cancelled",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "dated in a locked month",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": true,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false
+      },
+      "expected": [
+        {
+          "problem": "date_locked",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "no reason, or only spaces",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "   ",
+        "linesEmpty": false
+      },
+      "expected": [
+        {
+          "problem": "reason_required",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "no reason given at all",
+      "input": {
+        "kind": "cancel",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": null,
+        "linesEmpty": true
+      },
+      "expected": [
+        {
+          "problem": "reason_required",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "an amendment with every line removed: cancel instead",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": true
+      },
+      "expected": [
+        {
+          "problem": "use_cancel",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "everything wrong at once, in order",
+      "input": {
+        "kind": "amend",
+        "replacedBy": "PR000007-1",
+        "cancelled": true,
+        "locked": true,
+        "reason": "",
+        "linesEmpty": true
+      },
+      "expected": [
+        {
+          "problem": "replaced",
+          "itemId": null
+        },
+        {
+          "problem": "cancelled",
+          "itemId": null
+        },
+        {
+          "problem": "date_locked",
+          "itemId": null
+        },
+        {
+          "problem": "reason_required",
+          "itemId": null
+        },
+        {
+          "problem": "use_cancel",
+          "itemId": null
+        }
+      ]
+    }
+  ]
+}

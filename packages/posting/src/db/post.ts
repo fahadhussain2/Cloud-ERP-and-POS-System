@@ -15,6 +15,7 @@ import {
   postGoodsReceipt,
   postPurchaseReturn,
   postReceiptAmendment,
+  postReturnAmendment,
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
@@ -36,6 +37,7 @@ import {
   loadOpening,
   loadPurchaseReturn,
   loadReceiptAmendment,
+  loadReturnAmendment,
   loadSale,
   loadSalePosting,
   loadSessionEvent,
@@ -67,6 +69,7 @@ export type SourceType =
   | 'goods_receipt'
   | 'receipt_amendment'
   | 'purchase_return'
+  | 'return_amendment'
   | 'supplier_payment'
   | 'stock_transfer'
   | 'stock_transfer_receipt'
@@ -120,6 +123,12 @@ const SOURCES: Record<
     userColumn: 'created_by_user_id',
   },
   purchase_return: {
+    table: 'purchase_returns',
+    documentType: 'purchase_return',
+    userColumn: 'created_by_user_id',
+  },
+  // A version that replaces a posted return (W2-34): the version's own row.
+  return_amendment: {
     table: 'purchase_returns',
     documentType: 'purchase_return',
     userColumn: 'created_by_user_id',
@@ -354,6 +363,18 @@ async function compute(
       doc.lines.map((l) => l.locationId),
     );
     return { context, result: postPurchaseReturn(doc, context, state) };
+  }
+  if (type === 'return_amendment') {
+    const doc = await loadReturnAmendment(c, id);
+    if (!doc) throw missing();
+    const context = await loadContext(c, null);
+    const lines = [...doc.previous.lines, ...doc.current.lines];
+    const state = await loadStateOf(
+      c,
+      lines.map((l) => l.itemId),
+      lines.map((l) => l.locationId),
+    );
+    return { context, result: postReturnAmendment(doc, context, state) };
   }
   if (type === 'supplier_payment') {
     const doc = await loadSupplierPayment(c, id);

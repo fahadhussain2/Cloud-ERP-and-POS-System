@@ -10,6 +10,7 @@ const DATED: Record<string, { table: string; column: string; by: 'id' | 'receipt
   goods_receipt: { table: 'goods_receipts', column: 'business_date', by: 'id' },
   receipt_amendment: { table: 'goods_receipts', column: 'business_date', by: 'id' },
   purchase_return: { table: 'purchase_returns', column: 'business_date', by: 'id' },
+  return_amendment: { table: 'purchase_returns', column: 'business_date', by: 'id' },
   supplier_payment: { table: 'supplier_payments', column: 'business_date', by: 'id' },
   stock_transfer: { table: 'stock_transfers', column: 'business_date', by: 'id' },
   stock_transfer_receipt: { table: 'stock_transfers', column: 'received_on', by: 'receipt_id' },
