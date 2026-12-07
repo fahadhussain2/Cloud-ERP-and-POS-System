@@ -290,6 +290,12 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   await expect(page.getByRole('status').filter({ hasText: 'Cancelled as GR000003-1.' })).toBeVisible();
   await expect(page.getByRole('note')).toContainText('Cancelled by GR000003-1.');
   await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 15.000']);
+  // W2-32: the cancellation reads as one: who and what went out, not an empty receipt.
+  await page.getByRole('note').getByRole('link', { name: 'GR000003-1' }).click();
+  await expect(page.getByRole('heading', { name: 'GR000003-1' })).toBeVisible();
+  const out = page.getByRole('region', { name: bo.purchasing.amend.takenOut });
+  await expect(out.getByRole('row', { name: /^HOSE001 / })).toContainText('5');
+  await expect(page.getByRole('table', { name: bo.purchasing.receipts.lines })).toHaveCount(0);
 
   await newReceipt('INV-5002');
   await page.getByLabel(bo.purchasing.fields.billNo).press('Tab');
@@ -305,8 +311,9 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   await menu(page, bo.nav.receipts);
   const list = page.getByRole('table', { name: bo.purchasing.receipts.title });
   await expect(list.getByRole('row', { name: /^GR000002 / })).toContainText('Replaced by GR000002-1');
-  await expect(list.getByRole('row', { name: /^GR000003-1 / })).toContainText(
-    bo.purchasing.amend.listCancelled,
-  );
+  const cancelled = list.getByRole('row', { name: /^GR000003 / });
+  await expect(cancelled).toContainText(bo.purchasing.amend.cancelled);
+  await expect(cancelled).toContainText('Reason: Typed on the wrong bill');
+  await expect(list.getByRole('row', { name: /^GR000003-1 / })).toContainText('Cancellation of GR000003');
   await office.close();
 });
