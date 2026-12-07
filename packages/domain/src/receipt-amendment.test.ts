@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 
 import problemCases from '../golden/amendment-problems.json';
 import changeCases from '../golden/receipt-version-changes.json';
+import returnProblemCases from '../golden/return-amendment-problems.json';
 import {
   amendmentProblems,
   receiptVersionChanges,
+  returnAmendmentProblems,
   type AmendmentCheckInput,
+  type ReturnAmendmentCheckInput,
   type VersionLine,
 } from './receipt-amendment';
 import { runGolden, type GoldenFile } from './testing/golden';
@@ -17,6 +20,8 @@ runGolden(changeCases as unknown as GoldenFile<{ before: VersionLine[]; after: V
   receiptVersionChanges(i.before, i.after),
 );
 runGolden(problemCases as unknown as GoldenFile<AmendmentCheckInput>, amendmentProblems);
+// Amending or cancelling a posted purchase return (W2-34, D-144).
+runGolden(returnProblemCases as unknown as GoldenFile<ReturnAmendmentCheckInput>, returnAmendmentProblems);
 
 describe('version change properties', () => {
   const lines = fc.array(

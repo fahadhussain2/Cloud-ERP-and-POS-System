@@ -319,3 +319,114 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   await expect(list.getByRole('link', { name: 'GR000003-1', exact: true })).toHaveCount(0);
   await office.close();
 });
+
+// W2-34 (D-144): a posted return with one wrong line is amended: the books take only that line's difference, and the
+// other line's stock never moves. Then the return is cancelled, which frees its receipt to be cancelled too. HOSE001
+// and BRPD003 are received by no other flow; the W2-31 flow above leaves 20 m of hose and 4 brake pads.
+test('the owner amends one wrong line of a posted return, cancels it, then cancels its receipt', async ({
+  browser,
+}) => {
+  const office = await browser.newContext();
+  const page = await office.newPage();
+  await signIn(page);
+  const stock = async () =>
+    (
+      await sql<{ code: string; q: string }>(
+        `SELECT i.code, b.qty::text AS q FROM erp.stock_balances b JOIN erp.items i ON i.id = b.item_id
+         JOIN erp.locations l ON l.id = b.location_id
+         WHERE i.code IN ('HOSE001', 'BRPD003') AND l.code = 'SHOP' ORDER BY i.code`,
+      )
+    ).map((r) => `${r.code} ${r.q}`);
+  const movements = async (code: string) =>
+    (
+      await sql<{ n: string }>(
+        `SELECT count(*)::text AS n FROM erp.stock_movements m JOIN erp.items i ON i.id = m.item_id
+         WHERE i.code = $1`,
+        [code],
+      )
+    )[0]!.n;
+  const item = async (row: number, code: string) => {
+    await page.getByRole('button', { name: `Item of line ${row}` }).click();
+    await page.getByRole('combobox', { name: `Item of line ${row}` }).fill(code);
+    await expect(page.getByRole('listbox', { name: bo.purchasing.line.results })).toContainText(code);
+    await page.getByRole('combobox', { name: `Item of line ${row}` }).press('Enter');
+    await expect(page.getByRole('button', { name: `Item of line ${row}` })).toContainText(code);
+  };
+  const bar = page.getByRole('region', { name: bo.purchasing.bar });
+
+  // The bill: 10 m of hose at Rs 100 and 2 brake pads at Rs 2,500 = Rs 6,000.
+  await menu(page, bo.nav.receipts);
+  await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
+  await page.getByLabel(bo.purchasing.fields.billNo).fill('INV-5003');
+  await item(1, 'HOSE001');
+  await page.getByLabel('Quantity of line 1').fill('10');
+  await page.getByLabel('Unit cost of line 1').fill('100');
+  await page.getByRole('button', { name: bo.purchasing.line.add }).click();
+  await item(2, 'BRPD003');
+  await page.getByLabel('Quantity of line 2').fill('2');
+  await page.getByLabel('Unit cost of line 2').fill('2500');
+  await page.getByLabel(bo.purchasing.fields.billTotal).fill('6000');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'GR000005' })).toBeVisible();
+  await expect.poll(stock).toEqual(['BRPD003 6.000', 'HOSE001 30.000']);
+
+  // 4 m of hose and a brake pad go back.
+  await page.getByRole('link', { name: bo.purchasing.returns.fromReceipt }).click();
+  await page.getByLabel('Quantity of line 1').fill('4');
+  await page.getByLabel('Quantity of line 2').fill('1');
+  await choose(page, bo.purchasing.fields.reason, bo.purchasing.reasons.damaged);
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'PR000002' })).toBeVisible();
+  await expect.poll(stock).toEqual(['BRPD003 5.000', 'HOSE001 26.000']);
+  const pads = await movements('BRPD003');
+
+  // Only 2 m of hose went back: amend that line only. The date, location and receipt stay the return's.
+  await page.getByRole('button', { name: bo.purchasing.amend.amend }).click();
+  await expect(page.getByRole('heading', { name: /Amending PR000002/ })).toBeVisible();
+  await expect(page.getByLabel(bo.purchasing.fields.returnedOn)).toBeDisabled();
+  await page.getByLabel('Quantity of line 1').fill('2');
+  // No reason: Post sends nothing and goes to it (owner answer 3).
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByLabel(bo.purchasing.amend.reason)).toBeFocused();
+  await page.getByLabel(bo.purchasing.amend.reason).fill('Only 2 m went back');
+  await bar.getByRole('button', { name: bo.purchasing.post }).click();
+  await expect(page.getByRole('heading', { name: 'PR000002-1' })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Amends PR000002.');
+  await expect.poll(stock).toEqual(['BRPD003 5.000', 'HOSE001 28.000']);
+  // Only the difference moved: the brake pads have no new movement.
+  expect(await movements('BRPD003')).toBe(pads);
+
+  // The return was a mistake after all: cancelled with a reason; everything comes back.
+  await page.getByRole('button', { name: bo.purchasing.returnAmend.cancel }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(bo.purchasing.amend.reason).fill('Nothing went back');
+  await dialog.getByRole('button', { name: bo.purchasing.returnAmend.cancel }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cancelled as PR000002-2.' })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Cancelled by PR000002-2.');
+  await expect.poll(stock).toEqual(['BRPD003 6.000', 'HOSE001 30.000']);
+  // The cancellation reads as one: what came back, not an empty return.
+  await page.getByRole('note').getByRole('link', { name: 'PR000002-2' }).click();
+  await expect(page.getByRole('heading', { name: 'PR000002-2' })).toBeVisible();
+  const back = page.getByRole('region', { name: bo.purchasing.returnAmend.broughtBack });
+  await expect(back.getByRole('row', { name: /^HOSE001 / })).toContainText('2');
+  await expect(back.getByRole('row', { name: /^BRPD003 / })).toContainText('1');
+
+  // The returns list shows the return once, as it stands now: cancelled.
+  await menu(page, bo.nav.purchaseReturns);
+  const list = page.getByRole('table', { name: bo.purchasing.returns.title });
+  await expect(list.getByRole('row', { name: /^PR000002-1 / })).toContainText(bo.purchasing.amend.cancelled);
+  await expect(list.getByRole('link', { name: 'PR000002', exact: true })).toHaveCount(0);
+  await expect(list.getByRole('link', { name: 'PR000002-2', exact: true })).toHaveCount(0);
+
+  // With no current return left, the receipt can be cancelled.
+  await menu(page, bo.nav.receipts);
+  await page.getByRole('link', { name: 'GR000005', exact: true }).click();
+  await page.getByRole('button', { name: bo.purchasing.amend.cancel }).click();
+  const cancel = page.getByRole('dialog');
+  await cancel.getByLabel(bo.purchasing.amend.reason).fill('Typed on the wrong bill');
+  await cancel.getByRole('button', { name: bo.purchasing.amend.cancel }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cancelled as GR000005-1.' })).toBeVisible();
+  await expect.poll(stock).toEqual(['BRPD003 4.000', 'HOSE001 20.000']);
+  await office.close();
+});

@@ -108,6 +108,38 @@
         "costOfGoodsSold": 450,
         "difference": 50
       }
+    },
+    {
+      "name": "an amended or cancelled purchase return is a purchase return, in or out (W2-34)",
+      "input": {
+        "opening": 10000,
+        "movements": [
+          {
+            "sourceType": "purchase_return",
+            "amount": -3000
+          },
+          {
+            "sourceType": "return_amendment",
+            "amount": 2000
+          },
+          {
+            "sourceType": "return_amendment",
+            "amount": -500
+          }
+        ],
+        "costOfGoodsSold": 0
+      },
+      "expected": {
+        "opening": 10000,
+        "purchases": 0,
+        "purchaseReturns": -1500,
+        "adjustments": 0,
+        "other": 0,
+        "closing": 8500,
+        "stockUsed": 0,
+        "costOfGoodsSold": 0,
+        "difference": 0
+      }
     }
   ]
 }

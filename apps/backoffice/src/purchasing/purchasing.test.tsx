@@ -1425,3 +1425,282 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
     expect(screen.queryByText(en.purchasing.posted)).toBeNull();
   });
 });
+
+// W2-34 (D-144): a posted purchase return is amended (a draft copy; the books take only the difference) or cancelled,
+// by the owner or a manager (pur.return.amend, owner answer 1); a reason is required (owner answer 3). A replaced
+// version says which one replaced it and offers nothing; a cancellation reads as one.
+describe('amending or cancelling a posted purchase return (W2-34)', () => {
+  const VERSIONED = {
+    version: 0,
+    cancelled: false,
+    amendReason: null,
+    replaces: null,
+    replacedBy: null,
+    openAmendment: null,
+    createdBy: null,
+    postedAt: null,
+  };
+  const POSTED: ReturnView = {
+    ...RETURN_DRAFT,
+    purchaseReturn: {
+      ...RETURN_DRAFT.purchaseReturn,
+      ...VERSIONED,
+      status: 'posted',
+      number: 'PR000001',
+      total: 375000,
+      postedAt: '2026-11-07T10:00:00Z',
+    },
+    lines: [{ ...RETURN_DRAFT.lines[0]!, qty: 3000 }],
+    changes: null,
+  };
+  const AMENDMENT: ReturnView = {
+    ...RETURN_DRAFT,
+    purchaseReturn: {
+      ...RETURN_DRAFT.purchaseReturn,
+      ...VERSIONED,
+      id: 'p2',
+      version: 1,
+      replaces: { id: 'p1', number: 'PR000001' },
+    },
+    changes: [
+      {
+        itemId: 'i1',
+        code: 'ABEA001',
+        name: 'ADJUSTER BEARING SALOON',
+        before: { qty: 3000, value: 375000 },
+        after: { qty: 1000, value: 125000 },
+        kept: 1000,
+        removed: { qty: 2000, value: 250000 },
+        added: { qty: 0, value: 0 },
+        costChange: 0,
+      },
+    ],
+  };
+  const CANCELLATION: ReturnView = {
+    ...RETURN_DRAFT,
+    purchaseReturn: {
+      ...RETURN_DRAFT.purchaseReturn,
+      ...VERSIONED,
+      id: 'p2',
+      number: 'PR000001-1',
+      status: 'posted',
+      total: 0,
+      postedAt: '2026-11-08T09:35:00Z',
+      version: 1,
+      cancelled: true,
+      amendReason: 'Sent back by mistake',
+      replaces: { id: 'p1', number: 'PR000001' },
+      createdBy: 'Maria',
+    },
+    lines: [],
+    changes: [
+      {
+        itemId: 'i1',
+        code: 'ABEA001',
+        name: 'ADJUSTER BEARING SALOON',
+        before: { qty: 3000, value: 375000 },
+        after: { qty: 0, value: 0 },
+        kept: 0,
+        removed: { qty: 3000, value: 375000 },
+        added: { qty: 0, value: 0 },
+        costChange: 0,
+      },
+    ],
+    check: { problems: [], total: 0 },
+  };
+  const amender = () =>
+    lookups({ can: { receive: true, payByBank: false, amend: false, amendReturn: true } });
+  const replacedBy = (cancelled: boolean): ReturnView => ({
+    ...POSTED,
+    purchaseReturn: {
+      ...POSTED.purchaseReturn,
+      replacedBy: {
+        id: 'p2',
+        number: 'PR000001-1',
+        cancelled,
+        reason: 'Only 1 went back',
+        by: 'Maria',
+        at: '2026-11-08T09:35:00Z',
+      },
+    },
+  });
+
+  it('offers Amend and Cancel return on a posted return only with pur.return.amend', async () => {
+    const answers = { 'GET /api/purchasing/returns/p1': { status: 200, body: POSTED } };
+    show(<ReturnScreen api={fakeApi(amender(), answers).api} id="p1" />);
+    expect(await screen.findByRole('button', { name: en.purchasing.amend.amend })).toBeDefined();
+    expect(screen.getByRole('button', { name: en.purchasing.returnAmend.cancel })).toBeDefined();
+    cleanup();
+    // pur.receipt.amend alone isn't enough.
+    const receiptsOnly = lookups({
+      can: { receive: true, payByBank: false, amend: true, amendReturn: false },
+    });
+    show(<ReturnScreen api={fakeApi(receiptsOnly, answers).api} id="p1" />);
+    expect(await screen.findByRole('heading', { name: 'PR000001' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.purchasing.returnAmend.cancel })).toBeNull();
+  });
+
+  it('Amend opens the draft copy at its own address', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p1': { status: 200, body: POSTED },
+      'POST /api/purchasing/returns/p1/amend': { status: 201, body: { id: 'p2', rowVersion: '1' } },
+    });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.amend.amend }));
+    await waitFor(() => expect(window.location.hash).toBe(href.purchaseReturn('p2')));
+  });
+
+  it('an open amendment is opened, not started again', async () => {
+    const open = { ...POSTED, purchaseReturn: { ...POSTED.purchaseReturn, openAmendment: { id: 'p2' } } };
+    const f = fakeApi(amender(), { 'GET /api/purchasing/returns/p1': { status: 200, body: open } });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    const link = await screen.findByRole('link', { name: en.purchasing.amend.openDraft });
+    expect(link.getAttribute('href')).toBe(href.purchaseReturn('p2'));
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+  });
+
+  it('a replaced version links to the one that replaced it, with the reason, says Replaced, and offers nothing', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p1': { status: 200, body: replacedBy(false) },
+    });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    const link = await screen.findByRole('link', { name: 'PR000001-1' });
+    expect(link.getAttribute('href')).toBe(href.purchaseReturn('p2'));
+    expect(link.closest('p')!.textContent).toBe('Replaced by PR000001-1. Reason: Only 1 went back');
+    expect(screen.getByText(en.purchasing.amend.replaced)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.purchasing.returnAmend.cancel })).toBeNull();
+  });
+
+  it('a cancelled return says Cancelled in place of Posted', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p1': { status: 200, body: replacedBy(true) },
+    });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    expect(await screen.findByText(en.purchasing.amend.cancelled)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    expect(screen.getByRole('link', { name: 'PR000001-1' }).closest('p')!.textContent).toBe(
+      'Cancelled by PR000001-1. Reason: Only 1 went back',
+    );
+  });
+
+  it('a draft amendment keeps the date, location and receipt, shows what changes, and needs a reason to post', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p2': { status: 200, body: AMENDMENT },
+      'POST /api/purchasing/returns/p2/post': { status: 200, body: { number: 'PR000001-1' } },
+    });
+    show(<ReturnScreen api={f.api} id="p2" />);
+    expect(await screen.findByRole('heading', { name: /Amending PR000001/ })).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>(en.purchasing.fields.returnedOn).disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('combobox', { name: en.purchasing.fields.location }).disabled,
+    ).toBe(true);
+    const changes = screen.getByRole('list', { name: en.purchasing.amend.changes });
+    expect(changes.textContent).toMatch(/ABEA001.*3 → 1 \(-Rs\s?2,500\)/);
+    // No reason: Post sends nothing and marks it.
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    const reason = screen.getByLabelText(en.purchasing.amend.reason);
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    expect(f.calls.some((c) => c.method !== 'GET')).toBe(false);
+    fireEvent.change(reason, { target: { value: 'Only 1 went back' } });
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    await waitFor(() => expect(f.calls.some((c) => c.path.endsWith('/p2/post'))).toBe(true));
+    expect(f.calls.find((c) => c.method === 'PUT')).toMatchObject({
+      body: { amendReason: 'Only 1 went back', returnedOn: '2026-11-07', locationId: 'shop' },
+    });
+  });
+
+  it('says why when the server refuses the amendment', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p2': {
+        status: 200,
+        body: { ...AMENDMENT, purchaseReturn: { ...AMENDMENT.purchaseReturn, amendReason: 'Wrong qty' } },
+      },
+      'POST /api/purchasing/returns/p2/post': {
+        status: 400,
+        body: { error: 'amendment', problems: [{ problem: 'date_locked', itemId: null }] },
+      },
+    });
+    show(<ReturnScreen api={f.api} id="p2" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.post }));
+    expect(await screen.findByText(en.purchasing.returnAmend.problems.date_locked)).toBeDefined();
+  });
+
+  it('Cancel return asks for the reason, then cancels it', async () => {
+    const f = fakeApi(amender(), {
+      'GET /api/purchasing/returns/p1': { status: 200, body: POSTED },
+      'POST /api/purchasing/returns/p1/cancel': { status: 200, body: { number: 'PR000001-1' } },
+    });
+    show(<ReturnScreen api={f.api} id="p1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.returnAmend.cancel }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/The debit note to Naveed Glass \(Rs\s?3,750\) is reversed/),
+    ).toBeDefined();
+    const confirm = within(dialog).getByRole('button', { name: en.purchasing.returnAmend.cancel });
+    fireEvent.click(confirm);
+    const reason = within(dialog).getByLabelText(en.purchasing.amend.reason);
+    await waitFor(() => expect(reason.getAttribute('aria-invalid')).toBe('true'));
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
+    fireEvent.change(reason, { target: { value: 'Sent back by mistake' } });
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(f.calls.find((c) => c.path === '/api/purchasing/returns/p1/cancel')?.body).toEqual({
+        reason: 'Sent back by mistake',
+      }),
+    );
+    expect(await screen.findByText('Cancelled as PR000001-1.')).toBeDefined();
+  });
+
+  it('a cancellation shows who cancelled it and what came back into stock, not an empty return', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/purchasing/returns/p2': { status: 200, body: CANCELLATION } });
+    show(<ReturnScreen api={f.api} id="p2" />);
+    expect(await screen.findByRole('heading', { name: 'PR000001-1' })).toBeDefined();
+    expect(screen.getByText(en.purchasing.amend.cancellation)).toBeDefined();
+    const at = formatDateTime('2026-11-08T09:35:00Z', { locale: 'en-PK', timeZone: 'Asia/Karachi' });
+    expect(screen.getByText(`by Maria, ${at}`)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    expect(screen.getByRole('note').textContent).toContain('Cancels PR000001');
+
+    const back = screen.getByRole('region', { name: en.purchasing.returnAmend.broughtBack });
+    expect(back.textContent).toMatch(/The debit note to Naveed Glass was reversed: Rs\s?3,750\./);
+    const table = within(back).getByRole('table', { name: en.purchasing.returnAmend.broughtBack });
+    const rows = within(table)
+      .getAllByRole('row')
+      .map((r) => r.textContent);
+    expect(rows[1]).toMatch(/^ABEA001ADJUSTER BEARING SALOON3Rs\s?3,750$/);
+    expect(rows[2]).toMatch(/^TotalRs\s?3,750$/);
+    expect(screen.queryByRole('table', { name: en.purchasing.returns.lines })).toBeNull();
+  });
+
+  it('the returns list marks a cancelled return Cancelled', () => {
+    const list: DocumentRow[] = [
+      {
+        id: 'p1',
+        number: 'PR000001',
+        status: 'posted',
+        supplierName: 'Naveed Glass',
+        date: '2026-11-07',
+        billNo: null,
+        amount: 375000,
+        cancelled: true,
+      },
+      {
+        id: 'p3',
+        number: 'PR000002-1',
+        status: 'posted',
+        supplierName: 'Naveed Glass',
+        date: '2026-11-07',
+        billNo: null,
+        amount: 125000,
+        cancelled: false,
+      },
+    ];
+    show(<DocumentList list={list} lookups={lookups()} link={href.purchaseReturn} label="Returns" />);
+    const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
+    expect(within(rowOf('PR000001')).getByText(en.purchasing.amend.cancelled)).toBeDefined();
+    expect(rowOf('PR000002-1').textContent).not.toMatch(/Cancel/);
+  });
+});
