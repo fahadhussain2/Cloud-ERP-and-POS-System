@@ -8,7 +8,7 @@
 | **Cash in transit** | GL account holding cash from finalized counter bills not yet handed over. It must be 0 after a fully synced day. |
 | **Day close** | The cashier's end-of-day routine: count the drawer by note, compare it with the expected cash, record the variance, close the cash session. |
 | **Business date** | Local date with a 04:00 cutoff (the shop closes at 20:00; late sales count to the same day) |
-| **Print profile** | Per-tenant/per-device bill printing setup: paper format, bill code (barcode or signed QR), copies. Delux: shared network dot matrix, A5 landscape, Code 39 barcode. |
+| **Print profile** | Per-tenant/per-device bill printing setup: paper format, bill code (barcode or signed QR), copies. Delux: shared network dot matrix, A5 landscape, Code 128 barcode (D-146). |
 | **Floor price** | Lowest price allowed without a manager PIN |
 | **Tier** | Price list (Retail / Mechanic / Wholesale) |
 | **Override** | A manager's PIN approval recorded on a document (below floor, credit limit, void, no-receipt return, missing permission) |

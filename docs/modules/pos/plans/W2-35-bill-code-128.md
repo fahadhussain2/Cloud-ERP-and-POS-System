@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #293 |
 | **Module** | pos (printing: `apps/pos/src/print/`), and `packages/print` (a new Code 128 drawer). **The counter's screens don't change**; `packages/ui`, `packages/domain`, sync and the server don't change |
-| **Status** | Proposed: option 1 chosen by the owner in chat (2026-12-07); the plan is accepted by merging its PR |
+| **Status** | Built (2026-12-07); accepted by the owner (2026-12-07, option 1 in chat, plan PR #294) |
 | **Refs** | POS spec §13 (printing); POS-09, POS-16; D-048 (print profiles), D-055 (A5 landscape, Code 39), W2-19 (the bars' size); D-127 (the POS keeps its look); D-146 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about half a day, plus a print test at the shop |
@@ -132,4 +132,13 @@ One branch off `staging`, one PR.
 
 ## Decision
 
-[D-146](../../../06-DECISION-LOG.md) (proposed).
+[D-146](../../../06-DECISION-LOG.md).
+
+## As built (2026-12-07)
+
+- **Bugs first:** the tests and the golden file were committed failing (a stub `code128.ts` threw) and locked, then the drawer and the bill were built.
+- **A slip in the tests, fixed in its own commit:** two tests placed Start B's third bar at module 5, 2 wide. Start B is `2 1 1 2 1 4`, so it is at module 6 (after the quiet zone), 1 wide. The drawer was right; the golden values, worked out by hand, all matched the first time.
+- **`packages/print/src/code128.ts`:** `encodeCode128`, `code128Width`, `code128Svg`, `Code128Error`, shaped like `code39.ts`. The bar table is the one that printed the owner's test sheet (rows H–J read).
+- **The bill:** `BILL_BARS` (`page-style.ts`) is Code 128 options, module 0.254 mm; `BillPrint.tsx` draws with `code128Svg`. `C03-S000412 3000` is 53.086 mm; a 7-digit cash due stays under 62 mm.
+- **Docs:** D-146 accepted and built, a line under D-055; POS spec §13; architecture §4.5; PRD POS-16; the glossary; the POS README.
+- **Still to do after merge:** the shop test on the HP LaserJet P1005, scanning into the cash desk (W1-01, go-live checklist).
