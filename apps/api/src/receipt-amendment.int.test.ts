@@ -114,6 +114,7 @@ interface View {
     replaces: { id: string; number: string } | null;
     replacedBy: { id: string; number: string; cancelled: boolean; reason: string | null } | null;
     openAmendment: { id: string } | null;
+    createdBy: string | null;
   };
   lines: Line[];
   changes: { itemId: string; code: string | null; removed: { qty: number }; added: { qty: number } }[] | null;
@@ -514,6 +515,21 @@ describe('Cancel receipt (W2-31)', () => {
       cancelled: true,
       reason: 'Posted under the wrong bill',
     });
+    // W2-32: the cancellation says who made it; the list says which was cancelled, why, and by which.
+    const cancellationId = (await view(twice.id)).receipt.replacedBy!.id;
+    expect((await view(cancellationId)).receipt).toMatchObject({ cancelled: true, createdBy: 'Maria' });
+    const listed = (await send('GET', '/api/purchasing/receipts', 'maria')).json<{
+      receipts: { number: string | null }[];
+    }>().receipts;
+    expect(listed.find((x) => x.number === twice.number)).toMatchObject({
+      replacedBy: `${twice.number}-1`,
+      replacedByCancellation: true,
+      cancelReason: 'Posted under the wrong bill',
+    });
+    expect(listed.find((x) => x.number === `${twice.number}-1`)).toMatchObject({
+      cancelled: true,
+      replaces: twice.number,
+    });
     expect(
       (await send('POST', `/api/purchasing/receipts/${twice.id}/cancel`, 'maria', { reason: 'x' }))
         .statusCode,
@@ -564,7 +580,12 @@ describe('the reports and the books after amendments and cancellations', () => {
     const list = (await send('GET', '/api/purchasing/receipts', 'maria')).json<{
       receipts: { number: string | null; replacedBy: string | null; cancelled: boolean }[];
     }>().receipts;
-    expect(list.find((r) => r.number === 'GR000001')).toMatchObject({ replacedBy: 'GR000001-1' });
+    expect(list.find((r) => r.number === 'GR000001')).toMatchObject({
+      replacedBy: 'GR000001-1',
+      replacedByCancellation: false,
+      cancelReason: null,
+      replaces: null,
+    });
     expect(list.find((r) => r.number === 'GR000002-1')).toMatchObject({ cancelled: true });
   });
 

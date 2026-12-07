@@ -1,4 +1,11 @@
-import type { PurchasingLookups, ReceiptView, ReturnView, SupplierDetail, SupplierRow } from '@erp/contracts';
+import type {
+  DocumentRow,
+  PurchasingLookups,
+  ReceiptView,
+  ReturnView,
+  SupplierDetail,
+  SupplierRow,
+} from '@erp/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -8,8 +15,8 @@ import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, navigate } from '../router';
-import { notify, Toaster } from '../ui';
-import { ReceiptScreen } from './ReceiptScreen';
+import { formatDateTime, notify, Toaster } from '../ui';
+import { DocumentList, ReceiptScreen } from './ReceiptScreen';
 import { ReturnScreen } from './ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './SuppliersScreen';
 
@@ -59,6 +66,7 @@ const DRAFT: ReceiptView = {
     replaces: null,
     replacedBy: null,
     openAmendment: null,
+    createdBy: null,
   },
   lines: [
     {
@@ -1280,5 +1288,153 @@ describe('amending or cancelling a posted receipt (W2-31)', () => {
       }),
     );
     expect(await screen.findByText('Cancelled as GR000001-1.')).toBeDefined();
+  });
+});
+
+describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
+  const POSTED: ReceiptView = {
+    ...DRAFT,
+    receipt: {
+      ...DRAFT.receipt,
+      status: 'posted',
+      number: 'GR000001',
+      total: 1340100,
+      dueDate: '2026-12-05',
+      postedAt: '2026-11-06T10:00:00Z',
+    },
+  };
+  const CANCELLATION: ReceiptView = {
+    ...DRAFT,
+    receipt: {
+      ...DRAFT.receipt,
+      id: 'r2',
+      number: 'GR000001-1',
+      status: 'posted',
+      billTotal: 0,
+      total: 0,
+      dueDate: '2026-12-05',
+      postedAt: '2026-11-07T09:35:00Z',
+      version: 1,
+      cancelled: true,
+      amendReason: 'Typed on the wrong bill',
+      replaces: { id: 'r1', number: 'GR000001' },
+      createdBy: 'Maria',
+    },
+    lines: [],
+    changes: [
+      {
+        itemId: 'i1',
+        code: 'ABEA001',
+        name: 'ADJUSTER BEARING SALOON',
+        before: { qty: 10000, value: 1250000 },
+        after: { qty: 0, value: 0 },
+        kept: 0,
+        removed: { qty: 10000, value: 1250000 },
+        added: { qty: 0, value: 0 },
+        costChange: 0,
+      },
+      {
+        itemId: 'i2',
+        code: 'ABEA002',
+        name: 'ADJUSTER BEARING EVERY',
+        before: { qty: 2000, value: 90100 },
+        after: { qty: 0, value: 0 },
+        kept: 0,
+        removed: { qty: 2000, value: 90100 },
+        added: { qty: 0, value: 0 },
+        costChange: 0,
+      },
+    ],
+    check: { problems: [], warnings: [], total: 0, difference: null },
+  };
+  const row = (over: Partial<DocumentRow>): DocumentRow => ({
+    id: 'r',
+    number: null,
+    status: 'posted',
+    supplierName: 'Naveed Glass',
+    date: '2026-11-06',
+    billNo: 'INV-4471',
+    amount: 1340100,
+    replacedBy: null,
+    cancelled: false,
+    replaces: null,
+    replacedByCancellation: false,
+    cancelReason: null,
+    ...over,
+  });
+
+  it('the list says Cancelled on a cancelled receipt, with the reason, and of which receipt a cancellation is', () => {
+    const list = [
+      row({ id: 'r3', number: 'GR000005-1', amount: 0, cancelled: true, replaces: 'GR000005' }),
+      row({
+        id: 'r2',
+        number: 'GR000005',
+        replacedBy: 'GR000005-1',
+        replacedByCancellation: true,
+        cancelReason: 'Typed on the wrong bill',
+      }),
+      row({ id: 'r1', number: 'GR000002', replacedBy: 'GR000002-1' }),
+    ];
+    show(<DocumentList list={list} lookups={lookups()} link={href.receipt} label="Receipts" />);
+    // By the number's link: jsdom joins the chips to the number without the space a browser puts there.
+    const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
+    const cancelled = rowOf('GR000005');
+    expect(within(cancelled).getByText(en.purchasing.amend.cancelled)).toBeDefined();
+    expect(cancelled.textContent).toContain('Reason: Typed on the wrong bill');
+    expect(cancelled.textContent).not.toContain('Replaced by');
+    expect(rowOf('GR000005-1').textContent).toContain('Cancellation of GR000005');
+    expect(rowOf('GR000002').textContent).toContain('Replaced by GR000002-1');
+  });
+
+  it('a cancellation shows who cancelled it and what went out of stock, not an empty receipt', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r2': { status: 200, body: CANCELLATION } });
+    show(<ReceiptScreen api={f.api} id="r2" />);
+    expect(await screen.findByRole('heading', { name: 'GR000001-1' })).toBeDefined();
+    expect(screen.getByText(en.purchasing.amend.cancellation)).toBeDefined();
+    const at = formatDateTime('2026-11-07T09:35:00Z', { locale: 'en-PK', timeZone: 'Asia/Karachi' });
+    expect(screen.getByText(`by Maria, ${at}`)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    expect(screen.getByRole('note').textContent).toContain('Cancels GR000001');
+
+    const out = screen.getByRole('region', { name: en.purchasing.amend.takenOut });
+    expect(out.textContent).toMatch(/The bill INV-4471 from Naveed Glass was reversed: Rs\s?13,401\./);
+    const table = within(out).getByRole('table', { name: en.purchasing.amend.takenOut });
+    const rows = within(table)
+      .getAllByRole('row')
+      .map((r) => r.textContent);
+    expect(rows[1]).toMatch(/^ABEA001ADJUSTER BEARING SALOON10Rs\s?12,500$/);
+    expect(rows[2]).toMatch(/^ABEA002ADJUSTER BEARING EVERY2Rs\s?901$/);
+    expect(rows[3]).toMatch(/^TotalRs\s?13,401$/);
+
+    // No bill head, lines or foot of an empty receipt.
+    expect(screen.queryByRole('region', { name: en.purchasing.receipts.bill })).toBeNull();
+    expect(screen.queryByRole('table', { name: en.purchasing.receipts.lines })).toBeNull();
+    expect(screen.queryByLabelText(en.purchasing.fields.billTotal)).toBeNull();
+  });
+
+  it('a cancelled receipt says Cancelled, and an amended one Replaced, in place of Posted', async () => {
+    const by = (cancelled: boolean): ReceiptView => ({
+      ...POSTED,
+      receipt: {
+        ...POSTED.receipt,
+        replacedBy: {
+          id: 'r2',
+          number: 'GR000001-1',
+          cancelled,
+          reason: 'x',
+          by: 'Maria',
+          at: '2026-11-07T09:35:00Z',
+        },
+      },
+    });
+    let f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: by(true) } });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    expect(await screen.findByText(en.purchasing.amend.cancelled)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    cleanup();
+    f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: by(false) } });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    expect(await screen.findByText(en.purchasing.amend.replaced)).toBeDefined();
+    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
   });
 });

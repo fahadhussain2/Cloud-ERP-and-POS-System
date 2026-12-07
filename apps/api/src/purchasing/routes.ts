@@ -717,10 +717,12 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     const h = (
       await c.query<Row>(
         `SELECT g.*, g.row_version::text AS rv, p.name AS supplier_name, g.supplier_bill_date::text AS bill_date,
-           g.business_date::text AS received_on, g.due_date::text AS due, o.number AS replaces_number
+           g.business_date::text AS received_on, g.due_date::text AS due, o.number AS replaces_number,
+           u.full_name AS created_by
          FROM erp.goods_receipts g
          LEFT JOIN erp.parties p ON p.id = g.supplier_party_id
-         LEFT JOIN erp.goods_receipts o ON o.id = g.replaces_id WHERE g.id = $1`,
+         LEFT JOIN erp.goods_receipts o ON o.id = g.replaces_id
+         LEFT JOIN erp.users u ON u.id = g.created_by_user_id WHERE g.id = $1`,
         [id],
       )
     ).rows[0];
@@ -845,6 +847,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
               }
             : null,
         openAmendment: next?.status === 'draft' ? { id: next.id } : null,
+        createdBy: (h['created_by'] as string | null) ?? null,
       },
       lines,
       check,
@@ -905,10 +908,12 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     return run(req, reply, async (c) => {
       const { rows } = await c.query<Row>(
         `SELECT g.id, g.number, g.status, p.name AS supplier_name, g.business_date::text AS date, g.supplier_bill_no,
-           coalesce(g.total, g.bill_total) AS amount, g.cancelled,
-           (SELECT n.number FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted')
-             AS replaced_by
+           coalesce(g.total, g.bill_total) AS amount, g.cancelled, o.number AS replaces,
+           n.number AS replaced_by, coalesce(n.cancelled, false) AS replaced_by_cancellation,
+           CASE WHEN n.cancelled THEN n.amend_reason END AS cancel_reason
          FROM erp.goods_receipts g LEFT JOIN erp.parties p ON p.id = g.supplier_party_id
+         LEFT JOIN erp.goods_receipts o ON o.id = g.replaces_id
+         LEFT JOIN erp.goods_receipts n ON n.replaces_id = g.id AND n.status = 'posted'
          WHERE ($1::text IS NULL OR g.status = $1) AND ($2::uuid IS NULL OR g.supplier_party_id = $2)
          ORDER BY g.status = 'draft' DESC, g.business_date DESC, g.number DESC NULLS FIRST LIMIT 200`,
         [qs['status'] || null, qs['supplier'] || null],
@@ -923,6 +928,10 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         amount: num(r['amount']),
         replacedBy: (r['replaced_by'] as string | null) ?? null,
         cancelled: r['cancelled'] === true,
+        // W2-32: which receipt a cancellation undoes; a cancelled receipt, and why.
+        replaces: (r['replaces'] as string | null) ?? null,
+        replacedByCancellation: r['replaced_by_cancellation'] === true,
+        cancelReason: (r['cancel_reason'] as string | null) ?? null,
       }));
       return { receipts: out };
     });
