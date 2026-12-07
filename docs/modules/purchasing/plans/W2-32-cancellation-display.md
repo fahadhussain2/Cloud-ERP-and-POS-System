@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #285 |
 | **Module** | purchasing (`apps/backoffice/src/purchasing/ReceiptScreen.tsx`, `apps/api/src/purchasing/routes.ts`, `packages/contracts/src/purchasing.ts`). **Not** `apps/pos` or `packages/ui` |
-| **Status** | Accepted by the owner in chat (2026-12-07): the display below; one PR, this plan its first commit |
+| **Status** | Accepted by the owner in chat (2026-12-07): the display below; one PR, this plan its first commit. Built |
 | **Refs** | W2-31 (#282, D-143); PUR-01 |
 | **Size** | half a day |
 
@@ -50,3 +50,9 @@ Cancellation as its own version (GR000005-1, no lines) is as designed (D-143): t
 ## Risks
 
 - None for the books: no posting, no migration. The returns list shares `DocumentList`; its rows have none of the new fields, so nothing changes there.
+
+## As built (2026-12-07)
+
+- As planned. The list's cancelled row shows the reason on its own small line (cut with "…" past one line; the whole reason on hover and on the page).
+- *Taken out of stock* totals the value only: quantities of different items aren't added up.
+- The unit test finds a list row by its number's link: jsdom joins the chip's text to the number without the space a browser puts there (the e2e test reads the rows as a browser does).

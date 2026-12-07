@@ -1376,14 +1376,14 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
       row({ id: 'r1', number: 'GR000002', replacedBy: 'GR000002-1' }),
     ];
     show(<DocumentList list={list} lookups={lookups()} link={href.receipt} label="Receipts" />);
-    const cancelled = screen.getByRole('row', { name: /^GR000005 / });
+    // By the number's link: jsdom joins the chips to the number without the space a browser puts there.
+    const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
+    const cancelled = rowOf('GR000005');
     expect(within(cancelled).getByText(en.purchasing.amend.cancelled)).toBeDefined();
     expect(cancelled.textContent).toContain('Reason: Typed on the wrong bill');
     expect(cancelled.textContent).not.toContain('Replaced by');
-    expect(screen.getByRole('row', { name: /^GR000005-1 / }).textContent).toContain(
-      'Cancellation of GR000005',
-    );
-    expect(screen.getByRole('row', { name: /^GR000002 / }).textContent).toContain('Replaced by GR000002-1');
+    expect(rowOf('GR000005-1').textContent).toContain('Cancellation of GR000005');
+    expect(rowOf('GR000002').textContent).toContain('Replaced by GR000002-1');
   });
 
   it('a cancellation shows who cancelled it and what went out of stock, not an empty receipt', async () => {
