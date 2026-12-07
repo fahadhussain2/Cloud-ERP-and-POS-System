@@ -1,4 +1,4 @@
-import type { Code39Options } from '@erp/print';
+import type { Code128Options } from '@erp/print';
 
 // The page a bill or a desk slip prints on (W2-19, owner's scan test 2026-11-28). Rendered with the print, so it
 // exists only while printing and never touches the counter's screens.
@@ -19,14 +19,13 @@ export function pageStyle(page: 'a5' | 'a4'): string {
 }
 
 /**
- * The bill code's bars at their real size (W2-19): the narrowest 1/75 inch (0.339 mm), which lands on whole dots at
- * 300 and 600 dpi, the wide ones 2.5 times that, 11 mm tall, a quiet zone of 10 narrow bars on each side. The
- * barcode is as wide as its code needs (about 95 mm for a 4-digit cash due) instead of squeezed into 62 mm, where
- * its bars were 0.2 mm and the scanner couldn't read them.
+ * The bill code's bars at their real size (W2-35, D-146): Code 128, its narrowest bar 10 mil (0.254 mm), which lands
+ * on whole dots at 300 and 600 dpi, 11 mm tall, a quiet zone of 10 modules on each side. About 53 mm for a 4-digit cash
+ * due and under 62 mm for any bill. The owner's scanner test (2026-12-07) read nothing wider than about 78 mm, which
+ * W2-19's Code 39 at 1/75 inch (95–110 mm) was, nor bars of 7.5 mil, which the bill had before W2-19.
  */
-export const BILL_BARS: Code39Options = {
-  narrow: 25.4 / 75,
-  wide: (2.5 * 25.4) / 75,
+export const BILL_BARS: Code128Options = {
+  module: 0.254,
   height: 11,
   quiet: 10,
   mm: true,

@@ -293,6 +293,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Still open (PRD Q7):** printer model, paper type, label printer and label size.
 - **Status:** Accepted
 - **W2-19 (owner, 2026-11-28): the bill prints right.** The owner's scanner couldn't read a printed bill's barcode, which was squeezed into 62 mm (narrowest bars 0.20–0.22 mm). The bill code's narrowest bar is now **1/75 inch (0.339 mm)**, the wide 2.5 times that, and the barcode is as wide as its code needs (about 95 mm). The **8 mm margin is inside each page**, so the print dialog's *Margins: None* can't drop it, and it repeats on every page of a long bill. The page prints **white** with black ink. Desk slips get the same page. The code's content is unchanged. [Plan](modules/pos/plans/W2-19-bill-print-fixes.md).
+- **W2-35 (owner, 2026-12-07): the bill's barcode is now Code 128** at 10 mil (about 53–62 mm), because the scanner read no code wider than about 78 mm. The bill's Code 39 above is replaced; item labels keep Code 39. See D-146.
 
 ### D-056 Business day: 04:00 date cutoff, 20:00 closing time (2026-10-21)
 - **Decision:** the business-date cutoff stays at **04:00**, and a separate **closing time of 20:00** is added for the day-close reminder and auto-locking idle counters. Supersedes the "Proposed" status of D-046.
@@ -1548,4 +1549,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Decision:** the bill code is drawn as **Code 128** (code set C for runs of 4 or more digits), its narrowest bar **10 mil (0.254 mm)**, 11 mm tall, a quiet zone of 10 modules. About 53–62 mm for any bill. Its text is unchanged (`<bill number> <cash due in whole rupees>`), so the cash desk, returns and voids read it as before. `code_type: barcode` means Code 128 for every tenant. Item labels stay Code 39 (D-106).
 - **Alternatives:** Code 39 at 10 mil (75 mm for an ordinary bill, about 82 mm for a 7-digit cash due: back in the range that failed); Code 39 with thinner bars (the fault before W2-19).
 - **Trade-off:** a second barcode drawer in `packages/print`. Code 128 needs no scanner setting changed; every scanner reads it by default.
-- **Status:** Proposed (owner chose this option in chat, 2026-12-07). Changes D-055 (the bill's Code 39) and W2-19's bar size. [Plan](modules/pos/plans/W2-35-bill-code-128.md).
+- **Status:** Accepted (owner chose this option in chat, 2026-12-07; plan merged, #294) and built (W2-35, #293). Changes D-055 (the bill's Code 39) and W2-19's bar size. To confirm at the shop: a staging bill printed on the HP P1005 and scanned into the cash desk (W1-01). [Plan](modules/pos/plans/W2-35-bill-code-128.md).

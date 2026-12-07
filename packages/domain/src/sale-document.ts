@@ -159,7 +159,7 @@ export function documentNumber(deviceCode: string, family: DocumentFamily, seq: 
   return `${deviceCode}-${family}${String(seq).padStart(6, '0')}`;
 }
 
-/** The Code 39 text: `<number> <cash due in whole major units>`, e.g. `C03-S000412 4320` (POS spec §13). */
+/** The bill code's text (Code 128 on the bill, D-146): `<number> <cash due in whole major units>`, e.g. `C03-S000412 4320` (POS spec §13). */
 export function billCode(code: BillCode, unit: Money): string {
   if (!DOCUMENT_NUMBER.test(code.number))
     throw new DomainError('invalid_bill_code', `not a document number: "${code.number}"`);

@@ -106,7 +106,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 |---|---|
 | The tender rules, quick cash, the rounded total, document numbers, the bill code and the sale document (golden cases in `golden/tender*.json`, `sale-*.json`, `quick-cash.json`, `document-number.json`, `bill-code.json`) | `packages/domain/src/tender.ts`, `sale-document.ts` |
 | The sale document's wire schema | `SaleDocumentV1` in `packages/contracts/src/documents.ts` |
-| Code 39 bars as SVG | `packages/print/src/code39.ts` |
+| The bill code's Code 128 bars as SVG (D-146; golden `golden/code128.json`); Code 39 for the item labels | `packages/print/src/code128.ts`, `code39.ts` |
 | The checkout datasets (payment methods, print profiles, the device's own row) | `CHECKOUT_COLUMNS` in `packages/contracts/src/sync.ts`, `datasetSource` in `apps/api/src/sync/routes.ts` |
 | Local schema 5, the finalize transaction, recent bills, reprints | `apps/pos/src/db/checkout.ts`; signing after the commit in `counter-browser.ts` |
 | The payment pad and the Cash, method and Split popups | `apps/pos/src/screens/PaymentPad.tsx`, `PaymentDialogs.tsx` |
