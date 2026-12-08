@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { Api } from '../api';
+import { qtyText } from '../catalog/data';
 
 // What the purchasing screens share (W1-16): the lookups (locations, banks, suppliers, the shop's money format, what
 // this person may do) and the text of a refusal. Money and quantity fields use the catalog's helpers (rule 1).
@@ -54,16 +55,28 @@ export function shortProblemText(
     : problemText(t, exists, problem, null, limit);
 }
 
-/** The words for a refusal from the purchasing API; `money` formats an amount in it (a supplier's open balance). */
+/**
+ * The words for a refusal from the purchasing API; `money` formats an amount in it (a supplier's open balance);
+ * `codeOf` names an item an amendment's refusal is about (W2-31).
+ */
 export function purchasingRefusal(
   t: TFunction,
   exists: (key: string) => boolean,
   body: unknown,
   money?: PurchasingLookups['money'],
+  codeOf: (itemId: string) => string = () => '',
+  /** Whose amendment texts: a receipt's (W2-31) or a return's (W2-34). */
+  amendTexts: 'purchasing.amend' | 'purchasing.returnAmend' = 'purchasing.amend',
 ): string {
   const b = body as {
     error?: string;
-    problems?: { problem: string; row: number | null }[];
+    problems?: {
+      problem: string;
+      row?: number | null;
+      itemId?: string | null;
+      returned?: number;
+      onHand?: number;
+    }[];
     by?: string | null;
     code?: string;
     lockDate?: string;
@@ -73,11 +86,27 @@ export function purchasingRefusal(
     number?: string;
   } | null;
   if (b?.error === 'invalid' && b.problems?.length)
-    return b.problems.map((p) => problemText(t, exists, p.problem, p.row)).join(' ');
+    return b.problems.map((p) => problemText(t, exists, p.problem, p.row ?? null)).join(' ');
+  // Why a receipt (or return, W2-34) can't be amended or cancelled as asked (W2-31, D-143), an item's problem naming
+  // the item.
+  if (b?.error === 'amendment' && b.problems?.length)
+    return b.problems
+      .map((p) =>
+        t(`${amendTexts}.problems.${p.problem}`, {
+          code: p.itemId ? codeOf(p.itemId) : '',
+          returned: qtyText(p.returned ?? 0),
+          onHand: qtyText(p.onHand ?? 0),
+        }),
+      )
+      .join(' ');
+  if (b?.error === 'replaced')
+    return b.number
+      ? t(`${amendTexts}.problems.replacedBy`, { number: b.number })
+      : t(`${amendTexts}.problems.replaced`);
   // An amount over Rs 1 crore (W2-17): the screen marks it first, so this is only for a page out of date.
   if (b?.error === 'too_large' && b.problems?.length) {
     const limit = b.limit !== undefined && money ? formatMoney(b.limit, money) : undefined;
-    return b.problems.map((p) => problemText(t, exists, p.problem, p.row, limit)).join(' ');
+    return b.problems.map((p) => problemText(t, exists, p.problem, p.row ?? null, limit)).join(' ');
   }
   if (b?.error === 'stale')
     return t('purchasing.errors.stale', { by: b.by ?? t('purchasing.errors.someone') });

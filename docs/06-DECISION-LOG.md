@@ -293,6 +293,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Still open (PRD Q7):** printer model, paper type, label printer and label size.
 - **Status:** Accepted
 - **W2-19 (owner, 2026-11-28): the bill prints right.** The owner's scanner couldn't read a printed bill's barcode, which was squeezed into 62 mm (narrowest bars 0.20–0.22 mm). The bill code's narrowest bar is now **1/75 inch (0.339 mm)**, the wide 2.5 times that, and the barcode is as wide as its code needs (about 95 mm). The **8 mm margin is inside each page**, so the print dialog's *Margins: None* can't drop it, and it repeats on every page of a long bill. The page prints **white** with black ink. Desk slips get the same page. The code's content is unchanged. [Plan](modules/pos/plans/W2-19-bill-print-fixes.md).
+- **W2-35 (owner, 2026-12-07): the bill's barcode is now Code 128** at 10 mil (about 53–62 mm), because the scanner read no code wider than about 78 mm. The bill's Code 39 above is replaced; item labels keep Code 39. See D-146.
 
 ### D-056 Business day: 04:00 date cutoff, 20:00 closing time (2026-10-21)
 - **Decision:** the business-date cutoff stays at **04:00**, and a separate **closing time of 20:00** is added for the day-close reminder and auto-locking idle counters. Supersedes the "Proposed" status of D-046.
@@ -1501,3 +1502,59 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - two lines only, or cut at the end only: either loses readability or part of the name, when most long names fit on one line slightly smaller.
 - **Trade-off:** some names print at 5 pt; it must be checked on the GX420t before go-live.
 - **Status:** Accepted (owner, 2026-12-06, in chat). Amends D-106. [Plan](modules/catalog/plans/W2-30-label-name-and-relabel.md).
+
+### D-143 A posted goods receipt is amended or cancelled by a new version; the books take only the difference (2026-12-06)
+- **Context:** the owner (2026-12-06, #282). A posted receipt can't be edited (rule 3, D-105); one wrong line of 50 needs a purchase return plus a new receipt with a changed bill number, and a receipt posted by mistake can't be undone, because a return says the goods went back.
+- **Decision:**
+  - **Amend:** a draft copy of the posted receipt (GR000014-1, -2…), changed and posted with a reason. It replaces the version before it; only the current version can be amended. The date and location are kept; a payment made with the receipt stays.
+  - **Cancel:** a version with no lines, posted at once with a reason; the bill number is freed.
+  - **The books take only the difference, item by item** (posting rules §5.1a, new): more pieces come in as a receipt (§5.1, D-124); fewer go out at the old line's own cost; a new cost for pieces on hand moves the average, and the share for pieces already sold goes to cost of goods sold; the old bill is reversed and the new one posted on the supplier's account. Unchanged lines post nothing.
+  - The original never changes; *Amended by* and *Cancelled* are read from the version that replaces it.
+- **Alternatives:**
+  - reverse the whole receipt and post the new one in full: the same result for the owner, but every correct line goes out and back in, and rounding can shift an average;
+  - *Correct receipt*, posting the differences as a document of its own: less standard, and harder with several corrections;
+  - edit the posted receipt, as QuickBooks does: later costs of goods sold would change, closed months with them, and the offline counters have already used the costs (rules 3 and 4);
+  - the purchase return plus a new receipt, as today: no change, but the wrong bill number and a false return on the supplier's statement.
+- **Trade-off:** a new posting and a new way out of stock (at a receipt's own cost); every report that lists receipts must count only the current version.
+- **Status:** Accepted (plan merged 2026-12-06, #283) and built (W2-31); the owner's answers (2026-12-06): refuse when there isn't enough stock to take out; owner and manager only (`pur.receipt.amend`); a reason required; last cost and supplier follow the current version. Amends D-105 and W2-18 (a cancelled or replaced receipt doesn't hold its bill number). [Plan](modules/purchasing/plans/W2-31-amend-cancel-receipt.md).
+
+### D-144 A posted purchase return is amended or cancelled by a new version; the books take only the difference (2026-12-07)
+- **Context:** the owner (2026-12-07, #289). A posted return can't be edited (rule 3, D-105). Undoing a wrong one takes a fake goods receipt, and a wrong return blocks amending or cancelling its receipt (D-143). D-143 had left returns out of scope.
+- **Decision:**
+  - **Amend:** a draft copy of the posted return (PR000007-1, -2…), changed and posted with a reason. It replaces the version before it, and only the current version can be amended. The date, the location and the receipt it came from are kept.
+  - **Cancel:** a version with no lines, posted at once with a reason.
+  - **The books take only the difference, item by item** (posting rules §5.2a, new):
+    - fewer pieces returned come back in at the cost they went out at;
+    - more go out at the average, as a return does;
+    - the old debit note is reversed and the new one posted;
+    - what is left over goes to purchase price variance;
+    - unchanged lines post nothing, and a cancellation is the original's entry turned around.
+  - **Only current returns count:** against a receipt's lines and in the reports, so a cancelled return no longer blocks fixing its receipt.
+- **Alternatives:**
+  - a fake goods receipt to bring the pieces back, as today: a made-up bill number and a purchase that never happened;
+  - reverse the whole return and post the new one in full: every correct line comes back in and goes out again, and the average can shift;
+  - bring the pieces back at today's average: the books would not end as if the return had been right.
+- **Trade-off:** a second amendment posting, beside D-143's. Every report that lists returns must count only the current version.
+- **Status:** Accepted (plan merged 2026-12-07, #290) and built (W2-34); the owner's answers (2026-12-07): owner and manager only (`pur.return.amend`); allowed when the debit note was already settled; a reason required; returning more than the location holds posts as a normal return does, flagged (answer 4, reversed by D-145: refused). Amends D-143 (*Out of scope*: amending a purchase return; a receipt's returns count only current versions). [Plan](modules/purchasing/plans/W2-34-amend-cancel-return.md).
+
+### D-145 A purchase return never sends back more than its location holds, new or amended (2026-12-07)
+- **Context:** the owner, testing W2-34 (2026-12-07): an item with 15 in stock, a return of 15 (stock 0), then the return amended to 20. Stock showed -5. D-144 answer 4 had let it post, flagged; new returns behaved the same (W1-16).
+- **Decision:** refuse, new returns and amendments alike. A return can send back no more of an item than its location can give it: what it holds now, plus, for an amendment, what the version it replaces sent back (that comes back in first). The lines of one item count together. The draft shows *In stock: 15* under the quantity and marks more than that as it is typed (`checkReturn`'s `not_on_hand`); Post is refused with the same problem; the message says to correct the stock first (an adjustment). Saving a draft is still allowed.
+- **Alternatives:** post and flag (D-144 answer 4; the stock goes below 0 and the books show goods sent back that the shop didn't hold); warn but allow (the same result one click later).
+- **Trade-off:** a return of goods that really went back waits for the stock to be corrected first. The posting itself still never refuses (rule 7): a sale between the check and the posting can still take the location below 0, flagged `negative_stock`.
+- **Status:** Accepted (owner, 2026-12-07, in chat: "Refuse them") and built (#292, after W2-34). Reverses D-144 answer 4; changes W1-16 (a new return over on-hand posted, flagged). Posting rules §5.2 and §5.2a note it. [Plan](modules/purchasing/plans/W2-34-amend-cancel-return.md).
+
+### D-146 The bill's barcode is Code 128, its narrowest bar 10 mil, so the whole code fits the scanner (2026-12-07)
+- **Context:** after W2-19 the cash-desk scanner still didn't read a printed bill. The owner printed a test sheet of the same bill code drawn ten ways and scanned each (2026-12-07). Codes longer than about 80 mm didn't read (the bill today, Code 39 at 13.3 mil, is 95–110 mm), nor did bars of 7.5 mil (about the bill before W2-19). Code 39 at 8.7–10 mil up to 75 mm read, and Code 128 at 8.7, 10 and 13.3 mil (51–78 mm) read.
+- **Decision:** the bill code is drawn as **Code 128** (code set C for runs of 4 or more digits), its narrowest bar **10 mil (0.254 mm)**, 11 mm tall, a quiet zone of 10 modules. About 53–62 mm for any bill. Its text is unchanged (`<bill number> <cash due in whole rupees>`), so the cash desk, returns and voids read it as before. `code_type: barcode` means Code 128 for every tenant. Item labels stay Code 39 (D-106).
+- **Alternatives:** Code 39 at 10 mil (75 mm for an ordinary bill, about 82 mm for a 7-digit cash due: back in the range that failed); Code 39 with thinner bars (the fault before W2-19).
+- **Trade-off:** a second barcode drawer in `packages/print`. Code 128 needs no scanner setting changed; every scanner reads it by default.
+- **Status:** Accepted (owner chose this option in chat, 2026-12-07; plan merged, #294) and built (W2-35, #293). Changes D-055 (the bill's Code 39) and W2-19's bar size. To confirm at the shop: a staging bill printed on the HP P1005 and scanned into the cash desk (W1-01). [Plan](modules/pos/plans/W2-35-bill-code-128.md).
+
+### D-147 A shop that never went live can be deleted, every row of it, after the pilot wipe (2026-12-08)
+- **Context:** the owner restarts the pilot on 9 Dec under a new shop code, `dcac`. A shop's code can't change, and the pilot wipe (D-101, D-123) removed `delux`'s books and counters on production but by design kept its catalog, parties, staff and settings. There was no way to remove the rest.
+- **Decision:** `erp-tenant delete-shop <env> <shop>` (W2-36), confirmed by typing `delete <shop>`, removes **every row of the shop from every table** of schema `erp`, its audit log, login-directory entry and `tenants` row included, as `erp_owner` in one transaction, so its code is free again. The tables are read from the database (every table with `tenant_id`), deleted children first in the order of their foreign keys. Refused once the shop is live, while any document, ledger or non-zero balance is left, or while any counter isn't removed: the pilot wipe runs first and keeps its guards (rule 9). The triggers that refuse deletes are switched off for that transaction only. Migration 0031 adds the directory's delete policy for its own shop; `erp_app` still can't delete from it.
+- **Alternatives:** a hard-coded table list (a new table would be left behind); one command without the wipe first (a typo would cost a shop's books in one step); `ON DELETE CASCADE` foreign keys (any delete of a shop would cascade silently); keeping `delux` (the owner wants the new code).
+- **Why:** a throwaway shop leaves nothing behind, and test shops on staging can be cleared the same way.
+- **Trade-off:** the shop's audit log goes with it (its rows must point at a shop that exists); the command's printed counts are the record. Backups keep the shop until they age out. Switching the triggers off locks each table until the commit: run it after shop hours.
+- **Status:** Accepted (owner, 2026-12-08, in chat, #296). One exception to rules 3 and 4, like D-101, for shops that never went live. [Plan](modules/platform/plans/W2-36-delete-shop.md).

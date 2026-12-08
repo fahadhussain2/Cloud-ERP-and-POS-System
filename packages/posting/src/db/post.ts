@@ -11,7 +11,13 @@ import {
 import { postCashMovement, postCollection, postSession } from '../cash';
 import { postHandover } from '../handover';
 import { postOpening } from '../opening';
-import { postGoodsReceipt, postPurchaseReturn, postSupplierPayment } from '../purchasing';
+import {
+  postGoodsReceipt,
+  postPurchaseReturn,
+  postReceiptAmendment,
+  postReturnAmendment,
+  postSupplierPayment,
+} from '../purchasing';
 import { postSale } from '../sale';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
@@ -30,6 +36,8 @@ import {
   loadLineCosts,
   loadOpening,
   loadPurchaseReturn,
+  loadReceiptAmendment,
+  loadReturnAmendment,
   loadSale,
   loadSalePosting,
   loadSessionEvent,
@@ -59,7 +67,9 @@ export type SourceType =
   | 'sales_void'
   | 'opening'
   | 'goods_receipt'
+  | 'receipt_amendment'
   | 'purchase_return'
+  | 'return_amendment'
   | 'supplier_payment'
   | 'stock_transfer'
   | 'stock_transfer_receipt'
@@ -106,7 +116,19 @@ const SOURCES: Record<
   // Posted by the importer, never by the catch-up (W1-14).
   opening: { table: 'opening_balances', documentType: 'opening_balance', userColumn: 'created_by_user_id' },
   goods_receipt: { table: 'goods_receipts', documentType: 'goods_receipt', userColumn: 'created_by_user_id' },
+  // A version that replaces a posted receipt (W2-31): the version's own row.
+  receipt_amendment: {
+    table: 'goods_receipts',
+    documentType: 'goods_receipt',
+    userColumn: 'created_by_user_id',
+  },
   purchase_return: {
+    table: 'purchase_returns',
+    documentType: 'purchase_return',
+    userColumn: 'created_by_user_id',
+  },
+  // A version that replaces a posted return (W2-34): the version's own row.
+  return_amendment: {
     table: 'purchase_returns',
     documentType: 'purchase_return',
     userColumn: 'created_by_user_id',
@@ -319,6 +341,18 @@ async function compute(
     );
     return { context, result: postGoodsReceipt(doc, context, state) };
   }
+  if (type === 'receipt_amendment') {
+    const doc = await loadReceiptAmendment(c, id);
+    if (!doc) throw missing();
+    const context = await loadContext(c, null);
+    const lines = [...doc.previous.lines, ...doc.current.lines];
+    const state = await loadStateOf(
+      c,
+      lines.map((l) => l.itemId),
+      lines.map((l) => l.locationId),
+    );
+    return { context, result: postReceiptAmendment(doc, context, state) };
+  }
   if (type === 'purchase_return') {
     const doc = await loadPurchaseReturn(c, id);
     if (!doc) throw missing();
@@ -329,6 +363,18 @@ async function compute(
       doc.lines.map((l) => l.locationId),
     );
     return { context, result: postPurchaseReturn(doc, context, state) };
+  }
+  if (type === 'return_amendment') {
+    const doc = await loadReturnAmendment(c, id);
+    if (!doc) throw missing();
+    const context = await loadContext(c, null);
+    const lines = [...doc.previous.lines, ...doc.current.lines];
+    const state = await loadStateOf(
+      c,
+      lines.map((l) => l.itemId),
+      lines.map((l) => l.locationId),
+    );
+    return { context, result: postReturnAmendment(doc, context, state) };
   }
   if (type === 'supplier_payment') {
     const doc = await loadSupplierPayment(c, id);

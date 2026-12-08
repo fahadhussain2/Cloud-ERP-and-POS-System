@@ -1,0 +1,353 @@
+{
+  "description": "What an amendment changes, item by item (W2-31, D-143, posting rules \u00a75.1a): each version's lines summed per item (quantities in thousandths, values in paisa, the bill discount already in them). The pieces in both versions are kept; the old version's value of the kept pieces is old value \u00d7 kept \u00f7 old qty, and the new version's new value \u00d7 kept \u00f7 new qty, half away from zero (the whole value when all are kept). Pieces taken away carry the old value less the old kept value (the old line's own cost); pieces added the new value less the new kept value; the cost change is the new kept value less the old. Unchanged items are left out; the old version's items come first, in their order, then the items only the new one has.",
+  "cases": [
+    {
+      "name": "nothing changed: nothing to post",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 10000,
+            "value": 1000000
+          },
+          {
+            "itemId": "b",
+            "qty": 5000,
+            "value": 250000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "a",
+            "qty": 10000,
+            "value": 1000000
+          },
+          {
+            "itemId": "b",
+            "qty": 5000,
+            "value": 250000
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "one of three lines lowered: only that item changes, at its own cost",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 10000,
+            "value": 1000000
+          },
+          {
+            "itemId": "b",
+            "qty": 5000,
+            "value": 250000
+          },
+          {
+            "itemId": "c",
+            "qty": 2000,
+            "value": 60000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "a",
+            "qty": 10000,
+            "value": 1000000
+          },
+          {
+            "itemId": "b",
+            "qty": 3000,
+            "value": 150000
+          },
+          {
+            "itemId": "c",
+            "qty": 2000,
+            "value": 60000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemId": "b",
+          "before": {
+            "qty": 5000,
+            "value": 250000
+          },
+          "after": {
+            "qty": 3000,
+            "value": 150000
+          },
+          "kept": 3000,
+          "removed": {
+            "qty": 2000,
+            "value": 100000
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 0
+        }
+      ]
+    },
+    {
+      "name": "the wrong item replaced by the right one",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 2000,
+            "value": 20000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "x",
+            "qty": 2000,
+            "value": 20000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemId": "a",
+          "before": {
+            "qty": 2000,
+            "value": 20000
+          },
+          "after": {
+            "qty": 0,
+            "value": 0
+          },
+          "kept": 0,
+          "removed": {
+            "qty": 2000,
+            "value": 20000
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 0
+        },
+        {
+          "itemId": "x",
+          "before": {
+            "qty": 0,
+            "value": 0
+          },
+          "after": {
+            "qty": 2000,
+            "value": 20000
+          },
+          "kept": 0,
+          "removed": {
+            "qty": 0,
+            "value": 0
+          },
+          "added": {
+            "qty": 2000,
+            "value": 20000
+          },
+          "costChange": 0
+        }
+      ]
+    },
+    {
+      "name": "one item on two lines is summed",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 1000,
+            "value": 10000
+          },
+          {
+            "itemId": "a",
+            "qty": 2000,
+            "value": 20000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "a",
+            "qty": 3000,
+            "value": 36000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemId": "a",
+          "before": {
+            "qty": 3000,
+            "value": 30000
+          },
+          "after": {
+            "qty": 3000,
+            "value": 36000
+          },
+          "kept": 3000,
+          "removed": {
+            "qty": 0,
+            "value": 0
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 6000
+        }
+      ]
+    },
+    {
+      "name": "more pieces at a higher cost: the kept ones change cost, the extra come in at the new cost",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 3000,
+            "value": 30000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "a",
+            "qty": 5000,
+            "value": 60000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemId": "a",
+          "before": {
+            "qty": 3000,
+            "value": 30000
+          },
+          "after": {
+            "qty": 5000,
+            "value": 60000
+          },
+          "kept": 3000,
+          "removed": {
+            "qty": 0,
+            "value": 0
+          },
+          "added": {
+            "qty": 2000,
+            "value": 24000
+          },
+          "costChange": 6000
+        }
+      ]
+    },
+    {
+      "name": "fewer pieces at a new cost, rounded half away from zero",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 3000,
+            "value": 100000
+          }
+        ],
+        "after": [
+          {
+            "itemId": "a",
+            "qty": 1000,
+            "value": 40000
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemId": "a",
+          "before": {
+            "qty": 3000,
+            "value": 100000
+          },
+          "after": {
+            "qty": 1000,
+            "value": 40000
+          },
+          "kept": 1000,
+          "removed": {
+            "qty": 2000,
+            "value": 66667
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 6667
+        }
+      ]
+    },
+    {
+      "name": "a cancellation: every item taken away",
+      "input": {
+        "before": [
+          {
+            "itemId": "a",
+            "qty": 3000,
+            "value": 100000
+          },
+          {
+            "itemId": "b",
+            "qty": 1000,
+            "value": 5000
+          }
+        ],
+        "after": []
+      },
+      "expected": [
+        {
+          "itemId": "a",
+          "before": {
+            "qty": 3000,
+            "value": 100000
+          },
+          "after": {
+            "qty": 0,
+            "value": 0
+          },
+          "kept": 0,
+          "removed": {
+            "qty": 3000,
+            "value": 100000
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 0
+        },
+        {
+          "itemId": "b",
+          "before": {
+            "qty": 1000,
+            "value": 5000
+          },
+          "after": {
+            "qty": 0,
+            "value": 0
+          },
+          "kept": 0,
+          "removed": {
+            "qty": 1000,
+            "value": 5000
+          },
+          "added": {
+            "qty": 0,
+            "value": 0
+          },
+          "costChange": 0
+        }
+      ]
+    }
+  ]
+}

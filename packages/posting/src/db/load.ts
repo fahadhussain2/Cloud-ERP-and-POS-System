@@ -9,6 +9,8 @@ import {
 } from '@erp/domain';
 import type pg from 'pg';
 
+import { returnOut } from '../purchasing';
+
 import type {
   LedgerState,
   PostingCashMovement,
@@ -22,6 +24,8 @@ import type {
   PostingSessionEvent,
   PostingVoid,
   PostingGoodsReceipt,
+  PostingReceiptAmendment,
+  PostingReturnAmendment,
   PostingPurchaseReturn,
   PostingStockAdjustment,
   PostingStockTransfer,
@@ -623,6 +627,103 @@ export async function loadGoodsReceipt(c: pg.ClientBase, id: string): Promise<Po
       value: money(l.value),
     })),
   };
+}
+
+/**
+ * A posted version that replaces another (W2-31, D-143): both versions as they were posted, when the first version was
+ * received, and, for each item it takes away, the item's last purchase from another receipt before that (a current,
+ * not cancelled version), so the item gets it back.
+ */
+export async function loadReceiptAmendment(
+  c: pg.ClientBase,
+  id: string,
+): Promise<PostingReceiptAmendment | null> {
+  const current = await loadGoodsReceipt(c, id);
+  if (!current) return null;
+  const chain = await c.query<{ replaces_id: string; first_at: Date; first_id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT id, replaces_id, posted_at FROM erp.goods_receipts WHERE id = $1
+       UNION ALL
+       SELECT g.id, g.replaces_id, g.posted_at FROM erp.goods_receipts g JOIN up ON g.id = up.replaces_id
+     )
+     SELECT (SELECT replaces_id FROM erp.goods_receipts WHERE id = $1) AS replaces_id,
+       (SELECT posted_at FROM up WHERE replaces_id IS NULL) AS first_at,
+       (SELECT id FROM up WHERE replaces_id IS NULL) AS first_id`,
+    [id],
+  );
+  const link = chain.rows[0];
+  if (!link?.replaces_id) return null;
+  const previous = await loadGoodsReceipt(c, link.replaces_id);
+  if (!previous) return null;
+  const firstReceivedAt = link.first_at.toISOString();
+  const kept = new Set(current.lines.map((l) => l.itemId));
+  const gone = [...new Set(previous.lines.map((l) => l.itemId))].filter((i) => !kept.has(i));
+  const earlier =
+    gone.length === 0
+      ? []
+      : (
+          await c.query<{ item_id: string; cost: string; supplier: string | null; at: Date }>(
+            `SELECT DISTINCT ON (l.item_id) l.item_id,
+               round(l.value * 1.0 / l.qty)::bigint::text AS cost, g.supplier_party_id AS supplier,
+               coalesce(f.posted_at, g.posted_at) AS at
+             FROM erp.goods_receipt_lines l JOIN erp.goods_receipts g ON g.id = l.receipt_id
+             LEFT JOIN LATERAL (
+               WITH RECURSIVE up AS (
+                 SELECT x.id, x.replaces_id, x.posted_at FROM erp.goods_receipts x WHERE x.id = g.id
+                 UNION ALL
+                 SELECT x.id, x.replaces_id, x.posted_at FROM erp.goods_receipts x JOIN up ON x.id = up.replaces_id
+               )
+               SELECT posted_at FROM up WHERE replaces_id IS NULL
+             ) f ON true
+             WHERE l.item_id = ANY($1::uuid[]) AND g.status = 'posted' AND NOT g.cancelled AND l.qty > 0
+               AND NOT EXISTS (SELECT 1 FROM erp.goods_receipts n WHERE n.replaces_id = g.id AND n.status = 'posted')
+               AND coalesce(f.posted_at, g.posted_at) < $2
+             ORDER BY l.item_id, coalesce(f.posted_at, g.posted_at) DESC, l.line_no DESC`,
+            [gone, link.first_at],
+          )
+        ).rows.map((r) => ({
+          itemId: r.item_id,
+          lastCost: money(r.cost),
+          lastSupplierId: r.supplier,
+          lastReceiptAt: r.at.toISOString(),
+        }));
+  return { current, previous, firstReceivedAt, earlier };
+}
+
+/**
+ * A posted version that replaces a purchase return (W2-34, D-144): both versions as they were posted, the ids of the
+ * versions before it (the one replaced first, the original last) and what they took out of stock, read from their
+ * stored movements. The rebuild swaps `out` for the replayed movements.
+ */
+export async function loadReturnAmendment(
+  c: pg.ClientBase,
+  id: string,
+): Promise<PostingReturnAmendment | null> {
+  const current = await loadPurchaseReturn(c, id);
+  if (!current) return null;
+  const up = await c.query<{ id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT r.replaces_id AS id, 1 AS depth FROM erp.purchase_returns r WHERE r.id = $1 AND r.replaces_id IS NOT NULL
+       UNION ALL
+       SELECT r.replaces_id, up.depth + 1 FROM erp.purchase_returns r JOIN up ON r.id = up.id
+       WHERE r.replaces_id IS NOT NULL
+     )
+     SELECT id FROM up ORDER BY depth`,
+    [id],
+  );
+  const chain = up.rows.map((r) => r.id);
+  if (chain.length === 0) return null;
+  const previous = await loadPurchaseReturn(c, chain[0]!);
+  if (!previous) return null;
+  const moved = await c.query<{ item_id: string; qty: string; value: string }>(
+    `SELECT item_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value FROM erp.stock_movements
+     WHERE source_type IN ('purchase_return', 'return_amendment') AND source_id = ANY($1::uuid[]) AND qty_delta <> 0`,
+    [chain],
+  );
+  const out = returnOut(
+    moved.rows.map((m) => ({ itemId: m.item_id, qtyDelta: Number(m.qty), valueDelta: Number(m.value) })),
+  );
+  return { current, previous, chain, out };
 }
 
 /** A posted purchase return as posting needs it (W1-16). */

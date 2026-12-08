@@ -79,6 +79,21 @@ export interface PostingGoodsReceipt {
   lines: { id: string; itemId: string; locationId: string; qty: Qty; value: Money }[];
 }
 
+/**
+ * A posted version of a goods receipt that replaces the one before it (posting rules §5.1a, W2-31, D-143): an
+ * amendment, or a cancellation (no lines, total 0). It posts only the difference between the two.
+ */
+export interface PostingReceiptAmendment {
+  /** The version posted now. Its `paidFrom` is ignored: a payment made with the receipt is never touched. */
+  current: PostingGoodsReceipt;
+  /** The version it replaces, as it was posted. */
+  previous: PostingGoodsReceipt;
+  /** When the receipt's first version was received: the items' last purchase keeps that time. */
+  firstReceivedAt: string;
+  /** For an item taken away: its last purchase before this receipt, from another receipt, when one had it. */
+  earlier: LastPurchase[];
+}
+
 /** A posted purchase return (debit note, posting rules §5.2, W1-16); quantities positive = going back. */
 export interface PostingPurchaseReturn {
   id: string;
@@ -87,6 +102,21 @@ export interface PostingPurchaseReturn {
   businessDate: string;
   supplierId: string;
   lines: { id: string; itemId: string; locationId: string; qty: Qty; unitCost: Money }[];
+}
+
+/** An amended or cancelled purchase return (posting rules §5.2a, W2-34, D-144). */
+export interface PostingReturnAmendment {
+  /** The version posted now; a cancellation has no lines. */
+  current: PostingPurchaseReturn;
+  /** The version it replaces, as it was posted. */
+  previous: PostingPurchaseReturn;
+  /** The ids of every version up to the original, the one replaced first, the original last. */
+  chain: string[];
+  /**
+   * What the replaced version had taken out of stock, by item: the pieces and their value, summed over its versions'
+   * stock movements (cost corrections left out). Pieces no longer returned come back at this cost.
+   */
+  out: Record<string, { qty: Qty; value: Money }>;
 }
 
 /** A supplier payment by bank from the back office (posting rules §6, W1-16). */
@@ -243,6 +273,11 @@ export interface LastPurchase {
   lastCost: Money;
   lastSupplierId: string | null;
   lastReceiptAt: string;
+  /**
+   * An amendment's (W2-31): `not_later` writes it only when no later receipt has the item; `{ was }` only when the
+   * item's last purchase is still the one at that time. Absent: always written.
+   */
+  when?: 'not_later' | { was: string };
 }
 
 export interface PostingSaleLine {
@@ -343,7 +378,7 @@ export interface Posting {
   exceptions: PostingException[];
   /** The costs and balances this posting changed, as they are after it. */
   state: LedgerState;
-  /** An opening's last purchases per item (W1-14); absent on every other posting. */
+  /** The last purchases per item an opening, a receipt or an amendment sets (W1-14, W1-16, W2-31). */
   lastPurchases?: LastPurchase[];
 }
 

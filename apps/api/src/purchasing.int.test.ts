@@ -426,7 +426,13 @@ describe('a purchase return (PUR-03)', () => {
       rowVersion: await rvOf(tooMany),
     });
     expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ problems: [{ problem: 'more_than_received', row: 0 }] });
+    // 11 is more than the receipt had, and more than the shop holds (10; D-145).
+    expect(refused.json()).toMatchObject({
+      problems: [
+        { problem: 'more_than_received', row: 0 },
+        { problem: 'not_on_hand', row: 0 },
+      ],
+    });
     const ok = (await create(2000)).json<{ id: string }>().id;
     const posted = await send('POST', `/api/purchasing/returns/${ok}/post`, 'maria', {
       rowVersion: await rvOf(ok),
@@ -551,12 +557,13 @@ describe('the books', () => {
       live: boolean;
       locations: { code: string }[];
       bankAccounts: { id: string }[];
-      can: { receive: boolean; payByBank: boolean };
+      can: { receive: boolean; payByBank: boolean; amend: boolean };
     }>();
     expect(l.live).toBe(false);
     expect(l.locations.map((x) => x.code)).toEqual(expect.arrayContaining(['SHOP', 'GODOWN']));
     expect(l.bankAccounts.map((b) => b.id)).toContain(hbl);
-    expect(l.can).toEqual({ receive: true, payByBank: false });
+    // A manager may amend or cancel a posted receipt (W2-31, owner answer 2) and a posted return (W2-34, answer 1).
+    expect(l.can).toEqual({ receive: true, payByBank: false, amend: true, amendReturn: true });
   });
 
   it('the lookups carry the lock date, so the screen greys out Post for a locked date (D-108)', async () => {

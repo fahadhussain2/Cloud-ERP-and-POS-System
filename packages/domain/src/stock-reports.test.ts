@@ -9,6 +9,7 @@ import movementCases from '../golden/stock-movement.json';
 import turnoverCases from '../golden/stock-turnover.json';
 import {
   abcClasses,
+  bucketOf,
   daysOfCover,
   groupRows,
   reorderLine,
@@ -48,6 +49,8 @@ describe('the stock movement, whatever the movements', () => {
     'sales_void',
     'stock_adjustment',
     'stock_transfer',
+    'receipt_amendment',
+    'return_amendment',
   ];
   const moves = Array.from({ length: 60 }, (_, i) => ({
     source: sources[i % sources.length]!,
@@ -60,6 +63,27 @@ describe('the stock movement, whatever the movements', () => {
     const b = Object.values(m.buckets);
     expect(m.closing.qty).toBe(3000 + b.reduce((s, x) => s + x.qty, 0));
     expect(m.closing.value).toBe(31000 + b.reduce((s, x) => s + x.value, 0));
+  });
+});
+
+// W2-31 (D-143): an amended or cancelled receipt's difference is purchases, in or out, and so is its value-only part
+// (a cost change), which for any other source would be a cost correction counted with sales.
+describe('a receipt amendment', () => {
+  it('is purchases, whatever its sign, value-only included', () => {
+    expect(bucketOf('receipt_amendment', 2000)).toBe('purchases');
+    expect(bucketOf('receipt_amendment', -2000)).toBe('purchases');
+    expect(bucketOf('receipt_amendment', 0)).toBe('purchases');
+    expect(bucketOf('goods_receipt', 0)).toBe('sales');
+  });
+});
+
+// W2-34 (D-144): an amended or cancelled return's difference is purchase returns, in or out, value-only included.
+describe('a return amendment', () => {
+  it('is purchase returns, whatever its sign, value-only included', () => {
+    expect(bucketOf('return_amendment', 2000)).toBe('purchaseReturns');
+    expect(bucketOf('return_amendment', -2000)).toBe('purchaseReturns');
+    expect(bucketOf('return_amendment', 0)).toBe('purchaseReturns');
+    expect(bucketOf('purchase_return', 0)).toBe('sales');
   });
 });
 

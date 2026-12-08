@@ -1,0 +1,1226 @@
+{
+  "description": "Posting an amended or cancelled purchase return (posting rules §5.2a, W2-34, D-144): only the difference from the version it replaces, item by item, at the return's location, dated its business date. Pieces no longer returned come back in at the cost they went out at (`out`: what the version replaced had taken out of stock, from its versions' movements), as a receipt does, settling a shortfall first (D-124: the difference from the average the short pieces were sold at to COGS). More pieces go out at today's average, as a return does (no cost known: the line's cost back, flagged); the average doesn't change. The old debit note is reversed (Cr AP_CONTROL, the old supplier) and the new one posted (Dr AP_CONTROL, the new supplier); what is left over goes to PURCHASE_PRICE_VARIANCE. A cancellation has no lines: its entry is the original's turned around. Journal lines: inventory, COGS, variance, the old debit note reversed, the new one. Party entries due on the entry date. Amounts in paisa, quantities in thousandths.",
+  "cases": [
+    {
+      "name": "one of three lines lowered: 2 of item-b come back in at the cost they went out at (Rs 480 each, not today's Rs 520); the other lines post nothing; the debit note reversed and posted again, the difference to purchase price variance",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-7-1",
+            "number": "PR000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 100000
+              },
+              {
+                "id": "m2",
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 50000
+              },
+              {
+                "id": "m3",
+                "itemId": "item-c",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 30000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-7",
+            "number": "PR000007",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 100000
+              },
+              {
+                "id": "p2",
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 5000,
+                "unitCost": 50000
+              },
+              {
+                "id": "p3",
+                "itemId": "item-c",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 30000
+              }
+            ]
+          },
+          "chain": ["pr-7"],
+          "out": {
+            "item-a": {
+              "qty": 3000,
+              "value": 294000
+            },
+            "item-b": {
+              "qty": 5000,
+              "value": 240000
+            },
+            "item-c": {
+              "qty": 1000,
+              "value": 30000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 98000,
+              "onHand": 7000
+            },
+            "item-b": {
+              "avgCost": 52000,
+              "onHand": 10000
+            },
+            "item-c": {
+              "avgCost": 30000,
+              "onHand": 4000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 7000,
+              "item-b": 10000,
+              "item-c": 4000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000007-1 PR000007",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 96000,
+                "credit": 0
+              },
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 4000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 580000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 480000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "m2",
+              "itemId": "item-b",
+              "locationId": "loc-shop",
+              "qtyDelta": 2000,
+              "unitCost": 48000,
+              "valueDelta": 96000,
+              "avgCostAfter": 51333
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 580000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -480000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-b": {
+                "avgCost": 51333,
+                "onHand": 12000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-b": 12000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "two more pieces returned: they go out at today's average, as a return does; the average stays",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-8-1",
+            "number": "PR000008-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 4000,
+                "unitCost": 125000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-8",
+            "number": "PR000008",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "unitCost": 125000
+              }
+            ]
+          },
+          "chain": ["pr-8"],
+          "out": {
+            "item-a": {
+              "qty": 2000,
+              "value": 245000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 122500,
+              "onHand": 18000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 8000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000008-1 PR000008",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 245000
+              },
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 5000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 500000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "m1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": -2000,
+              "unitCost": 122500,
+              "valueDelta": -245000,
+              "avgCostAfter": 122500
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 250000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -500000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-a": {
+                "avgCost": 122500,
+                "onHand": 16000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-a": 6000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "only the cost back changed: no stock moves; the debit note and purchase price variance take the difference",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-9-1",
+            "number": "PR000009-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "unitCost": 120000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-9",
+            "number": "PR000009",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "unitCost": 125000
+              }
+            ]
+          },
+          "chain": ["pr-9"],
+          "out": {
+            "item-a": {
+              "qty": 2000,
+              "value": 245000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 122500,
+              "onHand": 18000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 8000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000009-1 PR000009",
+            "lines": [
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 10000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 240000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 250000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -240000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "the supplier changed on a return made without a receipt: the debit note reversed on the old supplier and posted on the new one; no stock moves",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-10-1",
+            "number": "PR000010-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-2",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 100000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-10",
+            "number": "PR000010",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 100000
+              }
+            ]
+          },
+          "chain": ["pr-10"],
+          "out": {
+            "item-a": {
+              "qty": 1000,
+              "value": 98000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 98000,
+              "onHand": 4000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 4000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000010-1 PR000010",
+            "lines": [
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 100000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-2",
+                "debit": 100000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 100000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-2",
+              "role": "supplier",
+              "amount": -100000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "cancelled: every piece comes back at the cost it went out at, and the debit note and the variance are reversed: the original's entry turned around",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-1-1",
+            "number": "PR000001-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": []
+          },
+          "previous": {
+            "id": "pr-1",
+            "number": "PR000001",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "prl-1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "unitCost": 125000
+              }
+            ]
+          },
+          "chain": ["pr-1"],
+          "out": {
+            "item-a": {
+              "qty": 2000,
+              "value": 245000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 122500,
+              "onHand": 18000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 8000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000001-1 PR000001",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 245000,
+                "credit": 0
+              },
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 5000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 250000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "prl-1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": 2000,
+              "unitCost": 122500,
+              "valueDelta": 245000,
+              "avgCostAfter": 122500
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 250000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-a": {
+                "avgCost": 122500,
+                "onHand": 20000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-a": 10000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "cancelled while the item's stock is below 0 (D-124): the pieces first cover the shortfall, sold at the Rs 950 average but worth Rs 900, so Rs 50 comes off cost of goods sold",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-11-1",
+            "number": "PR000011-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": []
+          },
+          "previous": {
+            "id": "pr-11",
+            "number": "PR000011",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 100000
+              }
+            ]
+          },
+          "chain": ["pr-11"],
+          "out": {
+            "item-a": {
+              "qty": 3000,
+              "value": 270000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 95000,
+              "onHand": -1000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": -1000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000011-1 PR000011",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 275000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 5000
+              },
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 30000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 300000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "p1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": 3000,
+              "unitCost": 90000,
+              "valueDelta": 270000,
+              "avgCostAfter": 90000
+            },
+            {
+              "sourceLineId": "p1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": 0,
+              "unitCost": 0,
+              "valueDelta": 5000,
+              "avgCostAfter": 90000
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 300000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-a": {
+                "avgCost": 90000,
+                "onHand": 2000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-a": 2000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "the wrong item returned: it comes back in at the cost it went out at, and the right one goes out at its average",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-12-1",
+            "number": "PR000012-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 50000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-12",
+            "number": "PR000012",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 100000
+              }
+            ]
+          },
+          "chain": ["pr-12"],
+          "out": {
+            "item-a": {
+              "qty": 1000,
+              "value": 98000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-a": {
+              "avgCost": 98000,
+              "onHand": 4000
+            },
+            "item-b": {
+              "avgCost": 48000,
+              "onHand": 6000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-a": 4000,
+              "item-b": 6000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000012-1 PR000012",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 50000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 100000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 50000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "p1",
+              "itemId": "item-a",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 98000,
+              "valueDelta": 98000,
+              "avgCostAfter": 98000
+            },
+            {
+              "sourceLineId": "m1",
+              "itemId": "item-b",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 48000,
+              "valueDelta": -48000,
+              "avgCostAfter": 48000
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 100000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -50000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-a": {
+                "avgCost": 98000,
+                "onHand": 5000
+              },
+              "item-b": {
+                "avgCost": 48000,
+                "onHand": 5000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-a": 5000,
+                "item-b": 5000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a second amendment against the first: compared with the version it replaces, at the value that version still had out (Rs 2,400 less the Rs 960 the first amendment brought back)",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-7-2",
+            "number": "PR000007-2",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "n1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 100000
+              },
+              {
+                "id": "n2",
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 50000
+              },
+              {
+                "id": "n3",
+                "itemId": "item-c",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 30000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-7-1",
+            "number": "PR000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-a",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 100000
+              },
+              {
+                "id": "m2",
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 50000
+              },
+              {
+                "id": "m3",
+                "itemId": "item-c",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 30000
+              }
+            ]
+          },
+          "chain": ["pr-7", "pr-7-1"],
+          "out": {
+            "item-a": {
+              "qty": 3000,
+              "value": 294000
+            },
+            "item-b": {
+              "qty": 3000,
+              "value": 144000
+            },
+            "item-c": {
+              "qty": 1000,
+              "value": 30000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-b": {
+              "avgCost": 51333,
+              "onHand": 12000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-b": 12000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000007-2 PR000007-1",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 96000,
+                "credit": 0
+              },
+              {
+                "accountId": "5300",
+                "partyId": null,
+                "debit": 4000,
+                "credit": 0
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 480000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 380000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "n2",
+              "itemId": "item-b",
+              "locationId": "loc-shop",
+              "qtyDelta": 2000,
+              "unitCost": 48000,
+              "valueDelta": 96000,
+              "avgCostAfter": 50857
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 480000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -380000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-b": {
+                "avgCost": 50857,
+                "onHand": 14000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-b": 14000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "more pieces of an item with no cost known: they go out at the line's cost back, flagged, as a return does",
+      "input": {
+        "amendment": {
+          "current": {
+            "id": "pr-13-1",
+            "number": "PR000013-1",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "m1",
+                "itemId": "item-n",
+                "locationId": "loc-shop",
+                "qty": 3000,
+                "unitCost": 40000
+              }
+            ]
+          },
+          "previous": {
+            "id": "pr-13",
+            "number": "PR000013",
+            "branchId": "br-main",
+            "businessDate": "2026-11-08",
+            "supplierId": "sup-1",
+            "lines": [
+              {
+                "id": "p1",
+                "itemId": "item-n",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "unitCost": 40000
+              }
+            ]
+          },
+          "chain": ["pr-13"],
+          "out": {
+            "item-n": {
+              "qty": 1000,
+              "value": 40000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-n": {
+              "avgCost": null,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-n": 5000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-08",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "PR000013-1 PR000013",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 0,
+                "credit": 40000
+              },
+              {
+                "accountId": "2100",
+                "partyId": "sup-1",
+                "debit": 120000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "m1",
+              "itemId": "item-n",
+              "locationId": "loc-shop",
+              "qtyDelta": -2000,
+              "unitCost": 40000,
+              "valueDelta": -80000,
+              "avgCostAfter": null
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": 40000,
+              "dueDate": "2026-11-08"
+            },
+            {
+              "partyId": "sup-1",
+              "role": "supplier",
+              "amount": -120000,
+              "dueDate": "2026-11-08"
+            }
+          ],
+          "exceptions": [
+            {
+              "kind": "no_cost",
+              "details": {
+                "itemId": "item-n"
+              }
+            }
+          ],
+          "state": {
+            "costs": {
+              "item-n": {
+                "avgCost": null,
+                "onHand": 3000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-n": 3000
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { CircleAlert, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -25,11 +25,14 @@ import {
   buttonClass,
   ConfirmDialog,
   DateInput,
+  FormDialog,
   IconButton,
   ListPicker,
   notify,
+  REQUIRED,
   Select,
   TextInput,
+  useDates,
   useOneAtATime,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
@@ -63,6 +66,8 @@ import {
 // over Rs 1 crore (owner answer 1); a box that can't be read is never 0 and can't be saved; Save draft marks nothing
 // red but says what is left (owner answer 2); one save at a time; short words under a line's boxes. W2-18: a
 // supplier's bill is posted once: the bill number says which receipt already has it, or that another draft does.
+// W2-31 (D-143): a posted receipt is amended (a draft copy, posted as GR…-1 with a reason; the books take only the
+// difference) or cancelled; a replaced version says which one replaced it and takes no action.
 
 export function ReceiptsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
@@ -144,6 +149,12 @@ export function DocumentList({
                   {d.status === 'draft' && (
                     <span className="ms-2 inline-block">
                       <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
+                    </span>
+                  )}
+                  {/* W2-33: each receipt once, as it stands now; a cancelled one is marked (its reason is on its page). */}
+                  {d.cancelled && (
+                    <span className="ms-2 inline-block">
+                      <StatusChip tone="bad">{t('purchasing.amend.cancelled')}</StatusChip>
                     </span>
                   )}
                 </TableCell>
@@ -252,7 +263,16 @@ function ReceiptForm({
   const limitText = formatMoney(limit, m);
   const r = view?.receipt;
   const posted = r?.status === 'posted';
-  const can = lookups.can.receive && !posted;
+  // A draft amendment of a posted receipt (W2-31): only with pur.receipt.amend; its date, location and payment stay.
+  const amending = !posted && r?.replaces != null;
+  const can = !posted && (amending ? lookups.can.amend : lookups.can.receive);
+  // Posted and still current: it may be amended or cancelled.
+  const current = posted && r !== undefined && r.replacedBy === null && !r.cancelled;
+  // A cancellation (W2-32): it reads as one, who and what went out, not as an empty receipt.
+  const cancellation = posted && r?.cancelled === true;
+  const dates = useDates();
+  const [reason, setReason] = useState(r?.amendReason ?? '');
+  const reasonMissing = amending && reason.trim() === '';
   const shop = lookups.locations.find((l) => l.code === 'SHOP')?.id ?? lookups.locations[0]?.id ?? '';
   const [h, setH] = useState({
     supplierId: r?.supplierId ?? '',
@@ -383,7 +403,7 @@ function ReceiptForm({
         });
   const show = (minor: number | null) => (minor === null ? '—' : formatMoney(minor, m));
   const exists = (k: string) => t(k) !== k;
-  const toFix = check.problems.length + (locked === null ? 0 : 1);
+  const toFix = check.problems.length + (locked === null ? 0 : 1) + (reasonMissing ? 1 : 0);
 
   // A box whose text isn't a number (W2-17): its problem says so, and Save draft can't keep it.
   const unreadable = (text: string, value: number | null | undefined) =>
@@ -494,6 +514,7 @@ function ReceiptForm({
     billDiscount: moneyValue(h.billDiscount, m.minorUnits) ?? 0,
     billTotal: typeof billTotal === 'number' ? billTotal : null,
     notes: h.notes,
+    ...(amending ? { amendReason: reason } : {}),
     lines: parsed.map((p) => ({
       itemId: p.itemId,
       qty: Number.isFinite(p.qty) ? p.qty : 0,
@@ -501,6 +522,13 @@ function ReceiptForm({
       lineDiscount: Number.isFinite(p.lineDiscount) ? p.lineDiscount : 0,
     })),
   });
+
+  // An amendment's refusal names its item by code (W2-31): from the lines, or from the changes for an item taken away.
+  const codeOf = (itemId: string) =>
+    view?.lines.find((l) => l.itemId === itemId)?.code ??
+    view?.changes?.find((c) => c.itemId === itemId)?.code ??
+    '';
+  const refusal = (b: unknown) => purchasingRefusal(t, exists, b, m, codeOf);
 
   /** Saves the draft; returns its id and row version, or null after showing why not. */
   const save = async (): Promise<{ id: string; rowVersion: string } | null> => {
@@ -516,8 +544,9 @@ function ReceiptForm({
       notify.problem(t('purchasing.cantSave'));
       return null;
     }
-    // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too.
-    if (isEmptyDraft(body().lines)) {
+    // Nothing on any line is nothing to keep (owner's review of W1-19); the server refuses it too. An amendment may
+    // take every line away: Post then says to cancel instead (W2-31).
+    if (!amending && isEmptyDraft(body().lines)) {
       notify.problem(t('purchasing.errors.empty_draft'));
       return null;
     }
@@ -533,12 +562,12 @@ function ReceiptForm({
         rowVersion: (res.body as { rowVersion: string }).rowVersion,
       };
     if (res.status === 201) return res.body as { id: string; rowVersion: string };
-    notify.problem(purchasingRefusal(t, exists, res.body, m));
+    notify.problem(refusal(res.body));
     return null;
   };
   // One save at a time (W2-17): each action says whether its form is about to be replaced (true), so the buttons stay
   // busy until the new version is on the screen.
-  const act = useOneAtATime<'save' | 'post' | 'delete'>();
+  const act = useOneAtATime<'save' | 'post' | 'delete' | 'amend' | 'cancel'>();
   // A draft may be incomplete: Save draft keeps it, marks nothing, and says what is left before posting (W2-17, owner
   // answer 2).
   const saveDraft = async () => {
@@ -568,7 +597,7 @@ function ReceiptForm({
       return true;
     }
     // The draft was saved before Post was refused: open it again, as saved, with the refusal.
-    const text = purchasingRefusal(t, exists, res.body, m);
+    const text = refusal(res.body);
     // A new draft opens at its own address and shows it there; a toast outlives this form's reload.
     if (!r) navigate(href.receipt(s.id), text);
     else {
@@ -587,7 +616,41 @@ function ReceiptForm({
       navigate(href.receipts);
       return true;
     }
-    notify.problem(purchasingRefusal(t, exists, res.body, m));
+    notify.problem(refusal(res.body));
+    return false;
+  };
+
+  // Amend (W2-31): a draft copy of this version, or the one already open, at its own address.
+  const amendIt = async () => {
+    if (!r) return false;
+    const res = await api('POST', `/api/purchasing/receipts/${encodeURIComponent(r.id)}/amend`);
+    if (res.status === 200 || res.status === 201) {
+      navigate(href.receipt((res.body as { id: string }).id));
+      return true;
+    }
+    notify.problem(refusal(res.body));
+    return false;
+  };
+  // Cancel (W2-31): asks first, with the reason (owner answer 3); posted at once.
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelTried, setCancelTried] = useState(false);
+  const cancelReasonProblem =
+    cancelTried && cancelReason.trim() === '' ? t('purchasing.amend.problems.reason_required') : undefined;
+  const cancelIt = async () => {
+    if (!r) return false;
+    setCancelTried(true);
+    if (cancelReason.trim() === '') return false;
+    const res = await api('POST', `/api/purchasing/receipts/${encodeURIComponent(r.id)}/cancel`, {
+      reason: cancelReason,
+    });
+    if (res.status === 200) {
+      notify.done(t('purchasing.amend.cancelledAs', { number: (res.body as { number: string }).number }));
+      setCancelling(false);
+      await onSaved();
+      return true;
+    }
+    notify.problem(refusal(res.body));
     return false;
   };
 
@@ -607,7 +670,9 @@ function ReceiptForm({
         title={
           r?.number ?? (
             <>
-              {t('purchasing.receipts.new')}
+              {amending && r?.replaces
+                ? t('purchasing.amend.amending', { number: r.replaces.number })
+                : t('purchasing.receipts.new')}
               {r && (
                 <span className="ms-2.5 inline-block align-middle text-base">
                   <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
@@ -617,18 +682,30 @@ function ReceiptForm({
           )
         }
         help={
-          posted ? (
+          cancellation ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <StatusChip tone="bad">{t('purchasing.amend.cancellation')}</StatusChip>
+              {r.createdBy && r.postedAt && (
+                <span>{t('purchasing.amend.by', { name: r.createdBy, at: dates.dateTime(r.postedAt) })}</span>
+              )}
+            </span>
+          ) : posted && r?.replacedBy ? (
+            <StatusChip tone={r.replacedBy.cancelled ? 'bad' : 'neutral'}>
+              {t(r.replacedBy.cancelled ? 'purchasing.amend.cancelled' : 'purchasing.amend.replaced')}
+            </StatusChip>
+          ) : posted ? (
             <span className="flex flex-wrap items-center gap-2">
               <StatusChip tone="ok">{t('purchasing.posted')}</StatusChip>
               {t('purchasing.receipts.due', { date: r?.dueDate ?? '' })}
             </span>
+          ) : amending ? (
+            t('purchasing.amend.editHelp')
           ) : (
             t('purchasing.receipts.editHelp')
           )
         }
         actions={
-          posted &&
-          r && (
+          current && (
             <span className="flex flex-wrap gap-2">
               {/* W1-17: the received pieces' labels (CAT-08), by the receipt's number, which the labels page shows
                   in its field (W2-16 point 8); a posted receipt has one. */}
@@ -640,292 +717,400 @@ function ReceiptForm({
                 <Undo2 aria-hidden="true" className="size-4" />
                 {t('purchasing.returns.fromReceipt')}
               </a>
+              {/* W2-31 (D-143): owner and manager (pur.receipt.amend, owner answer 2). */}
+              {lookups.can.amend &&
+                (r.openAmendment ? (
+                  <a href={href.receipt(r.openAmendment.id)} className={buttonClass('outline')}>
+                    <FilePenLine aria-hidden="true" className="size-4" />
+                    {t('purchasing.amend.openDraft')}
+                  </a>
+                ) : (
+                  <Button
+                    variant="outline"
+                    icon={FilePenLine}
+                    busy={act.busy === 'amend'}
+                    disabled={act.busy !== null}
+                    onClick={() => void act.run('amend', amendIt)()}
+                  >
+                    {t('purchasing.amend.amend')}
+                  </Button>
+                ))}
+              {lookups.can.amend && (
+                <Button
+                  variant="outline"
+                  icon={Ban}
+                  className="text-bad hover:bg-bad-soft hover:text-bad"
+                  disabled={act.busy !== null}
+                  onClick={() => {
+                    setCancelReason('');
+                    setCancelTried(false);
+                    setCancelling(true);
+                  }}
+                >
+                  {t('purchasing.amend.cancel')}
+                </Button>
+              )}
             </span>
           )
         }
       />
 
-      {/* The head of the bill, in the order it is printed (W2-16). */}
-      <Panel role="region" aria-labelledby={`${lineId}-bill`}>
-        <h2 id={`${lineId}-bill`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
-          {t('purchasing.receipts.bill')}
-        </h2>
-        <fieldset disabled={!can} className="m-0 grid grid-cols-1 gap-3.5 border-0 p-3.5 md:grid-cols-4">
-          <div className="md:col-span-2" onBlur={problems.touch('supplier')}>
-            <ListPicker
-              label={t('purchasing.fields.supplier')}
-              options={lookups.suppliers}
-              value={h.supplierId}
-              onChange={(v) => {
-                set('supplierId', v);
-                // The same bill number may be another supplier's (W2-18): ask again for this one.
-                askBill(v, h.billNo);
-              }}
-              error={headProblem('supplier')}
+      {/* W2-31: which version this is, and why. A replaced version takes no action: the link opens the current one. */}
+      {r && (r.replacedBy || r.replaces) && (
+        <Panel
+          role="note"
+          className={`flex flex-col gap-1 px-3.5 py-3 text-sm ${r.replacedBy ? 'border-warn bg-warn-soft' : ''}`}
+        >
+          {r.replacedBy && (
+            <p className="m-0 font-semibold">
+              <VersionLink
+                text={t(
+                  r.replacedBy.cancelled ? 'purchasing.amend.cancelledBy' : 'purchasing.amend.replacedBy',
+                  { number: '\u2063' },
+                )}
+                id={r.replacedBy.id}
+                number={r.replacedBy.number}
+              />
+              {r.replacedBy.reason && ' '}
+              {r.replacedBy.reason && (
+                <span className="font-normal">
+                  {t('purchasing.amend.reasonIs', { reason: r.replacedBy.reason })}
+                </span>
+              )}
+            </p>
+          )}
+          {r.replaces && (
+            <p className="m-0">
+              <VersionLink
+                text={t(r.cancelled ? 'purchasing.amend.cancels' : 'purchasing.amend.replaces', {
+                  number: '\u2063',
+                })}
+                id={r.replaces.id}
+                number={r.replaces.number}
+              />
+              {posted && r.amendReason && ` ${t('purchasing.amend.reasonIs', { reason: r.amendReason })}`}
+            </p>
+          )}
+        </Panel>
+      )}
+
+      {/* A draft amendment (W2-31): why, required to post (owner answer 3), and what changes, as last saved. */}
+      {amending && (
+        <Panel role="region" aria-labelledby={`${lineId}-why`}>
+          <h2 id={`${lineId}-why`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
+            {t('purchasing.amend.why')}
+          </h2>
+          <div className="grid grid-cols-1 gap-3.5 p-3.5 md:grid-cols-2">
+            <TextInput
+              label={<span className={REQUIRED}>{t('purchasing.amend.reason')}</span>}
+              hint={t('purchasing.amend.reasonHint')}
+              disabled={!can}
+              maxLength={500}
+              value={reason}
+              error={
+                reasonMissing && problems.shown('reason')
+                  ? t('purchasing.amend.problems.reason_required')
+                  : undefined
+              }
+              onBlur={problems.touch('reason')}
+              onChange={(e) => setReason(e.target.value)}
             />
+            <ChangesList view={view} money={m} />
           </div>
-          <TextInput
-            label={t('purchasing.fields.billNo')}
-            value={h.billNo}
-            error={billNoProblem()}
-            hint={
-              billCheck && !billCheck.posted && billCheck.drafts > 0 ? (
-                <span className="font-medium text-warn">{t('purchasing.warnings.bill_no_on_draft')}</span>
-              ) : undefined
-            }
-            onBlur={() => {
-              problems.touch('billNo')();
-              askBill(h.supplierId, h.billNo);
-            }}
-            onChange={(e) => {
-              set('billNo', e.target.value);
-              // An answer about the number before this one no longer holds; asked again when the field is left.
-              asked.current++;
-              setBillCheck(null);
-            }}
-          />
-          <DateInput
-            label={t('purchasing.fields.billDate')}
-            value={h.billDate}
-            error={headProblem('billDate')}
-            onBlur={problems.touch('billDate')}
-            onChange={(v) => set('billDate', v)}
-          />
-          <DateInput
-            label={t('purchasing.fields.receivedOn')}
-            id={receivedOnId}
-            error={locked}
-            max={lookups.today}
-            value={h.receivedOn}
-            onChange={(v) => set('receivedOn', v)}
-          />
-          <Select
-            label={t('purchasing.fields.location')}
-            disabled={!can}
-            value={h.locationId}
-            error={headProblem('location')}
-            onValueChange={(v) => set('locationId', v)}
-            options={lookups.locations
-              .filter((l) => l.code !== 'DAMAGED')
-              .map((l) => ({ value: l.id, label: l.name }))}
-          />
-          {/* Paid in cash: on the supplier's account, paid at the desk afterwards (owner answer 1). Said in the
+        </Panel>
+      )}
+
+      {/* A cancellation has no bill to show (W2-32): what went out of stock and the bill reversed instead. */}
+      {cancellation && view ? (
+        <TakenOut view={view} money={m} />
+      ) : (
+        <>
+          {/* The head of the bill, in the order it is printed (W2-16). */}
+          <Panel role="region" aria-labelledby={`${lineId}-bill`}>
+            <h2 id={`${lineId}-bill`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
+              {t('purchasing.receipts.bill')}
+            </h2>
+            <fieldset disabled={!can} className="m-0 grid grid-cols-1 gap-3.5 border-0 p-3.5 md:grid-cols-4">
+              <div className="md:col-span-2" onBlur={problems.touch('supplier')}>
+                <ListPicker
+                  label={t('purchasing.fields.supplier')}
+                  options={lookups.suppliers}
+                  value={h.supplierId}
+                  onChange={(v) => {
+                    set('supplierId', v);
+                    // The same bill number may be another supplier's (W2-18): ask again for this one.
+                    askBill(v, h.billNo);
+                  }}
+                  error={headProblem('supplier')}
+                />
+              </div>
+              <TextInput
+                label={t('purchasing.fields.billNo')}
+                value={h.billNo}
+                error={billNoProblem()}
+                hint={
+                  billCheck && !billCheck.posted && billCheck.drafts > 0 ? (
+                    <span className="font-medium text-warn">{t('purchasing.warnings.bill_no_on_draft')}</span>
+                  ) : undefined
+                }
+                onBlur={() => {
+                  problems.touch('billNo')();
+                  askBill(h.supplierId, h.billNo);
+                }}
+                onChange={(e) => {
+                  set('billNo', e.target.value);
+                  // An answer about the number before this one no longer holds; asked again when the field is left.
+                  asked.current++;
+                  setBillCheck(null);
+                }}
+              />
+              <DateInput
+                label={t('purchasing.fields.billDate')}
+                value={h.billDate}
+                error={headProblem('billDate')}
+                onBlur={problems.touch('billDate')}
+                onChange={(v) => set('billDate', v)}
+              />
+              <DateInput
+                label={t('purchasing.fields.receivedOn')}
+                id={receivedOnId}
+                error={locked}
+                max={lookups.today}
+                disabled={amending}
+                value={h.receivedOn}
+                onChange={(v) => set('receivedOn', v)}
+              />
+              <Select
+                label={t('purchasing.fields.location')}
+                disabled={!can || amending}
+                value={h.locationId}
+                error={headProblem('location')}
+                onValueChange={(v) => set('locationId', v)}
+                options={lookups.locations
+                  .filter((l) => l.code !== 'DAMAGED')
+                  .map((l) => ({ value: l.id, label: l.name }))}
+              />
+              {/* Paid in cash: on the supplier's account, paid at the desk afterwards (owner answer 1). Said in the
               list, where someone looking for Cash looks, not on every receipt (owner, 2026-11-28). */}
-          <Select
-            label={t('purchasing.fields.paid')}
-            wrapperClassName="md:col-span-2"
-            disabled={!can}
-            value={h.paidFrom || ON_ACCOUNT}
-            onValueChange={(v) => set('paidFrom', v === ON_ACCOUNT ? '' : v)}
-            note={t('purchasing.receipts.cashNote')}
-            options={[
-              { value: ON_ACCOUNT, label: t('purchasing.receipts.onAccount') },
-              ...lookups.bankAccounts.map((b) => ({
-                value: b.id,
-                label: t('purchasing.receipts.paidBy', { bank: b.name }),
-              })),
-            ]}
-          />
-        </fieldset>
-      </Panel>
+              <Select
+                label={t('purchasing.fields.paid')}
+                wrapperClassName="md:col-span-2"
+                disabled={!can || amending}
+                value={h.paidFrom || ON_ACCOUNT}
+                onValueChange={(v) => set('paidFrom', v === ON_ACCOUNT ? '' : v)}
+                note={amending ? t('purchasing.amend.keeps') : t('purchasing.receipts.cashNote')}
+                options={[
+                  { value: ON_ACCOUNT, label: t('purchasing.receipts.onAccount') },
+                  ...lookups.bankAccounts.map((b) => ({
+                    value: b.id,
+                    label: t('purchasing.receipts.paidBy', { bank: b.name }),
+                  })),
+                ]}
+              />
+            </fieldset>
+          </Panel>
 
-      {/* The lines: set column widths, so typing moves nothing; every cell at the top, so a problem under one box
+          {/* The lines: set column widths, so typing moves nothing; every cell at the top, so a problem under one box
           leaves the others in line; each problem under its own box (W2-16 points 4-6). */}
-      <Panel role="region" aria-labelledby={`${lineId}-lines`} className="px-1.5 pb-2.5">
-        <h2 id={`${lineId}-lines`} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
-          {t('purchasing.receipts.lines')}
-        </h2>
-        <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[980px] table-fixed">
-          <colgroup>
-            <col className="w-10" />
-            <col />
-            <col className="w-28" />
-            <col className="w-[148px]" />
-            <col className="w-[124px]" />
-            <col className="w-28" />
-            <col className="w-32" />
-            <col className="w-12" />
-          </colgroup>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-end">
-                <span aria-hidden="true">#</span>
-                <span className="sr-only">{t('purchasing.line.number')}</span>
-              </TableHead>
-              <TableHead>{t('purchasing.line.item')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.line.qty')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.line.unitCost')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.line.discount')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.line.netCost')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.line.value')}</TableHead>
-              <TableHead>
-                <span className="sr-only">{t('purchasing.line.remove')}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {lines.map((l, i) => (
-              <TableRow key={i}>
-                <TableCell className="align-top text-end leading-9 text-muted-foreground tabular-nums">
-                  {i + 1}
-                </TableCell>
-                <TableCell className="align-top">
-                  <ItemPicker
-                    api={api}
-                    id={itemFieldId(i)}
-                    label={t('purchasing.line.itemOf', { row: i + 1 })}
-                    picked={l.item}
-                    disabled={!can}
-                    error={lineProblem(i, 'item')}
-                    onLeave={problems.touch(`${i}:item`)}
-                    onPick={(item) => {
-                      // The item's last cost fills an empty box. A cost the previous item filled in, still as it
-                      // was, goes with that item: the new one's last cost, or nothing (owner's staging test,
-                      // 2026-11-28). A cost the purchaser typed stays: the bill's price doesn't change with a re-pick.
-                      const filled =
-                        l.item.lastCost !== null &&
-                        l.unitCost.trim() === moneyText(l.item.lastCost, m.minorUnits);
-                      const typed = l.unitCost.trim() !== '' && !filled;
-                      put(i, {
-                        item,
-                        unitCost: typed
-                          ? l.unitCost
-                          : item.lastCost !== null
-                            ? moneyText(item.lastCost, m.minorUnits)
-                            : '',
-                      });
-                    }}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <LineBox
-                    label={t('purchasing.line.qtyOf', { row: i + 1 })}
-                    disabled={!can}
-                    value={l.qty}
-                    error={lineProblem(i, 'qty')}
-                    onBlur={problems.touch(`${i}:qty`)}
-                    onChange={(e) => put(i, { qty: e.target.value })}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <LineBox
-                    label={t('purchasing.line.unitCostOf', { row: i + 1 })}
-                    disabled={!can}
-                    value={l.unitCost}
-                    error={lineProblem(i, 'unitCost')}
-                    notes={costNotes(i, l)}
-                    onBlur={problems.touch(`${i}:unitCost`)}
-                    onChange={(e) => put(i, { unitCost: e.target.value })}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <LineBox
-                    label={t('purchasing.line.discountOf', { row: i + 1 })}
-                    disabled={!can}
-                    value={l.lineDiscount}
-                    error={lineProblem(i, 'discount')}
-                    onBlur={problems.touch(`${i}:discount`)}
-                    onChange={(e) => put(i, { lineDiscount: e.target.value })}
-                    // Enter in the last box of the last line adds a line (W2-16).
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Enter' || i !== lines.length - 1) return;
-                      e.preventDefault();
-                      addLine(true);
-                    }}
-                  />
-                </TableCell>
-                <TableCell className="align-top text-end leading-9 tabular-nums">
-                  {show(totals?.lines[rowOf(i)]?.netUnitCost ?? null)}
-                </TableCell>
-                <TableCell className="align-top text-end leading-9 tabular-nums">
-                  {show(totals?.lines[rowOf(i)]?.value ?? null)}
-                </TableCell>
-                <TableCell className="align-top">
-                  {can && lines.length > 1 && (
-                    <IconButton
-                      icon={Trash2}
-                      tone="bad"
-                      className="mt-0.5"
-                      label={t('purchasing.line.removeOf', { row: i + 1 })}
-                      onClick={() => setLines(lines.filter((_, k) => k !== i))}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {linesProblem && (
-          <p role="alert" className="m-0 px-2 pt-2 text-xs font-medium text-bad">
-            {linesProblem}
-          </p>
-        )}
-        {can && (
-          <div className="flex flex-wrap items-center gap-3 px-2 pt-2">
-            <Button size="sm" variant="outline" icon={Plus} onClick={() => addLine(false)}>
-              {t('purchasing.line.add')}
-            </Button>
-            <span className="text-xs text-muted-foreground">{t('purchasing.line.enterHint')}</span>
-          </div>
-        )}
-      </Panel>
+          <Panel role="region" aria-labelledby={`${lineId}-lines`} className="px-1.5 pb-2.5">
+            <h2 id={`${lineId}-lines`} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
+              {t('purchasing.receipts.lines')}
+            </h2>
+            <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[980px] table-fixed">
+              <colgroup>
+                <col className="w-10" />
+                <col />
+                <col className="w-28" />
+                <col className="w-[148px]" />
+                <col className="w-[124px]" />
+                <col className="w-28" />
+                <col className="w-32" />
+                <col className="w-12" />
+              </colgroup>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-end">
+                    <span aria-hidden="true">#</span>
+                    <span className="sr-only">{t('purchasing.line.number')}</span>
+                  </TableHead>
+                  <TableHead>{t('purchasing.line.item')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.qty')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.unitCost')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.discount')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.netCost')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.value')}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t('purchasing.line.remove')}</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lines.map((l, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="align-top text-end leading-9 text-muted-foreground tabular-nums">
+                      {i + 1}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <ItemPicker
+                        api={api}
+                        id={itemFieldId(i)}
+                        label={t('purchasing.line.itemOf', { row: i + 1 })}
+                        picked={l.item}
+                        disabled={!can}
+                        error={lineProblem(i, 'item')}
+                        onLeave={problems.touch(`${i}:item`)}
+                        onPick={(item) => {
+                          // The item's last cost fills an empty box. A cost the previous item filled in, still as it
+                          // was, goes with that item: the new one's last cost, or nothing (owner's staging test,
+                          // 2026-11-28). A cost the purchaser typed stays: the bill's price doesn't change with a re-pick.
+                          const filled =
+                            l.item.lastCost !== null &&
+                            l.unitCost.trim() === moneyText(l.item.lastCost, m.minorUnits);
+                          const typed = l.unitCost.trim() !== '' && !filled;
+                          put(i, {
+                            item,
+                            unitCost: typed
+                              ? l.unitCost
+                              : item.lastCost !== null
+                                ? moneyText(item.lastCost, m.minorUnits)
+                                : '',
+                          });
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <LineBox
+                        label={t('purchasing.line.qtyOf', { row: i + 1 })}
+                        disabled={!can}
+                        value={l.qty}
+                        error={lineProblem(i, 'qty')}
+                        onBlur={problems.touch(`${i}:qty`)}
+                        onChange={(e) => put(i, { qty: e.target.value })}
+                      />
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <LineBox
+                        label={t('purchasing.line.unitCostOf', { row: i + 1 })}
+                        disabled={!can}
+                        value={l.unitCost}
+                        error={lineProblem(i, 'unitCost')}
+                        notes={costNotes(i, l)}
+                        onBlur={problems.touch(`${i}:unitCost`)}
+                        onChange={(e) => put(i, { unitCost: e.target.value })}
+                      />
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <LineBox
+                        label={t('purchasing.line.discountOf', { row: i + 1 })}
+                        disabled={!can}
+                        value={l.lineDiscount}
+                        error={lineProblem(i, 'discount')}
+                        onBlur={problems.touch(`${i}:discount`)}
+                        onChange={(e) => put(i, { lineDiscount: e.target.value })}
+                        // Enter in the last box of the last line adds a line (W2-16).
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter' || i !== lines.length - 1) return;
+                          e.preventDefault();
+                          addLine(true);
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell className="align-top text-end leading-9 tabular-nums">
+                      {show(totals?.lines[rowOf(i)]?.netUnitCost ?? null)}
+                    </TableCell>
+                    <TableCell className="align-top text-end leading-9 tabular-nums">
+                      {show(totals?.lines[rowOf(i)]?.value ?? null)}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      {can && (lines.length > 1 || (amending && !blank(l))) && (
+                        <IconButton
+                          icon={Trash2}
+                          tone="bad"
+                          className="mt-0.5"
+                          label={t('purchasing.line.removeOf', { row: i + 1 })}
+                          onClick={() =>
+                            setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : [blankLine()])
+                          }
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {linesProblem && (
+              <p role="alert" className="m-0 px-2 pt-2 text-xs font-medium text-bad">
+                {linesProblem}
+              </p>
+            )}
+            {can && (
+              <div className="flex flex-wrap items-center gap-3 px-2 pt-2">
+                <Button size="sm" variant="outline" icon={Plus} onClick={() => addLine(false)}>
+                  {t('purchasing.line.add')}
+                </Button>
+                <span className="text-xs text-muted-foreground">{t('purchasing.line.enterHint')}</span>
+              </div>
+            )}
+          </Panel>
 
-      {/* The foot of the bill: its discount and its total as printed, beside the sums (W2-16). */}
-      <Panel role="region" aria-labelledby={`${lineId}-foot`}>
-        <h2 id={`${lineId}-foot`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
-          {t('purchasing.receipts.foot')}
-        </h2>
-        <div className="grid grid-cols-1 gap-6 p-3.5 md:grid-cols-2">
-          <fieldset disabled={!can} className="m-0 grid grid-cols-1 gap-3.5 border-0 p-0 sm:grid-cols-2">
-            <TextInput
-              label={t('purchasing.fields.billDiscount')}
-              inputMode="decimal"
-              className="text-end tabular-nums"
-              value={h.billDiscount}
-              error={headProblem('billDiscount')}
-              onBlur={problems.touch('billDiscount')}
-              onChange={(e) => set('billDiscount', e.target.value)}
-            />
-            <TextInput
-              label={t('purchasing.fields.billTotal')}
-              hint={t('purchasing.fields.billTotalHint')}
-              inputMode="decimal"
-              className="text-end tabular-nums"
-              value={h.billTotal}
-              error={headProblem('billTotal')}
-              onBlur={problems.touch('billTotal')}
-              onChange={(e) => set('billTotal', e.target.value)}
-            />
-            <TextInput
-              label={t('purchasing.fields.notes')}
-              wrapperClassName="sm:col-span-2"
-              value={h.notes}
-              onChange={(e) => set('notes', e.target.value)}
-            />
-          </fieldset>
-          <dl
-            className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 self-start rounded-lg bg-surface-2 px-3.5 py-3 text-sm"
-            aria-label={t('purchasing.receipts.totals')}
-          >
-            <dt className="text-muted-foreground">{t('purchasing.totals.subtotal')}</dt>
-            <dd className="m-0 text-end tabular-nums">{show(totals?.subtotal ?? null)}</dd>
-            <dt className="text-muted-foreground">{t('purchasing.totals.lineDiscounts')}</dt>
-            <dd className="m-0 text-end tabular-nums">{show(totals?.lineDiscountTotal ?? null)}</dd>
-            <dt className="text-muted-foreground">{t('purchasing.totals.billDiscount')}</dt>
-            <dd className="m-0 text-end tabular-nums">{show(totals?.billDiscount ?? null)}</dd>
-            <dt className="border-t border-line pt-1.5 font-semibold">{t('purchasing.totals.total')}</dt>
-            <dd className="m-0 border-t border-line pt-1.5 text-end font-semibold tabular-nums">
-              {show(check.total)}
-            </dd>
-            <dt className="text-muted-foreground">{t('purchasing.totals.printed')}</dt>
-            <dd className="m-0 text-end tabular-nums">
-              {show(typeof billTotal === 'number' ? billTotal : null)}
-            </dd>
-            <dt className="text-muted-foreground">{t('purchasing.totals.difference')}</dt>
-            <dd className={`m-0 text-end font-semibold tabular-nums ${differenceTone}`}>{difference}</dd>
-          </dl>
-        </div>
-      </Panel>
+          {/* The foot of the bill: its discount and its total as printed, beside the sums (W2-16). */}
+          <Panel role="region" aria-labelledby={`${lineId}-foot`}>
+            <h2 id={`${lineId}-foot`} className="m-0 px-3.5 pt-3.5 text-[15px] font-semibold">
+              {t('purchasing.receipts.foot')}
+            </h2>
+            <div className="grid grid-cols-1 gap-6 p-3.5 md:grid-cols-2">
+              <fieldset disabled={!can} className="m-0 grid grid-cols-1 gap-3.5 border-0 p-0 sm:grid-cols-2">
+                <TextInput
+                  label={t('purchasing.fields.billDiscount')}
+                  inputMode="decimal"
+                  className="text-end tabular-nums"
+                  value={h.billDiscount}
+                  error={headProblem('billDiscount')}
+                  onBlur={problems.touch('billDiscount')}
+                  onChange={(e) => set('billDiscount', e.target.value)}
+                />
+                <TextInput
+                  label={t('purchasing.fields.billTotal')}
+                  hint={t('purchasing.fields.billTotalHint')}
+                  inputMode="decimal"
+                  className="text-end tabular-nums"
+                  value={h.billTotal}
+                  error={headProblem('billTotal')}
+                  onBlur={problems.touch('billTotal')}
+                  onChange={(e) => set('billTotal', e.target.value)}
+                />
+                <TextInput
+                  label={t('purchasing.fields.notes')}
+                  wrapperClassName="sm:col-span-2"
+                  value={h.notes}
+                  onChange={(e) => set('notes', e.target.value)}
+                />
+              </fieldset>
+              <dl
+                className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 self-start rounded-lg bg-surface-2 px-3.5 py-3 text-sm"
+                aria-label={t('purchasing.receipts.totals')}
+              >
+                <dt className="text-muted-foreground">{t('purchasing.totals.subtotal')}</dt>
+                <dd className="m-0 text-end tabular-nums">{show(totals?.subtotal ?? null)}</dd>
+                <dt className="text-muted-foreground">{t('purchasing.totals.lineDiscounts')}</dt>
+                <dd className="m-0 text-end tabular-nums">{show(totals?.lineDiscountTotal ?? null)}</dd>
+                <dt className="text-muted-foreground">{t('purchasing.totals.billDiscount')}</dt>
+                <dd className="m-0 text-end tabular-nums">{show(totals?.billDiscount ?? null)}</dd>
+                <dt className="border-t border-line pt-1.5 font-semibold">{t('purchasing.totals.total')}</dt>
+                <dd className="m-0 border-t border-line pt-1.5 text-end font-semibold tabular-nums">
+                  {show(check.total)}
+                </dd>
+                <dt className="text-muted-foreground">{t('purchasing.totals.printed')}</dt>
+                <dd className="m-0 text-end tabular-nums">
+                  {show(typeof billTotal === 'number' ? billTotal : null)}
+                </dd>
+                <dt className="text-muted-foreground">{t('purchasing.totals.difference')}</dt>
+                <dd className={`m-0 text-end font-semibold tabular-nums ${differenceTone}`}>{difference}</dd>
+              </dl>
+            </div>
+          </Panel>
+        </>
+      )}
 
       {/* Always in view at the bottom of the window while the lines are typed (W2-16). Delete sits apart from Post. */}
       {can && (
@@ -1002,6 +1187,152 @@ function ReceiptForm({
       >
         {t('purchasing.deleteText', { count: Math.max(used.length, 1) })}
       </ConfirmDialog>
+      {r && posted && (
+        <FormDialog
+          open={cancelling}
+          onOpenChange={setCancelling}
+          size="sm"
+          title={t('purchasing.amend.cancelTitle', { number: r.number ?? '' })}
+          actionLabel={t('purchasing.amend.cancel')}
+          actionIcon={Ban}
+          cancelLabel={t('purchasing.cancel')}
+          tone="danger"
+          busy={act.busy === 'cancel'}
+          errors={{ reason: cancelReasonProblem }}
+          onSubmit={() => void act.run('cancel', cancelIt)()}
+        >
+          <p className="m-0 text-sm text-muted-foreground">
+            {t('purchasing.amend.cancelText', {
+              supplier: r.supplierName ?? '',
+              total: show(r.total),
+            })}
+          </p>
+          <TextInput
+            label={<span className={REQUIRED}>{t('purchasing.amend.reason')}</span>}
+            maxLength={500}
+            value={cancelReason}
+            error={cancelReasonProblem}
+            onChange={(e) => setCancelReason(e.target.value)}
+          />
+        </FormDialog>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A sentence with a receipt's (or return's, W2-34) number in it as a link (W2-31): `text` has U+2063 where the number
+ * goes.
+ */
+export function VersionLink({
+  text,
+  id,
+  number,
+  link = href.receipt,
+}: {
+  text: string;
+  id: string;
+  number: string;
+  link?: (id: string) => string;
+}) {
+  const [before = '', after = ''] = text.split('⁣');
+  return (
+    <>
+      {before}
+      <a href={link(id)} className="font-mono underline underline-offset-4">
+        {number}
+      </a>
+      {after}
+    </>
+  );
+}
+
+/**
+ * A cancellation's page (W2-32): the bill reversed and what went out of stock, item by item, at the old lines' own
+ * value (the view's `changes`: every piece of every item taken away).
+ */
+function TakenOut({ view, money }: { view: ReceiptView; money: PurchasingLookups['money'] }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const r = view.receipt;
+  const changes = view.changes ?? [];
+  const total = changes.reduce((sum, c) => sum + c.removed.value, 0);
+  const bill = { supplier: r.supplierName ?? '—', total: formatMoney(total, money) };
+  return (
+    <Panel role="region" aria-labelledby={id} className="px-1.5 pb-2.5">
+      <h2 id={id} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
+        {t('purchasing.amend.takenOut')}
+      </h2>
+      <p className="m-0 px-2 pt-1.5 text-sm">
+        {r.billNo
+          ? t('purchasing.amend.billReversed', { ...bill, billNo: r.billNo })
+          : t('purchasing.amend.billReversedNoNumber', bill)}
+      </p>
+      <Table aria-label={t('purchasing.amend.takenOut')}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('purchasing.fields.code')}</TableHead>
+            <TableHead>{t('purchasing.line.item')}</TableHead>
+            <TableHead className="text-end">{t('purchasing.line.qty')}</TableHead>
+            <TableHead className="text-end">{t('purchasing.line.value')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {changes.map((c) => (
+            <TableRow key={c.itemId}>
+              <TableCell className="font-mono font-semibold">{c.code}</TableCell>
+              <TableCell>{c.name}</TableCell>
+              <TableCell className="text-end tabular-nums">{qtyText(c.removed.qty)}</TableCell>
+              <TableCell className="text-end tabular-nums">{formatMoney(c.removed.value, money)}</TableCell>
+            </TableRow>
+          ))}
+          <TableRow className="font-semibold">
+            <TableCell colSpan={3}>{t('purchasing.amend.total')}</TableCell>
+            <TableCell className="text-end tabular-nums">{bill.total}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Panel>
+  );
+}
+
+/**
+ * What a draft amendment changes, item by item, as last saved (W2-31; a return's too, W2-34): the server's
+ * `receiptVersionChanges`, the same changes the books will take.
+ */
+export function ChangesList({
+  view,
+  money,
+}: {
+  view: { changes: ReceiptView['changes'] } | null;
+  money: PurchasingLookups['money'];
+}) {
+  const { t } = useTranslation();
+  const changes = view?.changes ?? null;
+  if (changes === null) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+      <span className="font-semibold">{t('purchasing.amend.changes')}</span>
+      {changes.length === 0 ? (
+        <span className="text-muted-foreground">{t('purchasing.amend.noChanges')}</span>
+      ) : (
+        <ul aria-label={t('purchasing.amend.changes')} className="m-0 flex list-none flex-col gap-1 p-0">
+          {changes.map((c) => (
+            <li key={c.itemId} className="flex flex-wrap gap-x-2">
+              <span className="font-mono font-semibold">{c.code}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{c.name}</span>
+              <span className="ms-auto tabular-nums">
+                {t('purchasing.amend.change', {
+                  before: qtyText(c.before.qty),
+                  after: qtyText(c.after.qty),
+                  value: formatMoney(c.after.value - c.before.value, money),
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="text-xs text-muted-foreground">{t('purchasing.amend.changesHint')}</span>
     </div>
   );
 }

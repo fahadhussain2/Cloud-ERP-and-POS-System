@@ -9,3 +9,11 @@ export {
   type Code39Options,
   type Code39Problem,
 } from './code39';
+export {
+  Code128Error,
+  code128Svg,
+  code128Width,
+  encodeCode128,
+  type Code128Options,
+  type Code128Problem,
+} from './code128';

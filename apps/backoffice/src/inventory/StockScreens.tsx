@@ -33,8 +33,8 @@ function documentHref(kind: string, id: string, number: string | null): string |
   if (kind === 'sale' && number) return href.bill(number);
   if (kind === 'stock_transfer' || kind === 'stock_transfer_receipt') return href.transfer(id);
   if (kind === 'stock_adjustment') return href.adjustment(id);
-  if (kind === 'goods_receipt') return href.receipt(id);
-  if (kind === 'purchase_return') return href.purchaseReturn(id);
+  if (kind === 'goods_receipt' || kind === 'receipt_amendment') return href.receipt(id);
+  if (kind === 'purchase_return' || kind === 'return_amendment') return href.purchaseReturn(id);
   return null;
 }
 

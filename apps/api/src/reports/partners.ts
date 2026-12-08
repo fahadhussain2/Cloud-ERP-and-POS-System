@@ -163,8 +163,12 @@ interface EntryRow {
 async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | null, to: string) {
   const { rows } = await c.query<EntryRow>(
     `SELECT e.party_id, e.entry_date::text, e.due_date::text, e.source_type, e.source_id, e.amount::text, e.memo,
-       coalesce(s.number, v.number, pm.number, cr.number, jv.number, g.number, pr.number, sp.number, m.number,
-         o.label, e.source_type) AS number,
+       coalesce(s.number, v.number, pm.number, cr.number, jv.number,
+         -- An amendment reverses the version before it and posts its own (W2-31): the reversal is named after it.
+         CASE WHEN e.source_type = 'receipt_amendment' AND e.amount < 0 THEN gp.number ELSE g.number END,
+         -- And a return's (W2-34): the old debit note's reversal, owed again, is named after the version before.
+         CASE WHEN e.source_type = 'return_amendment' AND e.amount > 0 THEN prp.number ELSE pr.number END,
+         sp.number, m.number, o.label, e.source_type) AS number,
        v.sale_document_id AS void_of,
        (e.source_type = 'sales_void'
          OR EXISTS (SELECT 1 FROM erp.sales_voids x WHERE e.source_type = 'sale' AND x.sale_document_id = e.source_id))
@@ -175,13 +179,18 @@ async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | nul
      LEFT JOIN erp.payments pm ON e.source_type = 'payment' AND pm.id = e.source_id
      LEFT JOIN erp.customer_receipts cr ON e.source_type = 'customer_receipt' AND cr.id = e.source_id
      LEFT JOIN erp.journal_vouchers jv ON e.source_type = 'journal_voucher' AND jv.id = e.source_id
-     LEFT JOIN erp.goods_receipts g ON e.source_type = 'goods_receipt' AND g.id = e.source_id
-     LEFT JOIN erp.purchase_returns pr ON e.source_type = 'purchase_return' AND pr.id = e.source_id
+     LEFT JOIN erp.goods_receipts g ON e.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = e.source_id
+     LEFT JOIN erp.goods_receipts gp ON gp.id = g.replaces_id
+     LEFT JOIN erp.purchase_returns pr
+       ON e.source_type IN ('purchase_return', 'return_amendment') AND pr.id = e.source_id
+     LEFT JOIN erp.purchase_returns prp ON prp.id = pr.replaces_id
      LEFT JOIN erp.supplier_payments sp ON e.source_type = 'supplier_payment' AND sp.id = e.source_id
      LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
      LEFT JOIN erp.opening_balances o ON e.source_type = 'opening' AND o.id = e.source_id
      WHERE e.role = $1 AND ($2::uuid[] IS NULL OR e.party_id = ANY ($2)) AND e.entry_date <= $3
-     ORDER BY e.party_id, e.entry_date, e.posting_seq, e.id`,
+     -- An amendment's two rows (W2-31): the old bill reversed, then the new one.
+     ORDER BY e.party_id, e.entry_date, e.posting_seq, (e.source_type = 'receipt_amendment' AND e.amount < 0) DESC,
+       (e.source_type = 'return_amendment' AND e.amount > 0) DESC, e.id`,
     [role, parties, to],
   );
   return rows;

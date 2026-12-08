@@ -238,11 +238,12 @@ async function salesOf(c: Client, from: string, to: string, ids: string[] | null
   );
 }
 
-/** Per item: the last day stock was received from a supplier (a goods receipt). */
+/** Per item: the last day stock was received from a supplier (a goods receipt, or pieces an amendment added). */
 async function lastReceipts(c: Client, ids: string[]) {
   const { rows } = await c.query<{ item_id: string; d: string }>(
     `SELECT item_id, max(business_date)::text AS d FROM erp.stock_movements
-     WHERE source_type = 'goods_receipt' AND item_id = ANY($1::uuid[]) GROUP BY item_id`,
+     WHERE (source_type = 'goods_receipt' OR (source_type = 'receipt_amendment' AND qty_delta > 0))
+       AND item_id = ANY($1::uuid[]) GROUP BY item_id`,
     [ids],
   );
   return new Map(rows.map((r) => [r.item_id, r.d]));
@@ -709,8 +710,10 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
          FROM erp.stock_movements m
          JOIN erp.locations l ON l.id = m.location_id
          LEFT JOIN erp.sales_documents sd ON m.source_type = 'sale' AND sd.id = m.source_id
-         LEFT JOIN erp.goods_receipts g ON m.source_type = 'goods_receipt' AND g.id = m.source_id
-         LEFT JOIN erp.purchase_returns pr ON m.source_type = 'purchase_return' AND pr.id = m.source_id
+         LEFT JOIN erp.goods_receipts g
+           ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
+         LEFT JOIN erp.purchase_returns pr
+           ON m.source_type IN ('purchase_return', 'return_amendment') AND pr.id = m.source_id
          LEFT JOIN erp.stock_transfers t ON m.source_type = 'stock_transfer' AND t.id = m.source_id
          LEFT JOIN erp.stock_transfers tr ON m.source_type = 'stock_transfer_receipt' AND tr.receipt_id = m.source_id
          LEFT JOIN erp.stock_adjustments a ON m.source_type = 'stock_adjustment' AND a.id = m.source_id

@@ -1,0 +1,719 @@
+{
+  "description": "Whether a posted goods receipt may be amended or cancelled (W2-31, D-143, owner answers 1 and 3). In this order: it is already replaced by a later version (replaced) or is itself a cancellation (cancelled); its date is on or before the lock date (date_locked); no reason, or only spaces (reason_required); an amendment with no lines (use_cancel: that is a cancellation); a cancellation of a receipt anything was returned from (has_returns: amend it instead). Then per changed item, in the changes' order: fewer pieces than were returned from every version (below_returned, with what was returned); more pieces taken away than the receipt's location holds now (not_on_hand, with what it holds; owner answer 1: refused, stock never shows a false negative). Quantities in thousandths; a missing item counts as 0.",
+  "cases": [
+    {
+      "name": "an amendment that lowers a line, with the pieces there and a reason",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "added pieces need nothing on hand",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "x",
+            "before": {
+              "qty": 0,
+              "value": 0
+            },
+            "after": {
+              "qty": 2000,
+              "value": 20000
+            },
+            "kept": 0,
+            "removed": {
+              "qty": 0,
+              "value": 0
+            },
+            "added": {
+              "qty": 2000,
+              "value": 20000
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {}
+      },
+      "expected": []
+    },
+    {
+      "name": "already replaced",
+      "input": {
+        "kind": "amend",
+        "replacedBy": "GR000014-1",
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "replaced",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "a cancellation can't be amended",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": true,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "cancelled",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "in a locked month",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": true,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "date_locked",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "a reason of only spaces",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "   ",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "reason_required",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "no reason",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": null,
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "reason_required",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "an amendment with no lines is a cancellation",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": true,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "use_cancel",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "below what was returned from it",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {
+          "b": 4000
+        },
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": [
+        {
+          "problem": "below_returned",
+          "itemId": "b",
+          "returned": 4000
+        }
+      ]
+    },
+    {
+      "name": "exactly what was returned is allowed",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {
+          "b": 3000
+        },
+        "onHand": {
+          "b": 5000
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "not enough stock at the location to take out (owner answer 1)",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "b": 1000
+        }
+      },
+      "expected": [
+        {
+          "problem": "not_on_hand",
+          "itemId": "b",
+          "onHand": 1000
+        }
+      ]
+    },
+    {
+      "name": "no stock row at all counts as 0",
+      "input": {
+        "kind": "amend",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {}
+      },
+      "expected": [
+        {
+          "problem": "not_on_hand",
+          "itemId": "b",
+          "onHand": 0
+        }
+      ]
+    },
+    {
+      "name": "a cancellation with the pieces there",
+      "input": {
+        "kind": "cancel",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "a",
+            "before": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "after": {
+              "qty": 0,
+              "value": 0
+            },
+            "kept": 0,
+            "removed": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "a": 3000
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "a cancellation of a receipt something was returned from",
+      "input": {
+        "kind": "cancel",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "a",
+            "before": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "after": {
+              "qty": 0,
+              "value": 0
+            },
+            "kept": 0,
+            "removed": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {
+          "a": 1000
+        },
+        "onHand": {
+          "a": 3000
+        }
+      },
+      "expected": [
+        {
+          "problem": "has_returns",
+          "itemId": null
+        }
+      ]
+    },
+    {
+      "name": "a cancellation when stock was already counted down",
+      "input": {
+        "kind": "cancel",
+        "replacedBy": null,
+        "cancelled": false,
+        "locked": false,
+        "reason": "Wrong quantity typed",
+        "linesEmpty": false,
+        "changes": [
+          {
+            "itemId": "a",
+            "before": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "after": {
+              "qty": 0,
+              "value": 0
+            },
+            "kept": 0,
+            "removed": {
+              "qty": 3000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {},
+        "onHand": {
+          "a": -1000
+        }
+      },
+      "expected": [
+        {
+          "problem": "not_on_hand",
+          "itemId": "a",
+          "onHand": -1000
+        }
+      ]
+    },
+    {
+      "name": "every problem at once, in order",
+      "input": {
+        "kind": "amend",
+        "replacedBy": "GR000014-2",
+        "cancelled": false,
+        "locked": true,
+        "reason": "",
+        "linesEmpty": true,
+        "changes": [
+          {
+            "itemId": "b",
+            "before": {
+              "qty": 5000,
+              "value": 250000
+            },
+            "after": {
+              "qty": 3000,
+              "value": 150000
+            },
+            "kept": 3000,
+            "removed": {
+              "qty": 2000,
+              "value": 100000
+            },
+            "added": {
+              "qty": 0,
+              "value": 0
+            },
+            "costChange": 0
+          }
+        ],
+        "returned": {
+          "b": 4000
+        },
+        "onHand": {
+          "b": 0
+        }
+      },
+      "expected": [
+        {
+          "problem": "replaced",
+          "itemId": null
+        },
+        {
+          "problem": "date_locked",
+          "itemId": null
+        },
+        {
+          "problem": "reason_required",
+          "itemId": null
+        },
+        {
+          "problem": "use_cancel",
+          "itemId": null
+        },
+        {
+          "problem": "below_returned",
+          "itemId": "b",
+          "returned": 4000
+        },
+        {
+          "problem": "not_on_hand",
+          "itemId": "b",
+          "onHand": 0
+        }
+      ]
+    }
+  ]
+}

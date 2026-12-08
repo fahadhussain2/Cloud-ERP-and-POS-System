@@ -19,10 +19,17 @@ export {
 export { REVERSIBLE, type ReversibleType } from './db/load';
 export { writeFloors } from './db/write';
 export { applyRebuild, checkRebuild, RebuildRefused, type RebuildCheck } from './db/rebuild';
+export { DeleteRefused, deleteShop, type DeleteReport } from './db/delete-shop';
 export { KEPT_TABLES, markLive, WIPED_TABLES, WipeRefused, wipePilot, type WipeReport } from './db/wipe';
 export { postHandover } from './handover';
 export { postOpening } from './opening';
-export { postGoodsReceipt, postPurchaseReturn, postSupplierPayment } from './purchasing';
+export {
+  postGoodsReceipt,
+  postPurchaseReturn,
+  postReceiptAmendment,
+  postReturnAmendment,
+  postSupplierPayment,
+} from './purchasing';
 export { emptyState, replay, type ReplayStep } from './replay';
 export { postSale } from './sale';
 export { postStockAdjustment, postStockTransfer } from './stock';
@@ -45,6 +52,8 @@ export type {
   PostingException,
   PostingHandover,
   PostingOpening,
+  PostingReceiptAmendment,
+  PostingReturnAmendment,
   LastPurchase,
   PostingResult,
   PostingRole,

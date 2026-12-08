@@ -1,6 +1,6 @@
 import { money as toMoney, parseBillCode } from '@erp/domain';
 import { formatMoney, Input, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { VoidListBill } from '../db/void';
@@ -37,29 +37,54 @@ export function VoidDialog({
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
   const [bills, setBills] = useState<VoidListBill[] | null>(null);
+  // The text the list on screen was found for. A scan types the number and Enter at once, before the query for it is
+  // back: Enter then waits for that list (`waiting`) instead of choosing from the one on screen (W2-37).
+  const [listedFor, setListedFor] = useState<string | null>(null);
+  const waiting = useRef(false);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
+  const busyNow = useRef(false);
   const latest = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+  const chooseBill = useRef(onChoose);
+  useEffect(() => {
+    chooseBill.current = onChoose;
+  }, [onChoose]);
+
+  const choose = useCallback(async (bill: VoidListBill | undefined) => {
+    if (!bill || busyNow.current) return;
+    busyNow.current = true;
+    setBusy(true);
+    try {
+      await chooseBill.current(bill);
+    } finally {
+      busyNow.current = false;
+      setBusy(false);
+    }
+  }, []);
 
   useEffect(() => {
     const request = ++latest.current;
     void list(numberOf(filter)).then((found) => {
       if (request !== latest.current) return;
       setBills(found);
+      setListedFor(filter);
       setSelected(0);
+      // An Enter that came before this list: its first bill, the one selected now.
+      if (waiting.current) {
+        waiting.current = false;
+        void choose(found[0]);
+      }
     });
-  }, [list, filter]);
+  }, [list, filter, choose]);
 
   const when = (iso: string) =>
     new Intl.DateTimeFormat(money.locale, { timeZone, timeStyle: 'short' }).format(new Date(iso));
 
-  const choose = async (i = selected) => {
-    const bill = bills?.[i];
-    if (!bill || busy) return;
-    setBusy(true);
-    await onChoose(bill);
-    setBusy(false);
+  /** Enter: the selected bill of the list for what is typed now; if that list isn't back yet, once it is. */
+  const submit = () => {
+    if (listedFor === filter) void choose(bills?.[selected]);
+    else waiting.current = true;
   };
 
   return (
@@ -69,7 +94,7 @@ export function VoidDialog({
       actionLabel={t('void.choose')}
       busy={busy || !bills?.length}
       onClose={onClose}
-      onSubmit={() => void choose()}
+      onSubmit={submit}
     >
       <Input
         ref={input}
@@ -103,7 +128,7 @@ export function VoidDialog({
             setSelected(i);
             input.current?.focus();
           }}
-          onChoose={(i) => void choose(i)}
+          onChoose={(i) => void choose(bills?.[i])}
           className="max-h-[50vh]"
         >
           {(b) => (

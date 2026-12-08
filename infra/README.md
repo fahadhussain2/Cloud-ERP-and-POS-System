@@ -174,6 +174,11 @@ An optional last argument sets the number of items (up to 50,000). Real searches
 ssh admin@204.168.217.64 sudo erp-tenant reset-password prod delux fahad
 ```
 
+**Delete a shop that never went live** (W2-36, D-147): after a production backup and `erp-tenant wipe-pilot`, after shop hours. It removes every row of the shop (items, parties, staff, settings, audit log) and frees its code; you type `delete <shop>` to confirm. Refused once the shop is live or while a book or counter is left. Keep the printed counts (no names) for the decision log:
+```bash
+ssh -t admin@204.168.217.64 sudo erp-tenant delete-shop prod delux
+```
+
 **A new shop:** copy `db/tenants/demo.json`, change it, open a PR, then run `infra/db/apply.sh` for each environment and `erp-tenant setup` (staging first).
 
 ## Common tasks

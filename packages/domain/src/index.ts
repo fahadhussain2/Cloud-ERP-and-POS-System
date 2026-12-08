@@ -236,6 +236,17 @@ export {
   type PurchaseReturnReason,
 } from './purchasing';
 export {
+  amendmentProblems,
+  receiptVersionChanges,
+  returnAmendmentProblems,
+  type AmendmentCheckInput,
+  type AmendmentProblem,
+  type AmendmentRefusal,
+  type ItemChange,
+  type ReturnAmendmentCheckInput,
+  type VersionLine,
+} from './receipt-amendment';
+export {
   ADJUSTMENT_REASONS,
   adjustmentApproval,
   checkAdjustment,

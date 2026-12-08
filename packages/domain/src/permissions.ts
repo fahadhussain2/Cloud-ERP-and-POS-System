@@ -41,6 +41,10 @@ export const PERMISSIONS = [
   // Purchasing
   'pur.order.create',
   'pur.receive',
+  // Amends or cancels a posted goods receipt (W2-31, D-143; owner answer 2: owner and manager).
+  'pur.receipt.amend',
+  // Amends or cancels a posted purchase return (W2-34, D-144; owner answer 1: owner and manager).
+  'pur.return.amend',
   'pur.reprice.propose',
   'pur.reprice.approve',
   // Accounting
@@ -122,6 +126,8 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'inv.count',
       'pur.order.create',
       'pur.receive',
+      'pur.receipt.amend',
+      'pur.return.amend',
       'pur.reprice.approve',
       'cost.view',
       'reports.view',

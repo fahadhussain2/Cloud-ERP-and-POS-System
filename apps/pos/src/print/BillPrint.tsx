@@ -1,5 +1,5 @@
 import { billCode, isReturnedLine, money as toMoney, sub, sum } from '@erp/domain';
-import { code39Svg } from '@erp/print';
+import { code128Svg } from '@erp/print';
 import { formatMoney } from '@erp/ui';
 import { useTranslation } from 'react-i18next';
 
@@ -183,7 +183,7 @@ function BillPage({ job }: { job: PrintJob }) {
               <div
                 className="bill-bars"
                 dangerouslySetInnerHTML={{
-                  __html: code39Svg(code, BILL_BARS),
+                  __html: code128Svg(code, BILL_BARS),
                 }}
               />
               <p data-testid="bill-code">{code}</p>

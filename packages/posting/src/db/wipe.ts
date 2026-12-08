@@ -22,7 +22,7 @@ export class WipeRefused extends Error {
  * Removed, in this order (children first). Synced document tables refuse deletes (rule 8's change feed), so that
  * trigger is switched off for this transaction only; the counters start from empty anyway.
  */
-const DOCUMENT_TABLES = [
+export const DOCUMENT_TABLES = [
   'exceptions',
   'overrides',
   'sales_payments',

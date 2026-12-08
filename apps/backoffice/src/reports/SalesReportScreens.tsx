@@ -498,7 +498,11 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
       key: 'kind',
       label: s(t, 'register.kind'),
       sort: (r) => r.kind,
-      cell: (r) => s(t, `register.kinds.${r.kind}`),
+      // W2-31 (D-143): a replaced version and a cancellation are listed, marked, and not in the totals.
+      cell: (r) =>
+        r.state === 'current'
+          ? s(t, `register.kinds.${r.kind}`)
+          : `${s(t, `register.kinds.${r.kind}`)} · ${s(t, `register.states.${r.state}`)}`,
     },
     {
       key: 'supplier',
