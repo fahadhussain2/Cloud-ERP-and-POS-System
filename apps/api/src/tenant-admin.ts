@@ -1,12 +1,12 @@
 // Tenant setup, the support password reset (PLT-11, D-083), a generated test catalog and opening on staging (W1-21,
 // W1-14), the posting rebuild check and apply (ACC-02, W1-08), and the cutover's pilot wipe and go-live mark (W1-14,
-// D-101), run by `erp-tenant` on the server in a one-off
+// D-101), and deleting a shop that never went live (W2-36, D-147), run by `erp-tenant` on the server in a one-off
 // container with the owner role's URL (migrate.env), like the migrate step. The input arrives as JSON on stdin
 // so the password never appears in a command line or the environment; nothing secret is printed.
 import { TenantSpec } from '@erp/contracts';
 import { resetUserPassword, setupTenant } from '@erp/db';
 import { seedGeneratedCatalog } from '@erp/db/testing';
-import { applyRebuild, checkRebuild, markLive, wipePilot } from '@erp/posting';
+import { applyRebuild, checkRebuild, deleteShop, markLive, wipePilot } from '@erp/posting';
 import pg from 'pg';
 import { z } from 'zod';
 
@@ -37,6 +37,8 @@ const Input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('posting-rebuild'), tenantCode: z.string() }),
   // The cutover (W1-14, D-101): the shop code typed twice by the person running it.
   z.object({ action: z.literal('wipe-pilot'), tenantCode: z.string(), confirm: z.string() }),
+  // A shop that never went live, after the wipe (W2-36, D-147): confirmed by typing `delete <shop>`.
+  z.object({ action: z.literal('delete-shop'), tenantCode: z.string(), confirm: z.string() }),
   z.object({
     action: z.literal('go-live'),
     tenantCode: z.string(),
@@ -111,6 +113,10 @@ try {
     } finally {
       await pool.end();
     }
+  } else if (input.action === 'delete-shop') {
+    const r = await deleteShop(url, { code: input.tenantCode, confirm: input.confirm, now: new Date() });
+    for (const [table, n] of Object.entries(r.removed)) if (n > 0) console.log(`  ${table.padEnd(24)} ${n}`);
+    console.log(`${r.code} (${r.tenantId}): deleted at ${r.at.toISOString()}; the code is free again`);
   } else if (input.action === 'posting-check' || input.action === 'posting-rebuild') {
     const pool = new pg.Pool({ connectionString: url, max: 1 });
     try {

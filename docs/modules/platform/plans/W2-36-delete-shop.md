@@ -4,7 +4,7 @@
 |---|---|
 | **Module** | platform (`erp-tenant`, `apps/api/src/tenant-admin.ts`), with `packages/posting/src/db/` next to the pilot wipe |
 | **Status** | Accepted by the owner (2026-12-08, in chat, PR #296), with the shop's audit log deleted along with it |
-| **Refs** | D-101 and D-123 (the pilot wipe), D-083 (`erp-tenant`), D-078 (tables and RLS), rule 5; D-147 (proposed here) |
+| **Refs** | D-101 and D-123 (the pilot wipe), D-083 (`erp-tenant`), D-078 (tables and RLS), rule 5; D-147 |
 | **Depends on** | nothing |
 | **Size** | about 1 day: the action ½, tests ¼, the command, docs and release ¼ |
 | **Test-first** | new behaviour: its integration tests are committed first, failing |
@@ -21,13 +21,13 @@ A new command, for a shop that **never went live**:
 ssh -t admin@<server> sudo erp-tenant delete-shop <env> <shop>
 ```
 
-- **Asks for the shop code twice:** the first time as for the wipe, then `delete <shop>` typed in full. Anything else changes nothing.
+- **Asks for `delete <shop>`** typed in full (the code is in the command too). Anything else changes nothing. *(Built: one prompt, not two: the typed phrase already repeats the code.)*
 - **Refused:**
   - once the shop is live (`tenants.go_live_at`, set by `erp-tenant go-live`): a live shop's books are kept, whatever happens;
   - while the shop has **any document or ledger row** (any table the pilot wipe empties, `WIPED_TABLES`, plus a non-zero balance): run `wipe-pilot` first. That reuses the wipe's own guards (no unsynced counter, rule 9), and keeps the two steps easy to check: the wipe removes the books, this removes what's left;
   - while any of its counters is not deleted (after a wipe, none is).
 - **Removes every row of the shop from every table**, as `erp_owner`, in **one transaction**: the masters (items, identifiers, vehicle tags, prices and their history, categories, brands, origins, units, parties), staff, roles, PINs, sessions, settings, branches and locations, accounts, banks and payment methods, counters (rows, tokens, codes), the AI connector's rows, the shop's audit log, its `tenant_directory` entry and its `tenants` row. Nothing of another shop is touched (every statement is `WHERE tenant_id = $1`, and the test proves it).
-- **Which tables:** found at run time from the database itself: every table in schema `erp` with a `tenant_id` column, plus `tenants` by `id`. So a table added later is removed too, with no list to forget. They are deleted children first, in the order of their foreign keys (read from `pg_constraint`); the two tables that point at each other (bills and voids) are already empty after the wipe.
+- **Which tables:** found at run time from the database itself: every table in schema `erp` with a `tenant_id` column, plus `tenants` by `id`. So a table added later is removed too, with no list to forget. They are deleted children first, in the order of their foreign keys (read from `pg_constraint`); tables that point at each other are removed together by one statement.
 - **The triggers that refuse deletes** (`refuse_delete` on synced tables, `guard_posted`, the audit log's append-only trigger) are switched off **for this transaction only**, as the wipe does, and switched back on before the commit.
 - **The code is free again** afterwards: `erp-tenant setup <env> <shop>` could create a new shop under it (not planned for `delux`).
 - **The record:** the shop's own audit log goes with it (its `tenant_id` must point at a shop that exists). The command prints a report (rows removed per table, the shop's id and code, the time) in the terminal. The owner pastes the counts (no names) into the decision log's entry.
@@ -37,7 +37,7 @@ ssh -t admin@<server> sudo erp-tenant delete-shop <env> <shop>
 ## What doesn't change
 
 - The pilot wipe, setup, go-live, the importer, the apps and the POS (zero UI change).
-- No migration: the action uses only existing tables and roles.
+- *(Built: one small migration, 0031: forced RLS applies to the owner, and the login directory had no delete policy, so its entry could not be removed. The policy deletes only the current shop's entry; `erp_app` still has no DELETE on it.)*
 
 ## Alternatives
 
@@ -54,8 +54,8 @@ ssh -t admin@<server> sudo erp-tenant delete-shop <env> <shop>
    - refused when the confirmation doesn't match;
    - every refuse-delete and audit trigger is enabled again after a success and after a refusal;
    - afterwards `setup` creates a new shop with the same code;
-   - the table discovery finds every table that `packages/db/src/schema.ts` lists with a `tenant_id`.
-2. **The action:** `deleteShop(ownerUrl, tenantId, { now })` in `packages/posting/src/db/delete-shop.ts`, next to the wipe, with a `DeleteRefused` error (`live`, `has_documents`, `has_counters`).
+   - the check after a delete reads every base table of `erp` from the database (the action refuses to run if a table has no `tenant_id`).
+2. **The action:** `deleteShop(ownerUrl, { code, confirm, now })` in `packages/posting/src/db/delete-shop.ts`, next to the wipe, with a `DeleteRefused` error (`confirm`, `live`, `has_documents`, `has_counters`).
 3. **The admin entry:** a `delete-shop` action in `apps/api/src/tenant-admin.ts` (code and confirmation in, report out).
 4. **The command:** `delete-shop` in `infra/db/bin/erp-tenant`, with its two prompts on the terminal and its help line.
 5. **Docs:** D-147 in the decision log; the infra README's tenant section; the go-live checklist line for the pilot restart on `dcac`.
@@ -71,9 +71,12 @@ ssh -t admin@<server> sudo erp-tenant delete-shop <env> <shop>
 
 ## Risks
 
-- **Deleting the wrong shop.** Two typed confirmations, refused for a live shop and for a shop with any book left, and a production backup just before.
-- **Time:** about 150,000 master rows in one transaction; a few seconds to a minute on the server. The apps keep running: no other shop's rows are locked.
+- **Deleting the wrong shop.** The shop code in the command and `delete <shop>` typed again, refused for a live shop and for a shop with any book left, and a production backup just before.
+- **Time:** about 150,000 master rows in one transaction; a few seconds to a minute on the server. *(Built: switching the triggers off locks each table until the commit, so other shops wait for those seconds: run it after shop hours. It waits at most 10 s for a lock, then stops with nothing changed.)*
 
 ## Results
 
-To fill in after the build.
+- `pnpm check` passed (format, lint, typecheck, tests with coverage, build).
+- `pnpm test:integration`: 61 files, 693 tests passed, the 7 of `delete-shop.int.test.ts` included (they failed before the build, commit 48d2209).
+- Departures from the plan, marked *Built* above: one prompt (`delete <shop>`), migration 0031 (the login directory's delete policy), the tables locked while the triggers are off (run after shop hours).
+- Left: release, `infra/db/apply.sh … prod`, a production backup, then `delete-shop prod delux` after shop hours (go-live checklist).

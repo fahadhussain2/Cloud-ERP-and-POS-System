@@ -19,6 +19,7 @@ export {
 export { REVERSIBLE, type ReversibleType } from './db/load';
 export { writeFloors } from './db/write';
 export { applyRebuild, checkRebuild, RebuildRefused, type RebuildCheck } from './db/rebuild';
+export { DeleteRefused, deleteShop, type DeleteReport } from './db/delete-shop';
 export { KEPT_TABLES, markLive, WIPED_TABLES, WipeRefused, wipePilot, type WipeReport } from './db/wipe';
 export { postHandover } from './handover';
 export { postOpening } from './opening';

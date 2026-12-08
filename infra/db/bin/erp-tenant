@@ -20,6 +20,10 @@
 #                                                        counter (D-123: enrol each PC again); asks for the shop
 #                                                        code again; refused once live or while a counter has
 #                                                        unsynced bills. Back up first.
+#   sudo erp-tenant delete-shop <env> <shop>             a shop that never went live, after wipe-pilot (W2-36, D-147):
+#                                                        removes every row of it (staff, settings and audit log too)
+#                                                        and frees its code; asks for "delete <shop>"; refused once
+#                                                        live or while a book or counter is left. Back up first.
 #   sudo erp-tenant go-live <env> <shop> <lock-date>     the final run's last step: the shop is live (no more wipes)
 #                                                        and the books up to <lock-date> are locked
 #   sudo erp-tenant list                                 the specs on this server
@@ -122,6 +126,16 @@ case $cmd in
     printf '{"action":"wipe-pilot","tenantCode":"%s","confirm":"%s"}' "$3" "$confirm" | run_admin "$2" ||
       die "wipe-pilot: see the lines above; nothing was changed"
     ;;
+  delete-shop)
+    check_env "${2:-}"
+    [[ ${3:-} =~ ^[a-z0-9][a-z0-9-]{1,31}$ ]] || die "usage: erp-tenant delete-shop <env> <shop>"
+    [[ -r /dev/tty ]] || die "delete-shop asks for a confirmation: run it with ssh -t"
+    echo "This deletes the shop $3 in $2 for good: its items, parties, staff, settings and audit log, and its code." >&2
+    read -r -p "Type 'delete $3' to go ahead: " confirm </dev/tty
+    [[ $confirm =~ ^[a-z0-9\ -]{0,40}$ ]] || die "nothing was changed"
+    printf '{"action":"delete-shop","tenantCode":"%s","confirm":"%s"}' "$3" "$confirm" | run_admin "$2" ||
+      die "delete-shop: see the lines above; nothing was changed"
+    ;;
   go-live)
     check_env "${2:-}"
     [[ ${3:-} =~ ^[a-z0-9][a-z0-9-]{1,31}$ && ${4:-} =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
@@ -138,7 +152,7 @@ case $cmd in
     find "$SPECS" -maxdepth 1 -name '*.json' -printf '%f\n' 2>/dev/null | sed 's/\.json$//' | sort
     ;;
   *)
-    sed -n '4,25p' "$0" >&2
+    sed -n '4,29p' "$0" >&2
     exit 2
     ;;
 esac
