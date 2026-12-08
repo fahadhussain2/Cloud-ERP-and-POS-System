@@ -40,7 +40,7 @@ Run everything in **Git Bash**, from the repo root (`cd "/d/Zorbix Products/Clou
   ```bash
   pnpm legacy:stage --label <label> --dump sql_dump/<folder>
   ```
-- **The mapping's decisions** (`tools/legacy-import/mapping/delux.json`), optional now, possible on any later run:
+- **The mapping's decisions** (`tools/legacy-import/mapping/dcac.json`), optional now, possible on any later run:
   - `partyTiers`: which customers are mechanics (Mechanic prices);
   - `partyCredit`: credit limits. Without them, migrated credit customers start with no limit (D-085).
 
@@ -79,7 +79,7 @@ export LEGACY_TARGET_URL=postgres://erp_app@127.0.0.1:55432/erp
 ### 4. The dry run
 
 ```bash
-pnpm legacy:import --label nov2026 --dry-run
+pnpm legacy:import --tenant dcac --label nov2026 --dry-run
 ```
 
 - It does every write inside one transaction and rolls it back, so **nothing is kept**.
@@ -114,7 +114,7 @@ Expected on an empty production catalog, from the `nov2026` rehearsal, with ever
 ### 5. The load
 
 ```bash
-pnpm legacy:import --label nov2026
+pnpm legacy:import --tenant dcac --label nov2026
 ```
 
 - The same counts as the dry run, now kept. Each group is its own transaction. A few minutes (see Status).
@@ -129,7 +129,7 @@ pnpm legacy:import --label nov2026
   ```
 - **The ledgers still match:**
   ```bash
-  ssh admin@204.168.217.64 sudo erp-tenant posting-check prod delux
+  ssh admin@204.168.217.64 sudo erp-tenant posting-check prod dcac
   ```
 - **In the production back office:** Catalog shows the items (search a few known codes), and Customers and Suppliers show their lists. Nothing is in stock yet; that comes with the opening.
 - **Record it:** the date, the label and the counts (no names) go in the go-live checklist's line for the masters.
@@ -142,7 +142,7 @@ A database client such as Beekeeper Studio can use the same tunnel:
 - **Read-only mode on:** `erp_app` can write, and this is production.
 - **The tables look empty** until the connection names the shop (forced RLS). Start each query tab with this line and run it together with the query:
   ```sql
-  SELECT set_config('app.tenant_id', (SELECT tenant_id::text FROM erp.tenant_directory WHERE code = 'delux'), false);
+  SELECT set_config('app.tenant_id', (SELECT tenant_id::text FROM erp.tenant_directory WHERE code = 'dcac'), false);
   ```
 - Disconnect the client before closing the tunnel.
 

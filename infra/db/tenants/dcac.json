@@ -1,7 +1,7 @@
 {
   "code": "dcac",
   "name": "Delux City Auto Corner",
-  "legalName": null,
+  "legalName": "Delux City Auto Corner",
   "baseCurrency": "PKR",
   "currencyMinorUnits": 2,
   "timezone": "Asia/Karachi",
@@ -14,7 +14,7 @@
   "cashHandoverMode": "required",
   "branch": {
     "code": "MAIN",
-    "name": "Delux City Auto Corner",
+    "name": "Delux Autos",
     "receiptHeader": {}
   },
   "locations": [
@@ -50,6 +50,24 @@
       "name": "Bank: HBL",
       "kind": "bank",
       "accountCode": "1160"
+    },
+    {
+      "code": "meezan_1",
+      "name": "Bank: Meezan 1",
+      "kind": "bank",
+      "accountCode": "1161"
+    },
+    {
+      "code": "meezan_2",
+      "name": "Bank: Meezan 2",
+      "kind": "bank",
+      "accountCode": "1162"
+    },
+    {
+      "code": "meezan_3",
+      "name": "Bank: Meezan 3",
+      "kind": "bank",
+      "accountCode": "1163"
     },
     {
       "code": "jazzcash",
