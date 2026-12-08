@@ -50,7 +50,7 @@ async function enroll() {
   const publicKey = await exportPublicKey(keys.publicKey);
   const signature = await signCanonical(keys.privateKey, { tenantCode: 'delux', code, publicKey });
   const enrolled = await httpPost('/api/devices/enroll', { tenantCode: 'delux', code, publicKey, signature });
-  expect(enrolled.statusCode, enrolled.body).toBe(200);
+  expect(enrolled.statusCode, enrolled.body).toBe(201);
 }
 
 /** Every base table of schema erp, with the column that names its shop. */
