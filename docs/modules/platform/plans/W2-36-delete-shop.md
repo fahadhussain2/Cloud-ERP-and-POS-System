@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | platform (`erp-tenant`, `apps/api/src/tenant-admin.ts`), with `packages/posting/src/db/` next to the pilot wipe |
-| **Status** | Proposed (owner's request, 2026-12-08) |
+| **Status** | Accepted by the owner (2026-12-08, in chat, PR #296), with the shop's audit log deleted along with it |
 | **Refs** | D-101 and D-123 (the pilot wipe), D-083 (`erp-tenant`), D-078 (tables and RLS), rule 5; D-147 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 1 day: the action ½, tests ¼, the command, docs and release ¼ |
