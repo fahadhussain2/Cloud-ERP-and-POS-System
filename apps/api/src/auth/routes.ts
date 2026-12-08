@@ -25,15 +25,15 @@ import { hashPassword, needsRehash, passwordProblem, verifyPassword } from './pa
 import { endAiConnections } from '../oauth/tokens';
 import { PRINCIPAL_HEADER, takePrincipal } from './principal';
 import {
+  cookieOptions,
   hashToken,
   LOCK_AFTER_FAILURES,
   LOCK_MS,
   newToken,
   parseSessionCookie,
-  SESSION_ABSOLUTE_MS,
   SESSION_COOKIE,
-  SESSION_IDLE_MS,
   SESSION_TOUCH_MS,
+  slidEnd,
 } from './session';
 
 // Back-office login, sessions and permission checks (PLT-04, PLT-05, PLT-08, D-081).
@@ -221,21 +221,30 @@ export async function registerAuth(
       const { rows } = await c.query<{
         id: string;
         user_id: string;
+        created_at: Date;
         last_seen_at: Date;
         username: string;
         full_name: string;
         must_change_password: boolean;
       }>(
-        `SELECT s.id, s.user_id, s.last_seen_at, u.username, u.full_name, u.must_change_password
+        // expires_at is the sliding end: 48 h after the last use, never past 7 days from sign-in (D-148).
+        `SELECT s.id, s.user_id, s.created_at, s.last_seen_at, u.username, u.full_name, u.must_change_password
          FROM erp.sessions s JOIN erp.users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
-         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND s.last_seen_at > $3
+         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2
            AND u.status = 'active' AND u.deleted_at IS NULL`,
-        [hashToken(parsed.token), t, new Date(t.getTime() - SESSION_IDLE_MS)],
+        [hashToken(parsed.token), t],
       );
       const s = rows[0];
       if (!s) return null;
       if (t.getTime() - s.last_seen_at.getTime() > SESSION_TOUCH_MS) {
-        await c.query('UPDATE erp.sessions SET last_seen_at = $1 WHERE id = $2', [t, s.id]);
+        const end = slidEnd(s.created_at, t);
+        await c.query('UPDATE erp.sessions SET last_seen_at = $1, expires_at = $2 WHERE id = $3', [
+          t,
+          end,
+          s.id,
+        ]);
+        // The browser keeps the cookie as long as the server keeps the session; the token itself never changes.
+        void reply.setCookie(SESSION_COOKIE, req.cookies[SESSION_COOKIE]!, cookieOptions(end, t));
       }
       return {
         tenantId: parsed.tenantId,
@@ -292,15 +301,7 @@ export async function registerAuth(
         await c.query(
           `INSERT INTO erp.sessions (tenant_id, user_id, token_hash, created_at, expires_at, last_seen_at, ip, user_agent)
          VALUES ($1, $2, $3, $4, $5, $4, $6, $7)`,
-          [
-            tenantId,
-            user.id,
-            hashToken(token),
-            t,
-            new Date(t.getTime() + SESSION_ABSOLUTE_MS),
-            req.ip,
-            req.headers['user-agent'] ?? null,
-          ],
+          [tenantId, user.id, hashToken(token), t, slidEnd(t, t), req.ip, req.headers['user-agent'] ?? null],
         );
         await audit('login.success', user.id);
         const shop = await c.query<{ name: string; locale: string; timezone: string }>(
@@ -309,6 +310,7 @@ export async function registerAuth(
         const tenant = shop.rows[0]!;
         return {
           token,
+          expiresAt: slidEnd(t, t),
           me: me(
             {
               tenantId,
@@ -325,13 +327,7 @@ export async function registerAuth(
       });
 
       if (!result) return failed();
-      void reply.setCookie(SESSION_COOKIE, `${tenantId}.${result.token}`, {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'strict',
-        path: '/api',
-        maxAge: SESSION_ABSOLUTE_MS / 1000,
-      });
+      void reply.setCookie(SESSION_COOKIE, `${tenantId}.${result.token}`, cookieOptions(result.expiresAt, t));
       return result.me;
     },
   );
