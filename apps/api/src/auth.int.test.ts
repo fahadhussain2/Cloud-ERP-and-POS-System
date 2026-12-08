@@ -165,22 +165,73 @@ describe('login', () => {
 });
 
 describe('sessions', () => {
-  it('end after 2 hours idle', async () => {
+  // 48 hours without a request, 7 days at most from sign-in (D-148, amending D-081).
+  const HOUR = 3600_000;
+  const meWith = (value: string) =>
+    app().inject({ method: 'GET', url: '/api/auth/me', cookies: { erp_session: value } });
+  const later = (ms: number) => {
+    now = new Date(now.getTime() + ms);
+  };
+
+  it('last 47 hours without a request', async () => {
     const c = cookieOf(await login('ahmed', PASSWORD));
-    now = new Date(now.getTime() + 2 * 3600_000 + 60_000);
-    const me = await app().inject({ method: 'GET', url: '/api/auth/me', cookies: { erp_session: c.value } });
-    expect(me.statusCode).toBe(401);
+    later(47 * HOUR);
+    expect((await meWith(c.value)).statusCode).toBe(200);
   });
 
-  it('end after 12 hours even when used all the time', async () => {
+  it('end after 48 hours without a request', async () => {
     const c = cookieOf(await login('ahmed', PASSWORD));
-    for (let h = 0; h < 12; h++) {
-      now = new Date(now.getTime() + 3600_000);
-      await app().inject({ method: 'GET', url: '/api/auth/me', cookies: { erp_session: c.value } });
+    later(48 * HOUR + 60_000);
+    expect((await meWith(c.value)).statusCode).toBe(401);
+  });
+
+  it('stay open for 6 days when used every few hours', async () => {
+    const c = cookieOf(await login('ahmed', PASSWORD));
+    for (let h = 0; h < 6 * 24; h += 6) {
+      later(6 * HOUR);
+      expect((await meWith(c.value)).statusCode).toBe(200);
     }
-    now = new Date(now.getTime() + 60_000);
-    const me = await app().inject({ method: 'GET', url: '/api/auth/me', cookies: { erp_session: c.value } });
-    expect(me.statusCode).toBe(401);
+  });
+
+  it('end after 7 days even when used all the time', async () => {
+    const c = cookieOf(await login('ahmed', PASSWORD));
+    for (let h = 0; h < 7 * 24 - 6; h += 6) {
+      later(6 * HOUR);
+      expect((await meWith(c.value)).statusCode).toBe(200);
+    }
+    later(6 * HOUR + 60_000);
+    expect((await meWith(c.value)).statusCode).toBe(401);
+  });
+
+  it('give the cookie 48 hours at sign-in', async () => {
+    expect(cookieOf(await login('ahmed', PASSWORD)).maxAge).toBe(48 * 3600);
+  });
+
+  it('send the same cookie again with a fresh 48 hours once a request moves the end', async () => {
+    const c = cookieOf(await login('ahmed', PASSWORD));
+    later(60_000);
+    expect((await meWith(c.value)).cookies.find((x) => x.name === 'erp_session')).toBeUndefined();
+    later(10 * 60_000);
+    const again = (await meWith(c.value)).cookies.find((x) => x.name === 'erp_session');
+    expect(again).toMatchObject({
+      value: c.value,
+      maxAge: 48 * 3600,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/api',
+    });
+  });
+
+  it('give the cookie only what is left of the 7 days near the end', async () => {
+    const c = cookieOf(await login('ahmed', PASSWORD));
+    for (let h = 0; h < 6 * 24; h += 6) {
+      later(6 * HOUR);
+      await meWith(c.value);
+    }
+    later(12 * HOUR);
+    const again = (await meWith(c.value)).cookies.find((x) => x.name === 'erp_session');
+    expect(again?.maxAge).toBe(12 * 3600);
   });
 
   it('end at logout', async () => {
