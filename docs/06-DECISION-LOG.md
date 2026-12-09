@@ -1565,3 +1565,18 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** last cost only (no cost on the items page, no floor, sales below 0 still at 0); writing `item_costs` directly (not from a document, so a rebuild would lose it and `posting-check` would flag it, rule 4); waiting for go-live (the pilot sells these items without a cost or a floor).
 - **Trade-off:** pilot sales of such an item made before the cost-only opening keep cost 0 (posted documents don't change, rule 3).
 - **Status:** Accepted (owner, 2026-12-09, in chat, with the plan's three recommendations: average and last cost, `dcac` now with `--costs-only`, the items with no legacy cost left without and listed). [Plan](modules/migration/plans/W2-38-zero-stock-costs.md).
+
+### D-149 Labour Charges on a bill are the fitter's money: a liability per fitter, paid at the cash desk every day (2026-12-10)
+- **Context:** the staff demo (9 Dec). Fitters outside the shop fit parts in customers' cars, and the customer wants the fitting on the bill. The shop collects it and pays each fitter at the end of the day. The new system had no way to bill it: selling it as an item would count the fitter's money as shop sales and profit, and nothing tracked what each fitter is owed.
+- **Decision:**
+  - **Labour Charges** lines on the bill: a fitter (from a dropdown of the shop's fitters) and an amount, nothing else. Inside the bill's subtotal and total; never reduced by the bill discount; no floor or price approval; a bill of Labour Charges only is allowed. The fitter's name is printed on the bill.
+  - **Fitters** are parties with a fitter account (like suppliers), kept on the party ledger under a new role, `fitter`.
+  - **The books:** each line `Cr LABOUR_PAYABLE (fitter)` on a new liability, **2150 Labour payable (fitters)**; never `SALES`, COGS or stock. The desk pays a fitter with a new cash-out kind, **Fitter payment** (`Dr LABOUR_PAYABLE (fitter) / Cr CASH_DRAWER`). A void reverses it like every line.
+  - **Payable the same day:** Labour Charges on bills whose cash is in, and at once on bills on account or by bank.
+  - **Returns:** not refunded unless a manager includes them (`labour_refund`, PIN and reason); the refund comes off the fitter's account.
+- **Alternatives:**
+  - a "labour" item sold like a part: the fitter's money in sales and profit, no balance per fitter, and the bill discount and floors would apply to it;
+  - an expense when the fitter is paid, with the labour as sales: profit overstated each day by what the fitters earn, and nothing tracks what is owed;
+  - a job list with usual prices (first mockup): the owner wants it simpler (10 Dec).
+- **Trade-off:** a new line type through the counter, sync, posting and returns, and every report that sums bills has to keep Labour Charges apart from sales.
+- **Status:** Proposed (owner's answers 9–10 Dec in chat, with the mockup); waiting for the plan's acceptance and its five questions. [Plan](modules/pos/plans/W2-39-labour-charges.md).
