@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138) |
+| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138); back-office sessions last 48 h unused and 7 days at most, and an ended session returns to sign-in (D-148) |
 | **Requirements** | 13 (PLT-01…PLT-13) |
 | **Feature spec needed** | Yes: device enrollment + PIN security |
 

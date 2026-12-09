@@ -1565,3 +1565,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** last cost only (no cost on the items page, no floor, sales below 0 still at 0); writing `item_costs` directly (not from a document, so a rebuild would lose it and `posting-check` would flag it, rule 4); waiting for go-live (the pilot sells these items without a cost or a floor).
 - **Trade-off:** pilot sales of such an item made before the cost-only opening keep cost 0 (posted documents don't change, rule 3).
 - **Status:** Accepted (owner, 2026-12-09, in chat, with the plan's three recommendations: average and last cost, `dcac` now with `--costs-only`, the items with no legacy cost left without and listed). [Plan](modules/migration/plans/W2-38-zero-stock-costs.md).
+
+### D-149 Back-office sessions last 48 hours unused and 7 days at most; an ended session goes back to sign-in (2026-12-08)
+- **Context:** D-081 ends a back-office session after 2 hours without a request and 12 hours after sign-in, so people sign in at least daily. And the back office only asked who was signed in when the page loaded: a session that ended under an open screen made every call fail with `401` while the screen still looked signed in.
+- **Decision:**
+  - **A session ends 48 hours after its last request, and 7 days after sign-in at most.** `expires_at` is that sliding end, moved with `last_seen_at` (at most every 5 minutes); the lookup keeps one condition, `expires_at > now`.
+  - **The cookie slides with it:** whenever the end moves, the same cookie is sent again with a `Max-Age` to the new end. The token never changes, so there is nothing to refresh and concurrent requests can't race.
+  - Sign-out, password changes and resets, deactivation and the shop wipe still end sessions at once: the session is looked up on every request, as before.
+  - **In the back office, a call refused `401 unauthenticated` returns to the sign-in screen** with *"Your session ended"*, and signing in again returns to the screen the person was on. Keyed on the error code, since `wrong_password` and `login_failed` are 401s too.
+- **Alternatives:** JWT access tokens with rotating refresh tokens (access can't be revoked until it expires, and rotation needs a guard against concurrent refreshes); no cap at all (a stolen cookie lives while it is used every 48 hours); 30 days.
+- **Why:** a back office opened every day or two stays signed in, while revocation stays immediate and a session still ends within a week.
+- **Trade-off:** a shop PC left signed in stays usable by anyone for up to 48 hours instead of 2; people sign out, or the PC locks its screen.
+- **Status:** Accepted (owner, 2026-12-08, in chat). Amends D-081's session limits. [Plan](modules/platform/plans/session-48h-idle-and-401.md).

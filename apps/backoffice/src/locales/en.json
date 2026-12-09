@@ -33,7 +33,8 @@
     "submit": "Sign in",
     "busy": "Signing in…",
     "failed": "Sign-in failed. Check the shop code, username and password.",
-    "limited": "Too many tries. Wait a minute and try again."
+    "limited": "Too many tries. Wait a minute and try again.",
+    "sessionEnded": "Your session ended. Sign in again."
   },
   "password": {
     "title": "Choose a new password",

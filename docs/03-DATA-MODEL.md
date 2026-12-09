@@ -60,7 +60,7 @@ Data in this document is grouped by area. Fields marked † are derived and main
 
 **user_login_state:** `user_id, failed_logins, locked_until, last_login_at`. Kept apart from `users`, so logins don't create audit or sync noise. 5 failures → locked for 15 min.
 
-**sessions:** `user_id, token_hash (SHA-256), created_at, expires_at (12 h), last_seen_at (idle 2 h), revoked_at, ip, user_agent`. Back office only.
+**sessions:** `user_id, token_hash (SHA-256), created_at, expires_at (sliding: 48 h after the last request, 7 days after sign-in at most, D-148), last_seen_at, revoked_at, ip, user_agent`. Back office only.
 
 **tenant_directory:** `code (e.g. delux) → tenant_id`. Used by the login, the one table readable across tenants, and it holds nothing else (D-081).
 
