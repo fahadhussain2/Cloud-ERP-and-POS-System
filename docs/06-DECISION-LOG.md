@@ -1580,4 +1580,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - an expense when the fitter is paid, with the labour as sales: profit overstated each day by what the fitters earn, and nothing tracks what is owed;
   - a job list with usual prices (first mockup): the owner wants it simpler (10 Dec).
 - **Trade-off:** a new line type through the counter, sync, posting and returns, and every report that sums bills has to keep Labour Charges apart from sales.
-- **Status:** Proposed (owner's answers 9–10 Dec in chat, with the mockup; the plan's five questions answered 10 Dec: overpaying refused, every salesman adds, owner and manager edit fitters, start at zero, PIN above Rs 10,000); waiting for the plan's acceptance. [Plan](modules/pos/plans/W2-39-labour-charges.md).
+- **Status:** Accepted (plan merged 2026-12-10, #306; owner's answers 9–10 Dec in chat, with the mockup: overpaying refused, every salesman adds, owner and manager edit fitters, start at zero, PIN above Rs 10,000 set on a new *Sales settings* screen). [Plan](modules/pos/plans/W2-39-labour-charges.md).
