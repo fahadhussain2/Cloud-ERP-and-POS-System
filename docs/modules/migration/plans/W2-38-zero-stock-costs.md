@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | migration (`tools/legacy-import`), with the opening's posting in `packages/posting` |
-| **Status** | Proposed, waiting for the owner |
+| **Status** | Accepted by the owner (2026-12-09, in chat, PR #302) with the three recommendations: average and last cost, `dcac` now with `--costs-only`, the items with no legacy cost left without and listed (D-148) |
 | **Refs** | MIG-02 (opening balances), INV-02 (average cost), CAT-06 (the cost floor); migration doc §3 (`CostPrice` → `item_costs.last_cost`), §4.1, §5 (last supplier and cost per item); posting rules §7; D-101, D-103, D-124; rules 3 and 4 |
 | **Depends on** | nothing |
 | **Size** | about 1 day: posting and migration ¼, importer ¼, tests ¼, docs and the run on `dcac` ¼ |
@@ -118,7 +118,7 @@ The stock value checks don't change: cost lines carry no value.
 - Data model: the new line kind.
 - Migration README: `--costs-only`.
 - `docs/runbooks/load-masters-production.md` and the go-live checklist: the `dcac` cost-only run.
-- A decision entry (D-148) on acceptance.
+- The decision: D-148.
 
 ## Order
 
