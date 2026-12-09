@@ -1070,7 +1070,7 @@ export const openingBalanceLines = erp.table('opening_balance_lines', {
   tenantId: uuid('tenant_id').notNull(),
   openingId: uuid('opening_id').notNull(),
   lineNo: integer('line_no').notNull(),
-  kind: text('kind', { enum: ['stock', 'customer', 'supplier', 'account'] }).notNull(),
+  kind: text('kind', { enum: ['stock', 'cost', 'customer', 'supplier', 'account'] }).notNull(),
   itemId: uuid('item_id'),
   locationId: uuid('location_id'),
   qty: numeric('qty', { precision: 14, scale: 3 }),

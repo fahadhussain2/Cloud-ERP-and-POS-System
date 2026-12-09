@@ -140,6 +140,40 @@ export function openingCost(input: OpeningCostInput): {
   return { unitCost: null, source: null };
 }
 
+export interface ZeroStockCostsInput {
+  /** Every legacy item, with what openingCost reads. */
+  items: ({ itemId: string } & OpeningCostInput)[];
+  /** The items with a stock line (closing quantity not 0): their cost is on that line. */
+  stocked: string[];
+}
+
+/**
+ * The opening's cost lines (W2-38, D-148): each item with no stock line gets its legacy cost by the opening's own rule
+ * (D-103, openingCost) and its source; an item with no legacy cost at all gets none and is listed. By item code.
+ */
+export function zeroStockCosts(input: ZeroStockCostsInput): {
+  costs: {
+    itemId: string;
+    unitCost: number;
+    source: NonNullable<ReturnType<typeof openingCost>['source']>;
+  }[];
+  noCost: string[];
+} {
+  const stocked = new Set(input.stocked);
+  const costs: ReturnType<typeof zeroStockCosts>['costs'] = [];
+  const noCost: string[] = [];
+  for (const item of [...input.items].sort((a, b) =>
+    a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0,
+  )) {
+    if (stocked.has(item.itemId)) continue;
+    const { itemId, ...rates } = item;
+    const cost = openingCost(rates);
+    if (cost.unitCost === null || cost.source === null) noCost.push(itemId);
+    else costs.push({ itemId, unitCost: cost.unitCost, source: cost.source });
+  }
+  return { costs, noCost };
+}
+
 export interface PartyBalancesInput {
   asOf: string;
   customerAccount: string;

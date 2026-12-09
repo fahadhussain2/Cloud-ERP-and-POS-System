@@ -586,7 +586,7 @@ describe('a cost-only opening after a posted one', () => {
       "SELECT id, status FROM erp.opening_balances WHERE tenant_id = $1 AND label = 'fixture-costs'",
       [dcac],
     );
-    expect(doc).toEqual([{ id: expect.any(String), status: 'posted' }]);
+    expect(doc.map((d) => d.status)).toEqual(['posted']);
     const lines = await q<{ kind: string; item_id: string; unit_cost: string }>(
       'SELECT kind, item_id, unit_cost::text FROM erp.opening_balance_lines WHERE opening_id = $1',
       [doc[0]!.id],

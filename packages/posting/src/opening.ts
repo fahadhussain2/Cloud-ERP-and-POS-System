@@ -90,6 +90,17 @@ export function postOpening(
     }
   }
 
+  // Cost lines (W2-38, D-148), after the stock: an item with no stock line gets its legacy cost, only when it has no
+  // average and nothing on hand. Stock already sold below zero at no cost keeps it: the next receipt's correction
+  // (D-124) charges those units their real cost, which an average set now would understate.
+  const costed = new Set<string>();
+  for (const l of opening.costs ?? []) {
+    const before = costNow(l.itemId);
+    if (before.avgCost !== null || before.onHand !== 0) continue;
+    costs[l.itemId] = { avgCost: l.unitCost, onHand: before.onHand };
+    costed.add(l.itemId);
+  }
+
   // `net` > 0 debits the account, < 0 credits it.
   const legs: { accountId: string; partyId: string | null; net: Money }[] = [];
   const stockValue = sum(movements.map((m) => m.valueDelta));
@@ -136,7 +147,10 @@ export function postOpening(
       credit: money(Math.max(negate(l.net), 0)),
     }));
 
-  const lastPurchases: LastPurchase[] = opening.stock.flatMap((l) =>
+  const lastPurchases: LastPurchase[] = [
+    ...opening.stock,
+    ...(opening.costs ?? []).filter((l) => costed.has(l.itemId)),
+  ].flatMap((l) =>
     l.lastPurchase === null
       ? []
       : [

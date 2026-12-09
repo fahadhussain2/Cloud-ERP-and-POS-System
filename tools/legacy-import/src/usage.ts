@@ -20,7 +20,7 @@ export interface Args {
   tenant: string;
   dryRun: boolean;
   /** The opening step only (W1-14): the legacy cutoff, the date it posts on, and whether to post the draft. */
-  opening?: { asOf: string; date: string; post: boolean };
+  opening?: { asOf: string; date: string; post: boolean; costsOnly?: true };
 }
 
 export function usage(): string {
@@ -36,7 +36,8 @@ export function usage(): string {
     '             with --dry-run, compare only',
     '  opening    --as-of <YYYY-MM-DD> --date <YYYY-MM-DD> [--post]: work out the opening balances as of the',
     '             legacy cutoff, write them as a draft dated --date, and the reconciliation report; --post posts',
-    '             the draft (once); --dry-run writes the reports only',
+    '             the draft (once); --dry-run writes the reports only; --costs-only writes only the cost lines of',
+    '             the items still without a cost, as a second opening <label>-costs, once <label> is posted (W2-38)',
     '  retire-bank-parties  set the bankPartners of the mapping inactive in a shop loaded before they were listed',
     '             (W2-23); no --label needed; running it again changes nothing',
     '',
@@ -55,6 +56,7 @@ export function parseArgs(argv: string[]): Args | { error: string } {
   const options: Record<string, string> = {};
   let dryRun = false;
   let post = false;
+  let costsOnly = false;
   for (let i = 0; i < rest.length; i++) {
     const [flag, inline] = rest[i]!.split(/=(.*)/s, 2) as [string, string | undefined];
     if (flag === '--dry-run') {
@@ -63,6 +65,10 @@ export function parseArgs(argv: string[]): Args | { error: string } {
     }
     if (flag === '--post' && step === 'opening') {
       post = true;
+      continue;
+    }
+    if (flag === '--costs-only' && step === 'opening') {
+      costsOnly = true;
       continue;
     }
     if (!OPTIONS.has(flag)) return { error: `unknown option ${flag}` };
@@ -90,5 +96,5 @@ export function parseArgs(argv: string[]): Args | { error: string } {
   if (asOf === undefined || !DATE.test(asOf)) return { error: '--as-of YYYY-MM-DD is required' };
   if (date === undefined || !DATE.test(date)) return { error: '--date YYYY-MM-DD is required' };
   if (post && dryRun) return { error: '--post and --dry-run exclude each other' };
-  return { ...args, opening: { asOf, date, post } };
+  return { ...args, opening: { asOf, date, post, ...(costsOnly ? { costsOnly: true as const } : {}) } };
 }

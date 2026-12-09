@@ -108,20 +108,29 @@ try {
       legacyTotals: await optional<LegacyTotals>('legacy-totals.json'),
       legacyClosing: await legacyClosingOf(resolve(labelDir, 'legacy-closing.csv')),
       now: new Date(),
+      costsOnly: o.costsOnly === true,
     });
+    // A cost-only opening (W2-38) keeps its reports apart, so the opening's own reconciliation stays as it was.
+    const reportDir = o.costsOnly ? resolve(toolDir, 'out', `${args.label}-costs`) : labelDir;
     // An unmapped document type stops the run, but its report is written first, to decide the signs from.
     const result = await run.catch(async (err: unknown) => {
       const partial = (err as { partial?: Awaited<typeof run> }).partial;
       if (partial) console.info(`document types: ${await writeOpeningReports(partial, labelDir)}`);
       throw err;
     });
-    const page = await writeOpeningReports(result, labelDir);
+    const page = await writeOpeningReports(result, reportDir);
     const t = result.totals;
     const rs = (minor: number) => (minor / 100).toFixed(2);
     console.info(
-      `opening ${args.label}: ${result.status}${result.status === 'unchanged' ? `, ${result.differences} lines differ` : ''}`,
+      `opening ${result.label}: ${result.status}${result.status === 'unchanged' ? `, ${result.differences} lines differ` : ''}`,
     );
     console.info(`stock      ${t.stockLines} items, value ${rs(t.stockValue)}, ${t.noCost} without a cost`);
+    const sources = Object.entries(result.detail.costSources)
+      .map(([s, n]) => `${n} ${s.replace('_', ' ')}`)
+      .join(', ');
+    console.info(
+      `no stock   ${t.costLines} items given their legacy cost${sources ? ` (${sources})` : ''}, ${t.zeroStockNoCost} with none`,
+    );
     console.info(`customers  ${t.customers}, total ${rs(t.customerTotal)}`);
     console.info(`suppliers  ${t.suppliers}, total ${rs(t.supplierTotal)}`);
     const cc = result.closingCompare;

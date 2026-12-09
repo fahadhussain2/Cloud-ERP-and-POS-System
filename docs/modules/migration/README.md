@@ -58,6 +58,7 @@ pnpm legacy:opening --label dec2025 --as-of 2025-12-31 --date 2026-01-01 --post
 
 - Run after `pnpm legacy:import` for the same label. `--as-of` is the legacy cutoff (inclusive), `--date` the day the opening posts on.
 - Without `--dry-run` it writes or replaces the **draft**; `--post` posts it, once. A re-run after posting changes nothing and counts the lines that differ.
+- **Items with no stock** get a `cost` line at their legacy cost (W2-38, D-148); those with none are in `zero-stock-no-cost.csv`. `--costs-only` writes only those cost lines, for the items still without a cost, as a second opening `<label>-costs` once `<label>` is posted (for `dcac`, whose opening was posted before cost lines existed); its reports go to `out/<label>-costs/`.
 - **Document types:** each legacy stock document type needs a sign in `opening.docTypes` of the mapping file. An unmapped one stops the run after writing `reports/opening/doc-types.csv`.
 - **Inputs** (git-ignored, next to the label's reports in `out/<label>/`): `opening-inputs.json` = the counted drawer and the bank statement balances by account code in rupees (`{"accounts": {"1110": "5000", "1160": "250000"}}`); `legacy-totals.json` = the four totals read off the legacy reports (`closingStockQty`, `closingStockValue`, `customerOutstanding`, `supplierOutstanding`).
 - **Reports:** `out/<label>/reports/opening/reconciliation.html` (the checks to sign) and CSVs; `opening/parties/` holds names and amounts and stays on this PC; `summary.json` holds totals and counts only.

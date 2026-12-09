@@ -21,6 +21,11 @@ const q = (t: number | null) => (t === null ? null : units(t));
 const m = (t: number | null) => (t === null ? null : rupees(t));
 const html = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** The cost lines by the source of their cost (W2-38): " (12 valuation rate, 3 cost price)", or nothing. */
+const costSources = (bySource: Record<string, number>) => {
+  const parts = Object.entries(bySource).map(([source, n]) => `${n} ${source.replace('_', ' ')}`);
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+};
 
 interface Report {
   file: string;
@@ -125,6 +130,13 @@ function reportsOf(r: OpeningResult): Report[] {
       rows: d.noCost.map((x) => [x.code, units(x.qty)]),
     },
     {
+      file: 'opening/zero-stock-no-cost.csv',
+      title: 'No stock and no legacy cost',
+      why: 'No cost until their first receipt (W2-38, D-148); set one by hand if they sell before that.',
+      header: ['Item'],
+      rows: d.zeroStockNoCost.map((code) => [code]),
+    },
+    {
       file: 'opening/quantity-mismatch.csv',
       title: 'Closing stock differs from the legacy running balance',
       why: 'A missed document type, a wrong sign, or the period opening counted twice.',
@@ -227,6 +239,7 @@ export async function writeOpeningReports(r: OpeningResult, labelDir: string): P
         status: r.status,
         differences: r.differences,
         totals: r.totals,
+        costSources: r.detail.costSources,
         checks: r.checks,
         closingCompare: r.closingCompare && {
           counts: r.closingCompare.counts,
@@ -262,7 +275,8 @@ td,th{border:1px solid #ccc;padding:4px 8px;text-align:start}td:nth-child(n+2){f
 tr.pass td:last-child{color:#166534}tr.differs td:last-child{color:#b91c1c;font-weight:600}tr.waiting td:last-child{color:#92400e}</style></head>
 <body><h1>Opening balances: ${html(r.label)} (${r.status})</h1>
 <p>${t.stockLines} items in stock, ${units(t.stockQty)} units worth Rs ${rupees(t.stockValue)} (${t.noCost} without a cost);
-${t.customers} customers Rs ${rupees(t.customerTotal)}; ${t.suppliers} suppliers Rs ${rupees(t.supplierTotal)}${t.bankCustomers > 0 ? `; ${t.bankCustomers} bank customers Rs ${rupees(t.bankCustomerTotal)}, carried in the banks, not as customers` : ''}.
+${t.costLines} items with no stock given their legacy cost${costSources(r.detail.costSources)}, ${t.zeroStockNoCost} with none;
+${t.customers} customers Rs ${rupees(t.customerTotal)};${t.suppliers} suppliers Rs ${rupees(t.supplierTotal)}${t.bankCustomers > 0 ? `; ${t.bankCustomers} bank customers Rs ${rupees(t.bankCustomerTotal)}, carried in the banks, not as customers` : ''}.
 ${r.status === 'unchanged' ? `Already posted: ${r.differences} lines differ from this run (nothing was changed).` : ''}</p>
 <h2>Reconciliation (migration doc §8)</h2>
 <table><tr><th>Check</th><th>This system</th><th>Legacy</th><th>Result</th></tr>${checkRows}</table>

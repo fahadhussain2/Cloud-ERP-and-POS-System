@@ -40,6 +40,7 @@ A new kind of opening line, **`cost`**: an item, a unit cost, and, when known, t
 ### 2. How it posts (`postOpening`)
 
 - A cost line **sets the item's average cost only when it has none yet**. On-hand doesn't change, and there is no stock movement and no journal line. The entry's totals are the same as without it.
+- *(Built: only when the item also has **nothing on hand**. An item already sold below 0 at no cost keeps no average: the next receipt's correction (D-124) charges those units their real cost, and an average set now would understate it. Cost lines are applied after the stock lines, so a stock line for the same item wins.)*
 - Its last purchase is written to `item_costs.last_cost`, `last_supplier_id` and `last_receipt_at`, as a stock line's is.
 - The cost floor follows, as for any average the posting sets (CAT-06, D-092).
 - **Later receipts are unaffected:** with nothing on hand, a receipt's cost becomes the average, as today (`averageAfterReceipt`).
@@ -62,7 +63,8 @@ pnpm legacy:opening --tenant dcac --label dec08 --as-of 2026-12-09 --date 2026-1
 - It posts no journal entry, no stock and no balances, so the books don't change. Dry run, draft and `--post` work as for the opening.
 - Run again, it finds nothing left to do.
 - The pilot wipe removes it like any opening.
-- **Pilot sales made before it:** a zero-stock item already sold at cost 0 keeps that cost (the bill is posted; rule 3). The cost line still sets its average for later sales. A rebuild replays in posting order and gives the same result.
+- **Pilot sales made before it:** a zero-stock item already sold at cost 0 keeps that cost (the bill is posted; rule 3). *(Built: the cost-only run leaves such an item out, as it has something on hand, below 0. Its first receipt gives it a cost and corrects those sales (D-124).)* A rebuild replays in posting order and gives the same result.
+- *(Built: refused until the opening `<label>` is posted. Its reports go to `out/<label>-costs/`, so the opening's own reconciliation stays as it was. A re-run of an opening posted before cost lines existed compares it without them.)*
 
 ### 5. Go-live
 

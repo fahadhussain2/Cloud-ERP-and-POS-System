@@ -15,6 +15,7 @@ import {
   openingCost,
   openingMovements,
   partyBalances,
+  zeroStockCosts,
   type ClosingStockInput,
   type CompareClosingRow,
   type CompareCostInput,
@@ -61,6 +62,11 @@ export interface OpeningOptions {
   /** The legacy Item Wise Closing Stock report for the dump day, per item (legacy-closing.csv), or null. */
   legacyClosing: { itemId: string; qty: string; rate?: string }[] | null;
   now: Date;
+  /**
+   * W2-38 (D-148): write only the cost lines, as a second opening `<label>-costs`, for the items that still have no
+   * cost in the shop, once the opening `<label>` is posted.
+   */
+  costsOnly?: boolean;
 }
 
 export interface DocTypeCount {
@@ -106,6 +112,9 @@ export interface OpeningResult {
     /** The legacy bank customers (W2-23, D-131): not receivables; in the banks' statement figures instead. */
     bankCustomers: number;
     bankCustomerTotal: number;
+    /** W2-38 (D-148): items with no stock line given their legacy cost, and those with none to give. */
+    costLines: number;
+    zeroStockNoCost: number;
   };
   docTypes: DocTypeCount[];
   /** The legacy periods in the dump and each stock table's date range (dates only, no values). */
@@ -141,6 +150,9 @@ export interface OpeningResult {
     unknownParties: { role: string; code: string; amount: number }[];
     excluded: { role: string; code: string | null; amount: number }[];
     bankParties: { role: string; code: string; amount: number }[];
+    /** The cost lines by the source of their cost (D-103), and the no-stock items with no legacy cost (codes). */
+    costSources: Record<string, number>;
+    zeroStockNoCost: string[];
     topCustomers: { code: string; name: string; amount: number }[];
     topSuppliers: { code: string; name: string; amount: number }[];
     legacyTrialBalance: { legacyCode: string; mapsTo: string; amount: number }[];
@@ -377,7 +389,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
   const unmapped = docTypes.filter((d) => d.source !== 'stock_record' && d.sign === null);
   const result: OpeningResult = {
     tenantId: '',
-    label: opts.label,
+    label: opts.costsOnly ? `${opts.label}-costs` : opts.label,
     status: 'computed',
     differences: 0,
     totals: {
@@ -392,6 +404,8 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       supplierTotal: 0,
       bankCustomers: 0,
       bankCustomerTotal: 0,
+      costLines: 0,
+      zeroStockNoCost: 0,
     },
     docTypes,
     periods: staged.periods,
@@ -408,6 +422,8 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       unknownParties: [],
       excluded: [],
       bankParties: [],
+      costSources: {},
+      zeroStockNoCost: [],
       topCustomers: [],
       topSuppliers: [],
       legacyTrialBalance: [],
@@ -541,10 +557,33 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       ).rows[0];
       if (!shop) throw new Error('the shop has no SHOP location');
 
+      // W2-38 (D-148): a cost-only opening completes a posted one, for the items that still have no cost and nothing
+      // on hand. Nothing else: no stock, no balances.
+      const costsOnly = opts.costsOnly === true;
+      let costless: Set<string> | null = null;
+      if (costsOnly) {
+        const main = (
+          await c.query<{ status: string }>('SELECT status FROM erp.opening_balances WHERE label = $1', [
+            opts.label,
+          ])
+        ).rows[0];
+        if (main?.status !== 'posted')
+          throw new Error(`post the opening ${opts.label} first: the cost-only opening completes it`);
+        const costed = new Set(
+          (
+            await c.query<{ item_id: string }>(
+              'SELECT item_id FROM erp.item_costs WHERE avg_cost IS NOT NULL OR on_hand <> 0',
+            )
+          ).rows.map((r) => r.item_id),
+        );
+        costless = new Set([...itemIds.values()].filter((id) => !costed.has(id)));
+      }
+
       // The opening's lines (posting rules §7), in a stable order: stock by item code, customers, suppliers, accounts.
       type Line = Record<string, unknown> & { kind: string };
       const lines: Line[] = [];
       for (const s of closing) {
+        if (costsOnly) break;
         const itemId = itemIds.get(s.itemId);
         if (itemId === undefined) {
           if (s.qty !== 0) result.detail.unknownItems.push(s.itemId);
@@ -609,9 +648,46 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
         result.totals.stockQty += s.qty;
         result.totals.stockValue += mulQty(qty(s.qty), money(cost.unitCost ?? 0));
       }
+      // The cost lines (W2-38, D-148): the items with no stock line, at their legacy cost (D-103), by item code.
+      const zero = zeroStockCosts({
+        items: staged.items.map((r) => {
+          const code = (r['itemid'] ?? '').trim();
+          const id = itemIds.get(code);
+          return {
+            itemId: code,
+            valuationRate: records.get(code)?.valuationRate ?? null,
+            lastPurchase: last.get(code)?.cost ?? null,
+            costPrice: r['costprice'],
+            openingRate: r['openingrate'],
+            retail: id === undefined ? null : (retail.get(id) ?? null),
+          };
+        }),
+        stocked: closing.filter((s) => s.qty !== 0).map((s) => s.itemId),
+      });
+      const inShop = (code: string) => {
+        const id = itemIds.get(code);
+        return id !== undefined && (costless === null || costless.has(id)) ? id : undefined;
+      };
+      for (const z of zero.costs) {
+        const itemId = inShop(z.itemId);
+        if (itemId === undefined) continue;
+        const p = last.get(z.itemId);
+        lines.push({
+          kind: 'cost',
+          item_id: itemId,
+          unit_cost: z.unitCost,
+          last_cost: p?.cost ?? null,
+          last_supplier_id: p?.supplierCode ? (partyIds.get(p.supplierCode) ?? null) : null,
+          last_receipt_at: p ? instantOf(p.date) : null,
+        });
+        result.totals.costLines += 1;
+        result.detail.costSources[z.source] = (result.detail.costSources[z.source] ?? 0) + 1;
+      }
+      result.detail.zeroStockNoCost = zero.noCost.filter((code) => inShop(code) !== undefined);
+      result.totals.zeroStockNoCost = result.detail.zeroStockNoCost.length;
       for (const [role, list] of [
-        ['customer', balances.customers],
-        ['supplier', balances.suppliers],
+        ['customer', costsOnly ? [] : balances.customers],
+        ['supplier', costsOnly ? [] : balances.suppliers],
       ] as const)
         for (const b of list) {
           const partyId = partyIds.get(b.code);
@@ -635,7 +711,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
           .map((b) => ({ code: b.code, name: partyNames.get(b.code) ?? '(not loaded)', amount: b.amount }));
       result.detail.topCustomers = top(balances.customers);
       result.detail.topSuppliers = top(balances.suppliers);
-      for (const [code, rupees] of Object.entries(opts.inputs.accounts ?? {})) {
+      for (const [code, rupees] of Object.entries(costsOnly ? {} : (opts.inputs.accounts ?? {}))) {
         const accountId = accountIds.get(code);
         if (accountId === undefined) throw new Error(`opening-inputs.json: no account ${code} in the chart`);
         const amount = legacyMoney(rupees).minor;
@@ -648,18 +724,20 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       const existing = (
         await c.query<{ id: string; status: 'draft' | 'posted' }>(
           'SELECT id, status FROM erp.opening_balances WHERE label = $1',
-          [opts.label],
+          [result.label],
         )
       ).rows[0];
       const legacy = {
         asOf: opts.asOf,
+        ...(costsOnly ? { costsOnly: true, completes: opts.label } : {}),
         totals: { ...result.totals },
         docTypes: docTypes.map((d) => ({ source: d.source, docType: d.docType, rows: d.rows, sign: d.sign })),
       };
       let openingId: string;
       if (existing?.status === 'posted') {
         openingId = existing.id;
-        result.differences = await differencesFrom(c, openingId, lines);
+        // A cost-only opening run again: what it would still cover (normally nothing).
+        result.differences = costsOnly ? lines.length : await differencesFrom(c, openingId, lines);
         result.status = 'unchanged';
       } else {
         if (existing) {
@@ -674,7 +752,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
             await c.query<{ id: string }>(
               `INSERT INTO erp.opening_balances (tenant_id, label, branch_id, as_of, business_date, legacy)
                VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-              [tenantId, opts.label, shop.branch_id, opts.asOf, opts.businessDate, JSON.stringify(legacy)],
+              [tenantId, result.label, shop.branch_id, opts.asOf, opts.businessDate, JSON.stringify(legacy)],
             )
           ).rows[0]!.id;
         }
@@ -697,7 +775,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
               tenantId,
               openingId,
               JSON.stringify({
-                label: opts.label,
+                label: result.label,
                 seq: outcome.seq,
                 journal: outcome.journalNumber,
                 totals: result.totals,
@@ -714,6 +792,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
         staged.items.length,
         itemIds.size,
         opts.legacyTotals,
+        costsOnly,
       );
       result.detail.openingTrialBalance = (
         await c.query<{ account: string; debit: string; credit: string }>(
@@ -726,7 +805,7 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
     }).catch((err: unknown) => {
       if (!(err instanceof DryRun)) throw err;
     });
-    if (opts.legacyClosing) {
+    if (opts.legacyClosing && !opts.costsOnly) {
       const cmp = compareClosing({
         ...closingInput,
         lines: stockMoves,
@@ -806,7 +885,9 @@ async function differencesFrom(c: pg.ClientBase, openingId: string, lines: Recor
       [openingId],
     )
   ).rows.map(text);
-  const wanted = lines.map(text);
+  // An opening posted before cost lines existed (W2-38) is compared without them: `--costs-only` covers those.
+  const before = !stored.some((l) => l.startsWith('cost '));
+  const wanted = lines.filter((l) => !(before && l['kind'] === 'cost')).map(text);
   const have = new Set(stored);
   const want = new Set(wanted);
   return wanted.filter((l) => !have.has(l)).length + stored.filter((l) => !want.has(l)).length;
@@ -820,6 +901,7 @@ async function reconcile(
   stagedItems: number,
   loadedItems: number,
   legacy: LegacyTotals | null,
+  costsOnly = false,
 ): Promise<ReconciliationCheck[]> {
   const rs = (minor: number) => (minor / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
   const units = (t: number) => (t / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -832,8 +914,27 @@ async function reconcile(
       status: same === null ? 'waiting' : same ? 'pass' : 'differs',
     });
 
-  add('Items loaded = legacy items', String(loadedItems), String(stagedItems), loadedItems === stagedItems);
   const posted = r.status === 'posted' || r.status === 'unchanged';
+  // W2-38 (D-148): every cost line's item has a cost once posted (unless a receipt or stock came first).
+  const cost = (
+    await c.query<{ n: number; costed: number }>(
+      `SELECT count(*)::int AS n, count(k.avg_cost)::int AS costed FROM erp.opening_balance_lines l
+       LEFT JOIN erp.item_costs k ON k.item_id = l.item_id WHERE l.opening_id = $1 AND l.kind = 'cost'`,
+      [openingId],
+    )
+  ).rows[0]!;
+  const costCheck = () =>
+    add(
+      'Items with no stock given their legacy cost (D-148)',
+      posted ? `${cost.costed} of ${cost.n} have a cost` : `${r.totals.costLines} cost lines, not posted yet`,
+      `${r.totals.zeroStockNoCost} without a legacy cost`,
+      posted ? cost.costed === cost.n : null,
+    );
+  if (costsOnly) {
+    costCheck();
+    return checks;
+  }
+  add('Items loaded = legacy items', String(loadedItems), String(stagedItems), loadedItems === stagedItems);
   const ledger = posted
     ? (
         await c.query<{ qty: string; value: string; ar: string; ap: string; dr: string; cr: string }>(
@@ -934,5 +1035,6 @@ async function reconcile(
     '0',
     r.detail.unknownItems.length + r.detail.unknownParties.length === 0,
   );
+  costCheck();
   return checks;
 }
