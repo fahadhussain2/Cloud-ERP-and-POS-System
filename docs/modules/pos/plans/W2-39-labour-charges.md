@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, Settings › Shop and bill) |
+| **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, a new Settings › Sales settings) |
 | **Status** | Proposed; the owner answered its five questions (2026-12-10, in chat, *Owner answers*); waiting for acceptance |
 | **Refs** | POS-02 (the bill), POS-10 (returns), CSH-06 (cash-outs), ACC-01 (chart of accounts); posting rules §2, §4.1, §4.2, §4.4, §4.5; D-002 (void and reissue), D-006 (exchange), D-011 (the server never rejects a sale), D-017, D-096 (additive contract fields), D-097, D-098; CLAUDE.md rules 1–7, 10; D-149 (proposed here) |
 | **Depends on** | nothing |
@@ -56,7 +56,7 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 
 - **Sales › Fitters:** code, name, phones, jobs today, paid today, owed (with what is waiting). Search by code or name; **Add fitter**; deactivate (an inactive fitter isn't offered on new bills; his account stays).
 - **Add / edit fitter:** code, name, phones, note.
-- **Settings › Shop and bill** gains a **Labour Charges** panel: *A manager's PIN is needed for a charge above Rs [10,000]* (0 = never). Owner only, like the rest of that screen; counters use it from their next sync.
+- **Settings › Sales settings** (new screen, F9), built like *Stock settings*: **Labour Charges approval limit**, *A charge above this asks for a manager's PIN and a reason at the counter. 0 means never ask.*, then **Save settings**. Owner only (`admin.settings`), like the other settings screens; counters use it from their next sync. Later counter rules can join it (e.g. the return window, 30 days, which has no screen today). A screen of its own rather than a panel on *Shop and bill* (that screen is the printed bill) or tabs (the back office has none; Ctrl K finds screens).
 - **A fitter's page:** what the shop owes him, what's payable now, this month's jobs and payments, and his **ledger**: *Labour Charges* (+, with the bill), *Paid at the desk* (−, with the cash-out), *Return* (−), *Void* (−), and the balance. *Ledger and statement* prints it, like a supplier's.
 
 ## Design
@@ -84,7 +84,7 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 - `party_ledger_entries.role` and `party_balances.role` allow `fitter`.
 - `accounts.system_role` allows `LABOUR_PAYABLE`; **2150 Labour payable (fitters)** is added under 2000 for every existing shop (as 0012 did for `CASH_SAFE`) and to `templates/retail-coa.json`.
 - `cash_movements.kind` allows `fitter_payment` (its `party_id` is the fitter).
-- **`tenants.labour_approval_limit`** (`bigint NOT NULL DEFAULT 1000000`, Rs 10,000 in paisa; `CHECK (>= 0)`, 0 = no PIN ever), sent to counters on the shop row as the return window is.
+- **`tenants.labour_approval_limit`** (`bigint NOT NULL DEFAULT 1000000`, Rs 10,000 in paisa; `CHECK (>= 0)`, 0 = no PIN ever), sent to counters on the shop row as the return window is. A column, not `tenants.settings` (where the stock approval limit lives), because counters receive only the shop row's own columns.
 - `overrides.kind` allows `labour_over_limit`.
 - Every new table: `enable_tenant_rls`, `enable_sync`, `enable_audit` (rule 5, D-078); `schema.ts` mirrors them.
 - Permissions (owner and manager; anyone else needs an approver's PIN): **`pos.labour.over_limit`** (a charge above the limit), **`pos.return.labour`** (refund Labour Charges), and **`fitters.edit`** (the back-office list, answer 3).
@@ -113,7 +113,7 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 ### The API
 
 - **Push** stores labour lines and posts them; **pull** serves the new datasets.
-- **`PUT /api/settings/shop`** takes the limit (owner only, `admin.settings`).
+- **`GET` / `PUT /api/settings/sales`**: the limit (owner only, `admin.settings`), audited.
 - **`/fitters`**: list (with owed, waiting, jobs and paid today), create, edit, deactivate; a fitter's page and ledger, from the party ledger (as suppliers').
 - **Reports** that sum bills must keep shop sales apart from Labour Charges. Each reader is checked and tested:
 
@@ -129,7 +129,7 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 ### The screens
 
 - **POS:** `Alt+B` and the dialog (F1), the bill line (F2), the printed line (`print/BillPrint.tsx`, F4), the wide return dialog with the labour line (F8), the desk panel and the cash-out kind (F3). The key bar shows `Alt+B` **Labour**.
-- **Back office:** Sales › Fitters, the dialog and the fitter's page (F5–F7), built on the Suppliers screens; the limit on Settings › Shop and bill (F9).
+- **Back office:** Sales › Fitters, the dialog and the fitter's page (F5–F7), built on the Suppliers screens; Settings › Sales settings (F9): a new menu entry (`salesSettings`, before *Stock settings*), route and screen.
 - Words through i18n keys, logical CSS, tenant-locale money (rule 10).
 
 ## Owner answers (2026-12-10, in chat)
@@ -138,7 +138,7 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 2. **Every salesman adds Labour Charges**, with no PIN up to the limit (answer 5).
 3. **The owner and the manager manage the fitters list** (`fitters.edit`).
 4. **Fitters start at zero** at go-live, with no opening balances.
-5. **A charge above Rs 10,000 needs a manager's PIN**, the limit set by the owner in Settings › Shop and bill. (Not chosen: no limit.)
+5. **A charge above Rs 10,000 needs a manager's PIN**, the limit set by the owner on a new **Settings › Sales settings** screen (owner, 10 Dec: its own screen, not a panel or tabs on *Shop and bill*). (Not chosen: no limit.)
 
 Still open, not needed to build: how the shop records fitting money today, outside the legacy system (it decides only whether old sales figures ever included it).
 

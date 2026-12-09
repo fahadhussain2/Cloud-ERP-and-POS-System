@@ -1573,7 +1573,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Fitters** are parties with a fitter account (like suppliers), kept on the party ledger under a new role, `fitter`.
   - **The books:** each line `Cr LABOUR_PAYABLE (fitter)` on a new liability, **2150 Labour payable (fitters)**; never `SALES`, COGS or stock. The desk pays a fitter with a new cash-out kind, **Fitter payment** (`Dr LABOUR_PAYABLE (fitter) / Cr CASH_DRAWER`). A void reverses it like every line.
   - **Payable the same day:** Labour Charges on bills whose cash is in, and at once on bills on account or by bank. The desk refuses paying a fitter more than that.
-  - **A limit:** any salesman adds Labour Charges; one above the shop's limit (Rs 10,000 to start, set by the owner in Settings) needs a manager's PIN.
+  - **A limit:** any salesman adds Labour Charges; one above the shop's limit (Rs 10,000 to start, set by the owner on a new *Sales settings* screen) needs a manager's PIN.
   - **Returns:** not refunded unless a manager includes them (`labour_refund`, PIN and reason); the refund comes off the fitter's account.
 - **Alternatives:**
   - a "labour" item sold like a part: the fitter's money in sales and profit, no balance per fitter, and the bill discount and floors would apply to it;
