@@ -127,6 +127,15 @@ describe('role templates', () => {
     expect(amend).toEqual(['owner', 'manager']);
   });
 
+  it('let only the owner and a manager approve labour above the limit, refund labour and edit fitters (W2-39, D-149)', () => {
+    for (const permission of ['pos.labour.over_limit', 'pos.return.labour', 'fitters.edit'] as const) {
+      const holders = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
+        can([grant(k)], permission, 'b1'),
+      );
+      expect(holders, permission).toEqual(['owner', 'manager']);
+    }
+  });
+
   it('let only the owner and a manager amend or cancel a posted purchase return (W2-34, owner answer 1)', () => {
     const amend = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
       can([grant(k)], 'pur.return.amend', 'b1'),

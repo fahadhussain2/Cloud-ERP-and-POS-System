@@ -235,3 +235,74 @@ describe('SaleDocumentV1', () => {
     expect(accepts({ ...onAccount(), credit: { ...credit, unsynced: -1 } })).toBe(false);
   });
 });
+
+// W2-39 (D-149): Labour Charges, the fitter's money on the bill, numbered after the item lines; optional and additive,
+// so every bill written before still parses (D-096).
+describe('SaleDocumentV1 with Labour Charges (W2-39)', () => {
+  const labour = (lines: object[], labourTotal: number) => ({
+    ...sale(),
+    labour: lines,
+    amounts: { ...sale().amounts, labourTotal, total: sale().amounts.total + labourTotal },
+  });
+  const charge = (lineNo: number, amount: number, extra: object = {}) => ({
+    lineNo,
+    fitterId: ID('f1'),
+    amount,
+    ...extra,
+  });
+  const overLimit = {
+    kind: 'labour_over_limit',
+    lineNo: 4,
+    requestedBy: ID('a1'),
+    approvedBy: ID('a2'),
+    reason: 'big_job',
+    note: null,
+    at: '2026-11-02T10:14:30.000Z',
+    values: { limit: 1000000, amount: 1200000 },
+  };
+
+  it('accepts Labour Charges after the item lines, and two fitters on one bill', () => {
+    expect(SaleDocumentV1.safeParse(labour([charge(4, 250000)], 250000)).error).toBeUndefined();
+    expect(accepts(labour([charge(4, 250000), charge(5, 150000, { fitterId: ID('f2') })], 400000))).toBe(
+      true,
+    );
+  });
+
+  it('still accepts a bill written before, with neither labour nor a labour total', () => {
+    expect(accepts(sale())).toBe(true);
+  });
+
+  it('accepts a bill of Labour Charges only, and still refuses one with neither lines nor labour', () => {
+    expect(accepts({ ...labour([charge(1, 250000)], 250000), lines: [] })).toBe(true);
+    expect(accepts({ ...labour([], 0), lines: [] })).toBe(false);
+  });
+
+  it.each([
+    ['a charge of 0', charge(4, 0)],
+    ['a negative charge (a refund is only on a return)', charge(4, -250000)],
+    ['a charge that is not whole minor units', charge(4, 2500.5)],
+    ['no fitter', { lineNo: 4, amount: 250000 }],
+    ['an unknown field', charge(4, 250000, { note: 'x' })],
+    [
+      'an original bill line on a sale',
+      charge(4, 250000, { returnOf: { documentId: ID('99'), number: 'C03-S000400', lineNo: 2 } }),
+    ],
+  ])('refuses %s', (_name, line) => {
+    expect(accepts(labour([line], 250000))).toBe(false);
+  });
+
+  it('accepts an approval for Labour Charges above the limit, tied to its line', () => {
+    expect(
+      SaleDocumentV1.safeParse({ ...labour([charge(4, 1200000)], 1200000), overrides: [overLimit] }).error,
+    ).toBeUndefined();
+  });
+
+  it("refuses a labour approval with no line, another kind's values or an unknown reason", () => {
+    const doc = labour([charge(4, 1200000)], 1200000);
+    expect(accepts({ ...doc, overrides: [{ ...overLimit, lineNo: null }] })).toBe(false);
+    expect(accepts({ ...doc, overrides: [{ ...overLimit, values: { list: 1, floor: 1, price: 1 } }] })).toBe(
+      false,
+    );
+    expect(accepts({ ...doc, overrides: [{ ...overLimit, reason: 'customer_bargain' }] })).toBe(false);
+  });
+});

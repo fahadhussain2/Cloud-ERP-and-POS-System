@@ -1193,12 +1193,31 @@
               "returnUnitCost": 310000
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "bank_transfer", "amount": -435000, "bankAccountId": "bank-meezan-2" }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": -435000,
+              "bankAccountId": "bank-meezan-2"
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 4000 } },
-          "balances": { "loc-shop": { "item-pads": 4000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 4000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 4000
+            }
+          }
         }
       },
       "expected": {
@@ -1209,10 +1228,30 @@
             "branchId": "br-main",
             "memo": "C03-S000415",
             "lines": [
-              { "accountId": "1162", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "4110", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 310000 },
-              { "accountId": "1300", "partyId": null, "debit": 310000, "credit": 0 }
+              {
+                "accountId": "1162",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -1229,8 +1268,90 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 5000 } },
-            "balances": { "loc-shop": { "item-pads": 5000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 5000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 5000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: a manager refunds Labour Charges only, in cash: 2150 debited on the fitter's account; no sales, returns or stock",
+      "input": {
+        "sale": {
+          "id": "ret-1",
+          "number": "C03-S000430",
+          "branchId": "br-main",
+          "businessDate": "2026-11-03",
+          "customerId": null,
+          "lines": [],
+          "labour": [
+            {
+              "id": "labour-r1",
+              "fitterId": "fitter-a",
+              "amount": -250000
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -250000
+            }
+          ]
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000430",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 250000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": -250000,
+              "dueDate": "2026-11-03"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
           }
         }
       }
