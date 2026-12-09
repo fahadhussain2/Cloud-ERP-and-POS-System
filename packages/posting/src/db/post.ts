@@ -325,7 +325,7 @@ async function compute(
     const context = await loadContext(c, null);
     const state = await loadStateOf(
       c,
-      opening.stock.map((l) => l.itemId),
+      [...opening.stock.map((l) => l.itemId), ...(opening.costs ?? []).map((l) => l.itemId)],
       opening.stock.map((l) => l.locationId),
     );
     return { context, result: postOpening(opening, context, state) };

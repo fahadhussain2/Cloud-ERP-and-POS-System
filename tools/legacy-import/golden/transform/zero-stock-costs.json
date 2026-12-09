@@ -1,0 +1,101 @@
+{
+  "description": "The cost lines of the opening (W2-38, D-148): each item with no stock line gets its legacy cost by the opening's own rule (D-103, openingCost) and its source; an item with no legacy cost at all gets no line and is listed. Items with a stock line are left out: their cost is on that line. Sorted by item code. Minor units.",
+  "cases": [
+    {
+      "name": "each source of cost, as for a stock line (ABEA004: sold out, not bought this period)",
+      "input": {
+        "items": [
+          {
+            "itemId": "ABEA004",
+            "valuationRate": null,
+            "lastPurchase": null,
+            "costPrice": "4000",
+            "openingRate": "4000",
+            "retail": 510000
+          },
+          {
+            "itemId": "ABEA002",
+            "valuationRate": 30000,
+            "lastPurchase": 30000,
+            "costPrice": "0.00",
+            "openingRate": "0.00",
+            "retail": 45000
+          },
+          {
+            "itemId": "ACCE005",
+            "valuationRate": null,
+            "lastPurchase": null,
+            "costPrice": "0",
+            "openingRate": "110",
+            "retail": null
+          },
+          {
+            "itemId": "BRPD010",
+            "valuationRate": null,
+            "lastPurchase": 125000,
+            "costPrice": "1300",
+            "openingRate": "0",
+            "retail": 180000
+          },
+          {
+            "itemId": "CLCD022",
+            "valuationRate": null,
+            "lastPurchase": null,
+            "costPrice": "3000",
+            "openingRate": "8000",
+            "retail": 395000
+          }
+        ],
+        "stocked": []
+      },
+      "expected": {
+        "costs": [
+          { "itemId": "ABEA002", "unitCost": 30000, "source": "valuation_rate" },
+          { "itemId": "ABEA004", "unitCost": 400000, "source": "opening_rate" },
+          { "itemId": "ACCE005", "unitCost": 11000, "source": "opening_rate" },
+          { "itemId": "BRPD010", "unitCost": 125000, "source": "last_purchase" },
+          { "itemId": "CLCD022", "unitCost": 300000, "source": "cost_price" }
+        ],
+        "noCost": []
+      }
+    },
+    {
+      "name": "an item in stock gets no cost line; an item with no legacy cost is listed, with no line",
+      "input": {
+        "items": [
+          {
+            "itemId": "ABEA001",
+            "valuationRate": 93333,
+            "lastPurchase": 100000,
+            "costPrice": "900.00",
+            "openingRate": "0.00",
+            "retail": 125000
+          },
+          {
+            "itemId": "ABEA003",
+            "valuationRate": null,
+            "lastPurchase": null,
+            "costPrice": "0.00",
+            "openingRate": "",
+            "retail": null
+          },
+          {
+            "itemId": "ELEC085",
+            "valuationRate": 0,
+            "lastPurchase": null,
+            "costPrice": null,
+            "openingRate": "0",
+            "retail": 270000
+          }
+        ],
+        "stocked": ["ABEA001"]
+      },
+      "expected": { "costs": [], "noCost": ["ABEA003", "ELEC085"] }
+    },
+    {
+      "name": "nothing to do",
+      "input": { "items": [], "stocked": [] },
+      "expected": { "costs": [], "noCost": [] }
+    }
+  ]
+}

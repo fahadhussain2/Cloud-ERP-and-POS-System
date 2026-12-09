@@ -38,11 +38,12 @@ Run everything in **Git Bash**, from the repo root (`cd "/d/Zorbix Products/Clou
   ```
 - **The dump staged locally:** `nov2026` (the 2026 dump of 5 Nov) is already staged from rehearsal 2. For a newer dump, stage it first under its own label:
   ```bash
-  pnpm legacy:stage --label <label> --dump sql_dump/<folder>
+  pnpm legacy:stage --label <label> --dump ../../sql_dump/<folder>
   ```
 - **The mapping's decisions** (`tools/legacy-import/mapping/dcac.json`), optional now, possible on any later run:
   - `partyTiers`: which customers are mechanics (Mechanic prices);
   - `partyCredit`: credit limits. Without them, migrated credit customers start with no limit (D-085).
+- The `--dump` path is read from `tools/legacy-import` (where pnpm runs the importer), so a folder under `sql_dump/` is `../../sql_dump/<folder>`.
 
 ### 2. The tunnel (a second terminal tab)
 
@@ -133,6 +134,19 @@ pnpm legacy:import --tenant dcac --label nov2026
   ```
 - **In the production back office:** Catalog shows the items (search a few known codes), and Customers and Suppliers show their lists. Nothing is in stock yet; that comes with the opening.
 - **Record it:** the date, the label and the counts (no names) go in the go-live checklist's line for the masters.
+
+## Items with no stock: the cost-only opening (W2-38, `dcac`)
+
+The `dec08` opening on `dcac` was posted before the opening gave items with no stock their legacy cost (D-148). Once W2-38 is released, with the tunnel, password and target set as in steps 2 and 3:
+
+```bash
+pnpm legacy:opening --tenant dcac --label dec08 --as-of 2026-12-09 --date 2026-12-09 --costs-only --dry-run
+```
+
+- It prints `opening dec08-costs: computed` and a `no stock` line: the items given their legacy cost (about 3,900), by source, and those with none (about 230, in `out/dec08-costs/reports/opening/zero-stock-no-cost.csv`). The stock, customer and supplier lines are 0: it changes no balance.
+- Then the draft (the same command without `--dry-run`) and `--post`. The check *Items with no stock given their legacy cost (D-148)* must pass. Run again, it prints *unchanged, 0 lines differ*.
+- Then `posting-check prod dcac`, and ABEA004, ABEA008 and ACCE005 show a cost on the items page.
+- An item a counter already sold below 0 is left out; its first receipt gives it a cost (D-124).
 
 ## Looking at the data (optional, while the tunnel is open)
 

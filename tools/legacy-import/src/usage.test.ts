@@ -69,6 +69,24 @@ describe('arguments', () => {
     expect(parseArgs(['load', '--label', 'x', '--post'])).toEqual({ error: 'unknown option --post' });
   });
 
+  it('reads --costs-only for the opening step only (W2-38, D-148)', () => {
+    expect(
+      parseArgs([
+        'opening',
+        '--label',
+        'dec08',
+        '--as-of',
+        '2026-12-09',
+        '--date',
+        '2026-12-09',
+        '--costs-only',
+      ]),
+    ).toMatchObject({ opening: { asOf: '2026-12-09', date: '2026-12-09', post: false, costsOnly: true } });
+    expect(parseArgs(['load', '--label', 'x', '--costs-only'])).toEqual({
+      error: 'unknown option --costs-only',
+    });
+  });
+
   it('explains what is wrong', () => {
     expect(parseArgs([])).toEqual({ error: 'which step?' });
     expect(parseArgs(['explode'])).toEqual({ error: 'unknown step explode' });
