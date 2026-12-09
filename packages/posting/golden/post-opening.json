@@ -1,6 +1,6 @@
 {
   "description": "Posting the opening balances (posting rules §7, migration doc §4, W1-14)",
-  "notes": "Delux's accounts by code (opening.test.ts): 1110 Cash drawer, 1160 HBL, 1200 AR, 1300 Inventory, 2100 AP, 3300 Opening balance equity. Every case is opening `final` of branch br-main dated 2027-01-01 with no lock date and an empty ledger state unless it says otherwise. Money in paisa, quantities in thousandths. Stock lines come into their location at their cost (or the current average when they have none); customer amounts > 0 are owed to us, supplier amounts > 0 are owed by us; account amounts > 0 are debits; the balance goes to Opening balance equity. Lines: INVENTORY, the customers, the suppliers, the accounts, then OPENING_BALANCE_EQUITY; zero lines are left out. `context` changes the default: `lockDate`, `withoutRoles` (removed).",
+  "notes": "Delux's accounts by code (opening.test.ts): 1110 Cash drawer, 1160 HBL, 1200 AR, 1300 Inventory, 2100 AP, 3300 Opening balance equity. Every case is opening `final` of branch br-main dated 2027-01-01 with no lock date and an empty ledger state unless it says otherwise. Money in paisa, quantities in thousandths. Stock lines come into their location at their cost (or the current average when they have none); customer amounts > 0 are owed to us, supplier amounts > 0 are owed by us; account amounts > 0 are debits; the balance goes to Opening balance equity. Lines: INVENTORY, the customers, the suppliers, the accounts, then OPENING_BALANCE_EQUITY; zero lines are left out. `context` changes the default: `lockDate`, `withoutRoles` (removed). Cost lines (W2-38, D-148): an item with no stock gets its legacy cost; a cost line sets the average, and its last purchase, only when the item has no average and nothing on hand, after the stock lines; no movement, no journal line.",
   "cases": [
     {
       "name": "stock only: two items into Shop at their cost, the last purchase kept",
@@ -708,6 +708,307 @@
           "state": {
             "costs": { "item-pads": { "avgCost": 310000, "onHand": 3000 } },
             "balances": { "loc-shop": { "item-pads": 3000 } }
+          },
+          "lastPurchases": []
+        }
+      }
+    },
+    {
+      "name": "a cost line (W2-38, D-148): an item with no stock gets its average and last purchase, with no movement and no journal line",
+      "input": {
+        "opening": {
+          "id": "opening-1",
+          "label": "final",
+          "branchId": "br-main",
+          "businessDate": "2027-01-01",
+          "stock": [],
+          "parties": [],
+          "accounts": [],
+          "costs": [
+            {
+              "id": "ol-9",
+              "itemId": "item-belt",
+              "unitCost": 120000,
+              "lastPurchase": {
+                "cost": 118000,
+                "supplierId": "sup-a",
+                "at": "2026-11-14T09:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2027-01-01",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "Opening final",
+            "lines": []
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-belt": {
+                "avgCost": 120000,
+                "onHand": 0
+              }
+            },
+            "balances": {}
+          },
+          "lastPurchases": [
+            {
+              "itemId": "item-belt",
+              "lastCost": 118000,
+              "lastSupplierId": "sup-a",
+              "lastReceiptAt": "2026-11-14T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a cost line without a last purchase sets the average only",
+      "input": {
+        "opening": {
+          "id": "opening-1",
+          "label": "final",
+          "branchId": "br-main",
+          "businessDate": "2027-01-01",
+          "stock": [],
+          "parties": [],
+          "accounts": [],
+          "costs": [
+            {
+              "id": "ol-9",
+              "itemId": "item-belt",
+              "unitCost": 120000,
+              "lastPurchase": null
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2027-01-01",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "Opening final",
+            "lines": []
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-belt": {
+                "avgCost": 120000,
+                "onHand": 0
+              }
+            },
+            "balances": {}
+          },
+          "lastPurchases": []
+        }
+      }
+    },
+    {
+      "name": "a cost line on an item that already has an average changes nothing (a receipt came first)",
+      "input": {
+        "opening": {
+          "id": "opening-1",
+          "label": "final",
+          "branchId": "br-main",
+          "businessDate": "2027-01-01",
+          "stock": [],
+          "parties": [],
+          "accounts": [],
+          "costs": [
+            {
+              "id": "ol-9",
+              "itemId": "item-belt",
+              "unitCost": 120000,
+              "lastPurchase": {
+                "cost": 118000,
+                "supplierId": "sup-a",
+                "at": "2026-11-14T09:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-belt": {
+              "avgCost": 130000,
+              "onHand": 0
+            }
+          },
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2027-01-01",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "Opening final",
+            "lines": []
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          },
+          "lastPurchases": []
+        }
+      }
+    },
+    {
+      "name": "a cost line on an item already sold below zero at no cost changes nothing: the next receipt settles it (D-124)",
+      "input": {
+        "opening": {
+          "id": "opening-1",
+          "label": "final",
+          "branchId": "br-main",
+          "businessDate": "2027-01-01",
+          "stock": [],
+          "parties": [],
+          "accounts": [],
+          "costs": [
+            {
+              "id": "ol-9",
+              "itemId": "item-belt",
+              "unitCost": 120000,
+              "lastPurchase": {
+                "cost": 118000,
+                "supplierId": "sup-a",
+                "at": "2026-11-14T09:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-belt": {
+              "avgCost": null,
+              "onHand": -1000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-belt": -1000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2027-01-01",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "Opening final",
+            "lines": []
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          },
+          "lastPurchases": []
+        }
+      }
+    },
+    {
+      "name": "a stock line and a cost line for the same item: the stock line sets the cost",
+      "input": {
+        "opening": {
+          "id": "opening-1",
+          "label": "final",
+          "branchId": "br-main",
+          "businessDate": "2027-01-01",
+          "stock": [
+            {
+              "id": "ol-1",
+              "itemId": "item-belt",
+              "locationId": "loc-shop",
+              "qty": 2000,
+              "unitCost": 100000,
+              "lastPurchase": null
+            }
+          ],
+          "parties": [],
+          "accounts": [],
+          "costs": [
+            {
+              "id": "ol-9",
+              "itemId": "item-belt",
+              "unitCost": 120000,
+              "lastPurchase": {
+                "cost": 118000,
+                "supplierId": "sup-a",
+                "at": "2026-11-14T09:00:00.000Z"
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2027-01-01",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "Opening final",
+            "lines": [
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 200000,
+                "credit": 0
+              },
+              {
+                "accountId": "3300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 200000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "ol-1",
+              "itemId": "item-belt",
+              "locationId": "loc-shop",
+              "qtyDelta": 2000,
+              "unitCost": 100000,
+              "valueDelta": 200000,
+              "avgCostAfter": 100000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-belt": {
+                "avgCost": 100000,
+                "onHand": 2000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-belt": 2000
+              }
+            }
           },
           "lastPurchases": []
         }

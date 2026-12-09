@@ -265,6 +265,16 @@ export interface PostingOpening {
   parties: { id: string; partyId: string; role: 'customer' | 'supplier'; amount: Money }[];
   /** The counted drawer and the bank statements: > 0 debits the account. */
   accounts: { id: string; accountId: string; amount: Money }[];
+  /**
+   * Cost lines (W2-38, D-148): the legacy cost of an item with no stock line, and its last purchase. Applied after the
+   * stock lines, only to an item with no average and nothing on hand; no movement, no journal line.
+   */
+  costs?: {
+    id: string;
+    itemId: string;
+    unitCost: Money;
+    lastPurchase: { cost: Money; supplierId: string | null; at: string } | null;
+  }[];
 }
 
 /** An item's last purchase, kept on `item_costs` (migration doc §5). */

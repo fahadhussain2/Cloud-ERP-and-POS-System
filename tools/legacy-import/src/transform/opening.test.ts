@@ -7,6 +7,7 @@ import openingMovementCases from '../../golden/transform/opening-movements.json'
 import openingCostCases from '../../golden/transform/opening-cost.json';
 import partyBalanceCases from '../../golden/transform/party-balances.json';
 import stockRecordCases from '../../golden/transform/stock-records.json';
+import zeroStockCostCases from '../../golden/transform/zero-stock-costs.json';
 import { runGolden, type GoldenFile } from '../testing/golden';
 import {
   closingStock,
@@ -18,6 +19,7 @@ import {
   openingCost,
   openingMovements,
   partyBalances,
+  zeroStockCosts,
   type ClosingStockInput,
   type CompareClosingInput,
   type CompareCostInput,
@@ -26,6 +28,7 @@ import {
   type OpeningMovementsInput,
   type PartyBalancesInput,
   type StockRecordsInput,
+  type ZeroStockCostsInput,
 } from './opening';
 
 // The legacy side of the opening balances (migration doc §4, §5, W1-14): pure rules on staged rows (text, as staged),
@@ -41,3 +44,4 @@ runGolden(lastPurchaseCases as GoldenFile<LastPurchasesInput>, lastPurchases);
 runGolden(compareClosingCases as GoldenFile<CompareClosingInput>, compareClosing);
 runGolden(openingMovementCases as GoldenFile<OpeningMovementsInput>, openingMovements);
 runGolden(compareCostCases as GoldenFile<CompareCostInput>, compareCost);
+runGolden(zeroStockCostCases as GoldenFile<ZeroStockCostsInput>, zeroStockCosts);

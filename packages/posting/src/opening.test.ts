@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { money, qty } from '@erp/domain';
 
 import openingCases from '../golden/post-opening.json';
+import { costOf, settleShortfall } from './cost';
 import { postOpening } from './opening';
 import { runGolden, type GoldenFile } from './testing/golden';
 import type { LedgerState, PostingContext, PostingOpening, PostingRole } from './types';
@@ -98,6 +99,76 @@ describe('opening properties', () => {
           expect(inventory).toBe(value);
           const partyTotal = r.posting.partyEntries.reduce((s, e) => s + e.amount, 0);
           expect(partyTotal).toBe(parties.reduce((s, p) => s + p.amount, 0));
+        },
+      ),
+    );
+  });
+});
+
+// W2-38 (D-148): a cost line gives an item with no stock its legacy cost, and nothing else.
+describe('cost lines', () => {
+  const opening = (over: Partial<PostingOpening>): PostingOpening => ({
+    id: 'opening-1',
+    label: 'final',
+    branchId: 'br-main',
+    businessDate: '2027-01-01',
+    stock: [],
+    parties: [],
+    accounts: [],
+    ...over,
+  });
+
+  it('a sale below zero then leaves at that cost, and the next receipt settles the difference (D-124)', () => {
+    const r = postOpening(
+      opening({ costs: [{ id: 'c-1', itemId: 'item-belt', unitCost: money(120000), lastPurchase: null }] }),
+      contextOf(),
+      { costs: {}, balances: {} },
+    );
+    if (!r.ok) throw new Error(r.error.code);
+    const before = r.posting.state.costs['item-belt']!;
+    expect(before).toEqual({ avgCost: 120000, onHand: 0 });
+    // One sold with nothing on hand: out at the average, not at 0.
+    expect(costOf(qty(1000), before.avgCost)).toBe(120000);
+    const short = { avgCost: before.avgCost, onHand: qty(-1000) };
+    // One received at Rs 1,250: the Rs 50 the sale was short goes to COGS, and the average is the receipt's.
+    expect(settleShortfall(short, { qty: qty(1000), value: money(125000) })).toEqual({
+      after: { avgCost: 125000, onHand: 0 },
+      correction: 5000,
+    });
+  });
+
+  it('never changes the journal, the movements or the party entries', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 1, max: 500_000 }), { maxLength: 4 }),
+        fc.array(fc.integer({ min: 0, max: 50_000_000 }), { maxLength: 6 }),
+        (stockQty, costs) => {
+          const stock = stockQty.map((q, i) => ({
+            id: `s-${i}`,
+            itemId: `item-${i}`,
+            locationId: 'loc-shop',
+            qty: qty(q),
+            unitCost: money(1000),
+            lastPurchase: null,
+          }));
+          const without = postOpening(opening({ stock }), contextOf(), { costs: {}, balances: {} });
+          const withCosts = postOpening(
+            opening({
+              stock,
+              costs: costs.map((c, i) => ({
+                id: `c-${i}`,
+                itemId: `item-${i}`,
+                unitCost: money(c),
+                lastPurchase: null,
+              })),
+            }),
+            contextOf(),
+            { costs: {}, balances: {} },
+          );
+          if (!without.ok || !withCosts.ok) throw new Error('not posted');
+          expect(withCosts.posting.journal).toEqual(without.posting.journal);
+          expect(withCosts.posting.movements).toEqual(without.posting.movements);
+          expect(withCosts.posting.partyEntries).toEqual(without.posting.partyEntries);
         },
       ),
     );

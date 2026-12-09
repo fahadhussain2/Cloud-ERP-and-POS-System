@@ -528,7 +528,7 @@ export async function loadOpening(c: pg.ClientBase, id: string): Promise<Posting
   if (!h) return null;
   const { rows } = await c.query<{
     id: string;
-    kind: 'stock' | 'customer' | 'supplier' | 'account';
+    kind: 'stock' | 'cost' | 'customer' | 'supplier' | 'account';
     item_id: string | null;
     location_id: string | null;
     qty: string | null;
@@ -553,7 +553,12 @@ export async function loadOpening(c: pg.ClientBase, id: string): Promise<Posting
     stock: [],
     parties: [],
     accounts: [],
+    costs: [],
   };
+  const lastPurchaseOf = (r: (typeof rows)[number]) =>
+    r.last_cost === null
+      ? null
+      : { cost: toMoney(r.last_cost), supplierId: r.last_supplier_id, at: r.last_receipt_at!.toISOString() };
   for (const r of rows) {
     if (r.kind === 'stock')
       opening.stock.push({
@@ -562,14 +567,14 @@ export async function loadOpening(c: pg.ClientBase, id: string): Promise<Posting
         locationId: r.location_id!,
         qty: toQty(r.qty!),
         unitCost: r.unit_cost === null ? null : toMoney(r.unit_cost),
-        lastPurchase:
-          r.last_cost === null
-            ? null
-            : {
-                cost: toMoney(r.last_cost),
-                supplierId: r.last_supplier_id,
-                at: r.last_receipt_at!.toISOString(),
-              },
+        lastPurchase: lastPurchaseOf(r),
+      });
+    else if (r.kind === 'cost')
+      opening.costs!.push({
+        id: r.id,
+        itemId: r.item_id!,
+        unitCost: toMoney(r.unit_cost!),
+        lastPurchase: lastPurchaseOf(r),
       });
     else if (r.kind === 'account')
       opening.accounts.push({ id: r.id, accountId: r.account_id!, amount: toMoney(r.amount!) });
