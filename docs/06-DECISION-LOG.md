@@ -1572,11 +1572,12 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Labour Charges** lines on the bill: a fitter (from a dropdown of the shop's fitters) and an amount, nothing else. Inside the bill's subtotal and total; never reduced by the bill discount; no floor or price approval; a bill of Labour Charges only is allowed. The fitter's name is printed on the bill.
   - **Fitters** are parties with a fitter account (like suppliers), kept on the party ledger under a new role, `fitter`.
   - **The books:** each line `Cr LABOUR_PAYABLE (fitter)` on a new liability, **2150 Labour payable (fitters)**; never `SALES`, COGS or stock. The desk pays a fitter with a new cash-out kind, **Fitter payment** (`Dr LABOUR_PAYABLE (fitter) / Cr CASH_DRAWER`). A void reverses it like every line.
-  - **Payable the same day:** Labour Charges on bills whose cash is in, and at once on bills on account or by bank.
+  - **Payable the same day:** Labour Charges on bills whose cash is in, and at once on bills on account or by bank. The desk refuses paying a fitter more than that.
+  - **A limit:** any salesman adds Labour Charges; one above the shop's limit (Rs 10,000 to start, set by the owner in Settings) needs a manager's PIN.
   - **Returns:** not refunded unless a manager includes them (`labour_refund`, PIN and reason); the refund comes off the fitter's account.
 - **Alternatives:**
   - a "labour" item sold like a part: the fitter's money in sales and profit, no balance per fitter, and the bill discount and floors would apply to it;
   - an expense when the fitter is paid, with the labour as sales: profit overstated each day by what the fitters earn, and nothing tracks what is owed;
   - a job list with usual prices (first mockup): the owner wants it simpler (10 Dec).
 - **Trade-off:** a new line type through the counter, sync, posting and returns, and every report that sums bills has to keep Labour Charges apart from sales.
-- **Status:** Proposed (owner's answers 9–10 Dec in chat, with the mockup); waiting for the plan's acceptance and its five questions. [Plan](modules/pos/plans/W2-39-labour-charges.md).
+- **Status:** Proposed (owner's answers 9–10 Dec in chat, with the mockup; the plan's five questions answered 10 Dec: overpaying refused, every salesman adds, owner and manager edit fitters, start at zero, PIN above Rs 10,000); waiting for the plan's acceptance. [Plan](modules/pos/plans/W2-39-labour-charges.md).

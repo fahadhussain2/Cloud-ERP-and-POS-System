@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters) |
-| **Status** | Proposed: waiting for the owner's acceptance and the answers below |
+| **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, Settings › Shop and bill) |
+| **Status** | Proposed; the owner answered its five questions (2026-12-10, in chat, *Owner answers*); waiting for acceptance |
 | **Refs** | POS-02 (the bill), POS-10 (returns), CSH-06 (cash-outs), ACC-01 (chart of accounts); posting rules §2, §4.1, §4.2, §4.4, §4.5; D-002 (void and reissue), D-006 (exchange), D-011 (the server never rejects a sale), D-017, D-096 (additive contract fields), D-097, D-098; CLAUDE.md rules 1–7, 10; D-149 (proposed here) |
 | **Depends on** | nothing |
-| **Size** | about 5 days, in three parts (one PR each): **A** the books and the back office (2½), **B** the counter (1½), **C** the cash desk and the end-to-end run (1) |
+| **Size** | about 5½ days, in three parts (one PR each): **A** the books and the back office (2½), **B** the counter (2), **C** the cash desk and the end-to-end run (1) |
 | **Test-first** | Yes: golden postings (`packages/posting`), the bill, return and cash-out rules (`packages/domain`), the contracts, and the API under RLS (integration), written and committed before the code |
 
 ## The problem
@@ -31,6 +31,7 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 ### The counter (mockup F1, F2, F4)
 
 - **`Alt+B` Labour Charges** opens a small dialog: **Fitter** (a dropdown of the active fitters; typing a name or code jumps to it) and **Charge** (whole rupees, above 0). **Add to bill** puts a line on the bill.
+- **A charge above the shop's limit** (Rs 10,000 to start, answer 5) asks for a manager's PIN and a reason before it goes on the bill, through the approver picker the counter already uses for prices below the floor. At or below the limit, no PIN (any salesman adds it, answer 2). The limit is per charge, so two normal jobs on one bill need none. It works offline; the bill records who approved it.
 - The line reads **LABOUR CHARGES** with the fitter's name as a tag, the amount once (no quantity or price to change). Delete removes it like any line. A bill can have more than one (two fitters, or two jobs).
 - The bill's subtotal and total include it. **The bill discount never reduces it**, and it has no floor, list price or price approval.
 - A bill of **Labour Charges only** is allowed.
@@ -48,12 +49,14 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 
 - A **Fitters to pay** panel: each fitter with money owed today, *jobs*, the amount **payable now**, and what is **waiting** (Labour Charges on bills whose cash hasn't come to the desk yet). A fitter paid today shows *Paid Rs … at hh:mm*.
 - **Pay** opens the existing **Cash out of the drawer** dialog with the new kind **Fitter payment**: the fitter (a dropdown showing what he's owed) and the amount, filled with the payable amount. It prints a cash-out slip like the other kinds.
+- **Never more than payable now** (answer 1): the desk refuses an amount above it, saying what can be paid. Labour Charges still *waiting* for their bill's cash can't be paid early.
 - Labour Charges on a bill **on account or paid by bank** are payable at once: there is no cash to wait for (answer 6).
 
 ### The back office (mockup F5, F6, F7)
 
 - **Sales › Fitters:** code, name, phones, jobs today, paid today, owed (with what is waiting). Search by code or name; **Add fitter**; deactivate (an inactive fitter isn't offered on new bills; his account stays).
 - **Add / edit fitter:** code, name, phones, note.
+- **Settings › Shop and bill** gains a **Labour Charges** panel: *A manager's PIN is needed for a charge above Rs [10,000]* (0 = never). Owner only, like the rest of that screen; counters use it from their next sync.
 - **A fitter's page:** what the shop owes him, what's payable now, this month's jobs and payments, and his **ledger**: *Labour Charges* (+, with the bill), *Paid at the desk* (−, with the cash-out), *Return* (−), *Void* (−), and the balance. *Ledger and statement* prints it, like a supplier's.
 
 ## Design
@@ -81,24 +84,26 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 - `party_ledger_entries.role` and `party_balances.role` allow `fitter`.
 - `accounts.system_role` allows `LABOUR_PAYABLE`; **2150 Labour payable (fitters)** is added under 2000 for every existing shop (as 0012 did for `CASH_SAFE`) and to `templates/retail-coa.json`.
 - `cash_movements.kind` allows `fitter_payment` (its `party_id` is the fitter).
+- **`tenants.labour_approval_limit`** (`bigint NOT NULL DEFAULT 1000000`, Rs 10,000 in paisa; `CHECK (>= 0)`, 0 = no PIN ever), sent to counters on the shop row as the return window is.
+- `overrides.kind` allows `labour_over_limit`.
 - Every new table: `enable_tenant_rls`, `enable_sync`, `enable_audit` (rule 5, D-078); `schema.ts` mirrors them.
-- Permissions: **`pos.return.labour`** (refund Labour Charges; owner and manager; others need an approver's PIN) and **`fitters.edit`** (the back-office list; owner and manager). See answer 3.
+- Permissions (owner and manager; anyone else needs an approver's PIN): **`pos.labour.over_limit`** (a charge above the limit), **`pos.return.labour`** (refund Labour Charges), and **`fitters.edit`** (the back-office list, answer 3).
 
 ### Contracts (`packages/contracts`)
 
 - The sale document (V1) and the return/exchange document (V2) gain an optional **`labour`** array (`lineNo`, `fitterId`, `amount`; on a return, `originalLabourLineId` and a negative amount) and **`amounts.labourTotal`**. Optional and additive (D-096): every bill written before still parses.
-- Return approvals gain **`labour_refund`**.
+- Approvals gain **`labour_over_limit`** (a sale's line: the limit and the amount approved) and, on returns, **`labour_refund`**.
 - Cash movements gain kind **`fitter_payment`** with `fitterId`.
 - Pull datasets: **`fitters`** (id, code, name, status) for counters and desks; **`fitter_balances`** and the **queue's labour lines** (bill, fitter, amount) for desks; the **bills' labour lines** in the return datasets. Never phones or notes beyond what each screen shows.
 - **Deploy order:** the API takes the new fields before any counter sends them (one deploy carries both; the server is updated first).
 
 ### `packages/domain`
 
-- **The bill** (`bill.ts`): labour lines, `labourTotal`, and the total = items after discounts and rounding + labour. The bill discount and its allocation, the floor checks and price approvals see items only. Credit checks see the whole total (the customer owes it).
+- **The bill** (`bill.ts`): labour lines, the limit check (`labour_over_limit` above it, none at it), `labourTotal`, and the total = items after discounts and rounding + labour. The bill discount and its allocation, the floor checks and price approvals see items only. Credit checks see the whole total (the customer owes it).
 - **`buildSaleDocument`**, **hold / recall**, **reissue**: carry the labour lines.
-- **Server review** (`review-sale.ts`): checks the labour sums; an unknown or inactive fitter is accepted and **flagged** (`unknown_fitter`), never rejected (rule 7).
+- **Server review** (`review-sale.ts`): checks the labour sums and the limit's approval; an unknown or inactive fitter, or a charge above the limit with no approval, is accepted and **flagged** (`unknown_fitter`, `labour_over_limit`), never rejected (rule 7).
 - **Returns** (`return.ts`): a bill's refundable labour (what's left of each line); refunding it needs `pos.return.labour` or an approver (`labour_refund`); the whole line only.
-- **Cash movements** (`cash-movement.ts`): `fitter_payment` names a fitter; paying more than he's owed follows answer 1.
+- **Cash movements** (`cash-movement.ts`): `fitter_payment` names a fitter and is refused above what he can be paid now (answer 1). The server still accepts one that arrives over it (two desks, offline) and flags it `fitter_overpaid` (rule 7).
 - **`fittersToPay`**: per fitter, owed, waiting, payable now, jobs, paid today, from the desk's data. Pure, golden-tested; the desk panel and the back-office list use it.
 
 ### `packages/posting`
@@ -108,6 +113,7 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 ### The API
 
 - **Push** stores labour lines and posts them; **pull** serves the new datasets.
+- **`PUT /api/settings/shop`** takes the limit (owner only, `admin.settings`).
 - **`/fitters`**: list (with owed, waiting, jobs and paid today), create, edit, deactivate; a fitter's page and ledger, from the party ledger (as suppliers').
 - **Reports** that sum bills must keep shop sales apart from Labour Charges. Each reader is checked and tested:
 
@@ -118,31 +124,31 @@ A new liability **2150 Labour payable (fitters)**, system role `LABOUR_PAYABLE`,
 | Customer statement (`reports/partners.ts`) | unchanged: the customer owes the whole bill |
 | Desk day close, cash flow | the fitter payments as their own cash-out kind |
 | Profit and loss, balance sheet | 2150 appears as a liability; nothing in income |
-| Exceptions | `unknown_fitter` |
+| Exceptions | `unknown_fitter`, `labour_over_limit`, `fitter_overpaid` |
 
 ### The screens
 
 - **POS:** `Alt+B` and the dialog (F1), the bill line (F2), the printed line (`print/BillPrint.tsx`, F4), the wide return dialog with the labour line (F8), the desk panel and the cash-out kind (F3). The key bar shows `Alt+B` **Labour**.
-- **Back office:** Sales › Fitters, the dialog and the fitter's page (F5–F7), built on the Suppliers screens.
+- **Back office:** Sales › Fitters, the dialog and the fitter's page (F5–F7), built on the Suppliers screens; the limit on Settings › Shop and bill (F9).
 - Words through i18n keys, logical CSS, tenant-locale money (rule 10).
 
-## Owner questions (recommendation first)
+## Owner answers (2026-12-10, in chat)
 
-1. **A fitter paid more than he's owed** (an advance): **allow it with a warning**, his account going below zero until his next Labour Charges (as negative drawer cash-outs warn without blocking). Or: refuse more than he's owed.
-2. **Who adds Labour Charges at the counter:** **every salesman**, no PIN. Or: manager only.
-3. **Who manages the fitters list:** **owner and manager** (`fitters.edit`); everyone with back-office access sees it.
-4. **Fitters at go-live:** **start at zero**, with no opening balances (they're paid daily, so nothing should be owed on 1 Jan).
-5. **A charge typed by mistake** (Rs 25,000 for Rs 2,500): **no limit**; the bill shows it before payment, and a manager can void the bill the same day. Or: a confirmation above an amount the owner sets.
+1. **A fitter is never paid more than he can be paid now: refused.** "Now" is his balance less the Labour Charges still waiting for their bill's cash. (Not chosen: allow it as an advance, with a warning.)
+2. **Every salesman adds Labour Charges**, with no PIN up to the limit (answer 5).
+3. **The owner and the manager manage the fitters list** (`fitters.edit`).
+4. **Fitters start at zero** at go-live, with no opening balances.
+5. **A charge above Rs 10,000 needs a manager's PIN**, the limit set by the owner in Settings › Shop and bill. (Not chosen: no limit.)
 
 Still open, not needed to build: how the shop records fitting money today, outside the legacy system (it decides only whether old sales figures ever included it).
 
 ## Tests (first)
 
 - **Golden (`packages/posting`):** a cash sale with items and Labour Charges (sales untouched, `LABOUR_PAYABLE` credited); on account and by bank; with a bill discount (labour untouched); Labour Charges only; two fitters on one bill; a return without and with the labour refunded; an exchange adding labour; a void; a fitter payment; every entry balanced; the rebuild equals the live ledgers.
-- **Golden (`packages/domain`):** bill totals with labour (discount, rounding, credit check); the document built; hold, recall and reissue keep it; review (`unknown_fitter`, sums); the refundable labour and its approval; `fitter_payment`; `fittersToPay` (waiting, payable now, on-account bills payable at once, paid today, an advance).
+- **Golden (`packages/domain`):** bill totals with labour (discount, rounding, credit check); the limit (exactly Rs 10,000 needs no PIN, Rs 10,001 does, 0 = never); the document built; hold, recall and reissue keep it; review (`unknown_fitter`, sums); the refundable labour and its approval; `fitter_payment` refused above payable now; `fittersToPay` (waiting, payable now, on-account bills payable at once, paid today).
 - **Contracts:** documents from before still parse; the new fields; refused shapes.
-- **Integration (`apps/api`):** push a sale with labour → its lines, ledger and balance; a duplicate push; the datasets pulled; `/fitters` and a fitter's ledger; permissions; RLS; the migration adds 2150 to an existing shop; each report in the table above.
-- **Component:** the `Alt+B` dialog, the bill line, the return's labour line and approval, the desk panel and the cash-out kind, the back-office screens.
+- **Integration (`apps/api`):** push a sale with labour → its lines, ledger and balance; a duplicate push; the datasets pulled; `/fitters` and a fitter's ledger; the limit saved and pulled; an overpayment arriving from a second desk (accepted, flagged); permissions; RLS; the migration adds 2150 to an existing shop; each report in the table above.
+- **Component:** the `Alt+B` dialog and its approval above the limit, the bill line, the return's labour line and approval, the desk panel and the cash-out kind (refused above payable now), the back-office screens and the settings panel.
 - **e2e:** a counter sells a part with Labour Charges; the desk takes the cash and pays the fitter; the fitter's page shows both rows and a zero balance.
 
 ## Verify
@@ -155,4 +161,4 @@ Still open, not needed to build: how the shop records fitting money today, outsi
 - **A counter on the new code against the old API** would have its bills quarantined (strict contracts): the API deploys first.
 - **A bill not yet synced** isn't in the desk's figures, so its fitter can't be paid for it until it arrives (the desk says *waiting* only for bills it knows). The same as supplier balances today.
 - **Party codes are shared** by customers, suppliers and fitters: a fitter can't take a code a customer has.
-- **Time:** about 5 days before the 18 Dec go/no-go. Parts A–C merge separately, but go-live needs all three: Labour Charges on bills without a way to pay the fitter would leave 2150 growing. If time runs short, the desk's **Fitters to pay** panel waits; the **Fitter payment** cash-out (with what he's owed in its dropdown) does not.
+- **Time:** about 5½ days before the 18 Dec go/no-go. Parts A–C merge separately, but go-live needs all three: Labour Charges on bills without a way to pay the fitter would leave 2150 growing. If time runs short, the desk's **Fitters to pay** panel waits; the **Fitter payment** cash-out (with what he's owed in its dropdown) does not.
