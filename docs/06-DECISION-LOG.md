@@ -1592,3 +1592,12 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** keep the cards; print the counter's own bill from the back office (a separate task if wanted).
 - **Why:** the page reads like the paper in the customer's hand, and the office's facts stay apart from what the customer got.
 - **Status:** Accepted (owner, 2026-12-10, in chat; plan #311): the bars on screen only, and each line's location left off the sheet. [Plan](modules/reports/plans/W2-40-bill-sheet.md).
+
+### D-151 A posted goods receipt and purchase return show as documents; a staff member is saved with one Save (2026-12-11)
+- **Context:** the owner, 10–11 Dec: once posted, a goods receipt and a purchase return still look like their draft forms, greyed out; a staff member's page needs two Saves for details and roles. The customer and supplier pages stay as they are (owner, 11 Dec).
+- **Decision:**
+  - A **posted** goods receipt or purchase return (current, replaced, cancelled, or a cancellation) is drawn as a document: the shop's head, *GOODS RECEIPT* or *PURCHASE RETURN*, the supplier and receipt boxes, the lines, the totals, signature lines, and a stamp on a version no longer current. The supplier's account before and after, the stock moved and the history sit beside it. A draft keeps its form (W2-16).
+  - A staff member's details and roles save with **one Save**, all or nothing: `PATCH /api/users/:id` takes the roles too, in one transaction. A bar lists the unsaved changes, and leaving with changes asks first. Password and PIN stay instant actions.
+- **Alternatives:** keep the greyed forms; two calls behind one button, which could save half.
+- **Why:** posted paper reads as paper, as Bill details does (D-150); one Save can't be half done or forgotten.
+- **Status:** Proposed. [Plan](modules/purchasing/plans/W2-41-documents-and-staff-save.md).
