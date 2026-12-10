@@ -171,6 +171,7 @@
     "remove": "Remove",
     "back": "Back to search",
     "tier": "Price tier",
+    "labour": "Labour",
     "clearBill": "Clear bill",
     "toLines": "Edit lines",
     "pay": "Pay cash",
@@ -263,7 +264,8 @@
       "customer_cancelled": "Customer cancelled",
       "manufacturer_defect": "Manufacturer defect",
       "lost_bill": "Lost bill",
-      "before_go_live": "Bought before go-live"
+      "before_go_live": "Bought before go-live",
+      "big_job": "Big job"
     }
   },
   "error": {
@@ -299,7 +301,10 @@
     "return_approval_pending": "This return needs an approval first.",
     "no_return": "There is nothing coming back on this bill.",
     "return_customer_mismatch": "A return keeps the original bill's customer.",
-    "refund_approval_pending": "A refund by transfer needs a manager's approval first."
+    "refund_approval_pending": "A refund by transfer needs a manager's approval first.",
+    "invalid_labour": "Labour Charges are a whole amount above 0.",
+    "labour_approval_pending": "Labour Charges above the shop's limit need a manager's approval first.",
+    "labour_refunded": "Those Labour Charges were refunded already."
   },
   "pay": {
     "pad": "Payment",
@@ -340,6 +345,25 @@
     "done": "Bill {{number}} printed · bring {{cash}} to the cash desk",
     "doneChange": "Bill {{number}} printed · bring {{cash}} to the cash desk, change {{change}}",
     "doneNoCash": "Bill {{number}} printed · paid by {{methods}}"
+  },
+  "labour": {
+    "title": "Labour Charges",
+    "limitNote": "Paid to the fitter at the cash desk. Above {{limit}}, a manager approves.",
+    "noLimitNote": "Paid to the fitter at the cash desk.",
+    "fitter": "Fitter",
+    "choose": "Choose the fitter",
+    "charge": "Charge",
+    "limit": "Shop's limit",
+    "add": "Add to bill",
+    "noFitters": "No fitters on this counter yet. Add them in the back office (Fitters), then wait for the sync.",
+    "chooseFitter": "Choose the fitter.",
+    "invalidCharge": "Type the charge in whole rupees, above 0.",
+    "approval": "Labour Charges above {{limit}} need a manager's approval.",
+    "approveFirst": "Labour Charges on this bill are above the shop's new limit. Remove them and add them again for an approval.",
+    "onlyRemove": "Labour Charges only come off the bill (Del).",
+    "lineName": "LABOUR CHARGES",
+    "line": "Labour Charges · {{fitter}}",
+    "unknownFitter": "Fitter"
   },
   "tender": {
     "no_payment": "Enter how the bill is paid.",

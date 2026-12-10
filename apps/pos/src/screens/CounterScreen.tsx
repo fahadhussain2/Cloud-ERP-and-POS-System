@@ -2,6 +2,11 @@ import { uuidv7 } from '@erp/contracts';
 import {
   add,
   addReturn,
+  billLineCount,
+  LABOUR_REASONS,
+  labourOf,
+  pendingLabour,
+  removeLabour,
   money as toMoney,
   negate,
   approve,
@@ -32,6 +37,7 @@ import {
   type CreditReason,
   type CreditView,
   type DomainErrorCode,
+  type LabourReason,
   type OverrideReason,
   type Money,
   type PendingApproval,
@@ -74,12 +80,21 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { useTranslation } from 'react-i18next';
 
 import { setBillOpen } from '../bill/bill-open';
-import { addItem, formatQty, parseQuantity, quantityPrefix, setCustomer, tryEdit } from '../bill/bill-state';
+import {
+  addItem,
+  addLabourLine,
+  formatQty,
+  parseQuantity,
+  quantityPrefix,
+  setCustomer,
+  tryEdit,
+} from '../bill/bill-state';
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
 import type { CheckoutSettings, DocumentSummary, PaymentMethodRow } from '../db/checkout';
 import type { CounterCustomer } from '../db/customers';
+import type { CounterFitter } from '../db/labour';
 import type { HeldBill } from '../db/held';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
@@ -89,9 +104,11 @@ import {
   approversAmong,
   checkApprover,
   checkCreditApprover,
+  checkLabourApprover,
   checkReturnApprover,
   checkVoidApprover,
   creditApprovers,
+  labourApprovers,
   priceApprovers,
   returnApprovers,
   voidApprovers,
@@ -103,6 +120,7 @@ import { BillPanel } from './BillPanel';
 import { CustomerDialog, customerStrip, type CustomerChoice } from './CustomerDialog';
 import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog, SplitDialog } from './PaymentDialogs';
 import { HoldDialog, RecallDialog } from './HoldDialogs';
+import { LabourDialog } from './LabourDialog';
 import { PaymentPad, type PadMode } from './PaymentPad';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
@@ -158,7 +176,9 @@ type DialogState =
   | { kind: 'returnApproval'; choice: ReturnChoice; needs: ReturnApprovalKind[] }
   | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' }
   | { kind: 'refundApproval'; tender: Tender }
-  | { kind: 'even' };
+  | { kind: 'even' }
+  | { kind: 'labour'; fitters: CounterFitter[]; limit: Money }
+  | { kind: 'labourApproval'; fitter: CounterFitter; amount: Money; limit: Money };
 
 export type CounterScreenCounter = BillCounter &
   Pick<
@@ -194,6 +214,7 @@ export type CounterScreenCounter = BillCounter &
     | 'returnableBill'
     | 'noReceiptPrice'
     | 'returnPolicy'
+    | 'fitters'
   >;
 
 const sameTarget = (a: ApprovalTarget, b: ApprovalTarget) =>
@@ -261,6 +282,9 @@ export function CounterScreen({
   const [customers, setCustomers] = useState<CounterCustomer[]>([]);
 
   const lines = openBill?.bill.lines ?? [];
+  /** Labour Charges (W2-39): rows after the items; the selection runs over both. */
+  const labour = openBill ? labourOf(openBill.bill) : [];
+  const rowCount = lines.length + labour.length;
   const tierId = openBill?.bill.tierId;
   const amounts = openBill ? billAmounts(openBill.bill) : null;
   const pending = openBill && maxDiscountBp !== null ? pendingApprovals(openBill.bill, maxDiscountBp) : [];
@@ -334,7 +358,7 @@ export function CounterScreen({
       : null;
 
   // An app update waits while this bill has lines (POS spec §8), returned ones too.
-  const hasLines = lines.length > 0 || returns !== null;
+  const hasLines = rowCount > 0 || returns !== null;
   useEffect(() => setBillOpen(hasLines), [hasLines]);
   useEffect(() => () => setBillOpen(false), []);
 
@@ -406,7 +430,8 @@ export function CounterScreen({
     return next !== null;
   };
   const toLines = () => {
-    const n = get()?.bill.lines.length ?? 0;
+    const ob = get();
+    const n = ob ? billLineCount(ob.bill) : 0;
     if (n === 0) return;
     setLineSel((s) => Math.min(s, n - 1));
     setZone('bill');
@@ -475,8 +500,22 @@ export function CounterScreen({
 
   const lineAction = (key: string) => {
     const ob = get();
-    const line = ob?.bill.lines[lineSel];
-    if (!ob || !line) return;
+    if (!ob) return;
+    const rowsLeft = () => {
+      const left = billLineCount(get()!.bill);
+      if (left === 0) return focusSearch();
+      setLineSel(Math.min(lineSel, left - 1));
+    };
+    const charge = labourOf(ob.bill)[lineSel - ob.bill.lines.length];
+    if (charge !== undefined) {
+      // Labour Charges: the amount once, nothing to change but take it off (or the bill discount, which skips it).
+      if (key === 'd') return setDialog({ kind: 'discount' });
+      if (key !== 'Delete') return setMessage(t('labour.onlyRemove'));
+      editLine((b) => removeLabour(b, charge.id));
+      return rowsLeft();
+    }
+    const line = ob.bill.lines[lineSel];
+    if (!line) return;
     const step = 1000 as Qty;
     switch (key) {
       case '+':
@@ -492,10 +531,7 @@ export function CounterScreen({
         return setDialog({ kind: 'discount' });
       case 'Delete': {
         editLine((b) => removeLine(b, line.id));
-        const left = get()?.bill.lines.length ?? 0;
-        if (left === 0) return focusSearch();
-        setLineSel(Math.min(lineSel, left - 1));
-        return;
+        return rowsLeft();
       }
     }
   };
@@ -503,7 +539,7 @@ export function CounterScreen({
   const onBillKey = (e: KeyboardEvent<HTMLElement>) => {
     if (dialog !== null || e.ctrlKey || e.metaKey || e.altKey || e.target !== panel.current) return;
     const k = e.key;
-    const next = moveSelection(lineSel, k, lines.length);
+    const next = moveSelection(lineSel, k, rowCount);
     if (next !== null) {
       e.preventDefault();
       setLineSel(next);
@@ -530,13 +566,15 @@ export function CounterScreen({
   /** Opens a payment popup (POS spec §12): never for an empty bill, nor while a price waits for an approval. */
   const openPay = async (kind: 'cash' | 'split' | PaymentMethodRow) => {
     const ob = get();
-    const empty = ob?.bill.lines.length === 0 && (ob.bill.returns ?? null) === null;
+    const empty = ob !== null && billLineCount(ob.bill) === 0 && (ob.bill.returns ?? null) === null;
     if (!ob || empty || maxDiscountBp === null) return;
     if (pendingApprovals(ob.bill, maxDiscountBp).length > 0) return setMessage(t('pay.approveFirst'));
     // Fresh each time: the first pull may have brought the methods since the screen opened.
     const s = await counter.checkout();
     setSettings(s);
     if (!s || s.methods.length === 0) return setMessage(t('pay.notReady'));
+    // A limit lowered since a charge went on: it waits for an approval (W2-39); take it off and add it again.
+    if (pendingLabour(ob.bill, s.labourLimit).length > 0) return setMessage(t('labour.approveFirst'));
     setMessage(null);
     setDialog(
       kind === 'cash'
@@ -767,20 +805,50 @@ export function CounterScreen({
   const openOnAccount = async () => {
     const ob = get();
     const id = ob?.customer?.id;
-    if (!ob || !id || ob.bill.lines.length === 0 || maxDiscountBp === null || onAccountBlocked !== null)
+    if (!ob || !id || billLineCount(ob.bill) === 0 || maxDiscountBp === null || onAccountBlocked !== null)
       return;
     if (pendingApprovals(ob.bill, maxDiscountBp).length > 0) return setMessage(t('pay.approveFirst'));
     const s = await counter.checkout();
     setSettings(s);
     if (!s) return setMessage(t('pay.notReady'));
+    if (pendingLabour(ob.bill, s.labourLimit).length > 0) return setMessage(t('labour.approveFirst'));
     setDialog({ kind: 'onAccount', figures: await counter.creditFigures(id, offline) });
   };
-  const openClear = () => (get()?.bill.lines.length ?? 0) > 0 && setDialog({ kind: 'clear' });
+  const lineCount = () => {
+    const ob = get();
+    return ob ? billLineCount(ob.bill) : 0;
+  };
+  const openClear = () => lineCount() > 0 && setDialog({ kind: 'clear' });
+  /** `Alt+B` Labour Charges (W2-39, D-149): the active fitters, under the shop's limit as this counter knows it. */
+  const openLabour = async () => {
+    if (!get()) return;
+    const s = settings ?? (await counter.checkout());
+    if (!s) return setMessage(t('pay.notReady'));
+    const fitters = (await counter.fitters()).filter((f) => f.active);
+    setMessage(null);
+    setDialog({ kind: 'labour', fitters, limit: s.labourLimit });
+  };
+  /** Puts the charge on the bill; `by` is the approval above the limit. */
+  const putLabour = (
+    fitter: CounterFitter,
+    amount: Money,
+    limit: Money,
+    by: Parameters<typeof addLabourLine>[5],
+  ) => {
+    const err = change((ob) => addLabourLine(ob, fitter, amount, uuidv7(), limit, by));
+    if (err) return err;
+    setMessage(null);
+    setNotice(null);
+    setDialog(null);
+    setLineSel(billLineCount(get()!.bill) - 1);
+    focusSearch();
+    return null;
+  };
 
   /** Hold (`F8`, POS spec §17): only a bill with lines, by someone who may hold. */
   const openHold = () => {
     if (!can(sellerGrants, 'pos.sale.hold', branchId)) return setMessage(t('hold.notPermitted'));
-    if ((get()?.bill.lines.length ?? 0) === 0) return setMessage(t('hold.empty'));
+    if (lineCount() === 0) return setMessage(t('hold.empty'));
     setDialog({ kind: 'hold' });
   };
   /** A held bill's pick list (W2-28, D-140): the racks read now, from this counter's items; paper only, so a print that
@@ -1011,7 +1079,7 @@ export function CounterScreen({
   /** Reissue (POS spec §18): the voided bill's customer, tier, lines and prices as the open bill, linked to it. */
   const reissue = async (sale: SaleDocument) => {
     setDialog(null);
-    if ((get()?.bill.lines.length ?? 0) > 0) {
+    if (lineCount() > 0) {
       setMessage(t('void.holdFirst', { number: sale.number }));
       return focusSearch();
     }
@@ -1023,7 +1091,18 @@ export function CounterScreen({
         Object.entries(found).flatMap(([id, item]) => (item ? [[id, item.allowsFraction]] : [])),
       ),
       lineIds: sale.lines.map(() => uuidv7()),
+      labourIds: (sale.labour ?? []).map(() => uuidv7()),
     });
+    // The fitters the Labour Charges name, as this counter has them now (W2-39).
+    const charged = new Set((sale.labour ?? []).map((l) => l.fitterId));
+    const fitters =
+      charged.size === 0
+        ? {}
+        : Object.fromEntries(
+            (await counter.fitters())
+              .filter((f) => charged.has(f.id))
+              .map((f) => [f.id, { code: f.code, name: f.name }]),
+          );
     const c = sale.customerId === null ? undefined : customers.find((x) => x.id === sale.customerId);
     const ob = {
       version: 1 as const,
@@ -1048,6 +1127,7 @@ export function CounterScreen({
           : { id: sale.customerId, code: c?.code ?? '', name: c?.name ?? sale.customerId },
       walkinPhone: sale.walkinPhone,
       reissueOf: { id: sale.id, number: sale.number },
+      ...(charged.size > 0 ? { fitters } : {}),
     };
     await counter.saveOpenBill(user.id, ob);
     load(ob);
@@ -1058,7 +1138,7 @@ export function CounterScreen({
   const openReturn = async (billId?: string) => {
     const ob = get();
     if (!ob) return;
-    if (ob.bill.lines.length > 0 || (ob.bill.returns ?? null) !== null) {
+    if (billLineCount(ob.bill) > 0 || (ob.bill.returns ?? null) !== null) {
       setMessage(t('return.holdFirst'));
       return focusSearch();
     }
@@ -1151,6 +1231,50 @@ export function CounterScreen({
     return { result: r.result, failures: r.approverState.failures };
   };
 
+  /** A manager's PIN for Labour Charges above the shop's limit (W2-39, answer 5); approved, the charge goes on. */
+  const labourAttempt = async (
+    fitter: CounterFitter,
+    amount: Money,
+    limit: Money,
+    ...[approver, pin, reason, note]: Parameters<ApprovalAttempt<LabourReason>>
+  ): ReturnType<ApprovalAttempt<LabourReason>> => {
+    const [before, grants] = await Promise.all([
+      counter.getPinState(approver.id),
+      counter.grants(approver.id),
+    ]);
+    const r = await checkLabourApprover({
+      approver,
+      approverState: before,
+      approverGrants: grants,
+      branchId,
+      pin,
+      verify: (v, x) => counter.verifyPin(v, x),
+    });
+    await counter.setPinState(approver.id, r.approverState);
+    if (!before.locked && r.approverState.locked)
+      await counter.recordPinEvent({
+        kind: 'locked',
+        userId: approver.id,
+        byUserId: null,
+        at: new Date().toISOString(),
+      });
+    await counter.log(`approval.labour.${r.result}`, {
+      sellerId: user.id,
+      approverId: approver.id,
+      amount,
+    });
+    if (r.result === 'approved') {
+      const err = putLabour(fitter, amount, limit, {
+        approvedBy: approver.id,
+        reason,
+        note,
+        at: new Date().toISOString(),
+      });
+      if (err) show(err);
+    }
+    return { result: r.result, failures: r.approverState.failures };
+  };
+
   const ignore = () => {};
   // F1, F3, F5 never reach the browser on the counter (no help page, find bar or reload mid-bill).
   useShortcuts(
@@ -1166,6 +1290,7 @@ export function CounterScreen({
       F8: openHold,
       'Shift+F8': openRecall,
       'Alt+V': openVoid,
+      'Alt+B': () => void openLabour(),
       F1: ignore,
       F3: () => {
         returnCleared.current = null;
@@ -1329,6 +1454,7 @@ export function CounterScreen({
     },
     { keys: 'F4', label: t('keys.customer'), run: () => void openCustomer() },
     { keys: 'F7', label: t('keys.tier'), run: openTier },
+    { keys: 'Alt+B', label: t('keys.labour'), run: () => void openLabour() },
     { keys: 'F8', label: t('keys.hold'), run: openHold },
     {
       keys: 'Shift+F8',
@@ -1346,7 +1472,7 @@ export function CounterScreen({
           {
             keys: '↑ ↓',
             label: t('keys.line'),
-            run: () => setLineSel((s) => Math.min(s + 1, lines.length - 1)),
+            run: () => setLineSel((s) => Math.min(s + 1, rowCount - 1)),
           },
           { keys: '+ −', label: t('keys.qty'), run: () => lineAction('+') },
           { keys: 'Q', label: t('keys.setQty'), run: () => lineAction('q') },
@@ -1481,6 +1607,7 @@ export function CounterScreen({
           amounts={amounts}
           total={total}
           pending={pending}
+          pendingLabour={openBill && settings ? pendingLabour(openBill.bill, settings.labourLimit) : []}
           tierName={tiers.find((x) => x.id === tierId)?.name ?? ''}
           customerText={
             customerRow
@@ -1500,7 +1627,7 @@ export function CounterScreen({
           pad={
             <PaymentPad
               methods={settings?.methods ?? []}
-              disabled={lines.length === 0 && returns === null}
+              disabled={rowCount === 0 && returns === null}
               mode={padMode}
               onRefund={openRefund}
               refundAccountBlocked={refundAccountBlocked}
@@ -1664,12 +1791,12 @@ export function CounterScreen({
         />
       )}
       {dialog?.kind === 'hold' && (
-        <HoldDialog lineCount={lines.length} onHold={holdNow} onClose={() => setDialog(null)} />
+        <HoldDialog lineCount={rowCount} onHold={holdNow} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'recall' && (
         <RecallDialog
           list={heldList}
-          billHasLines={lines.length > 0}
+          billHasLines={rowCount > 0}
           money={money}
           timeZone={tenantZone()}
           onRecall={recallHeld}
@@ -1779,6 +1906,36 @@ export function CounterScreen({
           money={money}
           timeZone={tenantZone()}
           onReprint={reprintBill}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'labour' && (
+        <LabourDialog
+          fitters={dialog.fitters}
+          money={money}
+          limit={dialog.limit}
+          onClose={() => setDialog(null)}
+          onAdd={(fitter, amount, needsApproval) => {
+            if (needsApproval) {
+              setDialog({ kind: 'labourApproval', fitter, amount, limit: dialog.limit });
+              return null;
+            }
+            const err = putLabour(fitter, amount, dialog.limit, null);
+            return err === null ? null : errorKey(err);
+          }}
+        />
+      )}
+      {dialog?.kind === 'labourApproval' && (
+        <ApprovalDialog<LabourReason>
+          description={t('labour.approval', { limit: m(dialog.limit) })}
+          facts={[
+            [t('labour.fitter'), `${dialog.fitter.name} · ${dialog.fitter.code}`],
+            [t('labour.charge'), m(dialog.amount)],
+            [t('labour.limit'), m(dialog.limit)],
+          ]}
+          approvers={among(labourApprovers(branchId))}
+          reasons={LABOUR_REASONS}
+          onApprove={(...a) => labourAttempt(dialog.fitter, dialog.amount, dialog.limit, ...a)}
           onClose={() => setDialog(null)}
         />
       )}

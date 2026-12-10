@@ -1,4 +1,4 @@
-import { billAmounts, MAX_HOLD_LABEL_LENGTH } from '@erp/domain';
+import { add, billAmounts, billLineCount, labourTotal, MAX_HOLD_LABEL_LENGTH } from '@erp/domain';
 import { formatMoney, Kbd, moveSelection, OptionList, TextField, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -258,10 +258,11 @@ export function RecallDialog({
                   )}
                 </span>
                 <span className="text-sm text-muted-foreground">
-                  {t('recall.items', { count: b.bill.bill.lines.length })}
+                  {t('recall.items', { count: billLineCount(b.bill.bill) })}
                 </span>
                 <span className="text-end font-semibold tabular-nums">
-                  {formatMoney(billAmounts(b.bill.bill).total, money)}
+                  {/* With its Labour Charges (W2-39). */}
+                  {formatMoney(add(billAmounts(b.bill.bill).total, labourTotal(b.bill.bill)), money)}
                 </span>
               </div>
             )}

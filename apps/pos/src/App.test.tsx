@@ -21,6 +21,7 @@ import en from './locales/en.json';
 import {
   qty as toQty,
   buildReturnDocument,
+  billLineCount,
   buildSaleDocument,
   DomainError,
   ROLE_TEMPLATES,
@@ -730,7 +731,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       // Held bills as the worker keeps them (db/held.ts): each person's own, newest first.
       holdBill: ({ userId, label, pickList }) => {
         const bill = bills.get(userId);
-        if (!bill || bill.bill.lines.length === 0)
+        if (!bill || billLineCount(bill.bill) === 0)
           return Promise.reject(new DomainError('empty_bill', 'nothing to hold'));
         if (held.length >= 20) return Promise.reject(new DomainError('too_many', 'too many'));
         const at = new Date().toISOString();
@@ -1669,6 +1670,160 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.keyDown(window, { key: 'F9' });
       await act(() => Promise.resolve());
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    describe('Labour Charges (Alt+B, W2-39 part B, D-149)', () => {
+      const FITTERS = [
+        { id: 'f1', code: 'F01', name: 'Akram', active: true },
+        { id: 'f2', code: 'F02', name: 'Sajid', active: false },
+        { id: 'f3', code: 'F03', name: 'Rafiq', active: true },
+      ];
+      const labourCounter = () => payCounter({ fitters: () => Promise.resolve(FITTERS) });
+      const labourRows = () => screen.queryAllByTestId('labour-line').map((r) => plain(r.textContent));
+      /** Alt+B, a fitter and a charge, then Add to bill. */
+      const charge = async (fitter: string, amount: string) => {
+        fireEvent.keyDown(window, { key: 'b', altKey: true });
+        const d = within(await screen.findByRole('dialog'));
+        fireEvent.change(d.getByLabelText(en.labour.fitter), { target: { value: fitter } });
+        fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: amount } });
+        fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+      };
+      const payCash = async (f: ReturnType<typeof payCounter>, n: number) => {
+        fireEvent.keyDown(window, { key: 'F9' });
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(n));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      };
+
+      it('offers the active fitters, refuses a charge of 0, and puts the line on the bill inside its total', async () => {
+        const f = labourCounter();
+        await sold(f.counter);
+        expect(
+          screen.getByRole('button', { name: new RegExp(`^Alt\\+B\\s*${en.keys.labour}`) }),
+        ).toBeDefined();
+        fireEvent.keyDown(window, { key: 'b', altKey: true });
+        const d = within(await screen.findByRole('dialog'));
+        const fitter = d.getByLabelText<HTMLSelectElement>(en.labour.fitter);
+        expect([...fitter.options].map((o) => o.textContent)).toEqual([
+          en.labour.choose,
+          'Akram · F01',
+          'Rafiq · F03',
+        ]);
+        fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+        expect(await d.findByText(en.labour.chooseFitter)).toBeDefined();
+        fireEvent.change(fitter, { target: { value: 'f1' } });
+        fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: '0' } });
+        fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+        expect(await d.findByText(en.labour.invalidCharge)).toBeDefined();
+        fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: '1,500' } });
+        fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        // Under the limit: no PIN. The line reads LABOUR CHARGES with the fitter as a tag; the total includes it.
+        expect(labourRows()).toEqual([`2${en.labour.lineName}AkramRs 1,500`]);
+        expect(lines()).toHaveLength(2);
+        expect(total()).toBe('Rs 6,000');
+        await payCash(f, 1);
+        const doc = f.docs[0]!;
+        expect('labour' in doc && doc.labour).toEqual([{ lineNo: 2, fitterId: 'f1', amount: 150000 }]);
+        expect(doc.amounts).toMatchObject({ subtotal: 450000, labourTotal: 150000, total: 600000 });
+      });
+
+      it('above the limit asks who may approve (the manager, not the salesman), and the line says who and why', async () => {
+        const f = labourCounter();
+        await sold(f.counter);
+        await charge('f3', '12000');
+        expect(await screen.findByText(i18n.t('labour.approval', { limit: 'Rs 10,000' }))).toBeDefined();
+        const dialog = within(screen.getByRole('dialog'));
+        expect(await dialog.findByRole('button', { name: /Tariq Manager/ })).toBeDefined();
+        expect(dialog.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+        expect(labourRows()).toEqual([]);
+        fireEvent.change(dialog.getByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+        fireEvent.click(screen.getByLabelText(en.override.reason.big_job));
+        fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
+        fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(labourRows()[0]).toContain('Approved by Tariq Manager · Big job');
+        expect(f.bills.get('u1')!.bill.labour).toEqual([
+          {
+            id: expect.any(String) as string,
+            fitterId: 'f3',
+            amount: 1200000,
+            approval: expect.objectContaining({
+              requestedBy: 'u1',
+              approvedBy: 'm1',
+              reason: 'big_job',
+              values: { limit: 1000000, amount: 1200000 },
+            }) as object,
+          },
+        ]);
+        await payCash(f, 1);
+        expect(f.docs[0]!.overrides).toEqual([
+          expect.objectContaining({ kind: 'labour_over_limit', lineNo: 2, approvedBy: 'm1' }),
+        ]);
+      });
+
+      it('Del takes a charge off; a bill of Labour Charges only is paid; + on a charge only says how it comes off', async () => {
+        const f = labourCounter();
+        const box = await sold(f.counter);
+        await charge('f1', '800');
+        await waitFor(() => expect(labourRows()).toHaveLength(1));
+        fireEvent.keyDown(box, { key: 'Tab' });
+        await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+        // The charge just added is selected.
+        expect(lines()[1]!.getAttribute('aria-selected')).toBe('true');
+        key('+');
+        expect(await screen.findByText(en.labour.onlyRemove)).toBeDefined();
+        key('ArrowUp');
+        key('Delete');
+        await waitFor(() => expect(lines()).toHaveLength(1));
+        expect(total()).toBe('Rs 800');
+        await payCash(f, 1);
+        const doc = f.docs[0]!;
+        expect(doc.lines).toEqual([]);
+        expect('labour' in doc && doc.labour).toEqual([{ lineNo: 1, fitterId: 'f1', amount: 80000 }]);
+      });
+
+      it('Void and reissue keeps the Labour Charges, their fitter and their amount', async () => {
+        const f = labourCounter();
+        const box = await sold(f.counter);
+        await charge('f1', '800');
+        await waitFor(() => expect(labourRows()).toHaveLength(1));
+        await payCash(f, 1);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'v', altKey: true });
+        const list = within(await screen.findByRole('dialog'));
+        await list.findByRole('option', { name: /C01-S000001/ });
+        enter(list.getByLabelText(en.void.search));
+        fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+        fireEvent.click(screen.getByLabelText(en.override.reason.wrong_price));
+        fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
+        fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.void.reissueAction}`) }));
+        await waitFor(() => expect(total()).toBe('Rs 5,300'));
+        expect(labourRows()).toEqual([`2${en.labour.lineName}AkramRs 800`]);
+        await payCash(f, 2);
+        const doc = f.docs[1]!;
+        expect('labour' in doc && doc.labour).toEqual([{ lineNo: 2, fitterId: 'f1', amount: 80000 }]);
+      });
+
+      it('F8 holds a bill of Labour Charges only, and Shift+F8 brings it back with its fitter', async () => {
+        const f = labourCounter();
+        show(f.counter);
+        await unlockAs(/Asif Khan/, '4831');
+        await charge('f1', '800');
+        await waitFor(() => expect(labourRows()).toHaveLength(1));
+        key('F8');
+        fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Fitting' } });
+        fireEvent.click(action(en.hold.action));
+        expect(await screen.findByText(en.bill.empty)).toBeDefined();
+        expect(f.held.map((h) => h.label)).toEqual(['Fitting']);
+        key('F8', { shiftKey: true });
+        await waitFor(() =>
+          expect(plain(screen.queryByRole('dialog')?.textContent)).toContain('1 lineRs 800'),
+        );
+        key('Enter');
+        await waitFor(() => expect(labourRows()).toEqual([`1${en.labour.lineName}AkramRs 800`]));
+      });
     });
 
     describe('customers and credit (W1-09, POS spec §15)', () => {
