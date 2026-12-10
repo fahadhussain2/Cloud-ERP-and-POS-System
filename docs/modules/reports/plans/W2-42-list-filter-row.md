@@ -82,3 +82,16 @@ On every page drawn with `ReportPage`, 40 in all: the 12 sales reports, 7 accoun
 
 - The decision log: **D-152** (accepted with this plan).
 - The reports README: the frame's layout; the W2-01 and W2-11 plans' results: a pointer to this plan.
+
+## Results
+
+Built as planned, with these details settled while building:
+
+- **The frame** (`apps/backoffice/src/reports/frame/ReportFrame.tsx`): `ReportPage` draws the row (`role="search"`, named *Filters*) with the search first and *Clear filters* last; a small context carries which filters are set, the rows search's text and the figures. `ChoiceFilter`, `DateFilter`, `PeriodFilter` (so `DaysFilter` too) and the new `ToggleFilter` are the row's controls; the back office's `Select` gained a `prefix` (*Paid by:*) for it, and nothing in `packages/ui` or `apps/pos` changed.
+- **A choice is set** only when it has an "all" option and another is chosen; a choice with no "all" (*Group by*, *Show*) is never set. A tick box that only shows the same rows another way (*As a statement*, *With items*, the purchase register's lines) is a toggle that *Clear filters* leaves alone (`clears={false}`).
+- **The figures** go to the first `ListTable` or `StatementTable` drawn. A list's own totals row keeps its cells: a figure whose column already has one there is not drawn twice, and the figures without a column share the first empty cells. The totals row is labelled *Key figures*, so the pages' tests and e2e read it as they read the card. Four pages draw the figures as the bar instead, as their lists are one per account or per kind: the cash book, Statements, Voids and returns, and Day reconciliation; the cash flow has no list, so it gets the bar on its own.
+- **The partner ledger's closing figure** keeps its words (*owes you*) in the first cells, beside the list's own *Closing* cell.
+- **Bills** no longer sends a `salesmanId` that a remembered or shared address still holds. The old `SearchFilter` is gone; its pause-then-search is the frame's.
+
+Checks (2026-12-11, local, Node 24):
+

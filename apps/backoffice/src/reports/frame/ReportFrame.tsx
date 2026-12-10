@@ -725,7 +725,7 @@ export function PeriodFilter({
         <div
           role="dialog"
           aria-label={name}
-          className="absolute start-0 top-full z-30 mt-1 flex max-w-[calc(100vw-2rem)] flex-wrap gap-4 rounded-xl border border-line bg-surface p-3 shadow-panel"
+          className="absolute start-0 top-full z-30 mt-1 flex w-max max-w-[calc(100vw-2rem)] flex-wrap gap-4 rounded-xl border border-line bg-surface p-3 shadow-panel"
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return;
             e.preventDefault();

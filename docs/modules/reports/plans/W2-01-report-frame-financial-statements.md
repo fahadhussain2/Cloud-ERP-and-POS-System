@@ -206,3 +206,5 @@ The owner accepted every recommendation in the questions below (1–7) and the p
 | A frame that suits these reports but not stock or sales | Built with the W2-02 and W2-03 reports in mind (item and party pickers come there, as the account picker here); the table takes any columns and grouping |
 | Print differs between browsers | Tested in Edge (the shop's browser) and Chromium (CI); the CSV is the exact copy |
 | The plan's 4 days run long and squeeze W2-02 to W2-04 | The order above puts the trial balance, profit and loss and balance sheet first; the day book and expenses are last and can follow in W2-04 |
+
+*Later:* the frame's filters, search and key figures were redrawn in [W2-42](W2-42-list-filter-row.md) (D-152): one filter row with the search first, and the figures in the list's totals row.
