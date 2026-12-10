@@ -1591,4 +1591,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Print is unchanged (D-125):** the page on A4, headed with who printed it and when, with no bars.
 - **Alternatives:** keep the cards; print the counter's own bill from the back office (a separate task if wanted).
 - **Why:** the page reads like the paper in the customer's hand, and the office's facts stay apart from what the customer got.
-- **Status:** Proposed. [Plan](modules/reports/plans/W2-40-bill-sheet.md).
+- **Status:** Accepted (owner, 2026-12-10, in chat; plan #311): the bars on screen only, and each line's location left off the sheet. [Plan](modules/reports/plans/W2-40-bill-sheet.md).

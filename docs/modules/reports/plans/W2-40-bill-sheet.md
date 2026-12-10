@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | reports (the Bill details screen and its API, read only) |
-| **Status** | Proposed (2026-12-10), waiting for the owner's acceptance and the two answers below |
+| **Status** | Accepted by the owner (2026-12-10, in chat, #311), both questions as recommended |
 | **Refs** | RPT-01 (the sales register), PLT-12 (Trace a bill), POS-09 (the printed bill); D-125 (Bill details, W2-10), D-139 (Rate and Disc, W2-27), D-146 (the bill code, W2-35), D-149 (Labour Charges, W2-39), W2-23 (the bank on a bank payment); D-096 (additive contract fields), D-127 (the back office's own controls, the POS untouched); CLAUDE.md rules 1, 3, 5, 10; D-150 (proposed here) |
 | **Depends on** | nothing: W2-10 and W2-11 are built |
 | **Size** | about 2 days: the API's additions with their integration tests ½; the screen 1; component tests, e2e and docs ½ |
@@ -55,8 +55,8 @@ Leaving the page:
 
 ## Questions for the owner
 
-1. **The barcode on the sheet.** *Recommended:* drawn on screen as on the bill, and left out when the page is printed. *Alternative:* no bars on screen, only the bill code's text.
-2. **Each line's location** (SHOP, GODOWN), shown today under each item but not on the paper bill. *Recommended:* leave it off the sheet; the stock card and the stock ledger still show where each line left from. *Alternative:* a small grey line under the description, on screen only.
+1. **The barcode on the sheet.** *Answer (owner, 2026-12-10): as recommended.* *Recommended:* drawn on screen as on the bill, and left out when the page is printed. *Alternative:* no bars on screen, only the bill code's text.
+2. **Each line's location** (SHOP, GODOWN), shown today under each item but not on the paper bill. *Answer (owner, 2026-12-10): as recommended.* *Recommended:* leave it off the sheet; the stock card and the stock ledger still show where each line left from. *Alternative:* a small grey line under the description, on screen only.
 
 ## Tests (first, failing)
 
