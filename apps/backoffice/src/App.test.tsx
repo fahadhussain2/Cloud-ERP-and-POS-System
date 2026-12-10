@@ -445,8 +445,16 @@ describe('Counters', () => {
       }),
     );
     window.location.hash = '#/counters';
-    show(api);
-    fireEvent.click(await screen.findByRole('button', { name: en.counters.create }));
+    // The branches answer late, as on a busy CI (staging run 48541750000): Create code shows at once but stays
+    // disabled until they arrive.
+    const slowBranches: typeof api = (method, path, body) =>
+      path === '/api/branches'
+        ? new Promise((resolve) => setTimeout(() => resolve(api(method, path, body)), 200))
+        : api(method, path, body);
+    show(slowBranches);
+    const create = await screen.findByRole<HTMLButtonElement>('button', { name: en.counters.create });
+    await waitFor(() => expect(create.disabled).toBe(false));
+    fireEvent.click(create);
     expect(await screen.findByText('K7Q2-M9XD')).toBeDefined();
     expect(calls.find((c) => c.route === 'POST /api/devices/enrollment-codes')?.body).toEqual({
       branchId: 'b1',
