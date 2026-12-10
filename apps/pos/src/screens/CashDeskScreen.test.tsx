@@ -103,6 +103,11 @@ const LOOKUPS: DeskLookups = {
   ],
   categories: [{ id: 'e7', name: 'General expenses', isActive: true }],
   suppliers: [],
+  // W2-39 part C: what the desk can pay each fitter now.
+  fitters: [
+    { partyId: 'f1', code: 'F01', name: 'Akram', owed: money(350000), payableNow: money(150000) },
+    { partyId: 'f2', code: 'F02', name: 'Rafiq', owed: money(0), payableNow: money(0) },
+  ],
   banks: [],
   currency: 'PKR',
 };
@@ -120,6 +125,7 @@ function fakeDesk(state: Partial<DeskState> = {}) {
     ],
     local: [],
     voidCash: [],
+    fitters: [],
     ...state,
   };
   const counter: CashDeskCounter = {
@@ -175,8 +181,11 @@ function fakeDesk(state: Partial<DeskState> = {}) {
     },
     recordCashMovement: (req) => {
       deskCalls.push(
-        `out ${req.kind} ${req.amount} ${req.overDrawerConfirmed ? 'confirmed' : 'unconfirmed'}`,
+        `out ${req.kind} ${req.amount} ${req.overDrawerConfirmed ? 'confirmed' : 'unconfirmed'}${req.fitterId ? ` to ${req.fitterId}` : ''}`,
       );
+      // The worker's check (W2-39): never more than the fitter can be paid now.
+      if (req.kind === 'fitter_payment' && req.amount > 150000)
+        return Promise.reject(new DomainError('over_payable', 'over'));
       if (!req.overDrawerConfirmed && req.amount > 500000)
         return Promise.reject(new DomainError('over_drawer', 'over'));
       return Promise.resolve({
@@ -700,5 +709,88 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     await screen.findByText(/closed, variance/);
     expect(f.sessions).toEqual(['close {"100000":4} unknown - 400000']);
     expect(f.printed()).toEqual(['close D01-Z000003']);
+  });
+});
+
+describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
+  const FITTERS = [
+    {
+      partyId: 'f1',
+      code: 'F01',
+      name: 'Akram',
+      owed: money(350000),
+      waiting: money(200000),
+      payableNow: money(150000),
+      jobs: 2,
+      paidToday: money(0),
+      lastPaidAt: null,
+    },
+    {
+      partyId: 'f2',
+      code: 'F02',
+      name: 'Rafiq',
+      owed: money(0),
+      waiting: money(0),
+      payableNow: money(0),
+      jobs: 1,
+      paidToday: money(80000),
+      lastPaidAt: '2026-11-02T10:30:00.000Z',
+    },
+  ];
+
+  it('lists each fitter with his jobs, what can be paid now and what is waiting; Pay fills the cash-out', async () => {
+    const f = fakeDesk({ fitters: FITTERS });
+    show(f.counter);
+    const panel = await screen.findByRole('region', { name: 'Fitters to pay' });
+    const akram = within(panel).getByText('Akram').closest('li')!;
+    expect(akram.textContent).toMatch(/F01/);
+    expect(akram.textContent).toMatch(/2 jobs/);
+    expect(akram.textContent).toMatch(/Can be paid Rs\s?1,500/);
+    expect(akram.textContent).toMatch(/Rs\s?2,000 waiting/);
+    const rafiq = within(panel).getByText('Rafiq').closest('li')!;
+    expect(rafiq.textContent).toMatch(/Paid Rs\s?800 at 3:30/);
+    expect((within(rafiq).getByRole('button', { name: 'Pay Rafiq' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Pay Akram' }));
+    expect(((await screen.findByRole('radio', { name: 'Fitter payment' })) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect((screen.getByRole('combobox', { name: 'Fitter' }) as HTMLSelectElement).value).toBe('f1');
+    expect((screen.getByRole('textbox', { name: 'Amount (whole rupees)' }) as HTMLInputElement).value).toBe(
+      '1500',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
+    await screen.findByText(/Paid out .*1,500.* · D01-M000001/);
+    expect(f.desk()).toEqual(['out fitter_payment 150000 unconfirmed to f1']);
+    expect(f.printed()).toEqual(['cash_out D01-M000001']);
+  });
+
+  it('hides the panel when no fitter is owed or worked today', async () => {
+    show(fakeDesk().counter);
+    await screen.findByText('C03-S000412');
+    expect(screen.queryByRole('region', { name: 'Fitters to pay' })).toBeNull();
+  });
+
+  it('refuses more than the fitter can be paid now, saying what can be (answer 1)', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'm', altKey: true });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Fitter payment' }, { timeout: 5000 }));
+    const fitter = screen.getByRole('combobox', { name: 'Fitter' });
+    expect(
+      within(fitter).getByRole('option', {
+        name: /Akram \(F01\) · can be paid Rs\s?1,500 · owed Rs\s?3,500/,
+      }),
+    ).toBeTruthy();
+    fireEvent.change(fitter, { target: { value: 'f1' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount (whole rupees)' }), {
+      target: { value: '2000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
+    expect(await screen.findByText(/Akram can be paid only Rs\s?1,500 now/)).toBeTruthy();
+    expect(f.printed()).toEqual([]);
   });
 });

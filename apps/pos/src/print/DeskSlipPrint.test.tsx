@@ -105,6 +105,24 @@ describe('the desk slips', () => {
     expect(screen.getByText('Received by (signature)')).toBeTruthy();
   });
 
+  it('a fitter payment names the fitter, who signs for his Labour Charges (W2-39 part C)', () => {
+    show({
+      kind: 'cash_out',
+      doc: {
+        ...common,
+        version: 2,
+        number: 'D01-M000005',
+        kind: 'fitter_payment',
+        targetName: 'Akram',
+        amount: money(150000),
+        note: null,
+      } as CashMovementDocument,
+    });
+    expect(screen.getByText('Fitter payment')).toBeTruthy();
+    expect(screen.getByText('Akram')).toBeTruthy();
+    expect(screen.getByText('Received by (signature)')).toBeTruthy();
+  });
+
   it('a close slip shows the count by note, the variance, what stayed and who is to acknowledge', () => {
     show({
       kind: 'close',
