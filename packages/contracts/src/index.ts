@@ -285,6 +285,7 @@ export {
   UpdateSupplierRequest,
   type BillNoLookup,
   type DocumentRow,
+  type PurchaseDocumentFacts,
   type PurchasingLookups,
   type ReceiptLineView,
   type ReceiptView,

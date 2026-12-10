@@ -269,7 +269,7 @@ describe('a posted goods receipt as a document', () => {
       check: { ...RECEIPT.check, difference: 100 },
     };
     const sheet = await receipt(off);
-    expect(sheet.textContent).toMatch(/Differs from the supplier's bill by Rs\s?1\b/);
+    expect(sheet.textContent).toMatch(/Differs from the supplier's bill by Rs\s?1(?![\d,.])/);
   });
 
   it("shows the supplier's account, the stock in and its retail check, and the history beside it", async () => {

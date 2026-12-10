@@ -388,8 +388,8 @@ describe('a person', () => {
     );
     window.location.hash = '#/staff/u1';
     show(api);
-    type(en.staff.shortCodeField, 'AK');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Cashier' }));
+    type(en.staff.shortCodeField, 'AK');
     const bar = screen.getByRole('region', { name: en.staff.form.bar });
     expect(bar.textContent).toContain(
       i18n.t('staff.form.changes', { count: 2, names: 'Short code, Cashier role' }),
@@ -439,7 +439,7 @@ describe('a person', () => {
     const bar = screen.getByRole('region', { name: en.staff.form.bar });
     expect(bar.textContent).toContain(i18n.t('staff.form.changes', { count: 1, names: 'Full name' }));
     fireEvent.click(within(bar).getByRole('button', { name: en.staff.form.cancel }));
-    expect((screen.getByLabelText(en.staff.fullName) as HTMLInputElement).value).toBe('Asif Khan');
+    expect(screen.getByLabelText<HTMLInputElement>(en.staff.fullName).value).toBe('Asif Khan');
     expect(screen.queryByRole('region', { name: en.staff.form.bar })).toBeNull();
   });
 
@@ -448,7 +448,7 @@ describe('a person', () => {
     show(fakeApi(signedIn()).api);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Cashier' }));
     type(en.staff.shortCodeField, 'AK');
-    const cashier = screen.getByRole('checkbox', { name: 'Cashier' }).closest('label')!.parentElement!;
+    const cashier = screen.getByRole('checkbox', { name: 'Cashier' }).parentElement!;
     expect(cashier.textContent).toContain(en.staff.form.new);
     expect(
       screen.getByLabelText(en.staff.shortCodeField).closest('div')!.parentElement!.textContent,

@@ -194,12 +194,8 @@
     "lastLogin": "Last sign-in",
     "never": "Never",
     "details": "Details",
-    "saveDetails": "Save details",
-    "saveRoles": "Save roles",
     "create": "Save new person",
     "created": "{{name}} is added.",
-    "detailsSaved": "Details saved.",
-    "rolesSaved": "Roles saved. Counters pick them up at their next sync.",
     "password": {
       "title": "Back-office password",
       "none": "{{name}} has no back-office password and can only unlock counters.",
@@ -241,6 +237,33 @@
     "problems": {
       "fullName": "Type the person's full name.",
       "username": "Type a username."
+    },
+    "form": {
+      "bar": "Unsaved changes",
+      "changes_one": "{{count}} unsaved change · {{names}}",
+      "changes_other": "{{count}} unsaved changes · {{names}}",
+      "roleChange": "{{name}} role",
+      "emailName": "Email",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "{{name}} saved. Counters pick up the new roles at their next sync.",
+      "changed": "Changed",
+      "new": "New",
+      "removed": "Taken away",
+      "usernameFixed": "Can't be changed",
+      "instant": "These act at once and ask first. They aren't part of Save.",
+      "discardTitle": "Leave without saving?",
+      "discardText": "The changes to this person aren't saved yet.",
+      "discard": "Leave without saving",
+      "keep": "Keep editing"
+    },
+    "roleAbout": {
+      "owner": "Everything, in every branch.",
+      "manager": "Runs the shop: approvals at the counter, staff PINs, stock and purchasing.",
+      "cashier": "Sells, and takes the cash at the desk.",
+      "salesman": "Sells at the counter, with discounts down to the floor price.",
+      "purchaser": "Suppliers, goods receipts and purchase returns.",
+      "accountant": "The books, payments and reports."
     }
   },
   "counters": {
@@ -2023,6 +2046,107 @@
         "date_locked": "The books are locked up to this return's date, so it can't be amended or cancelled.",
         "reason_required": "Say why.",
         "use_cancel": "Every line is taken away: cancel the return instead."
+      }
+    },
+    "doc": {
+      "receiptLabel": "Goods receipt {{number}}",
+      "returnLabel": "Purchase return {{number}}",
+      "receiptTitle": "GOODS RECEIPT",
+      "returnTitle": "PURCHASE RETURN",
+      "cancellationOf": "CANCELLATION OF {{number}}",
+      "fromSupplier": "From supplier",
+      "toSupplier": "To supplier",
+      "received": "Received",
+      "returned": "Returned",
+      "field": {
+        "supplier": "Supplier",
+        "code": "Code",
+        "billNo": "Supplier's bill no.",
+        "billDate": "Bill date",
+        "receiptNo": "Receipt no.",
+        "receivedOn": "Received on",
+        "into": "Into",
+        "payment": "Payment",
+        "due": "Due",
+        "returnNo": "Return no.",
+        "returnedOn": "Returned on",
+        "from": "From",
+        "fromReceipt": "From receipt",
+        "reason": "Reason",
+        "note": "Note"
+      },
+      "notPaid": "Not paid yet (on the supplier's account)",
+      "paidFrom": "Paid from {{bank}}",
+      "receiptLines": "Goods received",
+      "returnLines": "Goods sent back",
+      "col": {
+        "no": "#",
+        "code": "Code",
+        "item": "Item",
+        "qty": "Qty",
+        "unit": "Unit",
+        "unitCost": "Unit cost",
+        "disc": "Disc",
+        "netCost": "Net cost",
+        "value": "Value",
+        "costBack": "Unit cost back"
+      },
+      "matches": "Matches the supplier's bill",
+      "differs": "Differs from the supplier's bill by {{amount}}",
+      "notes": "Notes: {{notes}}",
+      "receivedBy": "Received by",
+      "checkedBy": "Checked by",
+      "sentBy": "Sent by",
+      "receivedBySupplier": "Received by (supplier)",
+      "takenOff": "Taken off what the shop owes {{supplier}}.",
+      "totals": {
+        "label": "Totals",
+        "lines": "Lines",
+        "lineDiscounts": "Line discounts",
+        "billDiscount": "Bill discount",
+        "total": "Total",
+        "printed": "As printed on the bill",
+        "difference": "Difference",
+        "owesBack": "Supplier owes back"
+      },
+      "stamp": {
+        "replaced": "REPLACED",
+        "cancelled": "CANCELLED"
+      },
+      "print": "Print",
+      "postedBy": "posted by {{name}}, {{at}}",
+      "account": {
+        "title": "Supplier's account",
+        "before": "Owed before",
+        "receipt": "This receipt",
+        "return": "This return",
+        "after": "Owed after",
+        "notCurrent": "Not current",
+        "notCurrentHint": "As this version was posted; a later one changed it."
+      },
+      "stock": {
+        "in": "Stock in",
+        "out": "Stock out",
+        "location": "Location",
+        "moved": "Moved",
+        "count_one": "{{count}} item · {{pieces}} pieces",
+        "count_other": "{{count}} items · {{pieces}} pieces"
+      },
+      "retail": {
+        "allAbove": "Every retail above cost",
+        "below": "Retail at or below cost: {{codes}}"
+      },
+      "history": {
+        "title": "History",
+        "saved": "Draft saved {{at}} by {{name}}",
+        "posted": "Posted {{at}} by {{name}}",
+        "journal": "Posted to the books as {{number}}",
+        "noReturns": "No returns from it yet",
+        "returnWord": "Returned in",
+        "returnFacts": "{{date}} · {{amount}}",
+        "returnCancelled": "Cancelled",
+        "replacedBy": "Replaced by {{number}}, {{at}}",
+        "cancelledBy": "Cancelled by {{number}}, {{at}}"
       }
     }
   },

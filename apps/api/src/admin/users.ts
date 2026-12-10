@@ -317,11 +317,40 @@ export function registerUsers(scope: FastifyInstance, { pool, now, requireAuth }
     );
   });
 
+  /**
+   * Replaces a person's roles (W1-04): only roles the actor may give or take, never their own user admin, and an
+   * Owner remains. The caller holds the owners' lock and has found the person.
+   */
+  const setRoles = async (c: Client, actor: AuthContext, userId: string, roles: RoleAssignment[]) => {
+    const wanted = roles.filter((a, i, all) => all.findIndex((x) => sameAssignment(x, a)) === i);
+    const current = await currentAssignments(c, userId);
+    const added = wanted.filter((a) => !current.some((x) => sameAssignment(x, a)));
+    const removed = current.filter((x) => !wanted.some((a) => sameAssignment(x, a)));
+    const loaded = await loadRoles(c, [...added, ...removed]);
+    checkGrant(actor, [...added, ...removed], loaded);
+    if (userId === actor.userId) {
+      // You keep admin.users for every branch, or you'd lock yourself out of this screen.
+      const wantedRoles = await loadRoles(c, wanted);
+      const after: RoleGrant[] = wanted.map((a) => {
+        const r = wantedRoles.get(a.roleId)!;
+        return { permissions: r.permissions, limits: r.limits, branchId: a.branchId };
+      });
+      if (!can(after, 'admin.users', null)) throw new Refusal(409, { error: 'self' });
+    }
+    const t = now();
+    for (const x of removed)
+      await c.query('UPDATE erp.user_roles SET deleted_at = $1 WHERE id = $2', [t, x.id]);
+    for (const a of added) await addAssignment(c, actor.tenantId, userId, a);
+    await checkOwnerRemains(c);
+  };
+
   scope.patch<{ Params: { id: string } }>('/users/:id', { preHandler: admin }, async (req, reply) => {
     const parsed = UpdateUserRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     const b = parsed.data;
+    // W2-41 (D-151): the roles too, in the same transaction: any refusal saves nothing.
     return run(req, reply, async (c, actor) => {
+      if (b.roles !== undefined) await lockOwners(c, actor.tenantId);
       await requireUser(c, req.params.id);
       await checkOutranks(c, actor, req.params.id);
       const sets: string[] = [];
@@ -335,38 +364,21 @@ export function registerUsers(scope: FastifyInstance, { pool, now, requireAuth }
         values.push(value);
         sets.push(`${column} = $${values.length}`);
       }
-      if (sets.length === 0) return;
-      values.push(req.params.id);
-      await c.query(`UPDATE erp.users SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+      if (sets.length > 0) {
+        values.push(req.params.id);
+        await c.query(`UPDATE erp.users SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+      }
+      if (b.roles !== undefined) await setRoles(c, actor, req.params.id, b.roles);
     });
   });
 
   scope.put<{ Params: { id: string } }>('/users/:id/roles', { preHandler: admin }, async (req, reply) => {
     const parsed = SetRolesRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    const wanted = parsed.data.roles.filter((a, i, all) => all.findIndex((x) => sameAssignment(x, a)) === i);
     return run(req, reply, async (c, actor) => {
       await lockOwners(c, actor.tenantId);
       await requireUser(c, req.params.id);
-      const current = await currentAssignments(c, req.params.id);
-      const added = wanted.filter((a) => !current.some((x) => sameAssignment(x, a)));
-      const removed = current.filter((x) => !wanted.some((a) => sameAssignment(x, a)));
-      const roles = await loadRoles(c, [...added, ...removed]);
-      checkGrant(actor, [...added, ...removed], roles);
-      if (req.params.id === actor.userId) {
-        // You keep admin.users for every branch, or you'd lock yourself out of this screen.
-        const wantedRoles = await loadRoles(c, wanted);
-        const after: RoleGrant[] = wanted.map((a) => {
-          const r = wantedRoles.get(a.roleId)!;
-          return { permissions: r.permissions, limits: r.limits, branchId: a.branchId };
-        });
-        if (!can(after, 'admin.users', null)) throw new Refusal(409, { error: 'self' });
-      }
-      const t = now();
-      for (const x of removed)
-        await c.query('UPDATE erp.user_roles SET deleted_at = $1 WHERE id = $2', [t, x.id]);
-      for (const a of added) await addAssignment(c, actor.tenantId, req.params.id, a);
-      await checkOwnerRemains(c);
+      await setRoles(c, actor, req.params.id, parsed.data.roles);
     });
   });
 

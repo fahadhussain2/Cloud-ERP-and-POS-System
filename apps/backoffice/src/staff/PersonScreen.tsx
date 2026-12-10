@@ -1,19 +1,20 @@
 import type { RoleAssignment, UserSummary } from '@erp/contracts';
 import { PageHeader, Panel, StatusChip } from '@erp/ui';
-import { KeyRound, Save, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Save, UserCheck, UserX, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { href } from '../router';
-import { Button, notify, TextInput } from '../ui';
+import { href, useLeaveGuard } from '../router';
+import { ActionBar, ConfirmDialog as AskDialog, Button, notify, TextInput } from '../ui';
 import { refusalText, useStaffData } from './data';
 import { ConfirmDialog, PasswordDialog, RolePicker, TemporaryPinDialog } from './dialogs';
 import { accessChip, pinChip } from './StaffScreen';
 
 // One person (W1-04): details, roles and branch, back-office password, counter PIN, deactivate. Managers see only the
 // PIN; everything else needs admin.users. W2-15 (D-127): the back office's own controls; results and refusals are
-// toasts, a duplicate at its field (owner answer 6).
+// toasts, a duplicate at its field (owner answer 6). W2-41 (D-151): details and roles are one form with one Save, all
+// or nothing; a bar names what is unsaved, and leaving with changes asks first. Password and PIN act at once.
 
 type Dialog = 'pin' | 'password' | 'removePassword' | 'deactivate' | 'reactivate' | null;
 
@@ -78,27 +79,20 @@ export function PersonScreen({
         }
       />
 
+      {canAdmin && (
+        <PersonForm
+          // A reload after saving brings the server's view: start again from it.
+          key={JSON.stringify([person.fullName, person.shortCode, person.email, person.roles])}
+          api={api}
+          person={person}
+          roles={roles}
+          branches={branches}
+          onSaved={(fullName) => done(t('staff.form.saved', { name: fullName }))}
+        />
+      )}
+
+      <p className="m-0 mt-1 text-sm text-muted-foreground">{t('staff.form.instant')}</p>
       <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2">
-        {canAdmin && (
-          <DetailsPanel
-            key={`${person.fullName}|${person.shortCode}|${person.email}`}
-            api={api}
-            person={person}
-            onSaved={() => done(t('staff.detailsSaved'))}
-          />
-        )}
-        {canAdmin && (
-          <RolesPanel
-            // A reload after saving brings the server's view: start again from it.
-            key={JSON.stringify(person.roles)}
-            api={api}
-            person={person}
-            roles={roles}
-            branches={branches}
-            onSaved={() => done(t('staff.rolesSaved'))}
-            onError={(text) => notify.problem(text)}
-          />
-        )}
         {canAdmin && (
           <Panel title={t('staff.password.title')}>
             <div className="flex flex-col gap-3 px-3.5 pb-3.5">
@@ -188,16 +182,78 @@ export function PersonScreen({
   );
 }
 
-function DetailsPanel({ api, person, onSaved }: { api: Api; person: UserSummary; onSaved: () => void }) {
+/** What is held: each role with its branch, comparable with another list in any order. */
+const assignmentsOf = (person: UserSummary): RoleAssignment[] =>
+  person.roles.map((r) => ({ roleId: r.roleId, branchId: r.branchId }));
+const sameRoles = (a: readonly RoleAssignment[], b: readonly RoleAssignment[]) => {
+  const key = (x: RoleAssignment) => `${x.roleId}|${x.branchId ?? ''}`;
+  const left = a.map(key).sort();
+  const right = b.map(key).sort();
+  return left.length === right.length && left.every((k, i) => k === right[i]);
+};
+
+/** Details and roles together, saved with one Save in one request (W2-41, D-151). */
+function PersonForm({
+  api,
+  person,
+  roles,
+  branches,
+  onSaved,
+}: {
+  api: Api;
+  person: UserSummary;
+  roles: Parameters<typeof RolePicker>[0]['roles'];
+  branches: Parameters<typeof RolePicker>[0]['branches'];
+  onSaved: (fullName: string) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const [fullName, setFullName] = useState(person.fullName);
-  const [shortCode, setShortCode] = useState(person.shortCode ?? '');
-  const [email, setEmail] = useState(person.email ?? '');
+  const saved = {
+    fullName: person.fullName,
+    shortCode: person.shortCode ?? '',
+    email: person.email ?? '',
+    roles: assignmentsOf(person),
+  };
+  const [fullName, setFullName] = useState(saved.fullName);
+  const [shortCode, setShortCode] = useState(saved.shortCode);
+  const [email, setEmail] = useState(saved.email);
+  const [value, setValue] = useState<RoleAssignment[]>(saved.roles);
   const [problems, setProblems] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const changed = {
+    fullName: fullName !== saved.fullName,
+    shortCode: shortCode !== saved.shortCode,
+    email: email !== saved.email,
+  };
+  const rolesChanged = !sameRoles(value, saved.roles);
+  // What is unsaved, in the page's order: the fields, then each role whose assignments differ.
+  const names = [
+    ...(changed.fullName ? [t('staff.fullName')] : []),
+    ...(changed.shortCode ? [t('staff.shortCode')] : []),
+    ...(changed.email ? [t('staff.form.emailName')] : []),
+    ...roles
+      .filter(
+        (r) =>
+          !sameRoles(
+            value.filter((a) => a.roleId === r.id),
+            saved.roles.filter((a) => a.roleId === r.id),
+          ),
+      )
+      .map((r) => t('staff.form.roleChange', { name: r.name })),
+  ];
+  const dirty = names.length > 0;
+  const guard = useLeaveGuard(dirty);
+
+  const reset = () => {
+    setFullName(saved.fullName);
+    setShortCode(saved.shortCode);
+    setEmail(saved.email);
+    setValue(saved.roles);
+    setProblems({});
+  };
+
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (fullName.trim() === '') return setProblems({ fullName: t('staff.problems.fullName') });
     setBusy(true);
     setProblems({});
@@ -205,89 +261,98 @@ function DetailsPanel({ api, person, onSaved }: { api: Api; person: UserSummary;
       fullName: fullName.trim(),
       shortCode: shortCode.trim() || null,
       email: email.trim() || null,
+      ...(rolesChanged ? { roles: value } : {}),
     });
     setBusy(false);
-    if (r.status === 204) return onSaved();
+    if (r.status === 204) return onSaved(fullName.trim());
     const text = refusalText(t, (k) => i18n.exists(k), r.body);
-    // A duplicate short code or email shows at its field; anything else is a toast.
+    // A duplicate short code or email shows at its field; anything else is a toast. Nothing was saved either way.
     const b = r.body as { error?: string; field?: string } | null;
     if (b?.error === 'duplicate' && b.field) setProblems({ [b.field]: text });
     else notify.problem(text);
   };
+  const mark = (on: boolean) => (on ? t('staff.form.changed') : undefined);
 
   return (
-    <Panel title={t('staff.details')}>
-      <form className="flex flex-col gap-3 px-3.5 pb-3.5" onSubmit={(e) => void save(e)} noValidate>
-        <TextInput
-          label={t('staff.fullName')}
-          error={problems['fullName']}
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          maxLength={120}
-        />
-        <TextInput
-          label={t('staff.shortCodeField')}
-          error={problems['shortCode']}
-          value={shortCode}
-          onChange={(e) => setShortCode(e.target.value)}
-          maxLength={8}
-          className="font-mono"
-        />
-        <TextInput
-          label={t('staff.email')}
-          error={problems['email']}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          maxLength={254}
-        />
-        <div>
-          <Button type="submit" icon={Save} disabled={busy}>
-            {t('staff.saveDetails')}
-          </Button>
-        </div>
-      </form>
-    </Panel>
-  );
-}
-
-function RolesPanel({
-  api,
-  person,
-  roles,
-  branches,
-  onSaved,
-  onError,
-}: {
-  api: Api;
-  person: UserSummary;
-  roles: Parameters<typeof RolePicker>[0]['roles'];
-  branches: Parameters<typeof RolePicker>[0]['branches'];
-  onSaved: () => void;
-  onError: (text: string) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const held = (): RoleAssignment[] => person.roles.map((r) => ({ roleId: r.roleId, branchId: r.branchId }));
-  const [value, setValue] = useState<RoleAssignment[]>(held);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    const r = await api('PUT', `/api/users/${person.id}/roles`, { roles: value });
-    setBusy(false);
-    if (r.status === 204) return onSaved();
-    onError(refusalText(t, (k) => i18n.exists(k), r.body));
-  };
-
-  return (
-    <Panel title={t('staff.roles')}>
-      <div className="flex flex-col gap-3 px-3.5 pb-3.5">
-        <RolePicker roles={roles} branches={branches} value={value} onChange={setValue} />
-        <div>
-          <Button icon={Save} onClick={() => void save()} disabled={busy}>
-            {t('staff.saveRoles')}
-          </Button>
-        </div>
+    <form className="contents" onSubmit={(e) => void save(e)} noValidate>
+      <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2">
+        <Panel title={t('staff.details')}>
+          <div className="flex flex-col gap-3 px-3.5 pb-3.5">
+            <TextInput
+              label={t('staff.fullName')}
+              hint={mark(changed.fullName)}
+              error={problems['fullName']}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              maxLength={120}
+            />
+            <TextInput
+              label={t('staff.username')}
+              hint={t('staff.form.usernameFixed')}
+              value={person.username}
+              readOnly
+              disabled
+              className="font-mono"
+            />
+            <TextInput
+              label={t('staff.shortCodeField')}
+              hint={mark(changed.shortCode)}
+              error={problems['shortCode']}
+              value={shortCode}
+              onChange={(e) => setShortCode(e.target.value)}
+              maxLength={8}
+              className="font-mono"
+            />
+            <TextInput
+              label={t('staff.email')}
+              hint={mark(changed.email)}
+              error={problems['email']}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              maxLength={254}
+            />
+          </div>
+        </Panel>
+        <Panel title={t('staff.roles')}>
+          <div className="flex flex-col gap-3 px-3.5 pb-3.5">
+            <RolePicker
+              roles={roles}
+              branches={branches}
+              value={value}
+              onChange={setValue}
+              saved={saved.roles}
+            />
+          </div>
+        </Panel>
       </div>
-    </Panel>
+      {dirty && (
+        <ActionBar label={t('staff.form.bar')}>
+          <span className="text-sm font-semibold">
+            {t('staff.form.changes', { count: names.length, names: names.join(', ') })}
+          </span>
+          <span className="ms-auto flex gap-2">
+            <Button type="button" variant="outline" icon={X} onClick={reset} disabled={busy}>
+              {t('staff.form.cancel')}
+            </Button>
+            <Button type="submit" icon={Save} busy={busy} disabled={busy}>
+              {t('staff.form.save')}
+            </Button>
+          </span>
+        </ActionBar>
+      )}
+      <AskDialog
+        open={guard.asking !== null}
+        onOpenChange={(open) => !open && guard.stay()}
+        title={t('staff.form.discardTitle')}
+        actionLabel={t('staff.form.discard')}
+        cancelLabel={t('staff.form.keep')}
+        tone="danger"
+        busy={false}
+        onConfirm={() => guard.asking !== null && guard.leave(guard.asking)}
+      >
+        {t('staff.form.discardText')}
+      </AskDialog>
+    </form>
   );
 }
