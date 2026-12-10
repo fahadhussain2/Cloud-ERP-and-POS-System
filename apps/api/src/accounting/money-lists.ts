@@ -84,7 +84,8 @@ const DOCS = `
     FROM erp.cash_movements m LEFT JOIN erp.parties p ON p.id = m.party_id
     LEFT JOIN erp.expense_categories k ON k.id = m.expense_category_id
     LEFT JOIN erp.bank_accounts b ON b.id = m.bank_account_id
-    WHERE m.kind <> 'void_cash' AND m.duplicate_of_id IS NULL AND m.deleted_at IS NULL
+    -- Cash given back for a void, and a fitter's Labour Charges paid (W2-39: on the fitter's page), are in no list.
+    WHERE m.kind NOT IN ('void_cash', 'fitter_payment') AND m.duplicate_of_id IS NULL AND m.deleted_at IS NULL
   )
   SELECT d.list, d.kind, d.id, d.number, d.business_date::text AS date, d.at, d.amount::text AS amount, d.party,
     d.party_code, d.category_id, d.category, d.from_place, d.to_place, d.reference, d.note, d.source, d.desk_kind, d.created_at,

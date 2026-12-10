@@ -88,6 +88,7 @@
     "items": "Items",
     "categories": "Categories",
     "customers": "Customers",
+    "fitters": "Fitters",
     "suppliers": "Suppliers",
     "receipts": "Goods receipts",
     "purchaseReturns": "Purchase returns",
@@ -96,6 +97,7 @@
     "adjustments": "Adjustments",
     "stockCard": "Stock card",
     "transferNeeded": "Transfer needed",
+    "salesSettings": "Sales settings",
     "stockSettings": "Stock settings",
     "customerPayments": "Customer payments",
     "supplierPayments": "Supplier payments",
@@ -592,7 +594,10 @@
         "void_cash_without_handover": "Cash given back the desk never took",
         "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken",
         "bank_missing": "Payment with no bank named: posted to the method’s first bank",
-        "bank_not_linked": "Payment into a bank the method doesn’t take"
+        "bank_not_linked": "Payment into a bank the method doesn’t take",
+        "unknown_fitter": "Labour Charges for a fitter not on the list",
+        "labour_over_limit": "Labour Charges above the limit without approval",
+        "fitter_overpaid": "Fitter paid more than he was owed"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",
@@ -2850,6 +2855,8 @@
     "linesTotal": "Lines",
     "billDiscount": "Bill discount",
     "approvedBy": "{{reason}}, approved by {{by}}",
+    "labour": "Labour Charges",
+    "unknownFitter": "Fitter not on the list",
     "rounding": "Rounding",
     "tax": "Tax",
     "total": "Total",
@@ -3014,5 +3021,84 @@
     "disconnected": "{{app}} is disconnected.",
     "notSaved": "Not saved. Try again.",
     "refused": "You can’t open AI connections."
+  },
+  "fitters": {
+    "title": "Fitters",
+    "help": "Who fits parts outside the shop. Their Labour Charges go on the customer’s bill and the desk pays them from the drawer.",
+    "add": "Add fitter",
+    "create": "Add fitter",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit details",
+    "details": "Fitter details",
+    "search": "Search by code or name",
+    "empty": "No fitters yet. Add the fitters who work with the shop.",
+    "noMatch": "No fitters match.",
+    "jobs": "Jobs today",
+    "paidToday": "Paid today",
+    "owed": "Owed",
+    "waiting": "{{amount}} waiting",
+    "waitingLabel": "Waiting for bill cash",
+    "payableNow": "Payable now",
+    "owes": "The shop owes {{amount}}",
+    "inactive": "Inactive",
+    "notFound": "No such fitter.",
+    "actions": "Actions",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateText": "They are no longer offered for Labour Charges on new bills. Their ledger stays, and you can reactivate them at any time.",
+    "reactivateTitle": "Reactivate {{name}}?",
+    "reactivateText": "They are offered for Labour Charges on new bills again, from each counter’s next sync.",
+    "deactivated": "{{name}} is deactivated.",
+    "reactivated": "{{name}} is active again.",
+    "saved": "{{name}} saved.",
+    "added": "{{name}} added.",
+    "count_one": "{{count}} fitter",
+    "count_other": "{{count}} fitters",
+    "fields": {
+      "code": "Code",
+      "name": "Name",
+      "phones": "Phones",
+      "phonesHint": "Separate numbers with commas.",
+      "notes": "Notes"
+    },
+    "problems": {
+      "code": "Enter a code.",
+      "name": "Enter the fitter’s name."
+    },
+    "errors": {
+      "code_taken": "That code is already used by a customer, supplier or fitter.",
+      "balance_open": "The shop still owes this fitter {{amount}}. Pay them at the desk first.",
+      "stale": "{{by}} changed this fitter just now. Open it again.",
+      "someone": "Someone",
+      "not_found": "This fitter is no longer here.",
+      "invalid_request": "Check the details and try again.",
+      "forbidden": "You can’t do this.",
+      "failed": "That didn’t work. Try again."
+    },
+    "ledger": {
+      "title": "Ledger",
+      "empty": "Nothing on this fitter’s account yet.",
+      "date": "Date",
+      "document": "Document",
+      "amount": "Amount",
+      "balance": "Balance",
+      "sale": "Bill",
+      "sales_void": "Void",
+      "cash_movement": "Paid at the desk",
+      "other": "Entry"
+    }
+  },
+  "salesSettings": {
+    "title": "Sales settings",
+    "help": "Only the owner changes these. Counters use them from their next sync.",
+    "labourLimit": "Labour Charges approval limit",
+    "labourLimitHelp": "A charge above this asks for a manager’s PIN and a reason at the counter. 0 means never ask.",
+    "save": "Save settings",
+    "saved": "Sales settings saved.",
+    "problems": {
+      "amount": "Enter an amount of 0 or more."
+    }
   }
 }

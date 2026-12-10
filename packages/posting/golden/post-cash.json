@@ -919,16 +919,34 @@
             "branchId": "br-main",
             "memo": "D01-R000002",
             "lines": [
-              { "accountId": "1161", "partyId": null, "debit": 1250000, "credit": 0 },
-              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 1250000,
+                "credit": 0
+              },
+              {
+                "accountId": "1200",
+                "partyId": "cust-ali",
+                "debit": 0,
+                "credit": 1250000
+              }
             ]
           },
           "movements": [],
           "partyEntries": [
-            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+            {
+              "partyId": "cust-ali",
+              "role": "customer",
+              "amount": -1250000,
+              "dueDate": "2026-11-02"
+            }
           ],
           "exceptions": [],
-          "state": { "costs": {}, "balances": {} }
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
         }
       }
     },
@@ -954,16 +972,34 @@
             "branchId": "br-main",
             "memo": "D01-R000002",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 1250000, "credit": 0 },
-              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 1250000,
+                "credit": 0
+              },
+              {
+                "accountId": "1200",
+                "partyId": "cust-ali",
+                "debit": 0,
+                "credit": 1250000
+              }
             ]
           },
           "movements": [],
           "partyEntries": [
-            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+            {
+              "partyId": "cust-ali",
+              "role": "customer",
+              "amount": -1250000,
+              "dueDate": "2026-11-02"
+            }
           ],
           "exceptions": [],
-          "state": { "costs": {}, "balances": {} }
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
         }
       }
     },
@@ -989,16 +1025,108 @@
             "branchId": "br-main",
             "memo": "D01-R000002",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 1250000, "credit": 0 },
-              { "accountId": "1200", "partyId": "cust-ali", "debit": 0, "credit": 1250000 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 1250000,
+                "credit": 0
+              },
+              {
+                "accountId": "1200",
+                "partyId": "cust-ali",
+                "debit": 0,
+                "credit": 1250000
+              }
             ]
           },
           "movements": [],
           "partyEntries": [
-            { "partyId": "cust-ali", "role": "customer", "amount": -1250000, "dueDate": "2026-11-02" }
+            {
+              "partyId": "cust-ali",
+              "role": "customer",
+              "amount": -1250000,
+              "dueDate": "2026-11-02"
+            }
           ],
           "exceptions": [],
-          "state": { "costs": {}, "balances": {} }
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: Rs 6,500 paid to a fitter: Dr 2150 Labour payable on his account / Cr Cash drawer, he is owed Rs 6,500 less",
+      "input": {
+        "movement": {
+          "id": "m-9",
+          "number": "D01-M000009",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "kind": "fitter_payment",
+          "amount": 650000,
+          "partyId": "fitter-a",
+          "targetId": null
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D01-M000009",
+            "lines": [
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 650000,
+                "credit": 0
+              },
+              {
+                "accountId": "1110",
+                "partyId": null,
+                "debit": 0,
+                "credit": 650000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": -650000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: a fitter payment the server can't place on a fitter can't post",
+      "input": {
+        "movement": {
+          "id": "m-10",
+          "number": "D01-M000010",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "kind": "fitter_payment",
+          "amount": 650000,
+          "partyId": null,
+          "targetId": null
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": {
+          "code": "party_missing"
         }
       }
     }

@@ -202,3 +202,27 @@ describe('CashSessionV2', () => {
     expect(CashSessionV2.safeParse({ ...open(), countedCash: 100 }).success).toBe(false);
   });
 });
+
+// W2-39 (D-149): the desk pays a fitter his Labour Charges; version 2 only (a V1 desk never sends it).
+describe('CashMovementV2 fitter payment (W2-39)', () => {
+  const pay = () => ({
+    ...movement(),
+    version: 2,
+    kind: 'fitter_payment',
+    expenseCategoryId: null,
+    partyId: '019a3000-0000-7000-8000-0000000000f1',
+    targetName: 'Akram',
+    note: null,
+  });
+
+  it('takes a fitter payment naming the fitter, with or without a note', () => {
+    expect(CashMovementV2.safeParse(pay()).success).toBe(true);
+    expect(CashMovementV2.safeParse({ ...pay(), note: 'rest tomorrow' }).success).toBe(true);
+  });
+
+  it('refuses one without the fitter, with a category, or as version 1', () => {
+    expect(CashMovementV2.safeParse({ ...pay(), partyId: null }).success).toBe(false);
+    expect(CashMovementV2.safeParse({ ...pay(), expenseCategoryId: ID('c1') }).success).toBe(false);
+    expect(CashMovementV1.safeParse({ ...pay(), version: 1 }).success).toBe(false);
+  });
+});

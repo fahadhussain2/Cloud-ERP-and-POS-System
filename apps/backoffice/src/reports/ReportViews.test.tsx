@@ -87,6 +87,7 @@ describe('the sales register', () => {
           salespersonName: 'Sara',
           customerName: null,
           total: 240000,
+          labour: 0,
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 240000 }],
           voidNumber: null,
           voidReason: null,
@@ -102,6 +103,7 @@ describe('the sales register', () => {
           salespersonName: 'Sara',
           customerName: null,
           total: 360000,
+          labour: 0,
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 360000 }],
           voidNumber: 'V-C1-000001',
           voidReason: 'wrong_price',
@@ -111,6 +113,7 @@ describe('the sales register', () => {
         bills: 1,
         voided: 1,
         total: 240000,
+        labour: 0,
         bySalesperson: [{ id: 'u1', name: 'Sara', bills: 1, total: 240000 }],
         byCounter: [{ code: 'C1', bills: 1, total: 240000 }],
         byTender: [{ code: 'cash', name: 'Cash', amount: 240000 }],
@@ -147,11 +150,12 @@ describe('the sales register', () => {
         salespersonName: i === 0 ? 'Sara' : 'Bilal',
         customerName: null,
         total: 1000,
+        labour: 0,
         payments: [],
         voidNumber: null,
         voidReason: null,
       })),
-      totals: { bills: 2, voided: 0, total: 2000, bySalesperson: [], byCounter: [], byTender: [] },
+      totals: { bills: 2, voided: 0, total: 2000, labour: 0, bySalesperson: [], byCounter: [], byTender: [] },
     };
     show(
       <SalesRegisterScreen

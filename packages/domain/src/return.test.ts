@@ -173,6 +173,8 @@ describe('every built return reviews clean with the counter’s own rules (rule 
           increment: RS,
           methods: DELUX_METHODS,
           grants: RETURN_STAFF,
+          fitters: {},
+          labourLimit: money(1000000),
         }),
       ).toStrictEqual([]);
     });
@@ -221,6 +223,8 @@ describe('reviewSale on a return', () => {
         increment: RS,
         methods: DELUX_METHODS,
         grants: RETURN_STAFF,
+        fitters: {},
+        labourLimit: money(1000000),
       }),
     ).toContainEqual({ kind: 'document_inconsistent', lineNo: 1, code: 'line_amounts', problem: null });
   });

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, a new Settings › Sales settings) |
-| **Status** | Proposed; the owner answered its five questions (2026-12-10, in chat, *Owner answers*); waiting for acceptance |
+| **Status** | Accepted (plan merged 2026-12-10, #306), with the owner's five answers (*Owner answers*); part A in progress |
 | **Refs** | POS-02 (the bill), POS-10 (returns), CSH-06 (cash-outs), ACC-01 (chart of accounts); posting rules §2, §4.1, §4.2, §4.4, §4.5; D-002 (void and reissue), D-006 (exchange), D-011 (the server never rejects a sale), D-017, D-096 (additive contract fields), D-097, D-098; CLAUDE.md rules 1–7, 10; D-149 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 5½ days, in three parts (one PR each): **A** the books and the back office (2½), **B** the counter (2), **C** the cash desk and the end-to-end run (1) |

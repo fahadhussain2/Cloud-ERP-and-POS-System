@@ -126,6 +126,21 @@ async function billOf(
     )
   ).rows;
 
+  // Labour Charges (W2-39, D-149): the fitter as the server knows him; one it doesn't know shows no name.
+  const labour = (
+    await c.query<{ line_no: number; code: string | null; name: string | null; amount: string }>(
+      `SELECT l.line_no, p.code, p.name, l.amount::text FROM erp.sales_labour_lines l
+       LEFT JOIN erp.parties p ON p.id = l.fitter_party_id
+       WHERE l.document_id = $1 AND l.deleted_at IS NULL ORDER BY l.line_no`,
+      [d.id],
+    )
+  ).rows.map((l) => ({
+    lineNo: l.line_no,
+    fitterCode: l.code,
+    fitterName: l.name,
+    amount: Number(l.amount),
+  }));
+
   const approvals = (
     await c.query<{ line_id: string | null; kind: string; reason: string; approved_by: string; at: Date }>(
       `SELECT o.line_id, o.kind, o.reason_code AS reason, u.full_name AS approved_by, o.at_device AS at
@@ -268,11 +283,13 @@ async function billOf(
           }
         : null,
     lines: lineViews,
+    labour,
     totals: {
       lines: lineViews.reduce((t, l) => t + l.amount, 0),
       billDiscount: Number(d.bill_discount),
       rounding: Number(d.rounding),
       tax: Number(d.tax_total),
+      labour: labour.reduce((t, l) => t + l.amount, 0),
       total: Number(d.total),
     },
     billApprovals: unlined.filter((a) => BILL_DISCOUNT_KINDS.includes(a.kind)).map(approval),

@@ -6,6 +6,9 @@ import type { CashMovementKind, Money, PaymentMethodCode, Qty, SystemRole } from
 /** The roles a posting can need (posting rules §2); `SUSPENSE` takes the difference of a bill that doesn't add up. */
 export type PostingRole = SystemRole;
 
+/** A party's ledger: a customer's, a supplier's, or a fitter's (W2-39, D-149). */
+export type PartyRole = 'customer' | 'supplier' | 'fitter';
+
 /** A finalized sale as posting needs it: the stored document, with each line's id, location and tax. */
 export interface PostingSale {
   id: string;
@@ -20,6 +23,11 @@ export interface PostingSale {
    * whose account is in `PostingContext.accounts.targets`; null or absent for a payment stored before W2-23.
    */
   payments: { method: PaymentMethodCode; amount: Money; bankAccountId?: string | null }[];
+  /**
+   * Labour Charges (W2-39, D-149): the fitter's money, + charged, − refunded; absent or empty on a bill without them.
+   * `fitterId` null: a fitter the server doesn't know (flagged by the review), posted to 2150 with no party.
+   */
+  labour?: { id: string; fitterId: string | null; amount: Money }[];
 }
 
 /** A stored cash handover or refund payout as posting needs it (posting rules §4.5, W1-10). */
@@ -363,8 +371,8 @@ export interface StockMovement {
 
 export interface PartyEntry {
   partyId: string;
-  role: 'customer' | 'supplier';
-  /** Positive = they owe more (a customer) or we owe more (a supplier). */
+  role: PartyRole;
+  /** Positive = they owe more (a customer) or we owe more (a supplier, a fitter). */
   amount: Money;
   dueDate: string;
 }

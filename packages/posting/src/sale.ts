@@ -21,7 +21,9 @@ import type {
 // A sale's journal entry, stock movements and customer ledger entry (posting rules §4.1, INV-01, INV-03, ACC-03).
 // Each line leaves its location at the item's average cost (D-017); an item with no cost yet leaves at 0 and is
 // flagged (owner answer 2 to W1-08). A bill that doesn't add up still posts: the difference goes to SUSPENSE
-// (owner answer 3). Never throws for a business reason: what can't be posted comes back as an error.
+// (owner answer 3). Never throws for a business reason: what can't be posted comes back as an error. Labour Charges
+// (W2-39, D-149) are the fitter's money: they credit 2150 Labour payable on his account, never sales, cost or stock;
+// the tender covers them with the rest of the bill.
 
 class Unpostable extends Error {
   constructor(readonly error: PostingError) {
@@ -117,6 +119,17 @@ function post(sale: PostingSale, context: PostingContext, state: LedgerState) {
   if (sale.amounts.billDiscount !== 0) entry.add(role('SALES_DISCOUNT'), sale.amounts.billDiscount);
   if (sale.amounts.rounding !== 0) entry.add(role('ROUNDING'), negate(sale.amounts.rounding));
   if (sale.amounts.taxTotal !== 0) entry.add(role('TAX_PAYABLE'), negate(sale.amounts.taxTotal));
+  // Labour Charges (W2-39): Cr LABOUR_PAYABLE per fitter (a refund debits it), each fitter's ledger due the same day.
+  const labour = sale.labour ?? [];
+  if (labour.length > 0) {
+    const owed = new Map<string, Money>();
+    for (const l of labour) {
+      entry.add(role('LABOUR_PAYABLE'), negate(l.amount), l.fitterId);
+      if (l.fitterId !== null) owed.set(l.fitterId, add(owed.get(l.fitterId) ?? money(0), l.amount));
+    }
+    for (const [partyId, amount] of owed)
+      if (amount !== 0) partyEntries.push({ partyId, role: 'fitter', amount, dueDate: entryDate });
+  }
   // A bill that doesn't add up (a counter bug, D-094): the difference waits on SUSPENSE (owner answer 3).
   const difference = entry.balance();
   if (difference !== 0) entry.add(role('SUSPENSE'), negate(difference));

@@ -22,6 +22,8 @@ const ROLES: Partial<Record<PostingRole, string>> = {
   CASH_SAFE: '1130',
   AR_CONTROL: '1200',
   AP_CONTROL: '2100',
+  // W2-39 (D-149): 2150 Labour payable (fitters).
+  LABOUR_PAYABLE: '2150',
   CASH_SHORT_OVER: '6500',
 };
 const METHODS: Partial<Record<PaymentMethodCode, string | null>> = { cash: null, raast: '1160' };

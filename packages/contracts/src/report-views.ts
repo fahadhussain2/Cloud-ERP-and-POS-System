@@ -26,6 +26,8 @@ export interface RegisterRow {
   salespersonName: string;
   customerName: string | null;
   total: number;
+  /** The bill's Labour Charges, in its total: the fitters' money, not the shop's sales (W2-39, D-149). */
+  labour: number;
   payments: { methodCode: string; methodName: string; amount: number }[];
   /** For a voided bill: its void's number and reason (owner answer 3). */
   voidNumber: string | null;
@@ -39,6 +41,8 @@ export interface SalesRegisterView extends ReportRange {
     bills: number;
     voided: number;
     total: number;
+    /** The finalized bills' Labour Charges, in `total` (W2-39). */
+    labour: number;
     bySalesperson: { id: string; name: string; bills: number; total: number }[];
     byCounter: { code: string; bills: number; total: number }[];
     byTender: { code: string; name: string; amount: number }[];
@@ -314,7 +318,17 @@ export interface BillView {
     reissue: string | null;
   } | null;
   lines: BillLineView[];
-  totals: { lines: number; billDiscount: number; rounding: number; tax: number; total: number };
+  /** The bill's Labour Charges (W2-39, D-149): each fitter's charge, − a refund; none on most bills. */
+  labour: { lineNo: number; fitterCode: string | null; fitterName: string | null; amount: number }[];
+  /** `labour`: the Labour Charges in the total, the fitters' money (W2-39). */
+  totals: {
+    lines: number;
+    billDiscount: number;
+    rounding: number;
+    tax: number;
+    labour: number;
+    total: number;
+  };
   /** The bill discount's approval, if it needed one. */
   billApprovals: BillApprovalView[];
   payments: BillPaymentView[];

@@ -18,6 +18,8 @@ const CATEGORIES: Record<string, MovementCategory> = {
   old: { id: '019a1000-0000-7000-8000-000000000202', name: 'Old', isActive: false },
 };
 const SUPPLIER = { partyId: '019a3000-0000-7000-8000-0000000000c2', code: 'S0007', name: 'Addi Traders' };
+// A fitter (W2-39, D-149): what he can be paid now is his balance less the Labour Charges still waiting for cash.
+const FITTER = { partyId: '019a3000-0000-7000-8000-0000000000f1', code: 'F01', name: 'Akram' };
 const BANKS: Record<string, MovementBankAccount> = {
   soneri: { id: '019a1000-0000-7000-8000-000000000301', name: 'Soneri', kind: 'bank', isActive: true },
   jazzcash: { id: '019a1000-0000-7000-8000-000000000302', name: 'JazzCash', kind: 'wallet', isActive: true },
@@ -31,6 +33,8 @@ interface Case {
   amount: Money;
   category?: string;
   supplier?: boolean;
+  /** The fitter, with what he can be paid now (Rs). */
+  fitterPayable?: Money;
   bank?: string;
   note?: string;
   reference?: string;
@@ -50,6 +54,7 @@ const inputOf = (i: Case): CashMovementInput => {
     amount: i.amount,
     expenseCategory: i.category === undefined ? null : CATEGORIES[i.category]!,
     supplier: i.supplier === true ? SUPPLIER : null,
+    fitter: i.fitterPayable === undefined ? null : { ...FITTER, payableNow: i.fitterPayable },
     bankAccount: i.bank === undefined ? null : BANKS[i.bank]!,
     note: i.note ?? null,
     reference: i.reference ?? null,

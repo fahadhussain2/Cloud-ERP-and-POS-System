@@ -41,6 +41,7 @@ New tenants get this tree. Delux's legacy accounts are mapped into it ([migratio
 | 1300 | Inventory | asset | `INVENTORY` |
 | **2000** | **Liabilities** | liability | |
 | 2100 | Accounts payable (suppliers) | liability | `AP_CONTROL` |
+| 2150 | Labour payable (fitters): the Labour Charges on bills, owed to each fitter (W2-39, D-149) | liability | `LABOUR_PAYABLE` |
 | 2300 | Output tax payable (future) | liability | `TAX_PAYABLE` |
 | **3000** | **Equity** | equity | |
 | 3100 | Owners' / partners' capital | equity | |
@@ -82,6 +83,7 @@ Note: the legacy "Purchases" account sat under Liabilities. Purchases now go **i
 | On account | `Dr AR_CONTROL (party)`: remainder put on the customer's account; party ledger due date = date + terms |
 | Cost | `Dr COGS / Cr INVENTORY`: Σ qty × avg cost (stock movement out of SHOP) |
 | Tax (future) | `Cr TAX_PAYABLE`: tax_total |
+| Labour Charges (W2-39, D-149) | `Cr LABOUR_PAYABLE (fitter)`: each labour line's amount; the party entry is due on the bill's business date. The tender covers the whole total, labour included; `SALES`, `SALES_DISCOUNT`, `COGS` and stock never see it, and the bill discount never reduces it. A fitter the server doesn't know (`unknown_fitter`, flagged) posts to 2150 with no party |
 | Difference | `Dr/Cr SUSPENSE`: whatever still doesn't balance, on a bill whose figures don't add up (a counter bug, D-094). Its stock and cash still post (W1-08 owner answer 3). |
 
 An item sold before its cost is known (not received, not in the opening stock) posts at cost 0 and is flagged `no_cost` (W1-08 owner answer 2). The cost of each line is kept on its stock movement.
@@ -95,13 +97,14 @@ Line price concessions (negotiated below list) are **not** separate GL entries. 
 | Settlement, cash | `Cr CASH_IN_TRANSIT`: refund due, paid out at the desk (§4.5) |
 | Settlement, account customer | `Cr AR_CONTROL (party)` |
 | Settlement, non-cash refund by transfer | `Cr <bank/wallet account>` |
+| Labour Charges refunded (W2-39, D-149) | `Dr LABOUR_PAYABLE (fitter)`: the amount refunded (with `pos.return.labour` or an approver's `labour_refund`), settled with the rest of the refund. Not refunded: nothing. A return of Labour Charges only has no returned item lines |
 | Cost reversal | `Dr INVENTORY / Cr COGS`: qty × **the original line's unit_cost**, from its stock movement (for a no-receipt return, or an original that left with no cost: the current avg cost; D-044, W1-13). A return posts only once its original bill has posted (it waits, like a void). Stock goes into SHOP (resellable) or DAMAGED (defective). Both are Inventory until written off. |
 
 ### 4.3 Exchange (mixed lines)
 §4.1 for the positive lines plus §4.2 for the negative lines, in **one** journal entry. Only the **net** settlement moves: `cash_due` > 0 is collected, < 0 is refunded.
 
 ### 4.4 Void
-A reversing journal entry with every line of the original entry swapped, dated the void's business date (the day after the lock date when locked). Stock movements are reversed at the same unit costs (the average recomputed as a receipt at that cost; a line that left with no cost comes back at 0 and leaves the average as it is), and party ledger entries are reversed on their own due dates. A void is only allowed before the cash handover, for every role (D-002 / PRD W5, owner answer 1 to W1-12), so `CASH_IN_TRANSIT` is cleared by the reversal itself. A void reaches the books only after its bill has posted; one whose bill hasn't arrived or hasn't posted waits (W1-12). Cash taken at the desk for a voided bill anyway still posts its handover, so `CASH_IN_TRANSIT` shows it until it is explained (`cash_received_for_void`, D-059).
+A reversing journal entry with every line of the original entry swapped, dated the void's business date (the day after the lock date when locked). Stock movements are reversed at the same unit costs (the average recomputed as a receipt at that cost; a line that left with no cost comes back at 0 and leaves the average as it is), and party ledger entries are reversed on their own due dates (a fitter's Labour Charges too, W2-39: if already paid, the fitter's balance goes below zero). A void is only allowed before the cash handover, for every role (D-002 / PRD W5, owner answer 1 to W1-12), so `CASH_IN_TRANSIT` is cleared by the reversal itself. A void reaches the books only after its bill has posted; one whose bill hasn't arrived or hasn't posted waits (W1-12). Cash taken at the desk for a voided bill anyway still posts its handover, so `CASH_IN_TRANSIT` shows it until it is explained (`cash_received_for_void`, D-059).
 
 ### 4.5 Cash desk events
 | Event | Entry |
@@ -113,6 +116,7 @@ A reversing journal entry with every line of the original entry swapped, dated t
 | Customer collection, cash | `Dr CASH_DRAWER / Cr AR_CONTROL (party)` |
 | Customer collection, non-cash | `Dr <the collection's bank/wallet account> / Cr AR_CONTROL (party)` (its stored bank, W2-23) |
 | Supplier payment from the drawer | `Dr AP_CONTROL (party) / Cr CASH_DRAWER` |
+| Fitter payment from the drawer (cash movement `fitter_payment`, W2-39, D-149) | `Dr LABOUR_PAYABLE (fitter) / Cr CASH_DRAWER`. The desk refuses more than the fitter's balance less the Labour Charges on bills whose cash hasn't reached a desk; one that arrives over it (two desks) is posted and flagged `fitter_overpaid` |
 | Expense from the drawer | `Dr <expense category account> / Cr CASH_DRAWER` |
 | Bank deposit | `Dr <bank account> / Cr CASH_DRAWER` |
 | From / to the safe | `Dr CASH_DRAWER / Cr CASH_SAFE`, or reversed (cash movements `from_safe`, `to_safe`, W1-11) |

@@ -10,7 +10,7 @@ import {
 } from './bill';
 import { businessDate } from './business-date';
 import { money, mulQty, negate, sub, sum, type Money } from './money';
-import { effectiveLimits, type RoleGrant } from './permissions';
+import { can, effectiveLimits, type RoleGrant } from './permissions';
 import type { Qty } from './quantity';
 import { roundCash } from './rounding';
 import { isReturnedLine, type ReturnDocument } from './return';
@@ -34,6 +34,8 @@ export type InconsistencyCode =
   | 'business_date'
   | 'line_numbers'
   | 'line_amounts'
+  // W2-39: the labour lines numbered after the items, and the labour total their sum.
+  | 'labour_amounts'
   | 'amounts'
   | 'rounding'
   | 'tender'
@@ -60,6 +62,20 @@ export type SaleFinding =
       /** The discount below list in basis points; null when the line has no list price. */
       discountBp: number | null;
       cause: ApprovalCause;
+    }
+  | {
+      /** W2-39 (answer 5): a line of Labour Charges above the shop's limit, not approved by someone who may. */
+      kind: 'labour_over_limit';
+      lineNo: number;
+      amount: Money;
+      limit: Money;
+      cause: ApprovalCause;
+    }
+  | {
+      /** W2-39: a labour line naming a fitter the server doesn't know, or one charged to an inactive fitter. */
+      kind: 'unknown_fitter';
+      lineNo: number;
+      fitterId: string;
     };
 
 export interface ReviewContext {
@@ -72,6 +88,10 @@ export interface ReviewContext {
   methods: readonly PaymentMethodInfo[];
   /** The roles the server holds, by user id, for the seller and every approver on the document. */
   grants: Readonly<Record<string, readonly RoleGrant[]>>;
+  /** The shop's fitters by party id (W2-39), active or not. */
+  fitters: Readonly<Record<string, { active: boolean }>>;
+  /** The most Labour Charges on one line without a manager's approval (W2-39, answer 5); 0 = never. */
+  labourLimit: Money;
 }
 
 const lineId = (i: number) => `l${i}`;
@@ -123,6 +143,14 @@ export function reviewSale(document: SaleDocument | ReturnDocument, context: Rev
     )
       odd('line_amounts', l.lineNo);
   });
+  // Labour Charges (W2-39): numbered after the items, the total their sum.
+  const labour = d.labour ?? [];
+  labour.forEach((l, i) => {
+    if (l.lineNo !== d.lines.length + 1 + i) odd('labour_amounts', l.lineNo);
+  });
+  const labourTotal = sum(labour.map((l) => l.amount));
+  if ((d.amounts.labourTotal ?? 0) !== labourTotal) odd('labour_amounts');
+
   const subtotal = sum(figures.map((f) => f.listAmount));
   if (
     d.amounts.subtotal !== subtotal ||
@@ -132,7 +160,11 @@ export function reviewSale(document: SaleDocument | ReturnDocument, context: Rev
     !fits
   )
     odd('amounts');
-  const rounded = roundCash(sub(sub(linesTotal, billDiscount), returnTotal), context.increment);
+  // The whole bill is rounded, Labour Charges included (W2-39).
+  const rounded = roundCash(
+    sum([sub(sub(linesTotal, billDiscount), returnTotal), labourTotal]),
+    context.increment,
+  );
   if (d.amounts.rounding !== rounded.adjustment || d.amounts.total !== rounded.rounded) odd('rounding');
 
   // The payments against the document's own total: a wrong total is the rounding finding above.
@@ -162,7 +194,39 @@ export function reviewSale(document: SaleDocument | ReturnDocument, context: Rev
   if (d.handoverStatus !== (pending ? 'pending' : 'not_applicable')) odd('handover_status');
 
   findings.push(...reviewPrices(d, sold, context, fits));
+  findings.push(...reviewLabour(d, context));
   return findings;
+}
+
+/**
+ * Each labour line's fitter, and a charge above the shop's limit (W2-39, D-149, answer 5): approved on the document by
+ * someone the server says holds `pos.labour.over_limit`, for at least the amount, unless the seller holds it.
+ */
+function reviewLabour(d: SaleDocument | ReturnDocument, context: ReviewContext): SaleFinding[] {
+  const grantsOf = (userId: string) => context.grants[userId] ?? [];
+  const sellerMay = can(grantsOf(d.sellerId), 'pos.labour.over_limit', d.branchId);
+  return (d.labour ?? []).flatMap((l): SaleFinding[] => {
+    const found: SaleFinding[] = [];
+    const fitter = context.fitters[l.fitterId];
+    if (fitter === undefined || (!fitter.active && l.amount > 0))
+      found.push({ kind: 'unknown_fitter', lineNo: l.lineNo, fitterId: l.fitterId });
+    const limit = context.labourLimit;
+    if (l.amount > 0 && limit > 0 && l.amount > limit && !sellerMay) {
+      const approval = d.overrides.find((o) => o.kind === 'labour_over_limit' && o.lineNo === l.lineNo);
+      const approved = approval?.values as { amount: Money } | undefined;
+      const cause: ApprovalCause | null =
+        approval === undefined
+          ? 'no_approval'
+          : approved!.amount < l.amount
+            ? 'not_covered'
+            : !can(grantsOf(approval.approvedBy), 'pos.labour.over_limit', d.branchId)
+              ? 'not_permitted'
+              : null;
+      if (cause !== null)
+        found.push({ kind: 'labour_over_limit', lineNo: l.lineNo, amount: l.amount, limit, cause });
+    }
+    return found;
+  });
 }
 
 const samePayments = (a: readonly SettledPayment[], b: readonly SettledPayment[]) =>
