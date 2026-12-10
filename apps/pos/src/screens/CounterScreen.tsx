@@ -280,6 +280,10 @@ export function CounterScreen({
   const [sellerGrants, setSellerGrants] = useState<RoleGrant[]>([]);
   /** This counter's customers (POS spec §15), refreshed whenever the customer dialog opens. */
   const [customers, setCustomers] = useState<CounterCustomer[]>([]);
+  /** The fitters' names by id (W2-39), for printed Labour Charges; refreshed whenever Alt+B opens. */
+  const [fitterNames, setFitterNames] = useState<Record<string, string>>({});
+  const knowFitters = (list: readonly CounterFitter[]) =>
+    setFitterNames(Object.fromEntries(list.map((f) => [f.id, f.name])));
 
   const lines = openBill?.bill.lines ?? [];
   /** Labour Charges (W2-39): rows after the items; the selection runs over both. */
@@ -323,6 +327,16 @@ export function CounterScreen({
       stop = true;
     };
   }, [counter, user.id, branchId]);
+
+  useEffect(() => {
+    let stop = false;
+    void counter.fitters().then((list) => {
+      if (!stop) setFitterNames(Object.fromEntries(list.map((f) => [f.id, f.name])));
+    });
+    return () => {
+      stop = true;
+    };
+  }, [counter]);
 
   useEffect(() => {
     let stop = false;
@@ -626,6 +640,7 @@ export function CounterScreen({
         shopName,
         headerLines: using?.receiptHeader ?? [],
         items,
+        fitters: fitterNames,
         sellerName: nameOf(document.sellerId),
         methodNames: Object.fromEntries((using?.methods ?? []).map((x) => [x.code, x.name])),
         // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
@@ -824,7 +839,9 @@ export function CounterScreen({
     if (!get()) return;
     const s = settings ?? (await counter.checkout());
     if (!s) return setMessage(t('pay.notReady'));
-    const fitters = (await counter.fitters()).filter((f) => f.active);
+    const all = await counter.fitters();
+    knowFitters(all);
+    const fitters = all.filter((f) => f.active);
     setMessage(null);
     setDialog({ kind: 'labour', fitters, limit: s.labourLimit });
   };
@@ -1162,13 +1179,22 @@ export function CounterScreen({
     const customer: BillCustomer | null =
       customerId === null ? null : { id: customerId, code: c?.code ?? '', name: c?.name ?? customerId };
     const err = change((ob) => {
-      const r = tryEdit(ob, (b) => addReturn(b, { source, lines: choice.lines, needs, approval }));
+      const r = tryEdit(ob, (b) =>
+        addReturn(b, {
+          source,
+          lines: choice.lines,
+          ...(choice.labour ? { labour: choice.labour } : {}),
+          needs,
+          approval,
+        }),
+      );
       if (!r.ok) return r;
       return {
         ok: true as const,
         bill: {
           ...r.bill,
           items: { ...r.bill.items, ...choice.items },
+          ...(choice.fitters ? { fitters: { ...r.bill.fitters, ...choice.fitters } } : {}),
           ...(source.kind === 'bill' ? { customer, walkinPhone: null } : {}),
         },
       };
@@ -1192,6 +1218,7 @@ export function CounterScreen({
       today: todayIs(),
       windowDays: policy.windowDays,
       items: choice.lines.map((l) => policy.items[ids.indexOf(l.itemId)] ?? {}),
+      refundsLabour: (choice.labour?.length ?? 0) > 0,
     });
     if (check.needs.length === 0) return applyReturn(choice, [], null);
     setDialog({ kind: 'returnApproval', choice, needs: check.needs });
@@ -2005,6 +2032,15 @@ export function CounterScreen({
                         price: m(l.price),
                         suggested: l.suggested === null ? '–' : m(l.suggested),
                       }),
+                ] as [string, ReactNode],
+            ),
+            ...(dialog.choice.labour ?? []).map(
+              (l) =>
+                [
+                  t('labour.line', {
+                    fitter: dialog.choice.fitters?.[l.fitterId]?.name ?? t('labour.unknownFitter'),
+                  }),
+                  m(l.amount),
                 ] as [string, ReactNode],
             ),
             [t('approval.seller'), user.fullName],

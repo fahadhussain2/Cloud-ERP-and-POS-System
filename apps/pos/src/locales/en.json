@@ -457,7 +457,10 @@
     "returned": "Returned",
     "refundAtDesk": "Refund due {{amount}}, collect at the cash desk",
     "creditedToAccount": "Credited to account",
-    "refundedBy": "Refunded by {{method}}"
+    "refundedBy": "Refunded by {{method}}",
+    "labour": "Labour Charges",
+    "labourOf": "Labour Charges · {{fitter}}",
+    "labourRefunded": "refunded"
   },
   "health": {
     "title": "Counter health",
@@ -916,7 +919,8 @@
       "return_permission": "Your role can't process returns: someone who may approves it.",
       "return_outside_policy": "This return is outside the return policy (too old, or a category that isn't returnable).",
       "no_receipt_return": "A return without a receipt needs a manager's PIN, and the refund price is theirs.",
-      "refund_transfer": "A refund by transfer needs a manager's PIN."
+      "refund_transfer": "A refund by transfer needs a manager's PIN.",
+      "labour_refund": "Refunding Labour Charges needs a manager's PIN: the fitter did the work."
     },
     "reason": {
       "wrong_part": "Wrong part",
@@ -935,7 +939,12 @@
     "doneTransfer": "Return {{number}} printed · refunded by {{method}}",
     "unpaidTitle": "Void {{number}} instead?",
     "unpaid": "The cash for {{number}} hasn't been handed over at the cash desk yet. Void it and reissue it without what comes back: a return would pay out money the shop never received.",
-    "voidInstead": "Void and reissue"
+    "voidInstead": "Void and reissue",
+    "labourTitle": "Labour Charges",
+    "labourKept": "Not refunded: the fitter did the work",
+    "labourComesBack": "Refunded with this return",
+    "labourRefunded": "Refunded already",
+    "refundLabour": "Refund the Labour Charges too"
   },
   "refund": {
     "even": "Finalize even exchange",

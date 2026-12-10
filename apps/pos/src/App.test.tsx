@@ -1435,7 +1435,19 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           customerId: d.customerId,
           total: d.amounts.total,
           paidOnAccount: false,
-          labour: [],
+          // Its Labour Charges (W2-39), refunded once a return here took them back.
+          labour: (d.labour ?? [])
+            .filter((l) => l.amount > 0)
+            .map((l) => ({
+              lineNo: l.lineNo,
+              fitterId: l.fitterId,
+              amount: l.amount,
+              refunded: docs.some((x) =>
+                (x.labour ?? []).some(
+                  (r) => 'returnOf' in r && r.returnOf.documentId === d.id && r.returnOf.lineNo === l.lineNo,
+                ),
+              ),
+            })),
           lines: d.lines.map((l) => ({
             lineNo: l.lineNo,
             itemId: l.itemId,
@@ -2146,6 +2158,106 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         });
         expect(f.printed.at(-1)!.document).toEqual(r);
         await waitFor(() => expect(notice()).toContain('refund Rs 4,500 at the cash desk'));
+      });
+
+      describe('Labour Charges on a return (W2-39 part B, D-149)', () => {
+        const FITTERS = [{ id: 'f1', code: 'F01', name: 'Akram', active: true }];
+        /** A pad and Rs 1,500 of Labour Charges by Akram, paid; then F3 opens the bill. */
+        const soldWithLabour = async () => {
+          const f = payCounter({ fitters: () => Promise.resolve(FITTERS) });
+          const box = await sold(f.counter);
+          fireEvent.keyDown(window, { key: 'b', altKey: true });
+          const d = within(await screen.findByRole('dialog'));
+          fireEvent.change(d.getByLabelText(en.labour.fitter), { target: { value: 'f1' } });
+          fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: '1500' } });
+          fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          await payCash(f, 1);
+          f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+          await waitFor(() => expect(document.activeElement).toBe(box));
+          return f;
+        };
+        const openReturn = async () => {
+          fireEvent.keyDown(window, { key: 'F3' });
+          const find = within(await screen.findByRole('dialog'));
+          fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+          await find.findByRole('option', { name: /C01-S000001/ });
+          enter(find.getByLabelText(en.return.search));
+          return within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+        };
+        const refundCash = async (f: ReturnType<typeof payCounter>, n: number, amount: string) => {
+          fireEvent.keyDown(window, { key: 'F9' });
+          const refund = within(await screen.findByRole('dialog', { name: en.refund.title.cash }));
+          expect(plain(refund.getByTestId('refund-total').textContent)).toBe(amount);
+          fireEvent.submit(refund.getByTestId('refund-total').closest('form')!);
+          await waitFor(() => expect(f.docs).toHaveLength(n));
+        };
+
+        it('lists them under the items, not refunded; the items come back alone, and new labour can be added', async () => {
+          const f = await soldWithLabour();
+          const marks = await openReturn();
+          expect(plain(marks.getByTestId('return-labour').textContent)).toBe(
+            `2. Labour Charges · Akram Rs 1,500${en.return.labourKept}`,
+          );
+          expect(marks.getByLabelText<HTMLInputElement>(en.return.refundLabour).checked).toBe(false);
+          fireEvent.change(marks.getByLabelText(`${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`), {
+            target: { value: '1' },
+          });
+          enter(marks.getByLabelText(`${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`));
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          expect(screen.queryByTestId('returned-labour')).toBeNull();
+          // An exchange can add new Labour Charges, as any bill can: Rs 4,500 back, Rs 800 charged.
+          fireEvent.keyDown(window, { key: 'b', altKey: true });
+          const d = within(await screen.findByRole('dialog'));
+          fireEvent.change(d.getByLabelText(en.labour.fitter), { target: { value: 'f1' } });
+          fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: '800' } });
+          fireEvent.click(d.getByRole('button', { name: en.labour.add }));
+          await waitFor(() => expect(total()).toBe('-Rs 3,700'));
+          await refundCash(f, 2, 'Rs 3,700');
+          const r = f.docs[1]!;
+          expect(r.kind).toBe('exchange');
+          expect(r.labour).toEqual([{ lineNo: 2, fitterId: 'f1', amount: 80000 }]);
+        });
+
+        it("ticked, a manager's PIN lets them come back whole, once", async () => {
+          const f = await soldWithLabour();
+          const marks = await openReturn();
+          fireEvent.click(marks.getByLabelText(en.return.refundLabour));
+          expect(plain(marks.getByTestId('return-labour').textContent)).toContain(en.return.labourComesBack);
+          fireEvent.submit(marks.getByLabelText(en.return.refundLabour).closest('form')!);
+          // Labour Charges only: the salesman's role may return items, not refund the fitter's work.
+          expect(await screen.findByText(en.return.need.labour_refund)).toBeDefined();
+          const approval = within(screen.getByRole('dialog'));
+          expect(plain(approval.getByText('Labour Charges · Akram').nextSibling?.textContent)).toBe(
+            'Rs 1,500',
+          );
+          fireEvent.change(await approval.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+          fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
+          fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          expect(plain(screen.getByTestId('returned-labour').textContent)).toBe(
+            'Labour Charges · Akram-Rs 1,500',
+          );
+          expect(total()).toBe('-Rs 1,500');
+          await refundCash(f, 2, 'Rs 1,500');
+          const r = f.docs[1]!;
+          expect([r.kind, r.lines]).toEqual(['return', []]);
+          expect(r.labour).toEqual([
+            {
+              lineNo: 1,
+              fitterId: 'f1',
+              amount: -150000,
+              returnOf: { documentId: f.docs[0]!.id, number: 'C01-S000001', lineNo: 2 },
+            },
+          ]);
+          expect(r.overrides).toEqual([expect.objectContaining({ kind: 'labour_refund', approvedBy: 'm1' })]);
+          expect(f.printed.at(-1)!.fitters).toMatchObject({ f1: 'Akram' });
+          // Once: the bill now says so, and nothing to tick.
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          const again = await openReturn();
+          expect(plain(again.getByTestId('return-labour').textContent)).toContain(en.return.labourRefunded);
+          expect(again.queryByLabelText(en.return.refundLabour)).toBeNull();
+        });
       });
 
       it('F3 on a bill of today not yet paid at the desk offers the void and reissue instead (W1-23, guard 1)', async () => {
