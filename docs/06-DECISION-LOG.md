@@ -1581,3 +1581,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - a job list with usual prices (first mockup): the owner wants it simpler (10 Dec).
 - **Trade-off:** a new line type through the counter, sync, posting and returns, and every report that sums bills has to keep Labour Charges apart from sales.
 - **Status:** Accepted (plan merged 2026-12-10, #306; owner's answers 9–10 Dec in chat, with the mockup: overpaying refused, every salesman adds, owner and manager edit fitters, start at zero, PIN above Rs 10,000 set on a new *Sales settings* screen). [Plan](modules/pos/plans/W2-39-labour-charges.md).
+
+### D-150 Bill details shows the bill as the counter printed it, with the back office's facts beside it (2026-12-10)
+- **Context:** the owner, 10 Dec: the back office's bill page (W2-10, D-125) shows a bill as cards, not as the bill the customer holds.
+- **Decision:**
+  - The page draws the bill as the counter's printed sheet: the shop's name and header lines, *SALE BILL*, *RETURN* or *EXCHANGE*, the bill's facts, the lines in the print's columns (# · Code · Description · Qty · Unit · Rate · Disc · Amount, by D-139's rule), the bill code and policy line, the totals and payments, and *VOID* across a voided bill.
+  - Cost and profit, the cash handover, approvals and the bill's history sit beside the sheet. With `cost.view`, a switch (*As printed* / *With cost and profit*) adds Cost and Profit columns to the sheet.
+  - The header lines and policy are those set now for the bill's branch and counter. The bill code's bars show on screen only.
+  - **Print is unchanged (D-125):** the page on A4, headed with who printed it and when, with no bars.
+- **Alternatives:** keep the cards; print the counter's own bill from the back office (a separate task if wanted).
+- **Why:** the page reads like the paper in the customer's hand, and the office's facts stay apart from what the customer got.
+- **Status:** Proposed. [Plan](modules/reports/plans/W2-40-bill-sheet.md).
