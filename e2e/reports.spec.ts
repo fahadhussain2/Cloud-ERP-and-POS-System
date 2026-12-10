@@ -70,13 +70,14 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
   await page.getByLabel(r.frame.to).fill(dayFirst(bill!.day));
   await expect(page.getByRole('table', { name: r.register.list })).toContainText(bill!.number);
 
-  // Its number opens the bill's details (W2-10, D-125): its lines as stored, Print, and the way to its trace.
+  // Its number opens the bill's details (W2-10, D-125), drawn as the printed bill (W2-40, D-150): its lines as
+  // stored, Print, and the way to its trace.
   await page.getByRole('table', { name: r.register.list }).getByRole('link', { name: bill!.number }).click();
   const [lines] = await sql<{ n: number }>(
     'SELECT count(*)::int AS n FROM erp.sales_lines WHERE document_id = $1 AND deleted_at IS NULL',
     [bill!.id],
   );
-  await expect(page.getByRole('table', { name: bo.billDetails.items }).getByRole('row')).toHaveCount(
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines }).getByRole('row')).toHaveCount(
     lines!.n + 1,
   );
   await page.evaluate(() => {
@@ -86,7 +87,7 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
       w.printed += 1;
     };
   });
-  await page.getByRole('button', { name: bo.billDetails.print }).click();
+  await page.getByRole('button', { name: bo.billDetails.print, exact: true }).click();
   expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.getByRole('link', { name: bo.billDetails.trace }).click();
   await expect(page.getByText(/^Made on /)).toBeVisible();
@@ -96,7 +97,7 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
   await page.getByLabel(r.frame.from, { exact: true }).fill(dayFirst(bill!.day));
   await page.getByLabel(r.frame.to, { exact: true }).fill(dayFirst(bill!.day));
   await page.getByRole('table', { name: bo.nav.bills }).getByRole('link', { name: bill!.number }).click();
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
   await page
     .getByRole('main')
     .getByRole('link', { name: `← ${bo.nav.bills}` })

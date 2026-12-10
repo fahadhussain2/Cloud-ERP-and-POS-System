@@ -42,7 +42,7 @@ test("Khan Motors' ledger for this month: the bills and the desk's payment, a bi
   // A bill opens its details (D-125).
   await table.getByRole('row').filter({ hasText: r.kinds.sale }).first().getByRole('link').click();
   await expect(page).toHaveURL(/#\/sales\/bills\//);
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
 });
 
 test("this month's statements include Khan Motors, one to a page", async ({ page }) => {

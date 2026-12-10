@@ -249,6 +249,8 @@ export interface BillLineView {
   name: string;
   /** The location's code, e.g. SHOP. */
   location: string | null;
+  /** The item's unit's code, e.g. PCS, METER: printed after Qty (W2-40, D-150). */
+  unit: string;
   /** Thousandths: below 0 for a returned line. */
   qty: number;
   allowsFraction: boolean;
@@ -279,6 +281,8 @@ export interface BillPaymentView {
   cashReceived: number | null;
   change: number | null;
   reference: string | null;
+  /** The bank it went into, named only when its method takes money into more than one (W2-23), as the bill prints. */
+  bank: string | null;
 }
 
 export interface BillView {
@@ -300,7 +304,19 @@ export interface BillView {
     salesman: string;
     customer: { id: string; code: string; name: string } | null;
     walkinPhone: string | null;
+    /** The bill code's text (D-146): the number and the cash due in whole rupees; null when the cash due has paisa. */
+    code: string | null;
+    /** A return's original bill's business date, as the bill prints it beside the number. */
+    returnOfDate: string | null;
+    /** A return without a receipt: the old bill's number typed at the counter, if any. */
+    noReceiptRef: string | null;
   };
+  /**
+   * The printed sheet's head (W2-40, D-150), as set now: the shop's name; the bill's branch's address, phone and lines,
+   * then its counter's print profile's lines (else the shop's default profile's); the profile's policy line, null when
+   * none is set (the counter prints its default words).
+   */
+  sheet: { shopName: string; headerLines: string[]; policy: string | null };
   /** The cash handover at the desk, or null when none (paid without cash, or not yet). */
   handover: {
     status: 'not_applicable' | 'pending' | 'received' | 'paid_out';

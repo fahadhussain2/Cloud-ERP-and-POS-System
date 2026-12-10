@@ -58,7 +58,7 @@ test('sales and gross profit for today, by category, opens the items, their bill
   await expect(page).toHaveURL(/group=bill/);
   await table.getByRole('link').first().click();
   await expect(page).toHaveURL(/#\/sales\/bills\//);
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
 });
 
 test("the purchase register lists the supplier's receipt and opens it", async ({ page }) => {

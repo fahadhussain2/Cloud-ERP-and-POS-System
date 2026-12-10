@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | reports (the Bill details screen and its API, read only) |
-| **Status** | Proposed (2026-12-10), waiting for the owner's acceptance and the two answers below |
+| **Status** | Accepted by the owner (2026-12-10, in chat, #311), both questions as recommended. Built (2026-12-11) on branch `w2-40-bill-sheet`, waiting for review |
 | **Refs** | RPT-01 (the sales register), PLT-12 (Trace a bill), POS-09 (the printed bill); D-125 (Bill details, W2-10), D-139 (Rate and Disc, W2-27), D-146 (the bill code, W2-35), D-149 (Labour Charges, W2-39), W2-23 (the bank on a bank payment); D-096 (additive contract fields), D-127 (the back office's own controls, the POS untouched); CLAUDE.md rules 1, 3, 5, 10; D-150 (proposed here) |
 | **Depends on** | nothing: W2-10 and W2-11 are built |
 | **Size** | about 2 days: the API's additions with their integration tests ½; the screen 1; component tests, e2e and docs ½ |
@@ -55,8 +55,8 @@ Leaving the page:
 
 ## Questions for the owner
 
-1. **The barcode on the sheet.** *Recommended:* drawn on screen as on the bill, and left out when the page is printed. *Alternative:* no bars on screen, only the bill code's text.
-2. **Each line's location** (SHOP, GODOWN), shown today under each item but not on the paper bill. *Recommended:* leave it off the sheet; the stock card and the stock ledger still show where each line left from. *Alternative:* a small grey line under the description, on screen only.
+1. **The barcode on the sheet.** *Answer (owner, 2026-12-10): as recommended.* *Recommended:* drawn on screen as on the bill, and left out when the page is printed. *Alternative:* no bars on screen, only the bill code's text.
+2. **Each line's location** (SHOP, GODOWN), shown today under each item but not on the paper bill. *Answer (owner, 2026-12-10): as recommended.* *Recommended:* leave it off the sheet; the stock card and the stock ledger still show where each line left from. *Alternative:* a small grey line under the description, on screen only.
 
 ## Tests (first, failing)
 
@@ -91,3 +91,31 @@ Leaving the page:
 - The decision log: **D-150** (proposed here).
 - The reports README: Bill details' line.
 - The W2-10 plan's results: a pointer to this plan.
+
+## Results
+
+Built as planned, with these details settled while building:
+
+- **The API** reads the new fields in the same query set as before (`apps/api/src/reports/bill.ts`):
+  - the head's lines come from `billHeaderLines` in `@erp/print`, which `apps/api` now depends on (bundled like the other `@erp/*` packages);
+  - the bank's name is the bank account's, shown only while its method has more than one active bank link, as the counter prints it.
+- **The sheet's rules** are `apps/backoffice/src/reports/bill-sheet.ts`, whose comment names `BillPrint.tsx`. `BillPrint.tsx` has no comment back: `apps/pos` is left untouched (D-127), so this plan's two-way pointer is one-way, and this plan names both files.
+- **The page** follows the mockup:
+  - the sheet is an `article` named *SALE BILL C03-S000415*;
+  - the switch is the back office's segmented control;
+  - the paper colours are `--paper*` in `styles.css`, used as Tailwind colours (`bg-paper`, `text-paper-ink`…);
+  - the History panel lists each return's total as stored, so a refund shows with its minus;
+  - the Approvals panel appears only when the bill has an approval.
+- **Strings:** the old card layout's `billDetails.*` strings are removed; the new ones are `billDetails.sheet.*`.
+- **E2E:** five flows find the bill's table as `billDetails.sheet.lines`. *Print* is matched exactly, because *As printed* also contains the word.
+
+Checks (2026-12-11, local, Node 24):
+
+- `pnpm check`: format, lint, typecheck, 3,352 tests in 164 files with coverage, builds: all passed.
+- `pnpm test:integration` (PostgreSQL 17.9): 722 tests in 63 files passed, the four new bill-sheet cases among them.
+- `pnpm e2e` (Edge): 90 passed, 1 skipped (the POS look check, which runs on CI's Linux only).
+  - The first run had 4 failures. *Print* matched the new *As printed* button (fixed in the flow).
+  - The counter's sync and till flows stopped at the counter's set-up screen, the flake seen in W2-10. The ledger flow failed only because it needs the till flow's payment.
+  - The rerun passed with no other change.
+- On the run's data, in a browser at 1440 px, dark and light: a sale with a line discount, its cost switch, an exchange, and a voided bill all match the mockup. The console has no errors.
+- `apps/pos` and `packages/ui`: no change against `staging`.
