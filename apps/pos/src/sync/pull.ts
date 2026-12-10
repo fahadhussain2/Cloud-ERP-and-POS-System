@@ -1,5 +1,6 @@
 import {
   CASH_DESK_COLUMNS,
+  DESK_LABOUR_DATASETS,
   PULL_DATASETS,
   PULL_LIMIT_MAX,
   type PullDataset,
@@ -33,9 +34,11 @@ export interface PullDeps {
 /** Every dataset but the cash desk's queue, which the server sends only to cash desks (W1-10, sync spec §3). */
 const COUNTER_DATASETS = PULL_DATASETS.filter((d) => !(d in CASH_DESK_COLUMNS));
 
-/** A cash desk pulls everything a counter does, and its queue. */
+/** A cash desk pulls everything a counter does, its queue, and the fitters' balances (W2-39 part C). */
+const DESK_DATASETS: readonly PullDataset[] = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS];
+
 export const datasetsFor = (kind: string): readonly PullDataset[] =>
-  kind === 'cash_desk' ? PULL_DATASETS : COUNTER_DATASETS;
+  kind === 'cash_desk' ? DESK_DATASETS : COUNTER_DATASETS;
 
 export type PullResult =
   { ok: true; rows: number } | { ok: false; reason: 'offline' | 'refused' | 'revoked' | 'server' };

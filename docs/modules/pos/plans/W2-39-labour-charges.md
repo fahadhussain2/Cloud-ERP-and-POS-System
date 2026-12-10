@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, a new Settings › Sales settings) |
-| **Status** | Accepted (plan merged 2026-12-10, #306), with the owner's five answers (*Owner answers*); part A merged (#307, 2026-12-10); part B built (the counter); part C next |
+| **Status** | Accepted (plan merged 2026-12-10, #306), with the owner's five answers (*Owner answers*); part A merged (#307, 2026-12-10); part B merged (#308, 2026-12-10); part C built (the cash desk) |
 | **Refs** | POS-02 (the bill), POS-10 (returns), CSH-06 (cash-outs), ACC-01 (chart of accounts); posting rules §2, §4.1, §4.2, §4.4, §4.5; D-002 (void and reissue), D-006 (exchange), D-011 (the server never rejects a sale), D-017, D-096 (additive contract fields), D-097, D-098; CLAUDE.md rules 1–7, 10; D-149 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 5½ days, in three parts (one PR each): **A** the books and the back office (2½), **B** the counter (2), **C** the cash desk and the end-to-end run (1) |
@@ -53,6 +53,7 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 - **Pay** opens the existing **Cash out of the drawer** dialog with the new kind **Fitter payment**: the fitter (a dropdown showing what he's owed) and the amount, filled with the payable amount. It prints a cash-out slip like the other kinds.
 - **Never more than payable now** (answer 1): the desk refuses an amount above it, saying what can be paid. Labour Charges still *waiting* for their bill's cash can't be paid early.
 - Labour Charges on a bill **on account or paid by bank** are payable at once: there is no cash to wait for (answer 6).
+- *As built (part C):* only a desk pulls `fitter_balances` (local schema 18); a counter never asks for it. The desk's figures count the labour lines of today's bills, and of any older bill whose cash is still in the queue (waiting); a voided bill's labour is no job and never waits. Its own fitter payments come off what is owed until a complete pull after the server took them, as its collections do. The panel shows only when a fitter is owed or worked or was paid today; the dropdown offers the fitters owed. A fitter's note is optional.
 
 ### The back office (mockup F5, F6, F7)
 

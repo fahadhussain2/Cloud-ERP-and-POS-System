@@ -648,6 +648,7 @@
       "kind": {
         "expense": "Shop expense",
         "supplier_payment": "Supplier payment",
+        "fitter_payment": "Fitter payment",
         "bank_deposit": "Bank deposit",
         "to_safe": "To the safe",
         "from_safe": "From the safe",
@@ -656,12 +657,14 @@
       "target": {
         "expense": "Expense category",
         "supplier_payment": "Supplier",
+        "fitter_payment": "Fitter",
         "bank_deposit": "Bank account",
         "to_safe": "",
         "from_safe": ""
       },
       "choose": "Choose…",
       "owed": "owed {{amount}}",
+      "payable": "can be paid {{amount}} · owed {{owed}}",
       "amount": "Amount (whole rupees)",
       "note": "Note: what it was for, who took it",
       "reference": "Reference (optional: bill, slip or voucher number)",
@@ -696,6 +699,16 @@
       "acknowledgedBy": "Acknowledged by {{name}}",
       "left": "Stays in the drawer for the next session (the rest goes to the safe)",
       "action": "Close & print"
+    },
+    "fitters": {
+      "title": "Fitters to pay",
+      "help": "Their Labour Charges, paid from the drawer. Waiting: the bill’s cash hasn’t come to the desk yet, so it can’t be paid.",
+      "jobs_one": "{{count}} job",
+      "jobs_other": "{{count}} jobs",
+      "payable": "Can be paid {{amount}}",
+      "waiting": "{{amount}} waiting",
+      "paid": "Paid {{amount}} at {{time}}",
+      "pay": "Pay {{name}}"
     },
     "voidCash": {
       "title": "Cash taken for voided bills",
@@ -748,7 +761,8 @@
     "note_required": "Say what it was for, and who took it.",
     "note_too_long": "The note is at most 200 characters.",
     "reference_too_long": "The reference is at most 40 characters.",
-    "over_drawer": "Only {{amount}} should be in the drawer. Pay out anyway? Press Enter again."
+    "over_drawer": "Only {{amount}} should be in the drawer. Pay out anyway? Press Enter again.",
+    "over_payable": "{{name}} can be paid only {{amount}} now. Labour Charges whose bill’s cash hasn’t come in wait for it."
   },
   "close": {
     "no_session": "No session is open on this desk.",
