@@ -89,6 +89,8 @@ export {
   LABOUR_DATASETS,
   COUNTER_LABOUR_DATASETS,
   type CounterLabourDataset,
+  DESK_LABOUR_DATASETS,
+  type DeskLabourDataset,
   PULL_DATASETS,
   SERVED_DATASETS,
   PULL_LIMIT_DEFAULT,

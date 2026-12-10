@@ -6,6 +6,7 @@ import {
   CHECKOUT_COLUMNS,
   CHECKOUT_DATASETS,
   COUNTER_LABOUR_DATASETS,
+  DESK_LABOUR_DATASETS,
   CUSTOMER_COLUMNS,
   CUSTOMER_DATASETS,
   LABOUR_COLUMNS,
@@ -18,6 +19,7 @@ import {
   type CatalogDataset,
   type CheckoutDataset,
   type CounterLabourDataset,
+  type DeskLabourDataset,
   type CustomerDataset,
   type ColumnType,
   type ReturnDataset,
@@ -124,7 +126,8 @@ type TypedDataset =
   | CashDeskDataset
   | ReturnDataset
   | StockDataset
-  | CounterLabourDataset;
+  | CounterLabourDataset
+  | DeskLabourDataset;
 
 /**
  * Pulled datasets stored with exactly their typed columns: the catalog (W1-03), checkout (W1-06), customers (W1-09),
@@ -140,6 +143,8 @@ const TYPED_COLUMNS: Record<TypedDataset, Record<string, ColumnType>> = {
   // Labour Charges (W2-39 part B): the fitters and the bills' labour lines.
   fitters: LABOUR_COLUMNS.fitters,
   bill_labour: LABOUR_COLUMNS.bill_labour,
+  // W2-39 part C: the fitters' balances, on a desk only.
+  fitter_balances: LABOUR_COLUMNS.fitter_balances,
 };
 const TYPED_DATASETS: TypedDataset[] = [
   ...CATALOG_DATASETS,
@@ -149,13 +154,14 @@ const TYPED_DATASETS: TypedDataset[] = [
   ...RETURN_DATASETS,
   ...STOCK_DATASETS,
   ...COUNTER_LABOUR_DATASETS,
+  ...DESK_LABOUR_DATASETS,
 ];
 /**
  * Each row's key: `id`, except a customer's or supplier's balance (one per party), an item's floor (W1-14) and a stock
  * balance (one per item and location, W1-27).
  */
 const keysOf = (d: TypedDataset): string[] =>
-  d === 'customer_balances' || d === 'supplier_balances'
+  d === 'customer_balances' || d === 'supplier_balances' || d === 'fitter_balances'
     ? ['party_id']
     : d === 'item_floors'
       ? ['item_id']

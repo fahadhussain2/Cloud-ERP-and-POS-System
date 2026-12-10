@@ -826,7 +826,7 @@ describe('Fitters to pay (W2-39 part C, D-149)', () => {
     });
     expect(deskState(db, T0).session).toMatchObject({ cashOut: 150000, expected: 500000 - 150000 });
     // Synced, and a later complete pull brings the balance with it.
-    ackPush(db, [{ id: m.id, status: 'accepted' }], '2026-11-02T10:20:00.000Z');
+    ackPush(db, [{ id: m.id, status: 'accepted', exceptions: [], error: null }], '2026-11-02T10:20:00.000Z');
     expect(deskState(db, T0).fitters[0]).toMatchObject({ owed: 200000 });
     applyPull(db, { fitter_balances: [balance(AKRAM, 200000)] }, 'cursor-p');
     setSync(db, 'complete_pull_started_at', '2026-11-02T10:21:00.000Z');

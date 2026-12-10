@@ -262,8 +262,15 @@ export const PULL_DATASETS = [
   ...COUNTER_LABOUR_DATASETS,
 ] as const;
 
+/**
+ * What only a cash desk asks for from W2-39 part C: the fitters' balances, for its Fitters to pay panel and the fitter
+ * payment's check. A counter has no use for them.
+ */
+export const DESK_LABOUR_DATASETS = ['fitter_balances'] as const satisfies readonly LabourDataset[];
+export type DeskLabourDataset = (typeof DESK_LABOUR_DATASETS)[number];
+
 /** What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them. */
-export const SERVED_DATASETS = [...PULL_DATASETS, 'fitter_balances'] as const;
+export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'
