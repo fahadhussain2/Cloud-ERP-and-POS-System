@@ -56,6 +56,8 @@ export type DomainErrorCode =
   | 'missing_target'
   | 'extra_target'
   | 'over_drawer'
+  // W2-39 (answer 1): a fitter paid more than he can be paid now.
+  | 'over_payable'
   | 'invalid_currency'
   | 'invalid_count'
   | 'left_invalid'

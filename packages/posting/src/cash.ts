@@ -122,6 +122,17 @@ export function postCashMovement(doc: PostingCashMovement, context: PostingConte
           ],
         };
       }
+      // A fitter's Labour Charges paid from the drawer (W2-39, D-149): the shop owes him less.
+      case 'fitter_payment': {
+        if (doc.partyId === null) throw new Unposted({ code: 'party_missing' });
+        const owed = { ...role(context, 'LABOUR_PAYABLE'), partyId: doc.partyId };
+        return {
+          lines: move(owed, drawer, doc.amount),
+          partyEntries: [
+            { partyId: doc.partyId, role: 'fitter', amount: negate(doc.amount), dueDate: entryDate },
+          ],
+        };
+      }
       case 'to_safe':
         return { lines: move(role(context, 'CASH_SAFE'), drawer, doc.amount), partyEntries: [] };
       case 'from_safe':

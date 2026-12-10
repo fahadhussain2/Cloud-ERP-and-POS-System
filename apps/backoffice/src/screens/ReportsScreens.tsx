@@ -62,7 +62,9 @@ const outOf = (s: Session) =>
   s.cashOuts.bank_deposit +
   s.cashOuts.to_safe +
   // Cash given back for a voided bill (W1-23).
-  s.cashOuts.void_cash;
+  s.cashOuts.void_cash +
+  // A fitter's Labour Charges paid (W2-39).
+  s.cashOuts.fitter_payment;
 
 export function DayReconciliationScreen({ api }: { api: Api }) {
   const { dateTime } = useDates();

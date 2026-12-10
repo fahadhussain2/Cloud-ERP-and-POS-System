@@ -33,7 +33,9 @@ import {
   type SaleContext,
   type SaleCustomer,
   type SaleDocument,
+  type ReturnedLabourLine,
   type SaleDocumentCredit,
+  type SaleDocumentLabour,
   type SaleDocumentLine,
   type SaleDocumentOverride,
 } from './sale-document';
@@ -358,6 +360,18 @@ export interface ReturnOverride {
     | { method: string; amount: Money };
 }
 
+/** A manager let Labour Charges be refunded (W2-39): the original bill's labour lines and what each refunds. */
+export interface LabourRefundOverride {
+  kind: 'labour_refund';
+  lineNo: null;
+  requestedBy: string;
+  approvedBy: string;
+  reason: ReturnApprovalReason;
+  note: string | null;
+  at: string;
+  values: { lines: { lineNo: number; amount: Money }[] };
+}
+
 /** A finalized return or exchange: `SaleDocumentV2` in `@erp/contracts` (sync spec §6.1). */
 export interface ReturnDocument {
   version: 2;
@@ -376,21 +390,25 @@ export interface ReturnDocument {
   walkinPhone: string | null;
   /** The returned lines first, then the sold ones. */
   lines: (ReturnDocumentLine | SaleDocumentLine)[];
+  /** W2-39: Labour Charges refunded (below 0) or charged on an exchange; absent when there are none. */
+  labour?: (ReturnedLabourLine | SaleDocumentLabour)[];
   amounts: {
     subtotal: Money;
     lineDiscountTotal: Money;
     billDiscount: Money;
-    /** The refunds, above 0. */
+    /** The returned items' refunds: above 0, or 0 when only Labour Charges are refunded (W2-39). */
     returnTotal: Money;
     rounding: Money;
     taxTotal: Money;
+    /** W2-39: the Labour Charges, + charged, − refunded; absent when there are none. */
+    labourTotal?: Money;
     total: Money;
   };
   payments: SettledPayment[];
   /** Below 0: a payout at the desk. */
   cashDue: Money;
   handoverStatus: 'pending' | 'not_applicable';
-  overrides: (SaleDocumentOverride | ReturnOverride)[];
+  overrides: (SaleDocumentOverride | ReturnOverride | LabourRefundOverride)[];
   credit?: SaleDocumentCredit;
   /** The original bill; absent without a receipt. */
   returnOf?: { id: string; number: string; businessDate: string };

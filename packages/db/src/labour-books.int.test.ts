@@ -31,7 +31,10 @@ beforeAll(async () => {
       ownerPasswordHash: 'hash',
       mustChangePassword: false,
     });
-  await admin.query("DELETE FROM erp.accounts WHERE code = '2150'");
+  // Accounts are never deleted: the shop's 2150 moved out of the way, with no role, as if it had never been made.
+  await admin.query(
+    "UPDATE erp.accounts SET code = '2199', name = 'Old', system_role = NULL WHERE code = '2150'",
+  );
   for (const p of LABOUR)
     await admin.query('UPDATE erp.roles SET permissions = array_remove(permissions, $1)', [p]);
 });

@@ -59,20 +59,41 @@ export interface SaleDocumentLine {
   lineTotal: Money;
 }
 
+/**
+ * Labour Charges on a bill (W2-39, D-149): the fitter's money, numbered after the item lines. On a sale above 0; on a
+ * return a refund is below 0 and names the original bill's labour line (`ReturnedLabourLine`).
+ */
+export interface SaleDocumentLabour {
+  lineNo: number;
+  fitterId: string;
+  amount: Money;
+}
+
+/** Labour Charges refunded on a return (W2-39): below 0, with the original bill's labour line. */
+export interface ReturnedLabourLine extends SaleDocumentLabour {
+  returnOf: { documentId: string; number: string; lineNo: number };
+}
+
+/** Why a manager let one line of Labour Charges go above the shop's limit (W2-39, answer 5). */
+export const LABOUR_REASONS = ['big_job', 'regular_customer', 'owner_instruction', 'other'] as const;
+export type LabourReason = (typeof LABOUR_REASONS)[number];
+
 export interface SaleDocumentOverride {
-  kind: ApprovalKind | CreditNeed;
-  /** null for the bill discount and for credit. */
+  /** `labour_over_limit` (W2-39): a line of Labour Charges above the shop's limit. */
+  kind: ApprovalKind | CreditNeed | 'labour_over_limit';
+  /** null for the bill discount and for credit; a labour line's number for `labour_over_limit`. */
   lineNo: number | null;
   requestedBy: string;
   approvedBy: string;
-  reason: OverrideReason | CreditReason;
+  reason: OverrideReason | CreditReason | LabourReason;
   note: string | null;
   at: string;
   values:
     | { list: Money | null; floor: Money | null; price: Money }
     | { billDiscount: Money; lines: { lineNo: number; qty: Qty; unitPrice: Money }[] }
     | { limit: Money | null; balance: Money; unsynced: Money; amount: Money }
-    | { cap: Money; offlineToday: Money; amount: Money };
+    | { cap: Money; offlineToday: Money; amount: Money }
+    | { limit: Money; amount: Money };
 }
 
 /** What the counter saw when it sold on account (POS spec §15); only on a bill with an on-account payment. */
@@ -101,12 +122,16 @@ export interface SaleDocument {
   customerId: string | null;
   walkinPhone: string | null;
   lines: SaleDocumentLine[];
+  /** W2-39: absent on a bill without Labour Charges, and on every bill written before. */
+  labour?: SaleDocumentLabour[];
   amounts: {
     subtotal: Money;
     lineDiscountTotal: Money;
     billDiscount: Money;
     rounding: Money;
     taxTotal: Money;
+    /** W2-39: the Labour Charges, in the total; absent when there are none. */
+    labourTotal?: Money;
     total: Money;
   };
   payments: SettledPayment[];

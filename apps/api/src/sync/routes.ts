@@ -7,6 +7,7 @@ import {
   CHECKOUT_COLUMNS,
   CounterPinChangeRequest,
   CUSTOMER_COLUMNS,
+  LABOUR_COLUMNS,
   makePinVerifier,
   PULL_DATASETS,
   PULL_LIMIT_DEFAULT,
@@ -19,6 +20,7 @@ import {
   type CatalogDataset,
   type CheckoutDataset,
   type CustomerDataset,
+  type LabourDataset,
   type PullDataset,
   type PullResponse,
   type StockDataset,
@@ -48,6 +50,7 @@ const isCustomer = (d: PullDataset): d is CustomerDataset => d in CUSTOMER_COLUM
 const isCashDesk = (d: PullDataset): d is CashDeskDataset => d in CASH_DESK_COLUMNS;
 const isReturn = (d: PullDataset): d is ReturnDataset => d in RETURN_COLUMNS;
 const isStock = (d: PullDataset): d is StockDataset => d in STOCK_COLUMNS;
+const isLabour = (d: PullDataset): d is LabourDataset => d in LABOUR_COLUMNS;
 
 /**
  * Stock on the counter (W1-27, POS-02): the device's branch's shop- and storage-kind locations and their balances;
@@ -80,6 +83,25 @@ const RETURN_SOURCES: Record<ReturnDataset, Omit<PullSource, 'columns' | 'params
     table: 'sales_payments',
     where: `EXISTS (SELECT 1 FROM erp.sales_documents d
                     WHERE d.tenant_id = sales_payments.tenant_id AND d.id = sales_payments.document_id
+                      AND d.branch_id = $4 AND d.business_date > current_date - ${BILL_DAYS})`,
+  },
+};
+
+/**
+ * Labour Charges (W2-39, D-149): parties with a fitter account, the fitters' balances, and the labour lines of the
+ * branch's bills of the last 90 days (as `bill_lines`).
+ */
+const LABOUR_SOURCES: Record<LabourDataset, Omit<PullSource, 'columns' | 'params'>> = {
+  fitters: {
+    table: 'parties',
+    where: `EXISTS (SELECT 1 FROM erp.fitter_accounts a
+                    WHERE a.party_id = parties.id AND a.tenant_id = parties.tenant_id AND a.deleted_at IS NULL)`,
+  },
+  fitter_balances: { table: 'party_balances', where: "role = 'fitter'" },
+  bill_labour: {
+    table: 'sales_labour_lines',
+    where: `EXISTS (SELECT 1 FROM erp.sales_documents d
+                    WHERE d.tenant_id = sales_labour_lines.tenant_id AND d.id = sales_labour_lines.document_id
                       AND d.branch_id = $4 AND d.business_date > current_date - ${BILL_DAYS})`,
   },
 };
@@ -135,6 +157,12 @@ function datasetSource(dataset: PullDataset, branchId: string, deviceId: string)
       columns: [...Object.keys(RETURN_COLUMNS[dataset]), 'row_version', 'deleted_at'],
       params: [branchId],
     };
+  if (isLabour(dataset))
+    return {
+      ...LABOUR_SOURCES[dataset],
+      columns: [...Object.keys(LABOUR_COLUMNS[dataset]), 'row_version', 'deleted_at'],
+      ...(dataset === 'bill_labour' ? { params: [branchId] } : {}),
+    };
   if (isStock(dataset))
     return {
       ...STOCK_SOURCES[dataset],
@@ -179,6 +207,8 @@ function datasetSource(dataset: PullDataset, branchId: string, deviceId: string)
           'offline_warning_hours',
           'offline_strong_warning_hours',
           'return_window_days',
+          // W2-39 (answer 5): the counter asks for a manager's PIN above it.
+          'labour_approval_limit',
           'status',
           'row_version',
           'deleted_at',

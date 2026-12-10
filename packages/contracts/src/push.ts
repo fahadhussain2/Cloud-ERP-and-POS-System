@@ -65,9 +65,17 @@ export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
 /**
  * Kinds the server records but never sends back in a push result (W2-23, D-131): a counter from before them reads
  * the result with `EXCEPTION_KINDS` and would refuse an unknown one. A payment that names no bank on a method that
- * takes several, and a bank the method doesn't take.
+ * takes several, and a bank the method doesn't take. W2-39 (D-149): a labour line's fitter the server doesn't know (or
+ * charged to an inactive one), Labour Charges above the shop's limit with no approval, a fitter paid more than he
+ * could be paid then.
  */
-export const RECORDED_ONLY_KINDS = ['bank_missing', 'bank_not_linked'] as const;
+export const RECORDED_ONLY_KINDS = [
+  'bank_missing',
+  'bank_not_linked',
+  'unknown_fitter',
+  'labour_over_limit',
+  'fitter_overpaid',
+] as const;
 export type RecordedExceptionKind = ExceptionKind | (typeof RECORDED_ONLY_KINDS)[number];
 
 /** An outbox row as it is sent. The payload is checked per document, so one malformed bill can't refuse the batch. */

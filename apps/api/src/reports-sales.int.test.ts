@@ -1206,7 +1206,16 @@ describe('bill details (W2-10, D-125)', () => {
     ]);
     for (const l of b.lines) expect(l.lineTotal).toBe(l.amount - l.billShare);
     expect(b.lines.reduce((s, l) => s + l.billShare, 0)).toBe(5000);
-    expect(b.totals).toEqual({ lines: 150000, billDiscount: 5000, rounding: 0, tax: 0, total: 145000 });
+    // No Labour Charges on this bill (W2-39).
+    expect(b.totals).toEqual({
+      lines: 150000,
+      billDiscount: 5000,
+      rounding: 0,
+      tax: 0,
+      labour: 0,
+      total: 145000,
+    });
+    expect(b.labour).toEqual([]);
     expect(b.billApprovals.map((a) => [a.kind, a.reason, a.approvedBy])).toEqual([
       ['below_list', 'regular_customer', 'Tariq'],
     ]);

@@ -90,6 +90,14 @@
       "systemRole": "AP_CONTROL"
     },
     {
+      "code": "2150",
+      "name": "Labour payable (fitters)",
+      "type": "liability",
+      "parentCode": "2000",
+      "isPostable": true,
+      "systemRole": "LABOUR_PAYABLE"
+    },
+    {
       "code": "2300",
       "name": "Output tax payable (future)",
       "type": "liability",

@@ -129,6 +129,8 @@ interface Setting {
   damagedLocation: string | null;
   /** The tenant's return window (W1-13, PRD Q3). */
   returnWindowDays: number;
+  /** The most Labour Charges on one line without a manager's approval (W2-39, answer 5); 0 = never. */
+  labourLimit: number;
   /** For items without their own tax code (ACC-09). */
   defaultTaxCode: string | null;
 }
@@ -169,6 +171,11 @@ const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>
   // W2-23 (D-131): money posted to a bank that may be the wrong one; the owner moves it with a fund transfer.
   bank_missing: 'medium',
   bank_not_linked: 'medium',
+  // W2-39 (D-149): the fitter's money on a bill with no fitter to pay it to, a big charge nobody approved, and a
+  // fitter paid more than he was owed then (two desks).
+  unknown_fitter: 'high',
+  labour_over_limit: 'medium',
+  fitter_overpaid: 'high',
 };
 
 const sha256 = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest();
@@ -250,7 +257,11 @@ async function loadSetting(c: pg.ClientBase, device: Device): Promise<Setting> {
     day_cutoff_hour: number;
     cash_rounding_increment: string;
     return_window_days: number;
-  }>('SELECT timezone, day_cutoff_hour, cash_rounding_increment, return_window_days FROM erp.tenants');
+    labour_approval_limit: string;
+  }>(
+    `SELECT timezone, day_cutoff_hour, cash_rounding_increment, return_window_days, labour_approval_limit
+     FROM erp.tenants`,
+  );
   const dev = await c.query<{ public_key: Buffer; last_revoked_at: Date | null; reenabled_at: Date | null }>(
     'SELECT public_key, last_revoked_at, reenabled_at FROM erp.devices WHERE id = $1',
     [device.deviceId],
@@ -307,6 +318,7 @@ async function loadSetting(c: pg.ClientBase, device: Device): Promise<Setting> {
     shopLocation: shop.rows[0]?.id ?? null,
     damagedLocation: damaged.rows[0]?.id ?? shop.rows[0]?.id ?? null,
     returnWindowDays: t.rows[0]!.return_window_days,
+    labourLimit: Number(t.rows[0]!.labour_approval_limit),
     defaultTaxCode: tax.rows[0]?.id ?? null,
   };
 }
@@ -651,14 +663,35 @@ async function accept(
   // A return also holds its original bill, so returns of one line are judged one after the other (W1-13).
   const ret = d.version === 2 ? await returnReview(c, s, d) : null;
   const grants = await grantsOf(c, [d.sellerId, ...d.overrides.map((o) => o.approvedBy)]);
-  const findings = reviewSale(d, {
+  // The fitters the bill's Labour Charges name, as the server holds them (W2-39).
+  const labour = d.labour ?? [];
+  const fitters = Object.fromEntries(
+    (
+      await c.query<{ id: string; active: boolean }>(
+        `SELECT p.id, p.status = 'active' AND p.deleted_at IS NULL AS active FROM erp.parties p
+         WHERE p.id = ANY ($1) AND EXISTS (SELECT 1 FROM erp.fitter_accounts a WHERE a.party_id = p.id)`,
+        [labour.map((l) => l.fitterId)],
+      )
+    ).rows.map((r) => [r.id, { active: r.active }]),
+  );
+  const reviewed = reviewSale(d, {
     deviceCode: device.code,
     timeZone: s.timeZone,
     cutoffHour: s.cutoffHour,
     increment: money(s.increment),
     methods: s.methods,
     grants,
+    fitters,
+    labourLimit: money(s.labourLimit),
   });
+  // Labour findings are recorded only: a counter from before W2-39 would refuse them in its push result.
+  const isLabour = (
+    f: SaleFinding,
+  ): f is Extract<SaleFinding, { kind: 'unknown_fitter' | 'labour_over_limit' }> =>
+    f.kind === 'unknown_fitter' || f.kind === 'labour_over_limit';
+  const findings = reviewed.filter(
+    (f): f is Exclude<SaleFinding, { kind: 'unknown_fitter' | 'labour_over_limit' }> => !isLabour(f),
+  );
   const credit = await creditFindings(c, device, d, grants);
   const createdAt = Date.parse(d.createdAt);
   const whileRevoked =
@@ -680,7 +713,10 @@ async function accept(
   // Each payment's bank and its exception (W2-23, D-131): stored, posted and recorded, but never sent back (see
   // RECORDED_ONLY_KINDS).
   const banked = d.payments.map((p, i) => bankFinding(s, p.method, p.bankAccountId, { line: i + 1 }));
-  const recorded = banked.flatMap((b) => (b.exception === null ? [] : [b.exception]));
+  const recorded: { kind: RecordedExceptionKind; details: object }[] = [
+    ...banked.flatMap((b) => (b.exception === null ? [] : [b.exception])),
+    ...reviewed.filter(isLabour).map(({ kind, ...details }) => ({ kind, details })),
+  ];
   const cash = d.payments.find((p) => p.method === 'cash');
   const returnOf = d.version === 2 ? (d.returnOf ?? null) : null;
   const noReceipt = d.version === 2 && d.noReceipt !== undefined;
@@ -690,9 +726,9 @@ async function accept(
        created_at_device, received_at, salesperson_user_id, customer_party_id, walkin_phone, price_tier_id, subtotal,
        line_discount_total, bill_discount, rounding, tax_total, total, cash_due, handover_status, payload, payload_hash,
        signature, client_version, exception_count, cash_received, change_due, reissue_of_id, reissue_of_number,
-       return_of_id, return_of_number, no_receipt, no_receipt_ref)
+       return_of_id, return_of_number, no_receipt, no_receipt_ref, labour_total)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-       $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)`,
+       $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)`,
     [
       d.id,
       device.tenantId,
@@ -732,6 +768,8 @@ async function accept(
       returnOf?.number ?? null,
       noReceipt,
       d.version === 2 ? (d.noReceipt?.ref ?? null) : null,
+      // The Labour Charges in the total (W2-39): from the lines, whatever the document's own figure says.
+      labour.reduce((t, l) => t + l.amount, 0),
     ],
   );
   // Each line says which tax code applied, at 0% for now (ACC-09): the item's own, or the tenant's default.
@@ -774,6 +812,24 @@ async function accept(
     );
     lineIds.set(l.lineNo, r.rows[0]!.id);
   }
+  // Labour Charges (W2-39, D-149): as sent; a refund names the original bill's labour line, when the server has it.
+  for (const l of labour) {
+    const original =
+      'returnOf' in l
+        ? ((
+            await c.query<{ id: string }>(
+              'SELECT id FROM erp.sales_labour_lines WHERE document_id = $1 AND line_no = $2 AND amount > 0',
+              [l.returnOf.documentId, l.returnOf.lineNo],
+            )
+          ).rows[0]?.id ?? null)
+        : null;
+    await c.query(
+      `INSERT INTO erp.sales_labour_lines (tenant_id, document_id, line_no, fitter_party_id, amount,
+         original_labour_line_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [device.tenantId, d.id, l.lineNo, l.fitterId, l.amount, original],
+    );
+  }
   for (const [i, p] of d.payments.entries())
     await c.query(
       `INSERT INTO erp.sales_payments (tenant_id, document_id, line_no, method_id, amount, cash_received, change_due,
@@ -799,13 +855,14 @@ async function accept(
       [
         device.tenantId,
         d.id,
-        o.lineNo === null ? null : (lineIds.get(o.lineNo) ?? null),
+        o.lineNo === null || o.kind === 'labour_over_limit' ? null : (lineIds.get(o.lineNo) ?? null),
         o.kind,
         o.requestedBy,
         o.approvedBy,
         o.reason,
         o.note,
-        JSON.stringify(o.values),
+        // A labour approval's line is a labour line (W2-39), kept in its values.
+        JSON.stringify(o.kind === 'labour_over_limit' ? { ...o.values, labourLineNo: o.lineNo } : o.values),
         o.at,
       ],
     );
@@ -1500,6 +1557,7 @@ async function acceptMovement(
   const findings: (CashFinding | VoidCashFinding)[] =
     giveBack?.findings ?? reviewDeskDocument(m, { grants: grants[m.cashierId] ?? [], branchId: m.branchId });
   const duplicateOf = giveBack?.existing?.id ?? null;
+  const overpaid = m.kind === 'fitter_payment' ? await fitterOverpaid(c, m) : null;
   await c.query(
     `INSERT INTO erp.cash_movements (id, tenant_id, branch_id, device_id, number, seq, kind, amount,
        expense_category_id, party_id, bank_account_id, note, reference, session_id, cashier_user_id, at_device,
@@ -1530,7 +1588,7 @@ async function acceptMovement(
       sha256(doc.payload),
       Buffer.from(fromBase64Url(doc.signature!)),
       m.clientVersion,
-      findings.length,
+      findings.length + (overpaid === null ? 0 : 1),
       m.billNumber ?? null,
       m.approvedByUserId ?? null,
       duplicateOf,
@@ -1552,6 +1610,15 @@ async function acceptMovement(
         ? f
         : ({ ...f, billNumber: m.billNumber! } as VoidCashFinding & { billNumber: string }),
     );
+  if (overpaid !== null)
+    await addException(c, device, {
+      kind: 'fitter_overpaid',
+      documentType: 'cash_movement',
+      documentId: m.id,
+      userId: m.cashierId,
+      businessDate: m.businessDate,
+      details: { number: m.number, ...overpaid },
+    });
   const duplicate = duplicateOf !== null;
   if (giveBack !== null && !duplicate) {
     // The queue drops the bill (its row comes again), and the cash-for-void exception is settled (owner answer 3).
@@ -1579,6 +1646,38 @@ async function acceptMovement(
     },
     duplicate,
   };
+}
+
+/**
+ * A fitter paid more than he could be paid when the payment arrived (W2-39, owner answer 1): his balance less the
+ * Labour Charges on bills whose cash is still to reach a desk. The desk refuses it; two desks offline can still do it,
+ * so the server accepts it and flags it (rule 7). Recorded only, never in the push result.
+ */
+async function fitterOverpaid(
+  c: pg.ClientBase,
+  m: CashMovementDocument,
+): Promise<{
+  fitterId: string | null;
+  amount: number;
+  payable: number;
+  balance: number;
+  waiting: number;
+} | null> {
+  if (m.partyId === null) return null;
+  const { rows } = await c.query<{ balance: string; waiting: string }>(
+    `SELECT coalesce((SELECT balance FROM erp.party_balances WHERE party_id = $1 AND role = 'fitter'), 0)::text
+         AS balance,
+       coalesce((SELECT sum(l.amount) FROM erp.sales_labour_lines l
+                 JOIN erp.sales_documents d ON d.id = l.document_id
+                 WHERE l.fitter_party_id = $1 AND l.amount > 0 AND d.status = 'finalized'
+                   AND d.handover_status = 'pending'), 0)::text
+         AS waiting`,
+    [m.partyId],
+  );
+  const balance = Number(rows[0]!.balance);
+  const waiting = Number(rows[0]!.waiting);
+  const payable = Math.max(0, balance - waiting);
+  return m.amount > payable ? { fitterId: m.partyId, amount: m.amount, payable, balance, waiting } : null;
 }
 
 /**
@@ -1766,7 +1865,7 @@ function bankFinding(
   };
 }
 
-const detailsOf = (f: SaleFinding) =>
+const detailsOf = (f: Exclude<SaleFinding, { kind: 'unknown_fitter' | 'labour_over_limit' }>) =>
   f.kind === 'document_inconsistent'
     ? { code: f.code, lineNo: f.lineNo, problem: f.problem }
     : { lineNo: f.lineNo, discountBp: f.discountBp, cause: f.cause };

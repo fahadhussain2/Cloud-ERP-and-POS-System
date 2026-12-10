@@ -22,6 +22,8 @@ import { TransferScreen, TransfersScreen } from './inventory/TransferScreen';
 import { ReceiptScreen, ReceiptsScreen } from './purchasing/ReceiptScreen';
 import { ReturnScreen, ReturnsScreen } from './purchasing/ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './purchasing/SuppliersScreen';
+import { FitterScreen, FittersScreen } from './fitters/FittersScreen';
+import { SalesSettingsScreen } from './fitters/SalesSettingsScreen';
 import { CustomerScreen, CustomersScreen } from './customers/CustomersScreen';
 import { allowed, MENU, needsOf, Shell } from './layout/Shell';
 import { navigate, queryOf, useRoute, type Route } from './router';
@@ -303,6 +305,10 @@ export function App({ api }: { api: Api }) {
                 id={shown.id}
                 reports={me.permissions.includes('reports.view')}
               />
+            ) : shown.screen === 'fitters' ? (
+              <FittersScreen api={api} />
+            ) : shown.screen === 'fitter' ? (
+              <FitterScreen key={shown.id} api={api} id={shown.id} />
             ) : shown.screen === 'suppliers' ? (
               <SuppliersScreen api={api} />
             ) : shown.screen === 'supplier' ? (
@@ -332,6 +338,8 @@ export function App({ api }: { api: Api }) {
               <StockCardScreen key={shown.itemId ?? ''} api={api} itemId={shown.itemId ?? null} />
             ) : shown.screen === 'transferNeeded' ? (
               <TransferNeededScreen api={api} />
+            ) : shown.screen === 'salesSettings' ? (
+              <SalesSettingsScreen api={api} />
             ) : shown.screen === 'stockSettings' ? (
               <StockSettingsScreen api={api} />
             ) : shown.screen === 'customerPayments' ? (

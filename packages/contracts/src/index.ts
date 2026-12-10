@@ -85,6 +85,8 @@ export {
   CUSTOMER_COLUMNS,
   CUSTOMER_DATASETS,
   CounterPinChangeRequest,
+  LABOUR_COLUMNS,
+  LABOUR_DATASETS,
   PULL_DATASETS,
   PULL_LIMIT_DEFAULT,
   PULL_LIMIT_MAX,
@@ -97,6 +99,7 @@ export {
   type CheckoutDataset,
   type CustomerDataset,
   type ColumnType,
+  type LabourDataset,
   type PullDataset,
   type PullResponse,
   type StockDataset,
@@ -284,6 +287,14 @@ export {
   type SupplierDetail,
   type SupplierRow,
 } from './purchasing';
+export {
+  CreateFitterRequest,
+  SalesSettings,
+  UpdateFitterRequest,
+  type FitterDetail,
+  type FitterLookups,
+  type FitterRow,
+} from './fitters';
 export {
   CreateCustomerRequest,
   CustomerTerms,

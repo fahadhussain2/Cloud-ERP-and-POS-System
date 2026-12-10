@@ -232,7 +232,7 @@ function sale(
     amounts: { ...d.amounts, labourTotal: money(labourTotal), total: money(total) },
     payments: d.payments.map((p) => ({ ...p, amount: money(total) })),
     cashDue: method === 'cash' ? money(total) : d.cashDue,
-  } as SaleDocument;
+  };
 }
 
 function open(): CashSessionDocument {
@@ -525,7 +525,10 @@ describe('a bill with Labour Charges', () => {
       party: null,
     });
     expect(await exceptionsOf(over.id)).toEqual([
-      { kind: 'labour_over_limit', details: expect.objectContaining({ amount: 600000, limit: 500000 }) },
+      {
+        kind: 'labour_over_limit',
+        details: expect.objectContaining({ amount: 600000, limit: 500000 }) as object,
+      },
     ]);
     expect(await balanceOf(sajid)).toBe(600000);
   });
@@ -577,7 +580,7 @@ describe('the desk pays a fitter (answer 1)', () => {
     const twice = payFitter(akram, 100000, 150000);
     expect((await push(desk, [twice])).results.map((r) => r.status)).toEqual(['accepted']);
     expect(await exceptionsOf(twice.id)).toEqual([
-      { kind: 'fitter_overpaid', details: expect.objectContaining({ amount: 100000, payable: 0 }) },
+      { kind: 'fitter_overpaid', details: expect.objectContaining({ amount: 100000, payable: 0 }) as object },
     ]);
     expect(await balanceOf(akram)).toBe(150000);
   });

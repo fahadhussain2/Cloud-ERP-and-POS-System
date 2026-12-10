@@ -137,7 +137,8 @@ const BILL: BillView = {
       noCost: true,
     },
   ],
-  totals: { lines: 1267500, billDiscount: 34500, rounding: 0, tax: 0, total: 1233000 },
+  labour: [],
+  totals: { lines: 1267500, billDiscount: 34500, rounding: 0, tax: 0, labour: 0, total: 1233000 },
   billApprovals: [
     { kind: 'below_list', reason: 'regular_customer', approvedBy: 'Tariq', at: '2026-11-12T09:32:00.000Z' },
   ],
@@ -221,6 +222,27 @@ describe('bill details', () => {
     );
     expect(plain(related.textContent)).toContain('J000812');
     expect(untranslated()).toEqual([]);
+  });
+
+  it('shows Labour Charges with the fitter after the items, and in the totals (W2-39)', async () => {
+    const withLabour: BillView = {
+      ...BILL,
+      labour: [
+        { lineNo: 4, fitterCode: 'F01', fitterName: 'Fitter One', amount: 250000 },
+        { lineNo: 5, fitterCode: null, fitterName: null, amount: 100000 },
+      ],
+      totals: { ...BILL.totals, labour: 350000, total: BILL.totals.total + 350000 },
+    };
+    const { api } = fakeApi({ [at('C03-S000415')]: withLabour });
+    show(<BillScreen api={api} number="C03-S000415" />);
+    const items = await screen.findByRole('table', { name: b.items });
+    const first = within(items).getByText('Fitter One').closest('tr')!;
+    expect(plain(first.textContent)).toContain(b.labour);
+    expect(plain(first.textContent)).toContain('2,500');
+    expect(within(items).getByText(b.unknownFitter)).toBeTruthy();
+    const totals = screen.getByRole('region', { name: b.totals });
+    expect(plain(totals.textContent)).toContain(b.labour);
+    expect(plain(totals.textContent)).toContain('3,500');
   });
 
   it('without cost.view: no cost, no profit; without support.trace: no Trace', async () => {

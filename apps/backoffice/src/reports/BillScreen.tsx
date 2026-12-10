@@ -231,6 +231,7 @@ function Bill({ view }: { view: BillView }) {
             }
             value={money(-view.totals.billDiscount)}
           />
+          {view.totals.labour !== 0 && <Row label={s(t, 'labour')} value={money(view.totals.labour)} />}
           <Row label={s(t, 'rounding')} value={money(view.totals.rounding)} />
           {view.totals.tax !== 0 && <Row label={s(t, 'tax')} value={money(view.totals.tax)} />}
           <div className="border-t border-line pt-2">
@@ -315,7 +316,7 @@ function Items({ view }: { view: BillView }) {
           {s(t, 'items')}
         </h2>
         <span className="text-sm text-muted-foreground">
-          {s(t, 'lineCount', { count: view.lines.length })}
+          {s(t, 'lineCount', { count: view.lines.length + view.labour.length })}
         </span>
       </div>
       <div className="overflow-x-auto">
@@ -387,6 +388,25 @@ function Items({ view }: { view: BillView }) {
                   </TableCell>
                 )}
                 {values && <TableCell className="text-end tabular-nums">{money(l.profit)}</TableCell>}
+              </TableRow>
+            ))}
+            {/* Labour Charges (W2-39, D-149): the fitter's money, in the total but not the shop's sales or profit. */}
+            {view.labour.map((l) => (
+              <TableRow key={`labour-${l.lineNo}`} className="align-top">
+                <TableCell className="text-muted-foreground">{l.lineNo}</TableCell>
+                <TableCell>
+                  <span className="font-medium">{s(t, 'labour')}</span>{' '}
+                  <StatusChip tone="ok">{l.fitterName ?? s(t, 'unknownFitter')}</StatusChip>
+                </TableCell>
+                <TableCell className="text-end text-muted-foreground">—</TableCell>
+                <TableCell className="text-end text-muted-foreground">—</TableCell>
+                <TableCell className="text-end text-muted-foreground">—</TableCell>
+                <TableCell className="text-end text-muted-foreground">—</TableCell>
+                <TableCell className="text-end font-semibold tabular-nums">{money(l.amount)}</TableCell>
+                {values && (
+                  <TableCell className="border-s border-line text-end text-muted-foreground">—</TableCell>
+                )}
+                {values && <TableCell className="text-end text-muted-foreground">—</TableCell>}
               </TableRow>
             ))}
           </TableBody>

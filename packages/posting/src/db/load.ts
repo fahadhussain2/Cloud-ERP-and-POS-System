@@ -13,6 +13,7 @@ import { returnOut } from '../purchasing';
 
 import type {
   LedgerState,
+  PartyRole,
   PostingCashMovement,
   PostingCollection,
   PostingContext,
@@ -99,6 +100,13 @@ export async function loadSale(
   const originals = new Map(
     lines.rows.flatMap((l) => (l.original_line_id === null ? [] : [[l.id, l.original_line_id] as const])),
   );
+  // Labour Charges (W2-39, D-149): a fitter the server doesn't know posts with no party (the review flagged it).
+  const labour = await c.query<{ id: string; fitter_id: string | null; amount: string }>(
+    `SELECT l.id, CASE WHEN EXISTS (SELECT 1 FROM erp.fitter_accounts a WHERE a.party_id = l.fitter_party_id)
+         THEN l.fitter_party_id END AS fitter_id, l.amount
+     FROM erp.sales_labour_lines l WHERE l.document_id = $1 ORDER BY l.line_no`,
+    [id],
+  );
   return {
     deviceId: d.device_id,
     sellerId: d.salesperson_user_id,
@@ -132,6 +140,11 @@ export async function loadSale(
         amount: toMoney(p.amount),
         ...(p.bank_account_id === null ? {} : { bankAccountId: p.bank_account_id }),
       })),
+      ...(labour.rows.length === 0
+        ? {}
+        : {
+            labour: labour.rows.map((l) => ({ id: l.id, fitterId: l.fitter_id, amount: toMoney(l.amount) })),
+          }),
     },
   };
 }
@@ -259,9 +272,12 @@ export async function loadCashMovement(c: pg.ClientBase, id: string): Promise<Po
     party_id: string | null;
     target_id: string | null;
   }>(
-    `SELECT number, branch_id, business_date::text, kind, amount, party_id,
+    // A fitter payment's party must be a fitter (W2-39); else it can't post (party_missing).
+    `SELECT number, branch_id, business_date::text, kind, amount,
+       CASE WHEN kind <> 'fitter_payment' OR EXISTS (SELECT 1 FROM erp.fitter_accounts a WHERE a.party_id = m.party_id)
+         THEN party_id END AS party_id,
        coalesce(expense_category_id, bank_account_id) AS target_id
-     FROM erp.cash_movements WHERE id = $1 AND duplicate_of_id IS NULL`,
+     FROM erp.cash_movements m WHERE id = $1 AND duplicate_of_id IS NULL`,
     [id],
   );
   const r = rows[0];
@@ -478,7 +494,7 @@ export async function loadSalePosting(c: pg.ClientBase, saleId: string): Promise
   );
   const parties = await c.query<{
     party_id: string;
-    role: 'customer' | 'supplier';
+    role: PartyRole;
     amount: string;
     due_date: string;
   }>(
@@ -1126,7 +1142,7 @@ export async function loadMoneyPosting(
   );
   const parties = await c.query<{
     party_id: string;
-    role: 'customer' | 'supplier';
+    role: PartyRole;
     amount: string;
     due_date: string;
   }>(

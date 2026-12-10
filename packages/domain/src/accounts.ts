@@ -23,6 +23,8 @@ export const SYSTEM_ROLES = [
   'SUSPENSE',
   // 1130 Cash in safe: what leaves the drawer at close, and the safe movements (owner answer 3 to W1-11).
   'CASH_SAFE',
+  // 2150 Labour payable (fitters): a bill's Labour Charges, the fitter's money, paid from the drawer (W2-39, D-149).
+  'LABOUR_PAYABLE',
 ] as const;
 
 export type SystemRole = (typeof SYSTEM_ROLES)[number];
