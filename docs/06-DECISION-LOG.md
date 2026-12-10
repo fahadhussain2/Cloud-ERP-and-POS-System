@@ -1600,4 +1600,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - A staff member's details and roles save with **one Save**, all or nothing: `PATCH /api/users/:id` takes the roles too, in one transaction. A bar lists the unsaved changes, and leaving with changes asks first. Password and PIN stay instant actions.
 - **Alternatives:** keep the greyed forms; two calls behind one button, which could save half.
 - **Why:** posted paper reads as paper, as Bill details does (D-150); one Save can't be half done or forgotten.
-- **Status:** Proposed. [Plan](modules/purchasing/plans/W2-41-documents-and-staff-save.md).
+- **Status:** Accepted (owner, 2026-12-11, in chat; plan #313): *Print* prints the document alone on A4 with its signature lines; a version no longer current still shows the supplier's account, marked *Not current*. [Plan](modules/purchasing/plans/W2-41-documents-and-staff-save.md).

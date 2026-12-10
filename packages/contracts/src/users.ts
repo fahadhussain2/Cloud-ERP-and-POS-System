@@ -37,6 +37,8 @@ export const UpdateUserRequest = z.object({
   fullName: z.string().trim().min(1).max(120).optional(),
   shortCode: optionalText(ShortCode),
   email: optionalText(z.email().max(254)),
+  /** W2-41 (D-151): the roles too, saved with the details in one transaction, all or nothing. */
+  roles: z.array(RoleAssignment).max(20).optional(),
 });
 export type UpdateUserRequest = z.infer<typeof UpdateUserRequest>;
 

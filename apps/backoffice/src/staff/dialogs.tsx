@@ -52,13 +52,16 @@ export function RolePicker({
   branches,
   value,
   onChange,
+  saved,
 }: {
   roles: readonly RoleSummary[];
   branches: readonly Branch[];
   value: readonly RoleAssignment[];
   onChange: (next: RoleAssignment[]) => void;
+  /** The roles as saved (W2-41): each card says what it allows, and New, Changed or Taken away against these. */
+  saved?: readonly RoleAssignment[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [branch, setBranch] = useState<string | null>(null);
   const branchName = (id: string | null) =>
     id === null ? t('staff.allBranches') : (branches.find((b) => b.id === id)?.name ?? id);
@@ -69,13 +72,20 @@ export function RolePicker({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {roles.map((r) => {
           const held = value.filter((a) => a.roleId === r.id);
+          const notes = [
+            ...(saved && r.templateKey && i18n.exists(`staff.roleAbout.${r.templateKey}`)
+              ? [t(`staff.roleAbout.${r.templateKey}`)]
+              : []),
+            ...(held.some((a) => a.branchId !== null)
+              ? [held.map((a) => branchName(a.branchId)).join(', ')]
+              : []),
+            ...(saved ? [roleMark(t, saved, held, r.id)].filter((x) => x !== '') : []),
+          ];
           return (
             <Checkbox
               key={r.id}
               label={r.name}
-              {...(held.some((a) => a.branchId !== null)
-                ? { hint: held.map((a) => branchName(a.branchId)).join(', ') }
-                : {})}
+              {...(notes.length > 0 ? { hint: notes.join(' · ') } : {})}
               checked={held.length > 0}
               onCheckedChange={(on) => onChange(toggleRole(value, r.id, on, branch))}
             />
@@ -94,6 +104,21 @@ export function RolePicker({
       />
     </fieldset>
   );
+}
+
+/** New, Changed or Taken away: a role's assignments now against those saved (W2-41); '' when the same. */
+function roleMark(
+  t: (key: string) => string,
+  saved: readonly RoleAssignment[],
+  held: readonly RoleAssignment[],
+  roleId: string,
+): string {
+  const before = saved.filter((a) => a.roleId === roleId).map((a) => a.branchId ?? '');
+  const now = held.map((a) => a.branchId ?? '');
+  if (before.length === 0 && now.length > 0) return t('staff.form.new');
+  if (before.length > 0 && now.length === 0) return t('staff.form.removed');
+  const same = before.length === now.length && before.every((b) => now.includes(b));
+  return same ? '' : t('staff.form.changed');
 }
 
 /** Add a person: details, roles, and a temporary password only if they need the back office. */

@@ -84,6 +84,7 @@ const DRAFT: ReceiptView = {
       lastCost: 100000,
       retail: 160000,
       returnable: null,
+      unit: 'PCS',
     },
     {
       id: 'l2',
@@ -100,10 +101,20 @@ const DRAFT: ReceiptView = {
       lastCost: null,
       retail: null,
       returnable: null,
+      unit: 'PCS',
     },
   ],
   changes: null,
   check: { problems: [], warnings: [], total: null, difference: null },
+  document: {
+    supplierCode: '0210',
+    sheet: { shopName: 'Delux Autos', headerLines: [] },
+    createdAt: '2026-11-06T09:00:00Z',
+    postedBy: null,
+    journal: null,
+    account: null,
+    returns: [],
+  },
 };
 const LEDGER: SupplierDetail = {
   supplier: {
@@ -511,11 +522,21 @@ const RETURN_DRAFT: ReturnView = {
       unitCost: 125000,
       allowsFraction: false,
       returnable: null,
+      unit: 'PCS',
     },
   ],
   check: { problems: [], total: 125000 },
   onHand: null,
   changes: null,
+  document: {
+    supplierCode: '0210',
+    sheet: { shopName: 'Delux Autos', headerLines: [] },
+    createdAt: '2026-11-07T09:00:00Z',
+    postedBy: null,
+    journal: null,
+    account: null,
+    supplierBillNo: null,
+  },
 };
 
 describe('deleting a draft, and the labels of a receipt (W2-16)', () => {

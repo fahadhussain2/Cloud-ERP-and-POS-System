@@ -162,6 +162,26 @@ export interface ReceiptLineView {
   /** A posted receipt's line: what is still left to send back (received less posted returns), in thousandths, so a
    * return from it is checked as it is typed (W2-16). Null on a draft. */
   returnable: number | null;
+  /** The item's unit code (PCS, MTR), for the posted document (W2-41); null on a line with no item yet. */
+  unit: string | null;
+}
+
+/**
+ * A goods receipt's or purchase return's facts for its document page (W2-41, D-151). The posted ones (`postedBy`,
+ * `journal`, `account`) are null on a draft.
+ */
+export interface PurchaseDocumentFacts {
+  supplierCode: string | null;
+  /** The shop's name and the receiving branch's header lines (`billHeaderLines`, without a counter's profile). */
+  sheet: { shopName: string; headerLines: string[] };
+  /** When this version's draft was first saved (`createdBy` says who). */
+  createdAt: string;
+  /** Who posted this version. */
+  postedBy: string | null;
+  /** The journal entry it posted. */
+  journal: string | null;
+  /** What the shop owed the supplier just before this version's ledger entries, and just after (by posting order). */
+  account: { before: number; after: number } | null;
 }
 
 export interface ReceiptView {
@@ -227,6 +247,10 @@ export interface ReceiptView {
     total: number | null;
     difference: number | null;
   };
+  /** W2-41: the document's facts, and the posted returns made from any version of this receipt (each current one). */
+  document: PurchaseDocumentFacts & {
+    returns: { id: string; number: string; date: string; total: number; cancelled: boolean }[];
+  };
 }
 
 export interface ReturnView {
@@ -277,6 +301,8 @@ export interface ReturnView {
     allowsFraction: boolean;
     /** What the linked receipt line still has; null = not linked. */
     returnable: number | null;
+    /** The item's unit code (W2-41); null on a line with no item yet. */
+    unit: string | null;
   }[];
   check: { problems: { problem: string; row: number | null }[]; total: number | null };
   /**
@@ -289,6 +315,8 @@ export interface ReturnView {
    * qty × its cost back); null on an original or while the draft's lines can't be valued.
    */
   changes: ReceiptView['changes'];
+  /** W2-41: the document's facts, and the supplier's bill number on the receipt it returns from. */
+  document: PurchaseDocumentFacts & { supplierBillNo: string | null };
 }
 
 export interface DocumentRow {

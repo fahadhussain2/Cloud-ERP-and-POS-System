@@ -381,21 +381,108 @@ describe('a person', () => {
     });
   });
 
-  it('changes the roles', async () => {
+  // W2-41 (D-151): details and roles in one form, saved with one Save in one request, all or nothing.
+  it('saves the details and the roles with one Save, in one request', async () => {
     const { api, calls } = fakeApi(
-      signedIn(OWNER, { 'PUT /api/users/u1/roles': () => ({ status: 204, body: null }) }),
+      signedIn(OWNER, { 'PATCH /api/users/u1': () => ({ status: 204, body: null }) }),
     );
     window.location.hash = '#/staff/u1';
     show(api);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Cashier' }));
-    fireEvent.click(screen.getByRole('button', { name: en.staff.saveRoles }));
-    expect(await screen.findByText(en.staff.rolesSaved)).toBeDefined();
-    expect(calls.find((c) => c.route === 'PUT /api/users/u1/roles')?.body).toEqual({
-      roles: [
-        { roleId: 'r-sales', branchId: null },
-        { roleId: 'r-cash', branchId: null },
-      ],
-    });
+    type(en.staff.shortCodeField, 'AK');
+    const bar = screen.getByRole('region', { name: en.staff.form.bar });
+    expect(bar.textContent).toContain(
+      i18n.t('staff.form.changes', { count: 2, names: 'Short code, Cashier role' }),
+    );
+    fireEvent.click(within(bar).getByRole('button', { name: en.staff.form.save }));
+    expect(await screen.findByText(i18n.t('staff.form.saved', { name: 'Asif Khan' }))).toBeDefined();
+    expect(calls.filter((c) => c.route.startsWith('PATCH') || c.route.startsWith('PUT'))).toEqual([
+      {
+        route: 'PATCH /api/users/u1',
+        body: {
+          fullName: 'Asif Khan',
+          shortCode: 'AK',
+          email: null,
+          roles: [
+            { roleId: 'r-sales', branchId: null },
+            { roleId: 'r-cash', branchId: null },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('sends no roles when only the details changed', async () => {
+    const { api, calls } = fakeApi(
+      signedIn(OWNER, { 'PATCH /api/users/u1': () => ({ status: 204, body: null }) }),
+    );
+    window.location.hash = '#/staff/u1';
+    show(api);
+    await screen.findByRole('checkbox', { name: 'Cashier' });
+    type(en.staff.email, 'asif@example.test');
+    fireEvent.click(screen.getByRole('button', { name: en.staff.form.save }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.route === 'PATCH /api/users/u1')?.body).toEqual({
+        fullName: 'Asif Khan',
+        shortCode: '12',
+        email: 'asif@example.test',
+      }),
+    );
+  });
+
+  it('shows no bar until something changes; Cancel puts back what is saved', async () => {
+    window.location.hash = '#/staff/u1';
+    show(fakeApi(signedIn()).api);
+    await screen.findByRole('checkbox', { name: 'Cashier' });
+    expect(screen.queryByRole('region', { name: en.staff.form.bar })).toBeNull();
+    type(en.staff.fullName, 'Asif K.');
+    const bar = screen.getByRole('region', { name: en.staff.form.bar });
+    expect(bar.textContent).toContain(i18n.t('staff.form.changes', { count: 1, names: 'Full name' }));
+    fireEvent.click(within(bar).getByRole('button', { name: en.staff.form.cancel }));
+    expect(screen.getByLabelText<HTMLInputElement>(en.staff.fullName).value).toBe('Asif Khan');
+    expect(screen.queryByRole('region', { name: en.staff.form.bar })).toBeNull();
+  });
+
+  it('marks a changed field and a newly ticked role', async () => {
+    window.location.hash = '#/staff/u1';
+    show(fakeApi(signedIn()).api);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Cashier' }));
+    type(en.staff.shortCodeField, 'AK');
+    const cashier = screen.getByRole('checkbox', { name: 'Cashier' }).parentElement!;
+    expect(cashier.textContent).toContain(en.staff.form.new);
+    expect(
+      screen.getByLabelText(en.staff.shortCodeField).closest('div')!.parentElement!.textContent,
+    ).toContain(en.staff.form.changed);
+  });
+
+  it('asks before leaving with unsaved changes', async () => {
+    window.location.hash = '#/staff/u1';
+    show(fakeApi(signedIn()).api);
+    await screen.findByRole('checkbox', { name: 'Cashier' });
+    type(en.staff.fullName, 'Asif K.');
+    goTo('#/staff');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(en.staff.form.discardText)).toBeDefined();
+  });
+
+  it('a refused Save keeps the changes and says why; a duplicate short code shows at its field', async () => {
+    let answer: ApiResponse = { status: 403, body: { error: 'cannot_grant' } };
+    const { api } = fakeApi(signedIn(OWNER, { 'PATCH /api/users/u1': () => answer }));
+    window.location.hash = '#/staff/u1';
+    show(api);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Owner' }));
+    fireEvent.click(screen.getByRole('button', { name: en.staff.form.save }));
+    expect(await screen.findByText(en.staff.errors.cannot_grant)).toBeDefined();
+    expect(screen.getByRole('region', { name: en.staff.form.bar })).toBeDefined();
+    answer = { status: 409, body: { error: 'duplicate', field: 'shortCode' } };
+    fireEvent.click(screen.getByRole('button', { name: en.staff.form.save }));
+    expect(await screen.findByText(en.staff.errors.duplicate_shortCode)).toBeDefined();
+  });
+
+  it('says the password and the PIN act at once, apart from Save', async () => {
+    window.location.hash = '#/staff/u1';
+    show(fakeApi(signedIn()).api);
+    expect(await screen.findByText(en.staff.form.instant)).toBeDefined();
   });
 
   it('deactivates after a confirmation, and explains a refusal', async () => {
@@ -429,7 +516,8 @@ describe('a person', () => {
     expect(screen.getByRole('button', { name: en.staff.give })).toBeDefined();
     expect(screen.queryByRole('button', { name: en.staff.deactivate })).toBeNull();
     expect(screen.queryByRole('button', { name: en.staff.password.give })).toBeNull();
-    expect(screen.queryByRole('button', { name: en.staff.saveRoles })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.staff.form.save })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Cashier' })).toBeNull();
   });
 });
 
