@@ -1485,7 +1485,14 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
     increment = 100,
   ) =>
     buildSaleDocument({
-      bill: { version: 1, sellerId: sara, tierId: retail, lines: [l], billDiscount: money(0), billApproval: null },
+      bill: {
+        version: 1,
+        sellerId: sara,
+        tierId: retail,
+        lines: [l],
+        billDiscount: money(0),
+        billApproval: null,
+      },
       tender: { payments: payments.map((p) => ({ ...p, amount: money(p.amount) })), cashReceived: null },
       methods: [...METHODS, { code: 'bank_transfer', isCash: false, requiresReference: true }],
       sellerMaxDiscountBp: 0,
@@ -1508,7 +1515,11 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
     expect((await bill(bills['b5']!)).bill.code).toMatch(new RegExp(`^${bills['b5']} -\\d+$`));
 
     // Rs 123.45 in cash with no rounding: a code can't carry paisa, so the bill has none (as the counter prints none).
-    const odd = oneLine(line('l1', 'BELT001', 1, 12345), [{ method: 'cash', amount: 12345, reference: null }], 1);
+    const odd = oneLine(
+      line('l1', 'BELT001', 1, 12345),
+      [{ method: 'cash', amount: 12345, reference: null }],
+      1,
+    );
     await push([odd]);
     expect((await bill(odd.number)).bill.code).toBeNull();
   });
@@ -1524,7 +1535,10 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
 
   it('a payment names its bank only when its method takes money into more than one (W2-23)', async () => {
     const bank = Object.fromEntries(
-      (await q<{ id: string; code: string }>('SELECT id, code FROM erp.bank_accounts')).map((r) => [r.code, r.id]),
+      (await q<{ id: string; code: string }>('SELECT id, code FROM erp.bank_accounts')).map((r) => [
+        r.code,
+        r.id,
+      ]),
     );
     const transfer = oneLine(line('l1', 'BELT001', 1, 30000), [
       { method: 'bank_transfer', amount: 30000, reference: 'TRX 77', bankAccountId: bank['hbl']! },
@@ -1533,7 +1547,9 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
     expect((await bill(transfer.number)).payments.map((p) => [p.method, p.reference, p.bank])).toEqual([
       ['bank_transfer', 'TRX 77', null],
     ]);
-    const [method] = await q<{ id: string }>("SELECT id FROM erp.payment_methods WHERE code = 'bank_transfer'");
+    const [method] = await q<{ id: string }>(
+      "SELECT id FROM erp.payment_methods WHERE code = 'bank_transfer'",
+    );
     await q(
       `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
        VALUES ($1, $2, $3, 2)`,
@@ -1544,7 +1560,11 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
   });
 
   it("the sheet's head: the shop, the branch's lines, then the counter's print profile's, else the default's", async () => {
-    expect((await bill(bills['b2']!)).sheet).toEqual({ shopName: `${SHOP} shop`, headerLines: [], policy: null });
+    expect((await bill(bills['b2']!)).sheet).toEqual({
+      shopName: `${SHOP} shop`,
+      headerLines: [],
+      policy: null,
+    });
 
     const saved = await app().inject({
       method: 'PUT',

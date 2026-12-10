@@ -207,6 +207,7 @@ const RETURN: BillView = {
   lines: [
     {
       ...BILL.lines[1]!,
+      lineNo: 1,
       qty: -1000,
       listPrice: null,
       unitPrice: 33300,
@@ -442,6 +443,8 @@ describe('bill details', () => {
     const noReceipt = await open({
       ...RETURN,
       bill: { ...RETURN.bill, returnOfDate: null, noReceiptRef: '1' },
+      lines: RETURN.lines.map((l) => ({ ...l, returned: { ...l.returned!, billNumber: null } })),
+      related: { ...RETURN.related, returnOf: null },
     });
     expect(plain(noReceipt.textContent)).toContain(i18n.t('billDetails.sheet.noReceiptRef', { ref: '1' }));
   });
@@ -481,6 +484,40 @@ describe('bill details', () => {
     expect(text).toContain('No return on electrical parts.');
     expect(text).not.toContain(sh.policy);
     expect(sheet.querySelector('[data-slot="bill-code"]')).toBeNull();
+  });
+
+  it('the cash handover: a refund paid out at the desk, or a bill paid without cash', async () => {
+    await open({
+      ...RETURN,
+      handover: {
+        status: 'paid_out',
+        number: 'D01-H000040',
+        desk: 'D01',
+        cashier: 'Kashif',
+        at: BILL.bill.createdAt,
+      },
+    });
+    const paid = plain(screen.getByRole('region', { name: b.handover }).textContent);
+    for (const s of [
+      'D01-H000040',
+      sh.paidOutAt,
+      i18n.t('billDetails.sheet.deskBy', { desk: 'D01', cashier: 'Kashif' }),
+    ])
+      expect(paid).toContain(s);
+    expect(plain(screen.getByRole('region', { name: sh.history }).textContent)).toContain(
+      i18n.t('billDetails.sheet.events.paidOut', { desk: 'D01' }),
+    );
+    cleanup();
+    await open({
+      ...BILL,
+      handover: { status: 'not_applicable', number: null, desk: null, cashier: null, at: null },
+    });
+    expect(plain(screen.getByRole('region', { name: b.handover }).textContent)).toBe(
+      `${b.handover}${b.handoverStates.not_applicable}`,
+    );
+    expect(plain(screen.getByRole('region', { name: sh.history }).textContent)).not.toContain(
+      sh.events.pending,
+    );
   });
 
   it('goes back to Bills for a sale (W2-11); an unknown number says so', async () => {

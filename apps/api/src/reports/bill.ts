@@ -8,7 +8,8 @@ import type {
   ReturnListView,
 } from '@erp/contracts';
 import { withTenant } from '@erp/db';
-import { can, periodOf, RETURN_REASONS, salesFigures, type Permission } from '@erp/domain';
+import { billCode, can, money, periodOf, RETURN_REASONS, salesFigures, type Permission } from '@erp/domain';
+import { billHeaderLines } from '@erp/print';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
@@ -30,6 +31,21 @@ interface Deps {
 
 type Client = pg.ClientBase;
 const iso = (d: Date | string | null) => (d === null ? null : typeof d === 'string' ? d : d.toISOString());
+
+/** A JSON value's strings: the header lines stored in `receipt_header` and `template_options`. */
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/**
+ * The bill code the counter prints (D-146): none when the cash due has paisa, as the counter prints none
+ * (`billCode` refuses it), or when the number isn't one the counter makes.
+ */
+function codeOf(number: string, cashDue: string, minorUnits: number): string | null {
+  try {
+    return billCode({ number, cashDue: money(cashDue) }, money(10 ** minorUnits));
+  } catch {
+    return null;
+  }
+}
 
 /** The approvals with no line other than the bill discount's (PLT-07). */
 const BILL_DISCOUNT_KINDS = ['below_list', 'below_floor'];
@@ -66,14 +82,21 @@ async function billOf(
       void_approver: string | null;
       return_of_number: string | null;
       reissue_of_number: string | null;
+      cash_due: string;
+      no_receipt_ref: string | null;
+      return_of_date: string | null;
+      branch_id: string;
+      print_profile_id: string | null;
     }>(
       `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
          v.code AS device, t.name AS tier, u.full_name AS salesman, p.id AS party_id, p.code AS party_code,
          p.name AS party_name, d.walkin_phone, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
          d.void_number, d.voided_at, d.void_reason_code AS void_reason, va.full_name AS void_approver,
-         d.return_of_number, d.reissue_of_number
+         d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
+         o.business_date::text AS return_of_date, d.branch_id, v.print_profile_id
        FROM erp.sales_documents d
        JOIN erp.devices v ON v.id = d.device_id
+       LEFT JOIN erp.sales_documents o ON o.id = d.return_of_id
        JOIN erp.price_tiers t ON t.id = d.price_tier_id
        JOIN erp.users u ON u.id = d.salesperson_user_id
        LEFT JOIN erp.parties p ON p.id = d.customer_party_id
@@ -92,6 +115,7 @@ async function billOf(
       code: string;
       name: string;
       location: string | null;
+      unit: string;
       allows_fraction: boolean;
       qty: string;
       list_price: string | null;
@@ -106,7 +130,8 @@ async function billOf(
       cost: string | null;
       no_cost: boolean | null;
     }>(
-      `SELECT l.id, l.line_no, l.item_id, i.code, i.name, lo.code AS location, un.allows_fraction,
+      `SELECT l.id, l.line_no, l.item_id, i.code, i.name, lo.code AS location, un.code AS unit,
+         un.allows_fraction,
          (l.qty * 1000)::bigint AS qty, l.list_price, l.unit_price, l.line_discount, l.bill_share, l.line_total,
          l.return_reason_code AS return_reason, l.return_condition, l.return_note, od.number AS original_number,
          k.cost, k.no_cost
@@ -164,9 +189,16 @@ async function billOf(
       cash_received: string | null;
       change_due: string | null;
       reference: string | null;
+      bank: string | null;
     }>(
-      `SELECT pm.code, pm.name, p.amount, p.cash_received, p.change_due, p.reference
+      // The bank is named as the counter prints it (W2-23, D-131): only when its method takes money into more
+      // than one bank, so the cashier chose it.
+      `SELECT pm.code, pm.name, p.amount, p.cash_received, p.change_due, p.reference,
+         CASE WHEN (SELECT count(*) FROM erp.payment_method_banks mb
+                    WHERE mb.payment_method_id = p.method_id AND mb.is_active AND mb.deleted_at IS NULL) > 1
+              THEN ba.name END AS bank
        FROM erp.sales_payments p JOIN erp.payment_methods pm ON pm.id = p.method_id
+       LEFT JOIN erp.bank_accounts ba ON ba.id = p.bank_account_id
        WHERE p.document_id = $1 AND p.deleted_at IS NULL ORDER BY p.line_no`,
       [d.id],
     )
@@ -208,6 +240,27 @@ async function billOf(
       )
     ).rows[0]?.number ?? null;
 
+  // The sheet's head as the counter prints it (W2-40, D-150): the shop, the branch's lines, then the print profile's:
+  // the counter's own, else the tenant default (POS spec §13), with its policy line.
+  const head = (
+    await c.query<{
+      shop_name: string;
+      address: string | null;
+      phone: string | null;
+      receipt_header: { lines?: unknown } | null;
+      template_options: { headerLines?: unknown; policyText?: unknown } | null;
+    }>(
+      `SELECT t.name AS shop_name, b.address, b.phone, b.receipt_header,
+         (SELECT p.template_options FROM erp.print_profiles p
+          WHERE p.deleted_at IS NULL AND (p.id = $2 OR p.is_tenant_default)
+          ORDER BY (p.id = $2) IS TRUE DESC, p.id LIMIT 1) AS template_options
+       FROM erp.tenants t CROSS JOIN erp.branches b WHERE b.id = $1`,
+      [d.branch_id, d.print_profile_id],
+    )
+  ).rows[0];
+  const policy = head?.template_options?.policyText;
+  const shopMoney = await moneyOf(c);
+
   const lineViews: BillLineView[] = lines.map((l) => {
     const lineTotal = Number(l.line_total);
     const billShare = Number(l.bill_share);
@@ -219,6 +272,7 @@ async function billOf(
       code: l.code,
       name: l.name,
       location: l.location,
+      unit: l.unit,
       qty,
       allowsFraction: l.allows_fraction,
       listPrice: l.list_price === null ? null : Number(l.list_price),
@@ -248,7 +302,7 @@ async function billOf(
   const unlined = approvals.filter((a) => a.line_id === null);
 
   return {
-    money: await moneyOf(c),
+    money: shopMoney,
     values,
     canTrace,
     bill: {
@@ -264,6 +318,19 @@ async function billOf(
       customer:
         d.party_id === null ? null : { id: d.party_id, code: d.party_code ?? '', name: d.party_name ?? '' },
       walkinPhone: d.walkin_phone,
+      code: codeOf(d.number, d.cash_due, shopMoney.minorUnits),
+      returnOfDate: d.return_of_date,
+      noReceiptRef: d.no_receipt_ref,
+    },
+    sheet: {
+      shopName: head?.shop_name ?? '',
+      headerLines: billHeaderLines({
+        address: head?.address ?? null,
+        phone: head?.phone ?? null,
+        lines: strings(head?.receipt_header?.lines),
+        profileLines: strings(head?.template_options?.headerLines),
+      }),
+      policy: typeof policy === 'string' && policy.trim() !== '' ? policy : null,
     },
     handover: {
       status: d.handover_status,
@@ -300,6 +367,7 @@ async function billOf(
       cashReceived: p.cash_received === null ? null : Number(p.cash_received),
       change: p.change_due === null ? null : Number(p.change_due),
       reference: p.reference,
+      bank: p.bank,
     })),
     cost: values
       ? {

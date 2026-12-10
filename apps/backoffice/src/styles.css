@@ -144,6 +144,42 @@ input[type='checkbox']:not(:disabled) {
 }
 
 /*
+ * Bill details' sheet (W2-40, D-150): the bill as paper, the counter's print in black on white. In dark mode a
+ * slightly dimmer sheet that doesn't glare; printed, always white. Used as Tailwind colours: bg-paper, text-paper-ink…
+ */
+.bill-sheet {
+  --paper: #ffffff;
+  --paper-ink: #111111;
+  --paper-muted: #555b61;
+  --paper-rule: #1b1b1b;
+  --paper-hair: #d5d9dd;
+  --paper-tint: #f3f5f7;
+  --paper-good: #0f5c37;
+  --paper-stamp: rgb(180 35 24 / 0.55);
+}
+@media screen {
+  :root[data-theme='dark'] .bill-sheet {
+    --paper: #e9ebed;
+    --paper-ink: #101418;
+    --paper-muted: #4b535b;
+    --paper-rule: #101418;
+    --paper-hair: #c3c9cf;
+    --paper-tint: #dde1e5;
+    border-color: transparent;
+  }
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-muted: var(--paper-muted);
+  --color-paper-rule: var(--paper-rule);
+  --color-paper-hair: var(--paper-hair);
+  --color-paper-tint: var(--paper-tint);
+  --color-paper-good: var(--paper-good);
+  --color-paper-stamp: var(--paper-stamp);
+}
+
+/*
  * The reports on paper (W2-01 plan, D-116 answer 5): the browser's print or Save as PDF. The menu, the top bar and the
  * filters carry `print:hidden`; the page is A4 and white, a long table repeats its column headers on every page and
  * keeps each row whole. Label printing sets its own page size while it prints (LabelsScreen).
