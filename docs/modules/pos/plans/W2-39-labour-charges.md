@@ -39,6 +39,7 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 - A held bill, a recalled bill and **Void and reissue** keep its Labour Charges. The pick list leaves them out (nothing to pick).
 - Works offline like the rest of the bill: the fitters list is on the counter.
 - *As built (part B):* a charge waiting for an approval because the owner lowered the limit after it went on stops payment with a message; the salesman takes it off and adds it again, which asks for the PIN. The approval offers only those holding `pos.labour.over_limit`, the salesman too when they hold it.
+- *The counter's look (`e2e/pos-look.spec.ts`):* the one change outside the bill is the key bar, whose first row gains `Alt+B` **Labour** after F7 (the bar was two rows before and still is). The four counter pictures (empty counter, a bill, the Cash and customer popups) are re-taken from this PR's CI run, which shows that difference only; setup and unlock stay as they are.
 
 ### Returns (mockup F8)
 
