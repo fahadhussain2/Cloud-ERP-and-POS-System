@@ -79,5 +79,6 @@ export function fittersToPay(input: FittersToPayInput): FitterToPay[] {
       lastPaidAt: last,
     });
   }
-  return rows.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  // Party codes are unique, so no two rows compare equal.
+  return rows.sort((a, b) => (a.code < b.code ? -1 : 1));
 }

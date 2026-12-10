@@ -499,6 +499,81 @@
           "lastPaidAt": null
         }
       ]
+    },
+    {
+      "name": "a refund still at the desk is never waiting; the latest payment is the last paid; by code whatever the order",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-b",
+            "code": "F02",
+            "name": "Fitter B",
+            "active": true
+          },
+          {
+            "partyId": "fitter-a",
+            "code": "F01",
+            "name": "Fitter A",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-a": 300000,
+          "fitter-b": 100000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-a",
+            "documentId": "bill-1",
+            "amount": 200000,
+            "waiting": true
+          },
+          {
+            "fitterId": "fitter-a",
+            "documentId": "return-2",
+            "amount": -50000,
+            "waiting": true
+          }
+        ],
+        "payments": [
+          {
+            "fitterId": "fitter-b",
+            "amount": 50000,
+            "at": "2026-12-10T09:00:00.000Z",
+            "synced": true
+          },
+          {
+            "fitterId": "fitter-b",
+            "amount": 20000,
+            "at": "2026-12-10T07:30:00.000Z",
+            "synced": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-a",
+          "code": "F01",
+          "name": "Fitter A",
+          "owed": 300000,
+          "waiting": 200000,
+          "payableNow": 100000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        },
+        {
+          "partyId": "fitter-b",
+          "code": "F02",
+          "name": "Fitter B",
+          "owed": 100000,
+          "waiting": 0,
+          "payableNow": 100000,
+          "jobs": 0,
+          "paidToday": 70000,
+          "lastPaidAt": "2026-12-10T09:00:00.000Z"
+        }
+      ]
     }
   ]
 }
