@@ -355,6 +355,10 @@ describe('a posted goods receipt as a document', () => {
       check: { problems: [], warnings: [], total: 0, difference: null },
     };
     const sheet = await receipt(cancellation);
+    // The cancellation is the version that stands now: its account is not marked Not current.
+    expect(panel(en.purchasing.doc.account.title).textContent).not.toContain(
+      en.purchasing.doc.account.notCurrent,
+    );
     expect(sheet.textContent).toContain(i18n.t('purchasing.doc.cancellationOf', { number: 'GR000001' }));
     expect(within(sheet).getByRole('table', { name: en.purchasing.amend.takenOut })).toBeDefined();
   });

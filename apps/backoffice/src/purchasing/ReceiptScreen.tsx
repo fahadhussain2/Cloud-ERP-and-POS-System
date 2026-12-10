@@ -701,7 +701,9 @@ function ReceiptForm({
             ) : posted ? (
               <span className="flex flex-wrap items-center gap-2">
                 <StatusChip tone="ok">{t('purchasing.posted')}</StatusChip>
-                {t('purchasing.receipts.due', { date: r?.dueDate ?? '' })}
+                {t('purchasing.receipts.due', {
+                  date: r?.dueDate ? dates.date(`${r.dueDate}T12:00:00Z`) : '',
+                })}
                 {view?.document.postedBy && r?.postedAt && (
                   <span>
                     {'· '}

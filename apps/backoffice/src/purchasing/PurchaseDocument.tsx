@@ -359,7 +359,8 @@ export function ReceiptDocument({
   const show = (minor: number | null) => (minor === null ? '—' : formatMoney(minor, money));
   const r = view.receipt;
   const facts = view.document;
-  const current = r.replacedBy === null && !r.cancelled;
+  // A cancellation is the version that stands now; only one a later version replaced is not current.
+  const current = r.replacedBy === null;
   const location = lookups.locations.find((l) => l.id === r.locationId)?.name ?? '—';
   const bank = lookups.bankAccounts.find((b) => b.id === r.paidFrom)?.name;
   const gross = view.lines.reduce((sum, l) => sum + times(l.qty, l.unitCost), 0);
@@ -575,7 +576,8 @@ export function ReturnDocument({
   const show = (minor: number | null) => (minor === null ? '—' : formatMoney(minor, money));
   const r = view.purchaseReturn;
   const facts = view.document;
-  const current = r.replacedBy === null && !r.cancelled;
+  // A cancellation is the version that stands now; only one a later version replaced is not current.
+  const current = r.replacedBy === null;
   const location = lookups.locations.find((l) => l.id === r.locationId)?.name ?? '—';
   const reason = r.reason === null ? '—' : t(`purchasing.reasons.${r.reason}`, { defaultValue: r.reason });
 

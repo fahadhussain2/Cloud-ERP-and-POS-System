@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | purchasing (the goods receipt and purchase return pages, read only once posted) and platform (a staff member's page) |
-| **Status** | Accepted by the owner (2026-12-11, in chat, #313), both questions as recommended |
+| **Status** | Built (2026-12-11), build PR to `staging`; accepted by the owner (2026-12-11, in chat, #313), both questions as recommended |
 | **Refs** | PUR-02 (goods receipt), PUR-03 (purchase return); W1-16 (D-105), W2-16 (the receipt laid out as the bill), W2-31 (D-143) and W2-34 (D-144) amend and cancel, W2-32 (a cancellation's page); W1-04 (staff), W2-15 and W2-24 (the leave guard); D-096 (additive contract fields), D-127 (the back office's own controls, the POS untouched), D-150 (Bill details as the printed bill); CLAUDE.md rules 1, 3, 5, 10; D-151 (proposed here) |
 | **Depends on** | nothing: W2-31, W2-34 and W2-40 are built |
 | **Size** | about 3 days: part A 2 (API ½, the two pages 1, tests and docs ½); part B 1 (API ¼, the page ½, tests ¼) |
@@ -102,3 +102,39 @@ As the mockup *StaffDetails*:
 - The decision log: **D-151** (accepted with this plan).
 - The purchasing README: the receipt and return pages; the platform README: the staff page.
 - The W2-16, W2-31, W2-34 and W1-04 plans' results: a pointer to this plan.
+
+## Results
+
+Built as planned, with these details settled while building:
+
+- **The API** (`apps/api/src/purchasing/routes.ts`) adds `document` to both views from one helper, `documentFacts`:
+  - **Who posted.** This is the posted row's last updater: a posted row is never updated again, and purchase documents have no audit rows, so the plan's "audit log" was not needed.
+  - **The supplier's account.** The balance before is the sum of the supplier's ledger entries with an earlier posting order than this version's own. The balance after adds this version's entries.
+  - **A receipt's returns.** Each current return from any version of the receipt is listed once. A cancelled return is shown by the version it cancelled, marked *Cancelled*.
+  - **The head.** The branch's address, phone and header lines come through `billHeaderLines`, with no counter's profile lines.
+- **One Save** (`apps/api/src/admin/users.ts`): `PATCH /api/users/:id` takes `roles` and runs `setRoles` in the same transaction. `PUT /api/users/:id/roles` now uses the same `setRoles`. A PATCH with roles also runs the PATCH's outranking check, as before.
+- **The pages** (`apps/backoffice/src/purchasing/PurchaseDocument.tsx`, used by `ReceiptScreen` and `ReturnScreen`):
+  - **The sheet.** Each document is an `article` named *Goods receipt GR000001* or *Purchase return PR000001*, drawn on the paper colours W2-40 added.
+  - **A cancellation.** Its sheet is titled *CANCELLATION OF …*, and its body is the W2-32/W2-34 list of what went out or came back. That list moved onto the sheet; its region and table names are unchanged.
+  - **The account panel.** *Not current* shows only on a version that a later version replaced. A cancellation is the version that stands, so it doesn't show it.
+  - **Print.** On paper, the page head, the version note, the buttons and the side panels are hidden.
+  - **The receipt's head.** The due date is now in the shop's date format (it was ISO).
+- **The staff page** (`apps/backoffice/src/staff/PersonScreen.tsx`):
+  - **Role cards.** Each card made from a template says what the role allows (`staff.roleAbout.*`). A role the owner made shows its name only. *New*, *Changed* and *Taken away* sit in the card's hint.
+  - **The bar.** It sits last on the page (`order-last`), below the password and PIN panels, as in the mockup.
+  - **Strings.** The old *Save details* and *Save roles* strings are removed.
+- **Tests:**
+  - **The staff page.** Its tests stayed in `App.test.tsx` beside the other staff tests, not a new file.
+  - **E2E.** The purchasing flow checks the posted receipt and return as documents, and the receipt under print media. The counter flow saves a person's email and the Cashier role with one Save before deactivating them.
+
+Checks (2026-12-11, local, Node 24):
+
+- `pnpm check`: format, lint, typecheck, 3,370 tests in 165 files with coverage, builds: all passed. One earlier run had two timing failures in files this task doesn't touch (customers, sales reports). They passed alone and on every later run.
+- `pnpm test:integration` (PostgreSQL 17.9): 731 tests in 63 files passed. The 9 new cases were among them.
+- `pnpm e2e` (Edge): 90 passed, 1 skipped (the POS look check, which runs on CI's Linux only), on both runs.
+- **In a browser, on the run's data, at 1440 px, dark and light:**
+  - GR000001, cancelled GR000003 and its cancellation GR000003-1, and PR000001 looked right, and their panels' figures matched the ledger.
+  - The person's page showed *2 unsaved changes · Short code, Cashier role*, saved both with one PATCH, and the database holds both changes.
+  - The only console errors were `/api/auth/me` calls before sign-in, while the API was starting.
+- `apps/pos` and `packages/ui`: no change against `staging`.
+

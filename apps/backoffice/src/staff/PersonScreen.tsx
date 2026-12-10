@@ -327,7 +327,8 @@ function PersonForm({
         </Panel>
       </div>
       {dirty && (
-        <ActionBar label={t('staff.form.bar')}>
+        // Last on the page, below the password and PIN, as the mockup has it: the page is a flex column.
+        <ActionBar label={t('staff.form.bar')} className="order-last">
           <span className="text-sm font-semibold">
             {t('staff.form.changes', { count: names.length, names: names.join(', ') })}
           </span>
