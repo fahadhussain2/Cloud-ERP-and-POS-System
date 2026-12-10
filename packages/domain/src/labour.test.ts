@@ -126,6 +126,7 @@ runGolden(billCases as unknown as GoldenFile<BillCase>, (i) => {
     total,
     billDiscount: b.billDiscount,
     lineCount: billLineCount(b),
+    ...(i.ops.some((o) => 'remove' in o) && b.labour === undefined ? { hasLabour: false } : {}),
   };
 });
 // saleTotal through the document's own path, so the bill and the document agree.
@@ -168,10 +169,12 @@ const documents = documentCases as unknown as GoldenFile<DocumentCase>;
 runGolden(documents, (i) => {
   if (i.sale !== undefined) return projectSale(saleOf(i.sale));
   const r = i.reissue!;
-  const sold = saleOf({ items: r.document.lines, limit: 0, labour: [] as BillLabourLine[] });
+  // Any sale of that many items will do as the voided one: the reissue reads its lines, labour and overrides.
+  const placeholder: BillLabourLine = { id: 'x', fitterId: F1, amount: money(100), approval: null };
+  const sold = saleOf({ items: r.document.lines, limit: 0, labour: [placeholder] });
   const document: SaleDocument = {
     ...sold,
-    labour: r.document.labour,
+    ...(r.document.labour !== undefined ? { labour: r.document.labour } : {}),
     overrides: r.document.overrides,
   };
   const bill = reissueBill({
@@ -194,6 +197,7 @@ describe('every sale with Labour Charges reviews clean with the counter’s own 
 // Returns and exchanges.
 interface ReturnCase {
   labourRefunded?: boolean;
+  labourTwice?: boolean;
   noReceipt?: boolean;
   return?: {
     items: number;
@@ -207,7 +211,10 @@ interface ReturnCase {
     seller: string;
     approver: string | null;
     refund?: number;
-    serverLabour: { lineNo: number; fitterId: string; amount: number; refunded: number }[];
+    /** The original bill was voided on the server. */
+    voided?: boolean;
+    /** null: the server doesn't have the original bill. */
+    serverLabour: { lineNo: number; fitterId: string; amount: number; refunded: number }[] | null;
   };
 }
 
@@ -242,7 +249,9 @@ function returnBill(seller: string, r: NonNullable<ReturnCase['return']>, c: Ret
   let b = addReturn(emptyBill(seller, TIER), {
     source: c.noReceipt === true ? { kind: 'none', ref: null } : SOURCE,
     lines,
-    labour: r.labour ? [labourLine(c.labourRefunded === true)] : [],
+    labour: r.labour
+      ? [labourLine(c.labourRefunded === true), ...(c.labourTwice === true ? [labourLine(false)] : [])]
+      : [],
     needs: r.needs,
     approval: r.approval,
   });
@@ -264,14 +273,29 @@ const returnDocumentOf = (b: Bill) =>
     context: CONTEXT,
   });
 
-const serverOriginal = (labour: NonNullable<ReturnCase['review']>['serverLabour']) => ({
+const serverOriginal = (labour: NonNullable<NonNullable<ReturnCase['review']>['serverLabour']>) => ({
   ...ORIGINAL,
   status: 'finalized' as const,
   lines: [{ ...LINE, returned: { qty: qty(0), refund: money(0) }, isReturn: false }],
-  labour: labour.map((l) => ({ ...l, amount: money(l.amount), refunded: money(l.refunded) })),
+  // A bill with no Labour Charges has no `labour` at all, as the server reads one from before W2-39.
+  ...(labour.length > 0
+    ? { labour: labour.map((l) => ({ ...l, amount: money(l.amount), refunded: money(l.refunded) })) }
+    : {}),
 });
-const reviewOf = (d: ReturnDocument, labour: NonNullable<ReturnCase['review']>['serverLabour']) =>
-  reviewReturn(d, { original: serverOriginal(labour), windowDays: 30, items: {}, grants: GRANTS });
+const reviewOf = (
+  d: ReturnDocument,
+  labour: NonNullable<ReturnCase['review']>['serverLabour'],
+  voided = false,
+) =>
+  reviewReturn(d, {
+    original:
+      labour === null
+        ? null
+        : { ...serverOriginal(labour), ...(voided ? { status: 'voided' as const } : {}) },
+    windowDays: 30,
+    items: {},
+    grants: GRANTS,
+  });
 
 const returns = returnCases as unknown as GoldenFile<ReturnCase>;
 runGolden(returns, (i) => {
@@ -307,7 +331,7 @@ runGolden(returns, (i) => {
     let d = returnDocumentOf(b);
     if (v.refund !== undefined)
       d = { ...d, labour: d.labour!.map((l) => ({ ...l, amount: money(-v.refund!) })) };
-    return reviewOf(d, v.serverLabour);
+    return reviewOf(d, v.serverLabour, v.voided === true);
   }
   const b = returnBill(SELLER, i.return!, i);
   return { returns: b.returns, document: projectSale(returnDocumentOf(b)) };
@@ -320,4 +344,11 @@ describe('every return with Labour Charges reviews clean with the counter’s ow
       expect(reviewSale(d, REVIEW)).toStrictEqual([]);
       expect(reviewOf(d, [{ lineNo: 2, fitterId: F1, amount: 200_000, refunded: 0 }])).toStrictEqual([]);
     });
+});
+
+describe('a bill whose return marks nothing', () => {
+  it('is no return to finalize', () => {
+    const bill: Bill = { ...emptyBill(SELLER, TIER), returns: { source: SOURCE, lines: [], approval: null } };
+    expect(() => returnDocumentOf(bill)).toThrow(expect.objectContaining({ code: 'no_return' }) as object);
+  });
 });

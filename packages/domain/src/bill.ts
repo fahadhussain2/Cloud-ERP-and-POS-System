@@ -71,6 +71,42 @@ export interface Bill {
   billApproval: Approval<BillApprovalValues> | null;
   /** What comes back on this bill (W1-13, POS spec §19); absent or null on a plain sale, and on every bill before. */
   returns?: BillReturn | null;
+  /** Labour Charges (W2-39, D-149); absent on a bill without them, and on every bill before. */
+  labour?: BillLabourLine[];
+}
+
+/** Why a manager let one line of Labour Charges go above the shop's limit (W2-39, answer 5). */
+export const LABOUR_REASONS = ['big_job', 'regular_customer', 'owner_instruction', 'other'] as const;
+export type LabourReason = (typeof LABOUR_REASONS)[number];
+
+/** A manager's approval of a charge above the shop's limit: the limit the counter knew and the amount approved. */
+export interface LabourApproval {
+  requestedBy: string;
+  approvedBy: string;
+  reason: LabourReason;
+  /** Required for `other`. */
+  note: string | null;
+  at: string;
+  values: { limit: Money; amount: Money };
+}
+
+/**
+ * A line of Labour Charges (W2-39, D-149): a fitter and his charge, the fitter's money and not the shop's sales. In
+ * the bill's total, never under the bill discount, with no quantity, list price or floor (plan: The counter).
+ */
+export interface BillLabourLine {
+  id: string;
+  fitterId: string;
+  /** Above 0. */
+  amount: Money;
+  approval: LabourApproval | null;
+}
+
+export interface LabourApprovedBy {
+  approvedBy: string;
+  reason: LabourReason;
+  note: string | null;
+  at: string;
 }
 
 /** Why a part comes back (PRD W6 step 2); the labels are i18n keys `return.reason.<code>`. */
@@ -83,7 +119,12 @@ export type ReturnCondition = (typeof RETURN_CONDITIONS)[number];
 
 /** What a return can need an approver for (data model §5 override kinds, D-051, owner answer 1 to W1-13). */
 export type ReturnApprovalKind =
-  'return_permission' | 'return_outside_policy' | 'no_receipt_return' | 'refund_transfer';
+  | 'return_permission'
+  | 'return_outside_policy'
+  | 'no_receipt_return'
+  | 'refund_transfer'
+  // Refunding Labour Charges (W2-39, owner's rule 7): `pos.return.labour`.
+  | 'labour_refund';
 
 /** Why an approver allowed it (owner answer 3 to W1-13); the labels are i18n keys `return.approval.<code>`. */
 export const RETURN_APPROVAL_REASONS = [
@@ -134,10 +175,85 @@ export interface BillReturn {
   lines: BillReturnLine[];
   /** One approver covers every need (null when none was needed). */
   approval: ReturnApproval | null;
+  /** The original bill's Labour Charges refunded with it (W2-39); absent when none are. */
+  labour?: BillReturnLabour[];
+}
+
+/** Labour Charges a return refunds (W2-39): a whole line of the original bill. */
+export interface BillReturnLabour {
+  originalLineNo: number;
+  fitterId: string;
+  /** Above 0: the original line's amount. */
+  amount: Money;
 }
 
 /** The refunds on the bill, above 0 (0 without returned lines). */
 export const returnTotal = (bill: Bill): Money => sum((bill.returns?.lines ?? []).map((l) => l.refund));
+
+/** The Labour Charges a return refunds (W2-39), above 0 (0 without). */
+export const labourRefundTotal = (bill: Bill): Money =>
+  sum((bill.returns?.labour ?? []).map((l) => l.amount));
+
+/** The bill's Labour Charges, in order (none on a bill from before W2-39). */
+export const labourOf = (bill: Bill): readonly BillLabourLine[] => bill.labour ?? [];
+
+/** What the Labour Charges add to the bill (W2-39). */
+export const labourTotal = (bill: Bill): Money => sum(labourOf(bill).map((l) => l.amount));
+
+/** Items and Labour Charges: what the counter counts as the bill's lines (hold, clear, pay). */
+export const billLineCount = (bill: Bill): number => bill.lines.length + labourOf(bill).length;
+
+/** Whether a charge needs a manager's approval: above the shop's limit; a limit of 0 never asks (answer 5). */
+export const labourNeedsApproval = (amount: Money, limit: Money): boolean => limit > 0 && amount > limit;
+
+const labourCovered = (l: BillLabourLine): boolean =>
+  l.approval !== null && l.approval.values.amount >= l.amount;
+
+/** The Labour Charges still waiting for an approval under `limit` (a limit lowered since they went on), by id. */
+export const pendingLabour = (bill: Bill, limit: Money): string[] =>
+  labourOf(bill)
+    .filter((l) => labourNeedsApproval(l.amount, limit) && !labourCovered(l))
+    .map((l) => l.id);
+
+/**
+ * Puts Labour Charges on the bill (`Alt+B`). A charge above `limit` needs `by`, a manager's approval: whether they may
+ * give it is the caller's check (`pos.labour.over_limit`). An approval where none is needed is not kept.
+ */
+export function addLabour(
+  bill: Bill,
+  line: { id: string; fitterId: string; amount: Money },
+  limit: Money,
+  by: LabourApprovedBy | null,
+): Bill {
+  if (!Number.isSafeInteger(line.amount) || line.amount <= 0)
+    throw new DomainError('invalid_labour', `a charge is above 0: ${line.amount}`);
+  if (labourOf(bill).some((l) => l.id === line.id) || bill.lines.some((l) => l.id === line.id))
+    throw new DomainError('invalid_labour', `line ${line.id} is on the bill already`);
+  let approval: LabourApproval | null = null;
+  if (labourNeedsApproval(line.amount, limit)) {
+    if (by === null)
+      throw new DomainError('labour_approval_pending', `a charge above ${limit} needs a manager's approval`);
+    if (by.reason === 'other' && (by.note === null || by.note.trim() === ''))
+      throw new DomainError('note_required', 'the reason "other" needs a note');
+    approval = { requestedBy: bill.sellerId, ...by, values: { limit, amount: line.amount } };
+  }
+  return {
+    ...bill,
+    labour: [...labourOf(bill), { id: line.id, fitterId: line.fitterId, amount: line.amount, approval }],
+  };
+}
+
+/** Takes Labour Charges off the bill. */
+export function removeLabour(bill: Bill, lineId: string): Bill {
+  if (!labourOf(bill).some((l) => l.id === lineId))
+    throw new DomainError('unknown_line', `no Labour Charges ${lineId} on this bill`);
+  const labour = labourOf(bill).filter((l) => l.id !== lineId);
+  if (labour.length > 0) return { ...bill, labour };
+  // The last one gone: the bill reads as one without Labour Charges.
+  const rest = { ...bill };
+  delete rest.labour;
+  return rest;
+}
 
 /** An item as it is added: its price in the bill's tier and its floor. */
 export interface NewLine {

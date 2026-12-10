@@ -3,7 +3,14 @@
   "cases": [
     {
       "name": "the items come back, the Labour Charges stay: nothing about labour on the document",
-      "input": { "return": { "items": 1, "labour": false, "needs": [], "approval": null } },
+      "input": {
+        "return": {
+          "items": 1,
+          "labour": false,
+          "needs": [],
+          "approval": null
+        }
+      },
       "expected": {
         "returns": {
           "source": {
@@ -95,7 +102,11 @@
             "at": "2026-12-11T05:00:00.000Z"
           },
           "labour": [
-            { "originalLineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 }
+            {
+              "originalLineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
           ]
         },
         "document": {
@@ -133,7 +144,14 @@
               "reason": "regular_customer",
               "note": null,
               "at": "2026-12-11T05:00:00.000Z",
-              "values": { "lines": [{ "lineNo": 2, "amount": 200000 }] }
+              "values": {
+                "lines": [
+                  {
+                    "lineNo": 2,
+                    "amount": 200000
+                  }
+                ]
+              }
             }
           ]
         }
@@ -173,7 +191,11 @@
             "at": "2026-12-11T05:00:00.000Z"
           },
           "labour": [
-            { "originalLineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 }
+            {
+              "originalLineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
           ]
         },
         "document": {
@@ -211,7 +233,14 @@
               "reason": "owner_instruction",
               "note": null,
               "at": "2026-12-11T05:00:00.000Z",
-              "values": { "lines": [{ "lineNo": 2, "amount": 200000 }] }
+              "values": {
+                "lines": [
+                  {
+                    "lineNo": 2,
+                    "amount": 200000
+                  }
+                ]
+              }
             }
           ]
         }
@@ -225,7 +254,11 @@
           "labour": false,
           "needs": [],
           "approval": null,
-          "charge": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 100000 }
+          "charge": {
+            "id": "k1",
+            "fitterId": "019a0000-0000-7000-8000-000000000f02",
+            "amount": 100000
+          }
         }
       },
       "expected": {
@@ -257,7 +290,13 @@
         "document": {
           "kind": "exchange",
           "lines": 1,
-          "labour": [{ "lineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 100000 }],
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-000000000f02",
+              "amount": 100000
+            }
+          ],
           "amounts": {
             "subtotal": 0,
             "lineDiscountTotal": 0,
@@ -293,17 +332,57 @@
     },
     {
       "name": "refunding Labour Charges without the approval it needs is refused",
-      "input": { "return": { "items": 1, "labour": true, "needs": ["labour_refund"], "approval": null } },
+      "input": {
+        "return": {
+          "items": 1,
+          "labour": true,
+          "needs": ["labour_refund"],
+          "approval": null
+        }
+      },
       "error": "return_approval_pending"
     },
     {
+      "name": "one line of Labour Charges marked twice is refused",
+      "input": {
+        "labourTwice": true,
+        "return": {
+          "items": 0,
+          "labour": true,
+          "needs": ["labour_refund"],
+          "approval": {
+            "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+            "reason": "regular_customer",
+            "note": null,
+            "at": "2026-12-11T05:00:00.000Z"
+          }
+        }
+      },
+      "error": "duplicate_line"
+    },
+    {
       "name": "a return with nothing marked, items or Labour Charges, is refused",
-      "input": { "return": { "items": 0, "labour": false, "needs": [], "approval": null } },
+      "input": {
+        "return": {
+          "items": 0,
+          "labour": false,
+          "needs": [],
+          "approval": null
+        }
+      },
       "error": "empty_return"
     },
     {
       "name": "a return without a receipt has no Labour Charges to refund",
-      "input": { "noReceipt": true, "return": { "items": 0, "labour": true, "needs": [], "approval": null } },
+      "input": {
+        "noReceipt": true,
+        "return": {
+          "items": 0,
+          "labour": true,
+          "needs": [],
+          "approval": null
+        }
+      },
       "error": "original_required"
     },
     {
@@ -315,7 +394,10 @@
           "refundsLabour": true
         }
       },
-      "expected": { "needs": ["labour_refund"], "approverMay": true }
+      "expected": {
+        "needs": ["labour_refund"],
+        "approverMay": true
+      }
     },
     {
       "name": "a manager refunds Labour Charges on his own",
@@ -326,7 +408,10 @@
           "refundsLabour": true
         }
       },
-      "expected": { "needs": [], "approverMay": true }
+      "expected": {
+        "needs": [],
+        "approverMay": true
+      }
     },
     {
       "name": "a salesman can't approve a Labour Charges refund",
@@ -337,7 +422,10 @@
           "refundsLabour": true
         }
       },
-      "expected": { "needs": ["labour_refund"], "approverMay": false }
+      "expected": {
+        "needs": ["labour_refund"],
+        "approverMay": false
+      }
     },
     {
       "name": "a return that keeps the Labour Charges needs nothing for them",
@@ -348,7 +436,10 @@
           "refundsLabour": false
         }
       },
-      "expected": { "needs": [], "approverMay": true }
+      "expected": {
+        "needs": [],
+        "approverMay": true
+      }
     },
     {
       "name": "review: the refund as the original's line, approved by a manager, is clean",
@@ -402,7 +493,13 @@
           ]
         }
       },
-      "expected": [{ "kind": "return_not_permitted", "cause": "labour", "approval": "missing" }]
+      "expected": [
+        {
+          "kind": "return_not_permitted",
+          "cause": "labour",
+          "approval": "missing"
+        }
+      ]
     },
     {
       "name": "review: approved by someone who may not is flagged",
@@ -420,7 +517,13 @@
           ]
         }
       },
-      "expected": [{ "kind": "return_not_permitted", "cause": "labour", "approval": "not_permitted" }]
+      "expected": [
+        {
+          "kind": "return_not_permitted",
+          "cause": "labour",
+          "approval": "not_permitted"
+        }
+      ]
     },
     {
       "name": "review: less than the whole charge is flagged",
@@ -466,15 +569,31 @@
         }
       },
       "expected": [
-        { "kind": "return_price_mismatch", "lineNo": 2, "cause": "labour", "expected": 0, "refund": 200000 }
+        {
+          "kind": "return_price_mismatch",
+          "lineNo": 2,
+          "cause": "labour",
+          "expected": 0,
+          "refund": 200000
+        }
       ]
     },
     {
       "name": "review: an original labour line the server doesn't have is flagged",
       "input": {
-        "review": { "seller": "019a0000-0000-7000-8000-0000000000a2", "approver": null, "serverLabour": [] }
+        "review": {
+          "seller": "019a0000-0000-7000-8000-0000000000a2",
+          "approver": null,
+          "serverLabour": []
+        }
       },
-      "expected": [{ "kind": "return_original_invalid", "lineNo": 2, "cause": "missing" }]
+      "expected": [
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 2,
+          "cause": "missing"
+        }
+      ]
     },
     {
       "name": "review: refunded to another fitter than the original's is flagged",
@@ -492,7 +611,65 @@
           ]
         }
       },
-      "expected": [{ "kind": "return_original_invalid", "lineNo": 2, "cause": "other_item" }]
+      "expected": [
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 2,
+          "cause": "other_item"
+        }
+      ]
+    },
+    {
+      "name": "review: a refund of Labour Charges from a bill the server doesn't have is flagged",
+      "input": {
+        "review": {
+          "seller": "019a0000-0000-7000-8000-0000000000a2",
+          "approver": null,
+          "serverLabour": null
+        }
+      },
+      "expected": [
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 1,
+          "cause": "missing"
+        },
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 2,
+          "cause": "missing"
+        }
+      ]
+    },
+    {
+      "name": "review: Labour Charges refunded from a voided bill are flagged",
+      "input": {
+        "review": {
+          "seller": "019a0000-0000-7000-8000-0000000000a2",
+          "approver": null,
+          "voided": true,
+          "serverLabour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000,
+              "refunded": 0
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 1,
+          "cause": "voided"
+        },
+        {
+          "kind": "return_original_invalid",
+          "lineNo": 2,
+          "cause": "voided"
+        }
+      ]
     }
   ]
 }

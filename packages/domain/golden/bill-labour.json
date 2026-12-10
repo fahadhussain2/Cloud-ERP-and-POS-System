@@ -7,7 +7,13 @@
         "items": 1,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 1000000 } }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1000000
+            }
+          }
         ]
       },
       "expected": {
@@ -21,7 +27,11 @@
         ],
         "labourTotal": 1000000,
         "pending": [],
-        "total": { "beforeRounding": 1450000, "rounding": 0, "total": 1450000 },
+        "total": {
+          "beforeRounding": 1450000,
+          "rounding": 0,
+          "total": 1450000
+        },
         "billDiscount": 0,
         "lineCount": 2
       }
@@ -32,7 +42,13 @@
         "items": 1,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 1000100 } }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1000100
+            }
+          }
         ]
       },
       "error": "labour_approval_pending"
@@ -44,7 +60,11 @@
         "limit": 1000000,
         "ops": [
           {
-            "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 1500000 },
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1500000
+            },
             "by": {
               "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
               "reason": "big_job",
@@ -66,13 +86,20 @@
               "reason": "big_job",
               "note": null,
               "at": "2026-12-11T05:00:00.000Z",
-              "values": { "limit": 1000000, "amount": 1500000 }
+              "values": {
+                "limit": 1000000,
+                "amount": 1500000
+              }
             }
           }
         ],
         "labourTotal": 1500000,
         "pending": [],
-        "total": { "beforeRounding": 1950000, "rounding": 0, "total": 1950000 },
+        "total": {
+          "beforeRounding": 1950000,
+          "rounding": 0,
+          "total": 1950000
+        },
         "billDiscount": 0,
         "lineCount": 2
       }
@@ -84,7 +111,11 @@
         "limit": 1000000,
         "ops": [
           {
-            "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 1500000 },
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1500000
+            },
             "by": {
               "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
               "reason": "other",
@@ -103,7 +134,11 @@
         "limit": 1000000,
         "ops": [
           {
-            "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 500000 },
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 500000
+            },
             "by": {
               "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
               "reason": "big_job",
@@ -124,7 +159,11 @@
         ],
         "labourTotal": 500000,
         "pending": [],
-        "total": { "beforeRounding": 950000, "rounding": 0, "total": 950000 },
+        "total": {
+          "beforeRounding": 950000,
+          "rounding": 0,
+          "total": 950000
+        },
         "billDiscount": 0,
         "lineCount": 2
       }
@@ -135,7 +174,13 @@
         "items": 0,
         "limit": 0,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 5000000 } }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 5000000
+            }
+          }
         ]
       },
       "expected": {
@@ -149,7 +194,11 @@
         ],
         "labourTotal": 5000000,
         "pending": [],
-        "total": { "beforeRounding": 5000000, "rounding": 0, "total": 5000000 },
+        "total": {
+          "beforeRounding": 5000000,
+          "rounding": 0,
+          "total": 5000000
+        },
         "billDiscount": 0,
         "lineCount": 1
       }
@@ -160,8 +209,16 @@
         "items": 1,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 } },
-          { "discount": 50000 }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
+          },
+          {
+            "discount": 50000
+          }
         ]
       },
       "expected": {
@@ -175,7 +232,11 @@
         ],
         "labourTotal": 200000,
         "pending": [],
-        "total": { "beforeRounding": 600000, "rounding": 0, "total": 600000 },
+        "total": {
+          "beforeRounding": 600000,
+          "rounding": 0,
+          "total": 600000
+        },
         "billDiscount": 50000,
         "lineCount": 2
       }
@@ -186,8 +247,16 @@
         "items": 0,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 } },
-          { "discount": 10000 }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
+          },
+          {
+            "discount": 10000
+          }
         ]
       },
       "error": "discount_too_large"
@@ -198,9 +267,23 @@
         "items": 1,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 } },
-          { "add": { "id": "k2", "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 150000 } },
-          { "remove": "k1" }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
+          },
+          {
+            "add": {
+              "id": "k2",
+              "fitterId": "019a0000-0000-7000-8000-000000000f02",
+              "amount": 150000
+            }
+          },
+          {
+            "remove": "k1"
+          }
         ]
       },
       "expected": {
@@ -214,14 +297,26 @@
         ],
         "labourTotal": 150000,
         "pending": [],
-        "total": { "beforeRounding": 600000, "rounding": 0, "total": 600000 },
+        "total": {
+          "beforeRounding": 600000,
+          "rounding": 0,
+          "total": 600000
+        },
         "billDiscount": 0,
         "lineCount": 2
       }
     },
     {
       "name": "taking off a charge that isn't there is refused",
-      "input": { "items": 1, "limit": 1000000, "ops": [{ "remove": "k9" }] },
+      "input": {
+        "items": 1,
+        "limit": 1000000,
+        "ops": [
+          {
+            "remove": "k9"
+          }
+        ]
+      },
       "error": "unknown_line"
     },
     {
@@ -229,7 +324,15 @@
       "input": {
         "items": 1,
         "limit": 1000000,
-        "ops": [{ "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 0 } }]
+        "ops": [
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 0
+            }
+          }
+        ]
       },
       "error": "invalid_labour"
     },
@@ -239,8 +342,20 @@
         "items": 1,
         "limit": 1000000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 } },
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 100000 } }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
+          },
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f02",
+              "amount": 100000
+            }
+          }
         ]
       },
       "error": "invalid_labour"
@@ -252,7 +367,13 @@
         "limit": 1000000,
         "pendingAt": 500000,
         "ops": [
-          { "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 800000 } }
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 800000
+            }
+          }
         ]
       },
       "expected": {
@@ -266,7 +387,11 @@
         ],
         "labourTotal": 800000,
         "pending": ["k1"],
-        "total": { "beforeRounding": 1250000, "rounding": 0, "total": 1250000 },
+        "total": {
+          "beforeRounding": 1250000,
+          "rounding": 0,
+          "total": 1250000
+        },
         "billDiscount": 0,
         "lineCount": 2
       }
@@ -279,7 +404,11 @@
         "pendingAt": 500000,
         "ops": [
           {
-            "add": { "id": "k1", "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 1200000 },
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1200000
+            },
             "by": {
               "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
               "reason": "regular_customer",
@@ -301,15 +430,54 @@
               "reason": "regular_customer",
               "note": null,
               "at": "2026-12-11T05:00:00.000Z",
-              "values": { "limit": 1000000, "amount": 1200000 }
+              "values": {
+                "limit": 1000000,
+                "amount": 1200000
+              }
             }
           }
         ],
         "labourTotal": 1200000,
         "pending": [],
-        "total": { "beforeRounding": 1200000, "rounding": 0, "total": 1200000 },
+        "total": {
+          "beforeRounding": 1200000,
+          "rounding": 0,
+          "total": 1200000
+        },
         "billDiscount": 0,
         "lineCount": 1
+      }
+    },
+    {
+      "name": "taking off the only charge leaves a bill without Labour Charges",
+      "input": {
+        "items": 1,
+        "limit": 1000000,
+        "ops": [
+          {
+            "add": {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000
+            }
+          },
+          {
+            "remove": "k1"
+          }
+        ]
+      },
+      "expected": {
+        "labour": [],
+        "labourTotal": 0,
+        "pending": [],
+        "total": {
+          "beforeRounding": 450000,
+          "rounding": 0,
+          "total": 450000
+        },
+        "billDiscount": 0,
+        "lineCount": 1,
+        "hasLabour": false
       }
     }
   ]
