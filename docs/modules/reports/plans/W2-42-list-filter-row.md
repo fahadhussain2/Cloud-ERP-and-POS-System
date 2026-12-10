@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | reports (the shared report frame), with accounting (the money lists and the account ledger) and the day-end reports |
-| **Status** | Proposed (2026-12-11), waiting for the owner |
+| **Status** | Accepted by the owner (2026-12-11, in chat, #315), both questions as recommended |
 | **Refs** | D-116 (the report frame), W2-01 (built it), W2-11 (Bills and Returns, D-126), D-127 (the back office's own controls, the POS untouched); CLAUDE.md rule 10; D-152 (proposed here) |
 | **Depends on** | nothing: every page is built and on the frame |
 | **Size** | about 3 days: the frame (filter row, search, foot) 1½; the 40 pages' wiring 1; tests, e2e and docs ½ |
@@ -54,8 +54,8 @@ On every page drawn with `ReportPage`, 40 in all: the 12 sales reports, 7 accoun
 
 ## Questions for the owner
 
-1. **The statement pages' search.** Trial balance, Profit and loss, Balance sheet, Expenses by month, Stock at a date and Stock movement each have a search box on their table today (it finds an account or an item). The mockup drew them without one. *Recommended:* keep it, as the one box at the start of the row, like every other page. *Alternative:* drop it on those six, as drawn.
-2. **Pages whose lists are short summaries.** Sales over time (its trend, top, bottom and discount tables) and Day reconciliation (a day's few cash sessions) have a box on each table today. *Recommended:* no search on these two, as drawn; their tables are a page or less. *Alternative:* one box that searches all of their tables.
+1. **The statement pages' search.** *Answer (owner, 2026-12-11): as recommended.* Trial balance, Profit and loss, Balance sheet, Expenses by month, Stock at a date and Stock movement each have a search box on their table today (it finds an account or an item). The mockup drew them without one. *Recommended:* keep it, as the one box at the start of the row, like every other page. *Alternative:* drop it on those six, as drawn.
+2. **Pages whose lists are short summaries.** *Answer (owner, 2026-12-11): as recommended.* Sales over time (its trend, top, bottom and discount tables) and Day reconciliation (a day's few cash sessions) have a box on each table today. *Recommended:* no search on these two, as drawn; their tables are a page or less. *Alternative:* one box that searches all of their tables.
 
 ## Tests (first, failing)
 
@@ -80,5 +80,5 @@ On every page drawn with `ReportPage`, 40 in all: the 12 sales reports, 7 accoun
 
 ## Docs
 
-- The decision log: **D-152** (proposed here).
+- The decision log: **D-152** (accepted with this plan).
 - The reports README: the frame's layout; the W2-01 and W2-11 plans' results: a pointer to this plan.

@@ -1611,4 +1611,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Only on Bills, the Salesman filter is removed for now (the API keeps it).
 - **Alternatives:** change the Bills page alone (the other pages would differ from it); keep the figures card and only compact the filters.
 - **Why:** the list gets the space, every page works the same way, and the figures sit where a total is read: under the column it adds up.
-- **Status:** Proposed, with [the plan](modules/reports/plans/W2-42-list-filter-row.md).
+- **Status:** Accepted (owner, 2026-12-11, in chat; plan #315): the six statement pages keep their search, as the one box in the row; Sales over time and Day reconciliation have none. [Plan](modules/reports/plans/W2-42-list-filter-row.md).
