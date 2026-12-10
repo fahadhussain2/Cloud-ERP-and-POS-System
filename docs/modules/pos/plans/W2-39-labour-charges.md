@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter: the bill, the printed bill, returns), cash-desk (paying fitters), platform (fitters as parties), `packages/domain`, `packages/posting`, `packages/contracts`, `packages/db` (migration 0033), the API (sync, fitters, reports), the back office (Sales › Fitters, a new Settings › Sales settings) |
-| **Status** | Accepted (plan merged 2026-12-10, #306), with the owner's five answers (*Owner answers*); part A in progress |
+| **Status** | Accepted (plan merged 2026-12-10, #306), with the owner's five answers (*Owner answers*); part A merged (#307, 2026-12-10); part B built (the counter); part C next |
 | **Refs** | POS-02 (the bill), POS-10 (returns), CSH-06 (cash-outs), ACC-01 (chart of accounts); posting rules §2, §4.1, §4.2, §4.4, §4.5; D-002 (void and reissue), D-006 (exchange), D-011 (the server never rejects a sale), D-017, D-096 (additive contract fields), D-097, D-098; CLAUDE.md rules 1–7, 10; D-149 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 5½ days, in three parts (one PR each): **A** the books and the back office (2½), **B** the counter (2), **C** the cash desk and the end-to-end run (1) |
@@ -38,6 +38,8 @@ From the staff demo (9 Dec). Fitters outside the shop fit parts in customers' ca
 - **Printed bill:** a line *Labour Charges · \<fitter\>* with its amount, inside the bill's total.
 - A held bill, a recalled bill and **Void and reissue** keep its Labour Charges. The pick list leaves them out (nothing to pick).
 - Works offline like the rest of the bill: the fitters list is on the counter.
+- *As built (part B):* a charge waiting for an approval because the owner lowered the limit after it went on stops payment with a message; the salesman takes it off and adds it again, which asks for the PIN. The approval offers only those holding `pos.labour.over_limit`, the salesman too when they hold it.
+- *The counter's look (`e2e/pos-look.spec.ts`):* the one change outside the bill is the key bar, whose first row gains `Alt+B` **Labour** after F7 (the bar was two rows before and still is). The four counter pictures (empty counter, a bill, the Cash and customer popups) are re-taken from this PR's CI run, which shows that difference only; setup and unlock stay as they are.
 
 ### Returns (mockup F8)
 

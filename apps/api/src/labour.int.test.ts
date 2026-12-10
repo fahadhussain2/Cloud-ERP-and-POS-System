@@ -11,10 +11,14 @@ import {
 import { setupTenant, withTenant } from '@erp/db';
 import { createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
 import {
+  addReturn,
   buildCashMovementDocument,
+  buildReturnDocument,
   buildSaleDocument,
   buildSessionDocument,
   money,
+  emptyBill,
+  negate,
   ROLE_TEMPLATES,
   type Bill,
   type CashMovementDocument,
@@ -79,6 +83,7 @@ let pool: pg.Pool;
 let tenantId: string;
 let branchId: string;
 let seller: string;
+let manager: string;
 let cashier: string;
 let retail: string;
 let item: string;
@@ -367,7 +372,7 @@ beforeAll(async () => {
     )['BRPD001']!,
   })));
   seller = await addUser('sara', 'salesman');
-  await addUser('maria', 'manager');
+  manager = await addUser('maria', 'manager');
   cashier = await addUser('nadia', 'cashier');
   for (const u of ['fahad', 'maria', 'sara']) await login(u);
   await login('fahad', OTHER, 'otto');
@@ -613,6 +618,88 @@ describe('the desk pays a fitter (answer 1)', () => {
       name: 'Akram Bhai',
     });
     expect(renamed.statusCode, renamed.body).toBe(200);
+  });
+});
+
+describe('a return refunds Labour Charges (W2-39 part B, owner rule 7)', () => {
+  let rafiq = '';
+  let bill: SaleDocument;
+
+  /** A return of the bill's Labour Charges only, approved by `approvedBy` (null: none), paid out in cash. */
+  const refundOf = (approvedBy: string | null) => {
+    const l = bill.labour![0]!;
+    const returned = addReturn(emptyBill(seller, retail), {
+      source: {
+        kind: 'bill',
+        id: bill.id,
+        number: bill.number,
+        businessDate: bill.businessDate,
+        customerId: null,
+      },
+      lines: [],
+      labour: [{ lineNo: l.lineNo, fitterId: l.fitterId, amount: l.amount, refunded: false }],
+      needs: approvedBy === null ? [] : ['labour_refund'],
+      approval:
+        approvedBy === null
+          ? null
+          : { approvedBy, reason: 'regular_customer', note: null, at: new Date().toISOString() },
+    });
+    return buildReturnDocument({
+      bill: returned,
+      tender: {
+        payments: [{ method: 'cash', amount: negate(l.amount), reference: null }],
+        cashReceived: null,
+      },
+      methods: METHODS,
+      sellerMaxDiscountBp: 0,
+      customer: { id: null, walkinPhone: null },
+      credit: null,
+      creditApproval: null,
+      refundApproval: null,
+      labourLimit: money(500000),
+      context: context(counter),
+    });
+  };
+
+  it('approved by a manager: names the original line, Dr 2150 on the fitter, nothing flagged', async () => {
+    const add = await send('POST', '/api/fitters', 'fahad', { code: 'F03', name: 'Rafiq' });
+    expect(add.statusCode, add.body).toBe(201);
+    rafiq = add.json<{ id: string }>().id;
+    bill = sale([{ fitterId: rafiq, amount: 120000 }]);
+    expect((await push(counter, [bill])).results.map((r) => r.status)).toEqual(['accepted']);
+    const refund = refundOf(manager);
+    expect((await push(counter, [refund])).results.map((r) => r.status)).toEqual(['accepted']);
+    expect(
+      await q(
+        `SELECT r.line_no, r.amount::int, o.line_no AS original_line
+         FROM erp.sales_labour_lines r JOIN erp.sales_labour_lines o ON o.id = r.original_labour_line_id
+         WHERE r.document_id = $1`,
+        [refund.id],
+      ),
+    ).toEqual([{ line_no: 1, amount: -120000, original_line: 2 }]);
+    expect(await labourJournal(refund.id)).toContainEqual({
+      code: '2150',
+      debit: 120000,
+      credit: 0,
+      party: 'F03',
+    });
+    expect(await balanceOf(rafiq)).toBe(0);
+    expect(await exceptionsOf(refund.id)).toEqual([]);
+  });
+
+  it('again, by a salesman with no approval: accepted and flagged', async () => {
+    const again = refundOf(null);
+    expect((await push(counter, [again])).results.map((r) => r.status)).toEqual(['accepted']);
+    expect(await exceptionsOf(again.id)).toEqual([
+      {
+        kind: 'return_not_permitted',
+        details: expect.objectContaining({ cause: 'labour', approval: 'missing' }) as object,
+      },
+      {
+        kind: 'return_price_mismatch',
+        details: expect.objectContaining({ cause: 'labour', expected: 0, refund: 120000 }) as object,
+      },
+    ]);
   });
 });
 

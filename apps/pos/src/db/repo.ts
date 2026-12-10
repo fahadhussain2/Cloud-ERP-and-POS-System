@@ -5,8 +5,10 @@ import {
   CATALOG_DATASETS,
   CHECKOUT_COLUMNS,
   CHECKOUT_DATASETS,
+  COUNTER_LABOUR_DATASETS,
   CUSTOMER_COLUMNS,
   CUSTOMER_DATASETS,
+  LABOUR_COLUMNS,
   RETURN_COLUMNS,
   RETURN_DATASETS,
   STOCK_COLUMNS,
@@ -15,6 +17,7 @@ import {
   type CashDeskDataset,
   type CatalogDataset,
   type CheckoutDataset,
+  type CounterLabourDataset,
   type CustomerDataset,
   type ColumnType,
   type ReturnDataset,
@@ -115,7 +118,13 @@ function fromSql(type: ColumnType, v: unknown): unknown {
 const catalogColumns = (d: CatalogDataset) => Object.entries(CATALOG_COLUMNS[d]) as [string, ColumnType][];
 
 type TypedDataset =
-  CatalogDataset | CheckoutDataset | CustomerDataset | CashDeskDataset | ReturnDataset | StockDataset;
+  | CatalogDataset
+  | CheckoutDataset
+  | CustomerDataset
+  | CashDeskDataset
+  | ReturnDataset
+  | StockDataset
+  | CounterLabourDataset;
 
 /**
  * Pulled datasets stored with exactly their typed columns: the catalog (W1-03), checkout (W1-06), customers (W1-09),
@@ -128,6 +137,9 @@ const TYPED_COLUMNS: Record<TypedDataset, Record<string, ColumnType>> = {
   ...CASH_DESK_COLUMNS,
   ...RETURN_COLUMNS,
   ...STOCK_COLUMNS,
+  // Labour Charges (W2-39 part B): the fitters and the bills' labour lines.
+  fitters: LABOUR_COLUMNS.fitters,
+  bill_labour: LABOUR_COLUMNS.bill_labour,
 };
 const TYPED_DATASETS: TypedDataset[] = [
   ...CATALOG_DATASETS,
@@ -136,6 +148,7 @@ const TYPED_DATASETS: TypedDataset[] = [
   ...CASH_DESK_DATASETS,
   ...RETURN_DATASETS,
   ...STOCK_DATASETS,
+  ...COUNTER_LABOUR_DATASETS,
 ];
 /**
  * Each row's key: `id`, except a customer's or supplier's balance (one per party), an item's floor (W1-14) and a stock

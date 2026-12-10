@@ -1,10 +1,15 @@
 import {
+  add,
   hasListPrice,
+  labourOf,
+  labourTotal,
   negate,
   sub,
   sum,
   type Approval,
   type BillAmounts,
+  type BillLabourLine,
+  type BillLine,
   type PendingApproval,
   type SaleTotal,
 } from '@erp/domain';
@@ -30,11 +35,15 @@ import { maskPhone } from '../search/customer-search';
 
 const chip = 'border-transparent font-semibold';
 
+/** A row of the bill: an item, or Labour Charges (W2-39). */
+type Row = { kind: 'item'; line: BillLine } | { kind: 'labour'; line: BillLabourLine };
+
 export function BillPanel({
   openBill,
   amounts,
   total,
   pending,
+  pendingLabour = [],
   tierName,
   customerText,
   walkinPhone,
@@ -55,6 +64,8 @@ export function BillPanel({
   /** The total rounded to the tenant's increment (POS-15); null until the checkout settings have loaded. */
   total: SaleTotal | null;
   pending: readonly PendingApproval[];
+  /** Labour Charges waiting for an approval under a limit lowered since they went on (W2-39), by id. */
+  pendingLabour?: readonly string[];
   tierName: string;
   /** The customer and their credit (POS spec §15); null for a walk-in. */
   customerText: string | null;
@@ -80,13 +91,21 @@ export function BillPanel({
 }) {
   const { t } = useTranslation();
   const m = (minor: number) => formatMoney(minor, money);
-  const approvedBy = (a: Approval<unknown>) =>
+  const approvedBy = (a: Pick<Approval<unknown>, 'approvedBy'> & { reason: string }) =>
     t('bill.approved', { name: nameOf(a.approvedBy), reason: t(`override.reason.${a.reason}`) });
   const lines = openBill?.bill.lines ?? [];
+  /** Items, then Labour Charges (W2-39): one list, one selection. */
+  const labour = openBill ? labourOf(openBill.bill) : [];
+  const rows: Row[] = [
+    ...lines.map((line): Row => ({ kind: 'item', line })),
+    ...labour.map((line): Row => ({ kind: 'labour', line })),
+  ];
+  const fitterName = (id: string) => openBill?.fitters?.[id]?.name ?? t('labour.unknownFitter');
+  const labourRefunds = sum((openBill?.bill.returns?.labour ?? []).map((l) => l.amount));
   /** What comes back on this bill (W1-13, POS spec §19): shown first, in orange; changed only by clearing the bill. */
   const returns = openBill?.bill.returns ?? null;
   const refunds = sum((returns?.lines ?? []).map((l) => l.refund));
-  const hasAny = lines.length > 0 || returns !== null;
+  const hasAny = rows.length > 0 || returns !== null;
   const lineNeeds = new Set(pending.flatMap((p) => (p.target === 'bill' ? [] : [p.target.lineId])));
   const billNeeds = pending.some((p) => p.target === 'bill');
   const billApproval = openBill?.bill.billApproval ?? null;
@@ -164,6 +183,18 @@ export function BillPanel({
                   <span className="text-end font-semibold text-warn tabular-nums">{m(negate(l.refund))}</span>
                 </div>
               ))}
+              {(returns.labour ?? []).map((l) => (
+                <div
+                  key={`labour-${l.originalLineNo}`}
+                  className="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2 py-1 text-sm"
+                  data-testid="returned-labour"
+                >
+                  <span className="font-medium wrap-anywhere">
+                    {t('labour.line', { fitter: fitterName(l.fitterId) })}
+                  </span>
+                  <span className="text-end font-semibold text-warn tabular-nums">{m(negate(l.amount))}</span>
+                </div>
+              ))}
             </section>
           )}
           <div className="grid grid-cols-[22px_minmax(0,1fr)_52px_86px_96px] gap-2 px-5 pb-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
@@ -176,13 +207,46 @@ export function BillPanel({
           <OptionList
             id="bill-lines"
             label={t('keys.lines')}
-            items={lines}
+            items={rows}
             selected={active ? selected : -1}
-            itemKey={(l) => l.id}
+            itemKey={(r) => r.line.id}
             onSelect={onSelect}
             className="flex-1 px-1.5 pb-2"
           >
-            {(l) => {
+            {(r) => {
+              if (r.kind === 'labour') {
+                const c = r.line;
+                return (
+                  <div
+                    className="grid grid-cols-[22px_minmax(0,1fr)_96px] items-center gap-2 px-2 py-[7px]"
+                    data-testid="labour-line"
+                  >
+                    <span className="text-muted-foreground tabular-nums">{rows.indexOf(r) + 1}</span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-medium">{t('labour.lineName')}</span>
+                      <Badge
+                        variant="outline"
+                        className={cn(chip, 'border-line bg-surface-2 text-foreground')}
+                      >
+                        {fitterName(c.fitterId)}
+                      </Badge>
+                      {pendingLabour.includes(c.id) ? (
+                        <Badge variant="outline" className={cn(chip, 'bg-bad-soft text-bad')}>
+                          {t('bill.needsApproval')}
+                        </Badge>
+                      ) : (
+                        c.approval && (
+                          <Badge variant="outline" className={cn(chip, 'bg-primary-soft text-primary')}>
+                            {approvedBy(c.approval)}
+                          </Badge>
+                        )
+                      )}
+                    </span>
+                    <span className="text-end font-semibold tabular-nums">{m(c.amount)}</span>
+                  </div>
+                );
+              }
+              const l = r.line;
               const i = lines.indexOf(l);
               const a = amounts!.lines[i]!;
               const item = openBill.items[l.itemId];
@@ -235,9 +299,10 @@ export function BillPanel({
       {amounts && hasAny && (
         <div className="flex flex-col gap-1 border-t border-line bg-surface-2 px-3.5 pt-2.5 pb-3">
           <div className="flex justify-between gap-3 text-muted-foreground tabular-nums">
-            <span>{t('bill.lines', { count: lines.length })}</span>
+            <span>{t('bill.lines', { count: rows.length })}</span>
             <span>
-              {t('bill.subtotal')} {m(amounts.subtotal)}
+              {/* Items and Labour Charges (W2-39): the discounts below never reduce the charges. */}
+              {t('bill.subtotal')} {m(add(amounts.subtotal, labourTotal(openBill!.bill)))}
             </span>
           </div>
           {amounts.lineDiscountTotal !== 0 && (
@@ -272,7 +337,7 @@ export function BillPanel({
           {returns !== null && (
             <div className="flex justify-between gap-3 text-warn tabular-nums">
               <span>{t('bill.returned')}</span>
-              <span data-testid="bill-returned">{m(negate(refunds))}</span>
+              <span data-testid="bill-returned">{m(negate(add(refunds, labourRefunds)))}</span>
             </div>
           )}
           {total !== null && total.rounding !== 0 && (

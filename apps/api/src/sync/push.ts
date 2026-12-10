@@ -935,11 +935,34 @@ async function returnReview(
          FROM erp.sales_lines l WHERE l.document_id = $1 ORDER BY l.line_no`,
         [d.returnOf.id],
       );
+      // Its Labour Charges and what other returns refunded of each (W2-39): a refund is a whole line, once.
+      const labour = await c.query<{
+        line_no: number;
+        fitter_party_id: string;
+        amount: string;
+        refunded: string;
+      }>(
+        `SELECT l.line_no, l.fitter_party_id, l.amount,
+           coalesce((SELECT -sum(r.amount) FROM erp.sales_labour_lines r WHERE r.original_labour_line_id = l.id), 0)
+             AS refunded
+         FROM erp.sales_labour_lines l WHERE l.document_id = $1 AND l.amount > 0 ORDER BY l.line_no`,
+        [d.returnOf.id],
+      );
       original = {
         id: d.returnOf.id,
         number: o.number,
         status: o.status,
         businessDate: o.business_date,
+        ...(labour.rows.length > 0
+          ? {
+              labour: labour.rows.map((l) => ({
+                lineNo: l.line_no,
+                fitterId: l.fitter_party_id,
+                amount: money(l.amount),
+                refunded: money(l.refunded),
+              })),
+            }
+          : {}),
         lines: lines.rows.map((l) => ({
           lineNo: l.line_no,
           itemId: l.item_id,

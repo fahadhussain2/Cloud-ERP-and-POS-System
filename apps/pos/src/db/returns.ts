@@ -11,10 +11,13 @@ import {
   type Bill,
   type ItemPolicy,
   type Money,
+  type OriginalLabour,
   type PricedLine,
   type Qty,
   type Returned,
+  type ReturnedLabourLine,
   type SaleDocument,
+  type SaleDocumentLabour,
   type ReturnDocument,
 } from '@erp/domain';
 
@@ -56,6 +59,8 @@ export interface ReturnableBill {
   customerId: string | null;
   total: Money;
   lines: ReturnableLine[];
+  /** Its Labour Charges (W2-39): refunded only when a manager includes them, a whole line, once. */
+  labour: OriginalLabour[];
   /** Paid in part on account: the refund goes back to the account by default (PRD W7). */
   paidOnAccount: boolean;
 }
@@ -201,9 +206,35 @@ function returnedByLine(db: SqlDb, billId: string): Map<number, Returned> {
   return out;
 }
 
+/** The original's labour lines (by line number) a return has refunded, from the server's returns and this counter's. */
+function refundedLabour(db: SqlDb, billId: string): Set<number> {
+  const out = new Set<number>();
+  const pulled = db.selectObjects(
+    `SELECT o.line_no, r.document_id FROM bill_labour r
+     JOIN bill_labour o ON o.id = r.original_labour_line_id
+     JOIN bills d ON d.id = r.document_id
+     WHERE o.document_id = ? AND d.status <> 'voided' AND r.deleted_at IS NULL`,
+    [billId],
+  );
+  const seen = new Set<string>();
+  for (const p of pulled) {
+    seen.add(String(p['document_id']));
+    out.add(Number(p['line_no']));
+  }
+  for (const d of localBills(db, "json_extract(d.payload, '$.returnOf.id') = ?", [billId])) {
+    if (seen.has(d.id)) continue;
+    const labour: readonly (SaleDocumentLabour | ReturnedLabourLine)[] = d.labour ?? [];
+    for (const l of labour) if ('returnOf' in l) out.add(l.returnOf.lineNo);
+  }
+  return out;
+}
+
 /** The bill a return starts from, with what each line can still give back; null when it isn't known here. */
 export function returnableBill(db: SqlDb, billId: string): ReturnableBill | null {
   const returned = returnedByLine(db, billId);
+  const labourRefunded = refundedLabour(db, billId);
+  const labourOf = (lines: { lineNo: number; fitterId: string; amount: Money }[]): OriginalLabour[] =>
+    lines.filter((l) => l.amount > 0).map((l) => ({ ...l, refunded: labourRefunded.has(l.lineNo) }));
   const none: Returned = { qty: qty(0), refund: money(0) };
   const [own] = localBills(db, 'd.id = ?', [billId]);
   if (own !== undefined)
@@ -215,6 +246,7 @@ export function returnableBill(db: SqlDb, billId: string): ReturnableBill | null
       customerId: own.customerId,
       total: own.amounts.total,
       paidOnAccount: own.payments.some((p) => p.method === 'on_account' && p.amount > 0),
+      labour: labourOf(own.labour ?? []),
       lines: own.lines.map((l) => ({
         lineNo: l.lineNo,
         itemId: l.itemId,
@@ -243,6 +275,11 @@ export function returnableBill(db: SqlDb, billId: string): ReturnableBill | null
       [billId],
     ),
   );
+  const labour = db.selectObjects(
+    `SELECT line_no, fitter_party_id, amount FROM bill_labour
+     WHERE document_id = ? AND deleted_at IS NULL ORDER BY line_no`,
+    [billId],
+  );
   return {
     id: String(b['id']),
     number: String(b['number']),
@@ -251,6 +288,13 @@ export function returnableBill(db: SqlDb, billId: string): ReturnableBill | null
     customerId: text(b['customer_party_id']),
     total: money(Number(b['total'])),
     paidOnAccount: onAccount > 0,
+    labour: labourOf(
+      labour.map((l) => ({
+        lineNo: Number(l['line_no']),
+        fitterId: String(l['fitter_party_id']),
+        amount: money(Number(l['amount'])),
+      })),
+    ),
     lines: lines.map((l) => ({
       lineNo: Number(l['line_no']),
       itemId: String(l['item_id']),
@@ -363,6 +407,9 @@ export function pruneBills(db: SqlDb, today: string): number {
     cutoff,
   ]);
   db.exec('DELETE FROM bill_payments WHERE document_id IN (SELECT id FROM bills WHERE business_date < ?)', [
+    cutoff,
+  ]);
+  db.exec('DELETE FROM bill_labour WHERE document_id IN (SELECT id FROM bills WHERE business_date < ?)', [
     cutoff,
   ]);
   db.exec('DELETE FROM bills WHERE business_date < ?', [cutoff]);

@@ -31,6 +31,14 @@ export interface OpenBill {
   walkinPhone?: string | null;
   /** The voided bill this one reissues (POS spec §18, W1-12); absent or null on every other bill. */
   reissueOf?: { id: string; number: string } | null;
+  /** The fitters the bill's Labour Charges name, as they were when added (W2-39), by id; absent on bills before. */
+  fitters?: Record<string, BillFitter>;
+}
+
+/** What a line of Labour Charges shows: its fitter (W2-39). */
+export interface BillFitter {
+  code: string;
+  name: string;
 }
 
 /** A stored open bill, or null for one this version doesn't know (another version, or not JSON at all). */

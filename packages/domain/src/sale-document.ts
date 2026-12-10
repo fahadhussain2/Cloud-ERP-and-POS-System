@@ -1,10 +1,17 @@
 import {
   billAmounts,
+  billLineCount,
+  LABOUR_REASONS,
+  labourOf,
+  labourRefundTotal,
+  labourTotal,
   pendingApprovals,
+  pendingLabour,
   type Approval,
   type ApprovalKind,
   returnTotal,
   type Bill,
+  type LabourReason,
   type OverrideReason,
 } from './bill';
 import { businessDate } from './business-date';
@@ -18,7 +25,7 @@ import {
 } from './credit';
 import { DomainError } from './errors';
 import { toSafeNumber } from './exact';
-import { money, sub, type Money } from './money';
+import { money, sub, sum, type Money } from './money';
 import { normalizePhone } from './phone';
 import type { Qty } from './quantity';
 import { roundCash } from './rounding';
@@ -74,9 +81,7 @@ export interface ReturnedLabourLine extends SaleDocumentLabour {
   returnOf: { documentId: string; number: string; lineNo: number };
 }
 
-/** Why a manager let one line of Labour Charges go above the shop's limit (W2-39, answer 5). */
-export const LABOUR_REASONS = ['big_job', 'regular_customer', 'owner_instruction', 'other'] as const;
-export type LabourReason = (typeof LABOUR_REASONS)[number];
+export { LABOUR_REASONS, type LabourReason };
 
 export interface SaleDocumentOverride {
   /** `labour_over_limit` (W2-39): a line of Labour Charges above the shop's limit. */
@@ -167,10 +172,14 @@ const SCANNED_BILL_CODE = /^([A-Z]\d{2,}-[A-Z]\d{6,}) (-?\d+)$/;
 
 /**
  * The bill's total rounded to the tenant's increment, for every tender (POS-15, owner answer 4 to W1-06): sold lines −
- * bill discount − refunds (W1-13), so a negative total is a refund and 0 an even exchange.
+ * bill discount − refunds (W1-13) + Labour Charges − those refunded (W2-39), so a negative total is a refund and 0 an
+ * even exchange.
  */
 export function saleTotal(bill: Bill, increment: Money): SaleTotal {
-  const beforeRounding = sub(billAmounts(bill).total, returnTotal(bill));
+  const beforeRounding = sub(
+    sum([sub(billAmounts(bill).total, returnTotal(bill)), labourTotal(bill)]),
+    labourRefundTotal(bill),
+  );
   const { rounded, adjustment } = roundCash(beforeRounding, increment);
   return { beforeRounding, rounding: adjustment, total: rounded };
 }
@@ -226,12 +235,18 @@ export function buildSaleDocument(input: {
   creditApproval: CreditApproval | null;
   /** The voided bill this one reissues (POS spec §18), or null. */
   reissueOf?: { id: string; number: string } | null;
+  /**
+   * The shop's Labour Charges approval limit as the counter has it (W2-39, answer 5); 0 = never ask. The counter always
+   * passes it; without it (a document built elsewhere) the charges' approvals are not checked again.
+   */
+  labourLimit?: Money;
   context: SaleContext;
 }): SaleDocument {
   const { bill, customer, credit, context: c } = input;
-  if (bill.lines.length === 0) throw new DomainError('empty_bill', 'a bill needs at least one line');
+  if (billLineCount(bill) === 0) throw new DomainError('empty_bill', 'a bill needs at least one line');
   if (pendingApprovals(bill, input.sellerMaxDiscountBp).length > 0)
     throw new DomainError('approval_pending', 'a price on this bill still needs an approval');
+  if (input.labourLimit !== undefined) checkLabour(bill, input.labourLimit);
   const walkinPhone = walkinPhoneOf(customer);
   const total = saleTotal(bill, c.increment);
   const settlement = settleTender({
@@ -262,18 +277,20 @@ export function buildSaleDocument(input: {
     customerId: customer.id,
     walkinPhone,
     lines: soldLinesOf(bill, 0),
+    ...labourBlock(soldLabourOf(bill, bill.lines.length)),
     amounts: {
       subtotal: amounts.subtotal,
       lineDiscountTotal: amounts.lineDiscountTotal,
       billDiscount: amounts.billDiscount,
       rounding: total.rounding,
       taxTotal: money(0),
+      ...(labourOf(bill).length > 0 ? { labourTotal: labourTotal(bill) } : {}),
       total: total.total,
     },
     payments: settlement.payments,
     cashDue: settlement.cashDue,
     handoverStatus: settlement.cashDue > 0 ? 'pending' : 'not_applicable',
-    overrides: [...overrides, ...creditOverrides],
+    overrides: [...overrides, ...labourOverridesOf(bill, bill.lines.length), ...creditOverrides],
     ...(onAccount > 0 ? { credit: creditBlock(credit!) } : {}),
     ...(input.reissueOf ? { reissueOf: { id: input.reissueOf.id, number: input.reissueOf.number } } : {}),
     clientVersion: c.clientVersion,
@@ -329,6 +346,39 @@ export function priceOverridesOf(bill: Bill, offset: number): SaleDocumentOverri
     });
   }
   return overrides;
+}
+
+/** Refuses a bill whose Labour Charges still need an approval under the limit the counter has now (W2-39). */
+export function checkLabour(bill: Bill, limit: Money): void {
+  if (pendingLabour(bill, limit).length > 0)
+    throw new DomainError('labour_approval_pending', 'a charge on this bill still needs an approval');
+}
+
+/** The bill's Labour Charges as the document carries them, numbered from `offset + 1` (after every item line). */
+export const soldLabourOf = (bill: Bill, offset: number): SaleDocumentLabour[] =>
+  labourOf(bill).map((l, i) => ({ lineNo: offset + i + 1, fitterId: l.fitterId, amount: l.amount }));
+
+/** `labour` on the document only when there is some, so a bill without Labour Charges reads as it always did. */
+export const labourBlock = <L>(labour: L[]): { labour?: L[] } => (labour.length > 0 ? { labour } : {});
+
+/** The approvals of charges above the limit, as overrides on their labour lines, numbered from `offset + 1`. */
+export function labourOverridesOf(bill: Bill, offset: number): SaleDocumentOverride[] {
+  return labourOf(bill).flatMap((l, i): SaleDocumentOverride[] =>
+    l.approval === null
+      ? []
+      : [
+          {
+            kind: 'labour_over_limit',
+            lineNo: offset + i + 1,
+            requestedBy: l.approval.requestedBy,
+            approvedBy: l.approval.approvedBy,
+            reason: l.approval.reason,
+            note: l.approval.note,
+            at: l.approval.at,
+            values: { limit: l.approval.values.limit, amount: l.approval.values.amount },
+          },
+        ],
+  );
 }
 
 export const creditBlock = (v: CreditView): SaleDocumentCredit => ({

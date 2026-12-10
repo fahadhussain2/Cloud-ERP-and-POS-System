@@ -28,6 +28,7 @@ import type {
 } from './db/desk';
 import type { HeldBill } from './db/held';
 import type { FoundBill, ReturnableBill } from './db/returns';
+import type { CounterFitter } from './db/labour';
 import type { LocalHealth, QuarantinedRow } from './db/outbox';
 import type { VoidListBill, VoidRequest } from './db/void';
 import type { DiagnosticsResult } from './sync/diagnostics';
@@ -137,6 +138,8 @@ export interface Counter {
   findBills(query: string): Promise<FoundBill[]>;
   /** A bill with what each of its lines can still give back; null when this counter doesn't have it. */
   returnableBill(id: string): Promise<ReturnableBill | null>;
+  /** The shop's fitters as pulled, by code (W2-39 part B): `Alt+B` offers the active ones. */
+  fitters(): Promise<CounterFitter[]>;
   /** The refund per unit suggested without a receipt: the lowest price of the last 90 days, else today's price. */
   noReceiptPrice(itemId: string): Promise<Money | null>;
   /** The tenant's return window and each item's category policy. */
