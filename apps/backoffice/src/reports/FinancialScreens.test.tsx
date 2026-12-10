@@ -132,7 +132,10 @@ describe('the trial balance on the frame', () => {
     show(<TrialBalanceScreen api={api} />);
     const table = await screen.findByRole('table', { name: en.nav.trialBalance });
     expect(calls[0]).toBe('/api/reports/trial-balance?preset=thisMonth&level=accounts&empty=hide');
-    const rows = within(table).getAllByRole('row');
+    // The statement's own rows; its totals row (W2-42) carries the key figures.
+    const rows = within(table)
+      .getAllByRole('row')
+      .filter((x) => !x.closest('tfoot'));
     expect(rows[1]!.getAttribute('data-kind')).toBe('group');
     expect(plain(rows[1]!.textContent)).toContain('Assets');
     expect(rows.at(-1)!.getAttribute('data-kind')).toBe('total');
@@ -178,7 +181,11 @@ describe('the trial balance on the frame', () => {
     show(<TrialBalanceScreen api={api} />);
     const table = await screen.findByRole('table', { name: en.nav.trialBalance });
     fireEvent.change(screen.getByRole('searchbox', { name: r.frame.search }), { target: { value: 'sales' } });
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .filter((x) => !x.closest('tfoot')),
+    ).toHaveLength(2);
     const header = document.querySelector('[data-slot="print-header"]')!;
     expect(plain(header.textContent)).toContain('Delux City Auto Corner');
     expect(plain(header.textContent)).toContain(en.nav.trialBalance);
@@ -299,7 +306,7 @@ describe('the balance sheet', () => {
     expect(screen.getByRole('link', { name: r.csv }).getAttribute('href')).toBe(
       '/api/reports/balance-sheet?format=csv',
     );
-    expect(within(table).getByText(r.bs.profitForYear)).toBeDefined();
+    expect(within(table).getAllByText(r.bs.profitForYear).length).toBeGreaterThan(0);
     expect(within(table).queryByText(r.bs.difference)).toBeNull();
     expect(screen.getAllByText(r.tb.balanced).length).toBeGreaterThan(0);
     expect(untranslated()).toEqual([]);

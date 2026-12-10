@@ -19,7 +19,7 @@ import {
 } from '@erp/contracts';
 import { StatusChip } from '@erp/ui';
 
-import { Checkbox, FIELD_LABEL } from '../ui';
+import { FIELD_LABEL } from '../ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -39,6 +39,7 @@ import {
   periodQuery,
   periodWords,
   ReportPage,
+  ToggleFilter,
   StatementTable,
   useReport,
   type ListColumn,
@@ -191,6 +192,7 @@ export function StockAtScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.stockAt')}
       help={s(t, 'at.help')}
       filters={
@@ -212,12 +214,10 @@ export function StockAtScreen({ api }: { api: Api }) {
             keys={AT_KEYS}
             onChange={(k, v) => set({ [k]: v })}
           />
-          <Checkbox
-            className="h-9 items-center"
-            id="stock-negative"
+          <ToggleFilter
             label={s(t, 'at.negative')}
             checked={negative}
-            onCheckedChange={(c) => set({ negative: c ? 'only' : '' })}
+            onChange={(c) => set({ negative: c ? 'only' : '' })}
           />
         </>
       }
@@ -229,9 +229,9 @@ export function StockAtScreen({ api }: { api: Api }) {
         report && m
           ? [
               { key: 'items', label: s(t, 'items'), value: String(report.total.count) },
-              { key: 'qty', label: s(t, 'qty'), value: qtyText(report.total.qty) },
+              { key: 'qty', label: s(t, 'qty'), value: qtyText(report.total.qty), column: 0 },
               ...(report.values
-                ? [{ key: 'value', label: s(t, 'value'), value: moneyText(report.total.value, m) }]
+                ? [{ key: 'value', label: s(t, 'value'), value: moneyText(report.total.value, m), column: 1 }]
                 : []),
             ]
           : []
@@ -301,6 +301,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
   const cells = (c: StockMovementCells) => shown.map((k) => (byValue ? c[k].value : qtyText(c[k].qty)));
   return (
     <ReportPage
+      search="rows"
       title={t('nav.stockMovement')}
       help={s(t, 'movement.help')}
       filters={
@@ -438,6 +439,7 @@ export function StockLedgerScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={report ? `${report.item.code} ${report.item.name}` : t('nav.stockLedger')}
       eyebrow={report ? t('nav.stockLedger') : undefined}
       help={s(t, 'ledger.help')}
@@ -470,15 +472,21 @@ export function StockLedgerScreen({ api }: { api: Api }) {
         report && m
           ? [
               { key: 'opening', label: s(t, 'ledger.opening'), value: qtyText(report.opening.qty) },
-              { key: 'in', label: s(t, 'ledger.in'), value: qtyText(report.in.qty) },
-              { key: 'out', label: s(t, 'ledger.out'), value: qtyText(-report.out.qty) },
-              { key: 'closing', label: s(t, 'ledger.closing'), value: qtyText(report.closing.qty) },
+              { key: 'in', label: s(t, 'ledger.in'), value: qtyText(report.in.qty), column: 'in' },
+              { key: 'out', label: s(t, 'ledger.out'), value: qtyText(-report.out.qty), column: 'out' },
+              {
+                key: 'closing',
+                label: s(t, 'ledger.closing'),
+                value: qtyText(report.closing.qty),
+                column: 'balance',
+              },
               ...(values
                 ? [
                     {
                       key: 'value',
                       label: s(t, 'ledger.closingValue'),
                       value: moneyText(report.closing.value, m),
+                      column: 'balanceValue',
                     },
                   ]
                 : []),
@@ -603,6 +611,7 @@ export function ReorderScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.reorder')}
       help={s(t, 'reorder.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}
@@ -629,6 +638,7 @@ export function ReorderScreen({ api }: { api: Api }) {
                       key: 'value',
                       label: s(t, 'reorder.orderValue'),
                       value: moneyText(report.total.value, m),
+                      column: 'orderValue',
                     },
                   ]
                 : []),
@@ -738,6 +748,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
   const rows = report ? report.rows.filter((r) => kind === null || r.kind === kind) : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.deadStock')}
       help={s(t, 'dead.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}
@@ -907,6 +918,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.inventoryAnalysis')}
       help={s(t, 'analysis.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}

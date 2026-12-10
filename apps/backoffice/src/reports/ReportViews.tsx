@@ -29,14 +29,14 @@ import {
   TableRow,
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href, navigate } from '../router';
 import { useShopToday } from '../shopDay';
-import { Button, Checkbox, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
+import { Button, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
 import {
   ChoiceFilter,
@@ -45,6 +45,7 @@ import {
   ListTable,
   periodWords,
   ReportPage,
+  ToggleFilter,
   useDays,
   useReport,
   type ListColumn,
@@ -212,6 +213,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.register.title')}
       help={t('reports.register.help')}
       filters={<DaysFilter days={days} />}
@@ -231,6 +233,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
                 key: 'total',
                 label: t('reports.register.total'),
                 value: formatMoney(report.totals.total, m),
+                column: 'total',
               },
               {
                 key: 'voided',
@@ -376,6 +379,7 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.ovr.title')}
       help={t('reports.ovr.help')}
       filters={<DaysFilter days={days} />}
@@ -554,6 +558,9 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
     : [];
   return (
     <ReportPage
+      search="rows"
+      // Voids and returns are two lists: their counts are not one list's.
+      figuresBar
       title={t('reports.vr.title')}
       help={t('reports.vr.help')}
       filters={<DaysFilter days={days} />}
@@ -641,46 +648,6 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
 
 // ---- Stock and valuation (RPT-05, owner answer 7) ----
 
-/**
- * A text the server searches (beyond the lines a list can hold): typed here, put in the address once typing stops,
- * and back to the address's on Back.
- */
-export function SearchFilter({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    setText(value);
-  }
-  const latest = useRef(onChange);
-  useEffect(() => {
-    latest.current = onChange;
-  });
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const id = setTimeout(() => latest.current(text.trim()), 300);
-    return () => clearTimeout(id);
-  }, [text, value]);
-  return (
-    <TextInput
-      type="search"
-      label={label}
-      value={text}
-      wrapperClassName="gap-1"
-      className="h-9 w-64"
-      onChange={(e) => setText(e.target.value)}
-    />
-  );
-}
-
 export function StockReportScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [filters, setFilters] = useFilters('stockReport');
@@ -756,16 +723,14 @@ export function StockReportScreen({ api }: { api: Api }) {
       help={t('reports.stock.help')}
       filters={
         <>
-          <SearchFilter label={t('reports.stock.search')} value={text} onChange={(v) => set({ q: v })} />
-          <Checkbox
-            className="h-9 items-center"
-            id="stock-below"
+          <ToggleFilter
             label={t('reports.stock.below')}
             checked={below}
-            onCheckedChange={(c) => set({ below: c ? '1' : '' })}
+            onChange={(c) => set({ below: c ? '1' : '' })}
           />
         </>
       }
+      search={{ label: t('reports.stock.search'), value: text, onChange: (v) => set({ q: v }) }}
       printFilters={[text, below ? t('reports.stock.below') : ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
       error={error}
@@ -773,9 +738,21 @@ export function StockReportScreen({ api }: { api: Api }) {
       figures={
         report && m
           ? [
-              { key: 'qty', label: t('reports.stock.onHand'), value: qtyText(report.total.qty) },
+              {
+                key: 'qty',
+                label: t('reports.stock.onHand'),
+                value: qtyText(report.total.qty),
+                column: 'qty',
+              },
               ...(values
-                ? [{ key: 'value', label: t('reports.stock.value'), value: money(report.total.value, m) }]
+                ? [
+                    {
+                      key: 'value',
+                      label: t('reports.stock.value'),
+                      value: money(report.total.value, m),
+                      column: 'value',
+                    },
+                  ]
                 : []),
             ]
           : []
@@ -872,6 +849,7 @@ export function AgeingScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.ageing.title')}
       help={t('reports.ageing.help')}
       filters={
@@ -896,11 +874,13 @@ export function AgeingScreen({ api }: { api: Api }) {
                 key: 'balance',
                 label: t('reports.ageing.balance'),
                 value: formatMoney(report.totals.balance, m),
+                column: 'balance',
               },
               {
                 key: 'over90',
                 label: t('reports.ageing.buckets.over90'),
                 value: formatMoney(report.totals.over90, m),
+                column: 'over90',
                 ...(report.totals.over90 > 0 ? { tone: 'bad' as const } : {}),
               },
               {
@@ -1017,17 +997,16 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.exc.title')}
       help={t('reports.exc.help')}
       filters={
         <>
           <DaysFilter days={days} />
-          <Checkbox
-            className="h-9 items-center"
-            id="exceptions-all"
+          <ToggleFilter
             label={t('reports.exc.showReviewed')}
             checked={all}
-            onCheckedChange={(c) => days.set({ status: c ? 'all' : '' })}
+            onChange={(c) => days.set({ status: c ? 'all' : '' })}
           />
         </>
       }

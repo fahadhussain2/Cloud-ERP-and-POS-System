@@ -37,6 +37,7 @@ export function Select({
   wrapperClassName,
   'aria-label': ariaLabel,
   note,
+  prefix,
 }: {
   /** Shown above; leave it out in a toolbar and give `aria-label` instead. */
   label?: ReactNode;
@@ -53,6 +54,8 @@ export function Select({
   'aria-label'?: string;
   /** A line of help under the options, not an option (the cash note under Paid, W2-16). */
   note?: ReactNode;
+  /** Words before the chosen option in the box: a report filter's label ("Paid by:", W2-42). */
+  prefix?: ReactNode;
 }) {
   const { t } = useTranslation();
   const own = useId();
@@ -77,7 +80,14 @@ export function Select({
             className,
           )}
         >
-          <SelectValue placeholder={placeholder} />
+          {prefix === undefined ? (
+            <SelectValue placeholder={placeholder} />
+          ) : (
+            <span className="flex min-w-0 items-center gap-1 truncate">
+              <span className="text-muted-foreground">{prefix}</span>
+              <SelectValue placeholder={placeholder} />
+            </span>
+          )}
           <ChevronsUpDown aria-hidden="true" className="size-4 text-muted-foreground" />
         </SelectTrigger>
         <SelectContent position="popper" sideOffset={4} className="rounded-xl border-line shadow-panel">

@@ -238,6 +238,7 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
       title={title}
       help={t('accounting.ledger.help')}
       filters={<PeriodFilter value={period} shown={ledger} onChange={(p) => setFilters(periodQuery(p))} />}
+      search="rows"
       printFilters={periodWords(ledger)}
       csv={ledger && `${url}&format=csv`}
       error={error}
@@ -246,7 +247,12 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
         ledger && m
           ? [
               { key: 'opening', label: t('accounting.ledger.opening'), value: moneyText(ledger.opening, m) },
-              { key: 'closing', label: t('accounting.ledger.closing'), value: moneyText(ledger.closing, m) },
+              {
+                key: 'closing',
+                label: t('accounting.ledger.closing'),
+                value: moneyText(ledger.closing, m),
+                column: 'balance',
+              },
             ]
           : []
       }

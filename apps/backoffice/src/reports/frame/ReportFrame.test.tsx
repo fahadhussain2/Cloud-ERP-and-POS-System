@@ -301,8 +301,7 @@ describe('the figures at the foot', () => {
     show(<Probe />);
     const table = screen.getByRole('table', { name: 'Bills' });
     const foot = within(table).getByLabelText(f.figures);
-    expect(foot.tagName).toBe('TR');
-    expect(foot.closest('tfoot')).not.toBeNull();
+    expect(foot.tagName).toBe('TFOOT');
     const cells = within(foot).getAllByRole('cell');
     expect(plain(cells[0]!.textContent)).toBe('Bills3');
     expect(plain(cells.at(-1)!.textContent)).toBe('TotalRs 14,440');
@@ -323,7 +322,7 @@ describe('the figures at the foot', () => {
   it('draw as a bar at the end of a page without a list to carry them', () => {
     show(<Probe figuresBar />);
     const bar = screen.getByLabelText(f.figures);
-    expect(bar.tagName).not.toBe('TR');
+    expect(bar.tagName).toBe('SECTION');
     expect(plain(bar.textContent)).toContain('Bills3');
     expect(plain(bar.textContent)).toContain('TotalRs 14,440');
     expect(within(screen.getByRole('table', { name: 'Bills' })).queryByLabelText(f.figures)).toBeNull();
@@ -331,9 +330,7 @@ describe('the figures at the foot', () => {
 
   it('stay in view while scrolling, and print once at the end of the list', () => {
     show(<Probe />);
-    const tfoot = within(screen.getByRole('table', { name: 'Bills' }))
-      .getByLabelText(f.figures)
-      .closest('tfoot')!;
+    const tfoot = within(screen.getByRole('table', { name: 'Bills' })).getByLabelText(f.figures);
     expect(tfoot.className).toMatch(/sticky/);
     expect(tfoot.className).toMatch(/print:static/);
     expect(tfoot.className).toMatch(/print:\[display:table-row-group\]/);

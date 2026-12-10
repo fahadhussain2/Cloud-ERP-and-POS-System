@@ -148,7 +148,9 @@ describe('stock at a date', () => {
     show(<StockAtScreen api={api} />);
     const table = await screen.findByRole('table', { name: en.nav.stockAt });
     expect(calls).toContain('/api/reports/stock-at?group=category');
-    const rows = within(table).getAllByRole('row');
+    const rows = within(table)
+      .getAllByRole('row')
+      .filter((x) => !x.closest('tfoot'));
     expect(rows.map((x) => x.getAttribute('data-kind'))).toEqual([
       null,
       'group',
@@ -486,7 +488,11 @@ describe('dead and slow stock', () => {
     const table = await screen.findByRole('table', { name: en.nav.deadStock });
     expect(calls).toContain('/api/reports/dead-stock?days=90');
     expect(plain(screen.getByLabelText(en.reports.frame.figures).textContent)).toContain('1 · Rs');
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .filter((x) => !x.closest('tfoot')),
+    ).toHaveLength(3);
     expect(within(table).getByText(r.dead.never)).toBeDefined();
     await chooseValue(r.dead.kind, 'slow');
     expect(queryOf(window.location.hash).get('kind')).toBe('slow');
