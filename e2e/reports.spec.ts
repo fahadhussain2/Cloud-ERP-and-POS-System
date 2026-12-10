@@ -3,7 +3,7 @@ import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { dayFirst, menu, report } from './backoffice';
+import { chooseDates, chooseValue, dayFirst, menu, report } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, MANAGER, OWNER, OWNER_PASSWORD, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -66,8 +66,7 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
 
   // The sales register on the bill's day lists it.
   await report(page, bo.nav.salesRegister);
-  await page.getByLabel(r.frame.from).fill(dayFirst(bill!.day));
-  await page.getByLabel(r.frame.to).fill(dayFirst(bill!.day));
+  await chooseDates(page, dayFirst(bill!.day), dayFirst(bill!.day));
   await expect(page.getByRole('table', { name: r.register.list })).toContainText(bill!.number);
 
   // Its number opens the bill's details (W2-10, D-125), drawn as the printed bill (W2-40, D-150): its lines as
@@ -94,9 +93,19 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
 
   // Sales → Bills on the bill's day lists it; its row opens it, and the page goes back to Bills (W2-11, D-126).
   await menu(page, bo.nav.bills);
-  await page.getByLabel(r.frame.from, { exact: true }).fill(dayFirst(bill!.day));
-  await page.getByLabel(r.frame.to, { exact: true }).fill(dayFirst(bill!.day));
-  await page.getByRole('table', { name: bo.nav.bills }).getByRole('link', { name: bill!.number }).click();
+  await chooseDates(page, dayFirst(bill!.day), dayFirst(bill!.day));
+  // One filter row (W2-42, D-152): a set filter is marked and Clear filters clears it; the figures sit in the list's
+  // totals row, with no Salesman filter on Bills.
+  const bills = page.getByRole('table', { name: bo.nav.bills });
+  await expect(page.getByRole('combobox', { name: bo.salesDocuments.filter.salesmanId })).toHaveCount(0);
+  await chooseValue(page, bo.salesDocuments.filter.status, 'finalized');
+  await expect(
+    page.locator('[data-set]').getByRole('combobox', { name: bo.salesDocuments.filter.status }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: r.frame.clear }).click();
+  await expect(page.getByRole('button', { name: r.frame.clear })).toHaveCount(0);
+  await expect(bills.getByLabel(r.frame.figures)).toContainText(bo.salesDocuments.figures.total);
+  await bills.getByRole('link', { name: bill!.number }).click();
   await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
   await page
     .getByRole('main')
@@ -123,8 +132,7 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
     [bill!.id],
   );
   await report(page, bo.nav.exceptions);
-  await page.getByLabel(r.frame.from).fill(dayFirst(bill!.day));
-  await page.getByLabel(r.frame.to).fill(dayFirst(bill!.day));
+  await chooseDates(page, dayFirst(bill!.day), dayFirst(bill!.day));
   const row = page.getByRole('row', { name: new RegExp(r.exc.kinds.clock_skew) });
   await row.getByRole('button', { name: r.exc.review }).click();
   await page.getByRole('dialog').getByLabel(r.exc.note).fill('PC clock fixed');

@@ -25,7 +25,7 @@ import {
   TrialBalanceScreen,
 } from './FinancialScreens';
 import { PrintProvider } from './frame/ReportFrame';
-import { chooseValue } from '../ui/testing/choose';
+import { chooseDates, chooseValue } from '../ui/testing/choose';
 
 // The report frame and the financial statements (W2-01 plan): presets and dates in the address, the filters
 // remembered, sorting and search, group subtotals, drill-down links that carry the period, the print header, and no
@@ -157,7 +157,7 @@ describe('the trial balance on the frame', () => {
     });
     // The new period's report, then its first date changed (its last date stays the one shown).
     await screen.findByRole('table', { name: en.nav.trialBalance });
-    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '15/10/2027' } });
+    await chooseDates({ from: '15/10/2027' });
     expect(Object.fromEntries(queryOf(window.location.hash))).toMatchObject({
       from: '2027-10-15',
       to: '2027-11-30',
