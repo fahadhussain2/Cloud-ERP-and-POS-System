@@ -5,6 +5,7 @@ import {
   parseBillCode,
   parseWholeAmount,
   queueGroups,
+  type FitterToPay,
   type Money,
   type QueueBill,
 } from '@erp/domain';
@@ -42,6 +43,7 @@ import {
   CountDialog,
   type AcknowledgeAttempt,
   type CashOutInputUi,
+  type CashOutStart,
   type CloseInputUi,
   type CollectionInputUi,
 } from './DeskDialogs';
@@ -79,7 +81,7 @@ type Dialog =
   | { kind: 'open' }
   | { kind: 'count'; currency: string }
   | { kind: 'collect'; customers: CounterCustomer[]; lookups: DeskLookups }
-  | { kind: 'cashOut'; lookups: DeskLookups }
+  | { kind: 'cashOut'; lookups: DeskLookups; start?: CashOutStart }
   | { kind: 'correct'; bill: QueueBill }
   | { kind: 'unknown'; number: string; cashDue: Money }
   /** Giving back the cash taken for a voided bill, after a manager's PIN (W1-23, D-111). */
@@ -474,6 +476,13 @@ export function CashDeskScreen({
     setDialog({ kind: 'collect', customers, lookups });
   };
   const openCashOut = async () => setDialog({ kind: 'cashOut', lookups: await counter.deskLookups() });
+  /** Pay on the Fitters to pay panel (W2-39 part C): the fitter payment, filled with what he can be paid now. */
+  const payFitter = async (fitter: FitterToPay) =>
+    setDialog({
+      kind: 'cashOut',
+      lookups: await counter.deskLookups(),
+      start: { kind: 'fitter_payment', target: fitter.partyId, amount: fitter.payableNow },
+    });
   const openCount = async () =>
     setDialog({ kind: 'count', currency: (await counter.deskLookups()).currency });
 
@@ -595,6 +604,45 @@ export function CashDeskScreen({
                   onClick={() => setDialog({ kind: 'giveBack', row })}
                 >
                   {t('desk.voidCash.giveBack', { amount: rs(row.amount) })}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {(desk?.fitters.length ?? 0) > 0 && (
+        // Fitters to pay (W2-39 part C, D-149, mockup F3): never more than payable now (owner answer 1).
+        <Panel title={t('desk.fitters.title')} aria-label={t('desk.fitters.title')} className="pb-2">
+          <p className="m-0 px-3.5 pb-1 text-sm text-muted-foreground">{t('desk.fitters.help')}</p>
+          <ul className="m-0 flex list-none flex-col gap-1.5 px-3.5 py-1">
+            {desk!.fitters.map((f) => (
+              <li key={f.partyId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-semibold">{f.name}</span>
+                <span className="font-mono text-sm text-muted-foreground">{f.code}</span>
+                <span className="text-sm text-muted-foreground">
+                  {t('desk.fitters.jobs', { count: f.jobs })}
+                </span>
+                <span className="font-semibold tabular-nums">
+                  {t('desk.fitters.payable', { amount: rs(f.payableNow) })}
+                </span>
+                {f.waiting > 0 && (
+                  <span className="text-sm text-warn tabular-nums">
+                    {t('desk.fitters.waiting', { amount: rs(f.waiting) })}
+                  </span>
+                )}
+                {f.lastPaidAt !== null && (
+                  <span className="text-sm text-ok tabular-nums">
+                    {t('desk.fitters.paid', { amount: rs(f.paidToday), time: time(f.lastPaidAt) })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="ms-auto cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={open === null || f.payableNow <= 0}
+                  onClick={() => void payFitter(f)}
+                >
+                  {t('desk.fitters.pay', { name: f.name })}
                 </button>
               </li>
             ))}
@@ -731,6 +779,7 @@ export function CashDeskScreen({
           lookups={dialog.lookups}
           expected={open.expected}
           money={fmt}
+          start={dialog.start}
           onRecord={recordOut}
           onClose={() => setDialog(null)}
         />

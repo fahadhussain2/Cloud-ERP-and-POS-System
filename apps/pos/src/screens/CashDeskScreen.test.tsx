@@ -749,16 +749,14 @@ describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
     expect(akram.textContent).toMatch(/Rs\s?2,000 waiting/);
     const rafiq = within(panel).getByText('Rafiq').closest('li')!;
     expect(rafiq.textContent).toMatch(/Paid Rs\s?800 at 3:30/);
-    expect((within(rafiq).getByRole('button', { name: 'Pay Rafiq' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(within(rafiq).getByRole<HTMLButtonElement>('button', { name: 'Pay Rafiq' }).disabled).toBe(true);
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Pay Akram' }));
-    expect(((await screen.findByRole('radio', { name: 'Fitter payment' })) as HTMLInputElement).checked).toBe(
+    expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Fitter payment' })).checked).toBe(
       true,
     );
-    expect((screen.getByRole('combobox', { name: 'Fitter' }) as HTMLSelectElement).value).toBe('f1');
-    expect((screen.getByRole('textbox', { name: 'Amount (whole rupees)' }) as HTMLInputElement).value).toBe(
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Fitter' }).value).toBe('f1');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount (whole rupees)' }).value).toBe(
       '1500',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));

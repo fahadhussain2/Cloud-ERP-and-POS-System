@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -106,7 +106,8 @@ describe('the desk slips', () => {
   });
 
   it('a fitter payment names the fitter, who signs for his Labour Charges (W2-39 part C)', () => {
-    show({
+    // This file doesn't clear the page between tests: look inside this voucher only.
+    const { container } = show({
       kind: 'cash_out',
       doc: {
         ...common,
@@ -118,9 +119,10 @@ describe('the desk slips', () => {
         note: null,
       } as CashMovementDocument,
     });
-    expect(screen.getByText('Fitter payment')).toBeTruthy();
-    expect(screen.getByText('Akram')).toBeTruthy();
-    expect(screen.getByText('Received by (signature)')).toBeTruthy();
+    const slip = within(container);
+    expect(slip.getByText('Fitter payment')).toBeTruthy();
+    expect(slip.getByText('Akram')).toBeTruthy();
+    expect(slip.getByText('Received by (signature)')).toBeTruthy();
   });
 
   it('a close slip shows the count by note, the variance, what stayed and who is to acknowledge', () => {
