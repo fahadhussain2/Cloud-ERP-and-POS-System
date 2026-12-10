@@ -87,6 +87,8 @@ export {
   CounterPinChangeRequest,
   LABOUR_COLUMNS,
   LABOUR_DATASETS,
+  COUNTER_LABOUR_DATASETS,
+  type CounterLabourDataset,
   PULL_DATASETS,
   SERVED_DATASETS,
   PULL_LIMIT_DEFAULT,

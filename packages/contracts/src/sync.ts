@@ -236,8 +236,16 @@ export type LabourDataset = keyof typeof LABOUR_COLUMNS;
 export const LABOUR_DATASETS = Object.keys(LABOUR_COLUMNS) as LabourDataset[];
 
 /**
- * What devices pull. The labour datasets are not in it yet: a counter from before W2-39 part B ignores what it has no
- * table for while its cursor moves on, so it would never get those rows once it learns them. Part B adds them here.
+ * The labour datasets every device pulls from W2-39 part B: the fitters (the `Alt+B` dropdown) and the bills' labour
+ * lines (a return's refund). Each starts from the beginning on a device's first pull that names it. The balances are
+ * the desk's, from part C.
+ */
+export const COUNTER_LABOUR_DATASETS = ['fitters', 'bill_labour'] as const satisfies readonly LabourDataset[];
+export type CounterLabourDataset = (typeof COUNTER_LABOUR_DATASETS)[number];
+
+/**
+ * What devices pull. A device ignores a dataset it has no table for while its cursor moves on, so it would never get
+ * those rows once it learns them: a dataset joins here only with the device code that stores it.
  */
 export const PULL_DATASETS = [
   'tenant',
@@ -251,10 +259,11 @@ export const PULL_DATASETS = [
   ...(Object.keys(CASH_DESK_COLUMNS) as CashDeskDataset[]),
   ...(Object.keys(RETURN_COLUMNS) as ReturnDataset[]),
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
+  ...COUNTER_LABOUR_DATASETS,
 ] as const;
 
-/** What the server serves: every device dataset, and the labour datasets (W2-39) for whoever asks for them. */
-export const SERVED_DATASETS = [...PULL_DATASETS, ...LABOUR_DATASETS] as const;
+/** What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them. */
+export const SERVED_DATASETS = [...PULL_DATASETS, 'fitter_balances'] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'

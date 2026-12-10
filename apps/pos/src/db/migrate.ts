@@ -329,6 +329,24 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 16,
     statements: ['ALTER TABLE held_bills ADD COLUMN pick_list_printed_at TEXT'],
   },
+  {
+    // Labour Charges (W2-39 part B, D-149): the shop's fitters for the `Alt+B` dropdown and the labour lines of the
+    // branch's 90-day bills for a return's refund, exactly the pulled columns. New tables only (rule 9); the datasets
+    // start from the beginning on the next pull.
+    version: 17,
+    statements: [
+      `CREATE TABLE fitters (
+        id TEXT PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, row_version TEXT NOT NULL,
+        deleted_at TEXT
+      )`,
+      `CREATE TABLE bill_labour (
+        id TEXT PRIMARY KEY, document_id TEXT NOT NULL, line_no INTEGER NOT NULL, fitter_party_id TEXT NOT NULL,
+        amount INTEGER NOT NULL, original_labour_line_id TEXT, row_version TEXT NOT NULL, deleted_at TEXT
+      )`,
+      'CREATE INDEX bill_labour_document ON bill_labour (document_id, line_no)',
+      'CREATE INDEX bill_labour_original ON bill_labour (original_labour_line_id) WHERE original_labour_line_id IS NOT NULL',
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

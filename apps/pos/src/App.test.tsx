@@ -168,6 +168,7 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     bill: () => Promise.resolve(null),
     findBills: () => Promise.resolve([]),
     returnableBill: () => Promise.resolve(null),
+    fitters: () => Promise.resolve([]),
     noReceiptPrice: () => Promise.resolve(null),
     returnPolicy: (ids) => Promise.resolve({ windowDays: 30, items: ids.map(() => ({})) }),
     recordReprint: () => Promise.reject(new Error('no bill')),
@@ -1314,6 +1315,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       increment: 100 as Money,
       timeZone: 'Asia/Karachi',
       cutoffHour: 4,
+      labourLimit: 1000000 as Money,
       methods: METHODS,
       printProfile: null,
       receiptHeader: [],
@@ -1432,6 +1434,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           customerId: d.customerId,
           total: d.amounts.total,
           paidOnAccount: false,
+          labour: [],
           lines: d.lines.map((l) => ({
             lineNo: l.lineNo,
             itemId: l.itemId,

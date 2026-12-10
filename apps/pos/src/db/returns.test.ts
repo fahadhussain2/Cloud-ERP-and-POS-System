@@ -15,9 +15,10 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
-import { finalizeSale } from './checkout';
+import { checkoutSettings, finalizeSale } from './checkout';
 import { creditFigures } from './customers';
 import { deskState, openSession } from './desk';
+import { listFitters } from './labour';
 import { migrate } from './migrate';
 import { applyPull, saveOpenBill, setDevice } from './repo';
 import { findBills, noReceiptPrice, pruneBills, returnableBill, returnPolicy } from './returns';
@@ -417,5 +418,135 @@ describe('a return on the cash desk', () => {
     // The desk lists the last 7 days of its handovers: read on the test's own day, not the real clock (the test
     // stopped passing 7 days after T0).
     expect(deskState(db, T0 + 60_000).local.map((h) => h.billNumber)).toContain(saved.document.number);
+  });
+});
+
+describe('Labour Charges on the counter (W2-39 part B)', () => {
+  const AKRAM = ID('e7');
+  const SAJID = ID('e8');
+  beforeEach(() => {
+    ready();
+    applyPull(
+      db,
+      {
+        fitters: [
+          row({ id: SAJID, code: 'F02', name: 'Sajid', status: 'inactive' }),
+          row({ id: AKRAM, code: 'F01', name: 'Akram', status: 'active' }),
+        ],
+        bill_labour: [
+          row({
+            id: ID('93'),
+            document_id: PULLED.id,
+            line_no: 2,
+            fitter_party_id: AKRAM,
+            amount: '200000',
+            original_labour_line_id: null,
+          }),
+        ],
+      },
+      'cursor-labour',
+    );
+  });
+
+  /** Puts the Labour Charges of `billId` on Sara's open bill to come back, approved by Ali. */
+  function refunding(billId: string): void {
+    const original = returnableBill(db, billId)!;
+    const bill = addReturn(emptyBill(SARA, ID('b1')), {
+      source: {
+        kind: 'bill',
+        id: original.id,
+        number: original.number,
+        businessDate: original.businessDate,
+        customerId: null,
+      },
+      lines: [],
+      labour: original.labour,
+      needs: ['labour_refund'],
+      approval: { approvedBy: ALI, reason: 'regular_customer', note: null, at: '2026-11-12T09:15:00.000Z' },
+    });
+    saveOpenBill(db, SARA, { version: 1, bill, items });
+  }
+
+  it('lists the pulled fitters by code, the inactive ones marked', () => {
+    expect(listFitters(db)).toEqual([
+      { id: AKRAM, code: 'F01', name: 'Akram', active: true },
+      { id: SAJID, code: 'F02', name: 'Sajid', active: false },
+    ]);
+  });
+
+  it("a pulled bill's Labour Charges can come back once, here or on the server", () => {
+    expect(returnableBill(db, PULLED.id)!.labour).toEqual([
+      { lineNo: 2, fitterId: AKRAM, amount: 200000, refunded: false },
+    ]);
+    refunding(PULLED.id);
+    const r = finalizeReturn(cash(-200000));
+    expect(SaleDocumentV2.safeParse(r).success).toBe(true);
+    expect(r.labour).toEqual([
+      {
+        lineNo: 1,
+        fitterId: AKRAM,
+        amount: -200000,
+        returnOf: { documentId: PULLED.id, number: PULLED.number, lineNo: 2 },
+      },
+    ]);
+    expect(returnableBill(db, PULLED.id)!.labour[0]!.refunded).toBe(true);
+  });
+
+  it("this counter's own bill: sold with Labour Charges, refundable, refused while one waits for an approval", () => {
+    // The shop row from before W2-39 has no limit: Rs 10,000, as every shop started.
+    expect(checkoutSettings(db)!.labourLimit).toBe(1000000);
+    const labour = [{ id: 'k1', fitterId: AKRAM, amount: money(150000), approval: null }];
+    saveOpenBill(db, SARA, {
+      version: 1,
+      bill: { ...emptyBill(SARA, ID('b1')), lines: [padsLine], labour },
+      items,
+    });
+    const sold = finalizeSale(db, {
+      userId: SARA,
+      ...made(),
+      tender: cash(600000),
+      offline: false,
+      creditApproval: null,
+    }).document as SaleDocument;
+    expect(sold.amounts).toMatchObject({ subtotal: 450000, labourTotal: 150000, total: 600000 });
+    expect(returnableBill(db, sold.id)!.labour).toEqual([
+      { lineNo: 2, fitterId: AKRAM, amount: 150000, refunded: false },
+    ]);
+    // The owner lowers the limit to Rs 1,000: a charge of Rs 1,500 without an approval is refused at payment.
+    applyPull(
+      db,
+      {
+        tenant: [
+          row({
+            id: ID('f1'),
+            name: 'Delux Autos',
+            timezone: 'Asia/Karachi',
+            cash_rounding_increment: '100',
+            currency_minor_units: 2,
+            day_cutoff_hour: 4,
+            return_window_days: 30,
+            labour_approval_limit: '100000',
+            row_version: '2',
+          }),
+        ],
+      },
+      'cursor-limit',
+    );
+    expect(checkoutSettings(db)!.labourLimit).toBe(100000);
+    saveOpenBill(db, SARA, { version: 1, bill: { ...emptyBill(SARA, ID('b1')), labour }, items: {} });
+    expect(() =>
+      finalizeSale(db, {
+        userId: SARA,
+        ...made(),
+        tender: cash(150000),
+        offline: false,
+        creditApproval: null,
+      }),
+    ).toThrow(expect.objectContaining({ code: 'labour_approval_pending' }) as object);
+  });
+
+  it('drops the labour lines with their bills after 90 days', () => {
+    pruneBills(db, '2027-01-31');
+    expect(Number(db.selectValue('SELECT count(*) FROM bill_labour'))).toBe(0);
   });
 });
