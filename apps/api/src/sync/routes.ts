@@ -9,7 +9,7 @@ import {
   CUSTOMER_COLUMNS,
   LABOUR_COLUMNS,
   makePinVerifier,
-  PULL_DATASETS,
+  SERVED_DATASETS,
   PULL_LIMIT_DEFAULT,
   PULL_LIMIT_MAX,
   TemporaryPinRequest,
@@ -274,7 +274,7 @@ function parseCursor(text: string | undefined): Partial<Record<PullDataset, Curs
     for (const [k, v] of Object.entries(value)) {
       const c = v as Partial<Cursor> | null;
       if (
-        !(PULL_DATASETS as readonly string[]).includes(k) ||
+        !(SERVED_DATASETS as readonly string[]).includes(k) ||
         !c ||
         !DIGITS.test(String(c.txid)) ||
         !DIGITS.test(String(c.rowVersion))
@@ -298,7 +298,7 @@ export function registerSync(scope: FastifyInstance, { pool, now, requireAuth, r
     async (req, reply) => {
       const d = req.device!;
       const datasets = (req.query.datasets ?? '').split(',').filter(Boolean);
-      if (datasets.length === 0 || !datasets.every((x) => (PULL_DATASETS as readonly string[]).includes(x)))
+      if (datasets.length === 0 || !datasets.every((x) => (SERVED_DATASETS as readonly string[]).includes(x)))
         return reply.code(400).send({ error: 'unknown_dataset' });
       // Bills with cash to move go only to the branch's cash desks (W1-10); a counter has no use for them.
       if (d.kind !== 'cash_desk' && (datasets as PullDataset[]).some(isCashDesk))

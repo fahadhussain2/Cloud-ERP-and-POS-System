@@ -235,6 +235,10 @@ export const LABOUR_COLUMNS = {
 export type LabourDataset = keyof typeof LABOUR_COLUMNS;
 export const LABOUR_DATASETS = Object.keys(LABOUR_COLUMNS) as LabourDataset[];
 
+/**
+ * What devices pull. The labour datasets are not in it yet: a counter from before W2-39 part B ignores what it has no
+ * table for while its cursor moves on, so it would never get those rows once it learns them. Part B adds them here.
+ */
 export const PULL_DATASETS = [
   'tenant',
   'branch',
@@ -247,8 +251,10 @@ export const PULL_DATASETS = [
   ...(Object.keys(CASH_DESK_COLUMNS) as CashDeskDataset[]),
   ...(Object.keys(RETURN_COLUMNS) as ReturnDataset[]),
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
-  ...(Object.keys(LABOUR_COLUMNS) as LabourDataset[]),
 ] as const;
+
+/** What the server serves: every device dataset, and the labour datasets (W2-39) for whoever asks for them. */
+export const SERVED_DATASETS = [...PULL_DATASETS, ...LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'
