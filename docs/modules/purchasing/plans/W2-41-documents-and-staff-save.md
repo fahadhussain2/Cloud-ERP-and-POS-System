@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | purchasing (the goods receipt and purchase return pages, read only once posted) and platform (a staff member's page) |
-| **Status** | Proposed, waiting for the owner |
+| **Status** | Accepted by the owner (2026-12-11, in chat, #313), both questions as recommended |
 | **Refs** | PUR-02 (goods receipt), PUR-03 (purchase return); W1-16 (D-105), W2-16 (the receipt laid out as the bill), W2-31 (D-143) and W2-34 (D-144) amend and cancel, W2-32 (a cancellation's page); W1-04 (staff), W2-15 and W2-24 (the leave guard); D-096 (additive contract fields), D-127 (the back office's own controls, the POS untouched), D-150 (Bill details as the printed bill); CLAUDE.md rules 1, 3, 5, 10; D-151 (proposed here) |
 | **Depends on** | nothing: W2-31, W2-34 and W2-40 are built |
 | **Size** | about 3 days: part A 2 (API ½, the two pages 1, tests and docs ½); part B 1 (API ¼, the page ½, tests ¼) |
@@ -43,7 +43,7 @@ Only **posted** versions change: the current one, a replaced one, a cancelled on
 | **New fields in `ReceiptView` and `ReturnView`, added only** (D-096):<br>• the supplier's code;<br>• each line's unit;<br>• `sheet: { shopName, headerLines }` from the receiving branch (`billHeaderLines`, without a profile's lines);<br>• who posted it (from the audit log's record of the post) and when the draft was first saved;<br>• the journal's number;<br>• a receipt's returns (number, date, value, status);<br>• `account: { before, after }`: the supplier's balance just before this document's ledger entries and just after them, by posting order. Null on a draft | The pages need them, and each stays one request |
 | **One document component for both**, in `apps/backoffice/src/purchasing/`, with the paper colours `--paper*` that W2-40 added to `styles.css` | The same look as Bill details, and the receipt and the return read alike |
 | **The draft form is untouched**; the posted branch of `ReceiptScreen.tsx` and `ReturnScreen.tsx` draws the document instead of the greyed form | Nothing changes for whoever types a bill |
-| **Print** (question 1) | The page prints with the browser's print on A4 |
+| **Print** (question 1): the document alone on A4, with its signature lines and *Printed by {name} on {when}* at its foot; the buttons and the side panels are left out | It is the paper filed with the supplier's bill |
 | **Every word an i18n key**, the shop's money and date formats, CSS logical properties | Rule 10 |
 
 ## Part B: a staff member's page with one Save
@@ -69,8 +69,8 @@ As the mockup *StaffDetails*:
 
 ## Questions for the owner
 
-1. **What *Print* prints on a goods receipt or purchase return.** *Recommended:* the document alone, on A4, with its signature lines and *Printed by {name} on {when}* at the foot; the buttons and the side panels are left out. It is the paper filed with the supplier's bill. *Alternative:* the whole page with the side panels under it, as Bill details prints.
-2. **The supplier's account beside a receipt that is no longer current** (replaced or cancelled). *Recommended:* show the balance before and after that version as it was posted, with *Not current* beside it. *Alternative:* leave the panel off a version that is not current.
+1. **What *Print* prints on a goods receipt or purchase return.** *Answer (owner, 2026-12-11): as recommended.* *Recommended:* the document alone, on A4, with its signature lines and *Printed by {name} on {when}* at the foot; the buttons and the side panels are left out. It is the paper filed with the supplier's bill. *Alternative:* the whole page with the side panels under it, as Bill details prints.
+2. **The supplier's account beside a receipt that is no longer current** (replaced or cancelled). *Answer (owner, 2026-12-11): as recommended.* *Recommended:* show the balance before and after that version as it was posted, with *Not current* beside it. *Alternative:* leave the panel off a version that is not current.
 
 ## Tests (first, failing)
 
@@ -99,6 +99,6 @@ As the mockup *StaffDetails*:
 
 ## Docs
 
-- The decision log: **D-151** (proposed here).
+- The decision log: **D-151** (accepted with this plan).
 - The purchasing README: the receipt and return pages; the platform README: the staff page.
 - The W2-16, W2-31, W2-34 and W1-04 plans' results: a pointer to this plan.
