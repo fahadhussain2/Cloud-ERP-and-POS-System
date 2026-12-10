@@ -1601,3 +1601,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** keep the greyed forms; two calls behind one button, which could save half.
 - **Why:** posted paper reads as paper, as Bill details does (D-150); one Save can't be half done or forgotten.
 - **Status:** Accepted (owner, 2026-12-11, in chat; plan #313): *Print* prints the document alone on A4 with its signature lines; a version no longer current still shows the supplier's account, marked *Not current*. [Plan](modules/purchasing/plans/W2-41-documents-and-staff-save.md).
+
+### D-152 Every list and report page has one filter row, one search, and its figures at the foot (2026-12-11)
+- **Context:** the owner, 11 Dec, on the Bills list: the figures card in the middle adds little, the filters take a lot of space, and the search box needs a better place (Bills has two). All three come from the shared report frame (D-116), so they change every page on it; the owner saw all of them drawn and chose all pages.
+- **Decision:**
+  - On every page drawn with the report frame (40 pages), the filters are **one slim row of buttons** that show their values; Period, From and To are **one Dates button**; a set filter is orange with an ×, and *Clear filters* clears all but the dates.
+  - **One search box, first in the row:** the server's search where there is one (Bills, Returns, the money lists, Stock and value), otherwise it searches the rows shown; the tables' own boxes go.
+  - **The key figures move to a totals row at the foot of the list**, sticky while scrolling and printed once; a page without a list shows them as a bar at its end.
+  - Only on Bills, the Salesman filter is removed for now (the API keeps it).
+- **Alternatives:** change the Bills page alone (the other pages would differ from it); keep the figures card and only compact the filters.
+- **Why:** the list gets the space, every page works the same way, and the figures sit where a total is read: under the column it adds up.
+- **Status:** Proposed, with [the plan](modules/reports/plans/W2-42-list-filter-row.md).
