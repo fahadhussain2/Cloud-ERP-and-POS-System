@@ -2146,15 +2146,17 @@
       },
       "history": {
         "title": "History",
-        "saved": "Draft saved {{at}} by {{name}}",
-        "posted": "Posted {{at}} by {{name}}",
-        "journal": "Posted to the books as {{number}}",
+        "savedTitle": "Draft saved",
+        "postedTitle": "Posted",
+        "whenBy": "{{at}} · {{name}}",
+        "journalTitle": "Posted to the books",
+        "journalDetail": "Journal {{number}}",
         "noReturns": "No returns from it yet",
         "returnWord": "Returned in",
         "returnFacts": "{{date}} · {{amount}}",
         "returnCancelled": "Cancelled",
-        "replacedBy": "Replaced by {{number}}, {{at}}",
-        "cancelledBy": "Cancelled by {{number}}, {{at}}"
+        "replacedTitle": "Replaced by {{number}}",
+        "cancelledTitle": "Cancelled by {{number}}"
       }
     }
   },
