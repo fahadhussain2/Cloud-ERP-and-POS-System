@@ -11,11 +11,11 @@ import {
   TableRow,
 } from '@erp/ui';
 import { ArrowUp, Pencil, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, FormDialog, IconButton, notify } from '../ui';
+import { Checkbox, FormDialog, IconButton, ListLoad, loadState, notify, useLoad } from '../ui';
 import { accountingRefusal, useAccountingLookups } from './data';
 
 // Payment methods (W2-23 part B, D-131): the banks each non-cash method takes money into, in the order the cashier sees
@@ -25,64 +25,64 @@ import { accountingRefusal, useAccountingLookups } from './data';
 export function PaymentMethodsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
-  const [methods, setMethods] = useState<PaymentMethodRow[] | null>(null);
-  const [banks, setBanks] = useState<BankAccountRow[] | null>(null);
+  const lookupsLoad = useAccountingLookups(api, version);
   const [editing, setEditing] = useState<PaymentMethodRow | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/accounting/payment-methods').then(
-      (r) => live && setMethods(r.status === 200 ? (r.body as PaymentMethodRow[]) : []),
-    );
-    void api('GET', '/api/accounting/bank-accounts').then(
-      (r) => live && setBanks(r.status === 200 ? (r.body as BankAccountRow[]) : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, version]);
-  if (lookups === null || methods === null || banks === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const chart = lookups.can.chart;
+  // Loading (W2-44 part C, D-153): grey rows until the methods and banks are in, dimmed while they load again after a
+  // change, and a failure with Try again.
+  const methodsLoad = useLoad<PaymentMethodRow[]>(api, '/api/accounting/payment-methods', version);
+  const banksLoad = useLoad<BankAccountRow[]>(api, '/api/accounting/bank-accounts', version);
+  const methods = methodsLoad.data;
+  const banks = banksLoad.data ?? [];
+  const chart = lookupsLoad.data?.can.chart ?? false;
   return (
     <>
       <PageHeader title={t('accounting.paymentMethods.title')} help={t('accounting.paymentMethods.help')} />
       <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <Table aria-label={t('accounting.paymentMethods.title')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('accounting.paymentMethods.method')}</TableHead>
-              <TableHead>{t('accounting.paymentMethods.banks')}</TableHead>
-              {chart && <TableHead />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {methods.map((m) => (
-              <TableRow key={m.id}>
-                <TableCell>
-                  {m.name}{' '}
-                  {!m.active && <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>}
-                </TableCell>
-                <TableCell>
-                  {m.takesBanks
-                    ? m.banks.map((b, i) => `${i + 1}. ${b.name}`).join(', ') || '—'
-                    : t('accounting.paymentMethods.noBanks')}
-                </TableCell>
-                {chart && (
-                  <TableCell className="w-0 whitespace-nowrap text-end">
-                    {m.takesBanks && (
-                      <IconButton
-                        icon={Pencil}
-                        label={`${t('accounting.paymentMethods.edit')} ${m.name}`}
-                        onClick={() => setEditing(m)}
-                      />
+        <ListLoad
+          state={loadState(lookupsLoad, methodsLoad, banksLoad)}
+          what={t('accounting.paymentMethods.title')}
+          columns={chart ? 3 : 2}
+        >
+          {methods && (
+            <Table aria-label={t('accounting.paymentMethods.title')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('accounting.paymentMethods.method')}</TableHead>
+                  <TableHead>{t('accounting.paymentMethods.banks')}</TableHead>
+                  {chart && <TableHead />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {methods.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell>
+                      {m.name}{' '}
+                      {!m.active && (
+                        <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {m.takesBanks
+                        ? m.banks.map((b, i) => `${i + 1}. ${b.name}`).join(', ') || '—'
+                        : t('accounting.paymentMethods.noBanks')}
+                    </TableCell>
+                    {chart && (
+                      <TableCell className="w-0 whitespace-nowrap text-end">
+                        {m.takesBanks && (
+                          <IconButton
+                            icon={Pencil}
+                            label={`${t('accounting.paymentMethods.edit')} ${m.name}`}
+                            onClick={() => setEditing(m)}
+                          />
+                        )}
+                      </TableCell>
                     )}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListLoad>
       </Panel>
       {editing !== null && (
         <BanksDialog

@@ -2502,7 +2502,9 @@
       "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
       "notPostedYet": "The server holds it and will post it shortly.",
-      "reversed": "{{number}} is reversed by {{by}}."
+      "reversed": "{{number}} is reversed by {{by}}.",
+      "one": "Document",
+      "what": "This document"
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2527,7 +2529,8 @@
       "problems": "What stops it posting",
       "saved": "Draft saved.",
       "posted": "{{number}} is posted.",
-      "deleted": "Draft deleted."
+      "deleted": "Draft deleted.",
+      "what": "This voucher"
     },
     "periods": {
       "title": "Periods",
