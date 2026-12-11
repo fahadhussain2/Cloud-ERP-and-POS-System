@@ -120,6 +120,35 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+// Opening the back office (W2-44 part A, D-153): while it asks who is signed in, its own frame in grey, not
+// "Loading…" on a blank page.
+describe('opening the back office', () => {
+  it('draws the frame in grey while it asks who is signed in, then the real one in its place', async () => {
+    let answer: (r: ApiResponse) => void = () => undefined;
+    const routes = signedIn();
+    const api: Api = (method, path) => {
+      if (`${method} ${path}` === 'GET /api/auth/me')
+        return new Promise<ApiResponse>((resolve) => {
+          answer = resolve;
+        });
+      const h = routes[`${method} ${path}`];
+      return Promise.resolve(h ? h(undefined) : { status: 404, body: { error: 'not_found' } });
+    };
+    show(api);
+    const boot = document.querySelector('[data-skeleton="boot"]');
+    expect(boot?.getAttribute('aria-busy')).toBe('true');
+    expect(boot?.querySelector('aside')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    expect(screen.queryByText(en.app.loading, { selector: 'p' })).toBeNull();
+    await act(async () => {
+      answer({ status: 200, body: OWNER });
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('navigation', { name: en.nav.menu })).toBeTruthy();
+    expect(document.querySelector('[data-skeleton="boot"]')).toBeNull();
+  });
+});
+
 describe('signing in', () => {
   it('signs in, then makes a new owner change the password before anything else', async () => {
     let me: unknown = null;

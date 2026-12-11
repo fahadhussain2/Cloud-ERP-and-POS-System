@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Api, ApiResponse } from '../../api';
 import { i18n } from '../../i18n';
 import en from '../../locales/en.json';
 import { chooseValue } from '../../ui/testing/choose';
@@ -18,6 +19,7 @@ import {
   type ListColumn,
   type PeriodValue,
   type StatementLine,
+  useReport,
 } from './ReportFrame';
 
 // The report frame's filter row, its one search and the figures at the foot of the list (W2-42, D-152): one slim row
@@ -375,5 +377,153 @@ describe('the figures at the foot', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: f.search }), { target: { value: 'cost' } });
     expect(within(table).queryByText('Sales')).toBeNull();
     expect(within(table).getByText('Cost of sales')).toBeTruthy();
+  });
+});
+
+// Loading (W2-44 part A, D-153): what doesn't need the data draws at once and only the data waits, grey; loading
+// again keeps the old rows dimmed with a bar; a failed load says so with Try again and keeps the filters.
+describe('loading', () => {
+  /** An API whose answers the test gives, one call at a time. */
+  function deferredApi() {
+    const calls: { path: string; answer: (r: ApiResponse) => void; drop: () => void }[] = [];
+    const api: Api = (_method, path) =>
+      new Promise<ApiResponse>((resolve, reject) => {
+        calls.push({ path, answer: resolve, drop: () => reject(new TypeError('Failed to fetch')) });
+      });
+    return { api, calls };
+  }
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const settle = (f: () => void) =>
+    act(async () => {
+      f();
+      await Promise.resolve();
+    });
+
+  function Loader({ api, url }: { api: Api; url: string }) {
+    const { report, load } = useReport<{ rows: Row[] }>(api, url);
+    return (
+      <ReportPage
+        title="Bills"
+        help="Sales bills."
+        search="rows"
+        filters={<ToggleFilter label="Below reorder level" checked={false} onChange={() => undefined} />}
+        printFilters=""
+        csv={report && `${url}&format=csv`}
+        load={load}
+        figures={FIGURES}
+      >
+        {report && (
+          <ListTable
+            label="Bills"
+            columns={COLUMNS}
+            rows={report.rows}
+            rowKey={(r) => r.id}
+            text={(r) => r.number}
+          />
+        )}
+      </ReportPage>
+    );
+  }
+  const area = () => document.querySelector('[data-slot="report-body"]');
+  const csvButton = () => screen.getByRole('button', { name: en.reports.csv });
+  const printButton = () => screen.getByRole('button', { name: f.print });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('first load: the title, search and filters at once; after 250 ms a grey table, CSV and Print off', async () => {
+    const { api, calls } = deferredApi();
+    show(<Loader api={api} url="/api/r?x=1" />);
+    expect(screen.getByRole('heading', { name: 'Bills' })).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: f.search })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Below reorder level' })).toBeTruthy();
+    expect(csvButton()).toHaveProperty('disabled', true);
+    expect(printButton()).toHaveProperty('disabled', true);
+    // Nothing grey yet: a quick answer just appears.
+    expect(document.querySelector('[data-skeleton]')).toBeNull();
+    await wait(250);
+    expect(document.querySelector('[data-skeleton="table"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(area()?.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    expect(screen.queryByText(en.app.loading, { selector: 'p' })).toBeNull();
+    await wait(300);
+    await settle(() => calls[0]!.answer({ status: 200, body: { rows: ROWS } }));
+    expect(screen.getByRole('table', { name: 'Bills' })).toBeTruthy();
+    expect(document.querySelector('[data-skeleton]')).toBeNull();
+    expect(area()?.getAttribute('aria-busy')).not.toBe('true');
+    expect(screen.getByRole('link', { name: en.reports.csv }).getAttribute('href')).toBe(
+      '/api/r?x=1&format=csv',
+    );
+    expect(printButton()).toHaveProperty('disabled', false);
+  });
+
+  it('loading again: the old rows stay, dimmed, with a bar and Updating…; CSV and Print off until the answer', async () => {
+    const { api, calls } = deferredApi();
+    const view = show(<Loader api={api} url="/api/r?x=1" />);
+    await settle(() => calls[0]!.answer({ status: 200, body: { rows: ROWS } }));
+    view.rerender(
+      <I18nextProvider i18n={i18n}>
+        <PrintProvider value={{ shopName: 'Delux City Auto Corner', userName: 'Alia' }}>
+          <Loader api={api} url="/api/r?x=2" />
+        </PrintProvider>
+      </I18nextProvider>,
+    );
+    expect(calls[1]!.path).toBe('/api/r?x=2');
+    expect(screen.getByText('C03-S000436')).toBeTruthy();
+    expect(csvButton()).toHaveProperty('disabled', true);
+    expect(printButton()).toHaveProperty('disabled', true);
+    await wait(250);
+    expect(area()?.getAttribute('aria-busy')).toBe('true');
+    expect(area()?.getAttribute('data-load')).toBe('stale');
+    expect(area()?.querySelector('[data-slot="busy-bar"]')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Updating…');
+    expect(screen.getByText('C03-S000436')).toBeTruthy();
+    expect(document.querySelector('[data-skeleton]')).toBeNull();
+    await wait(300);
+    await settle(() => calls[1]!.answer({ status: 200, body: { rows: [ROWS[1]!] } }));
+    expect(screen.queryByText('C03-S000436')).toBeNull();
+    expect(screen.getByText('C03-S000435')).toBeTruthy();
+    expect(area()?.getAttribute('data-load')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('a failed load says so, names the page, keeps the filters, and Try again asks again', async () => {
+    const { api, calls } = deferredApi();
+    show(<Loader api={api} url="/api/r?x=1" />);
+    await settle(() => calls[0]!.answer({ status: 500, body: { error: 'internal' } }));
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'Bills could not be loaded.' })).toBeTruthy();
+    expect(alert.textContent).toContain('Check the connection and try again.');
+    expect(screen.queryByText(/no bills|nothing in these dates/i)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Below reorder level' })).toBeTruthy();
+    expect(csvButton()).toHaveProperty('disabled', true);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(calls.map((c) => c.path)).toEqual(['/api/r?x=1', '/api/r?x=1']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await settle(() => calls[1]!.answer({ status: 200, body: { rows: ROWS } }));
+    expect(screen.getByRole('table', { name: 'Bills' })).toBeTruthy();
+  });
+
+  it('a dropped connection ends in the message, not in endless loading', async () => {
+    const { api, calls } = deferredApi();
+    show(<Loader api={api} url="/api/r?x=1" />);
+    await settle(() => calls[0]!.drop());
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(area()?.getAttribute('aria-busy')).not.toBe('true');
+  });
+
+  it('dates too long for the report: its own words, and no Try again (the dates fix it)', async () => {
+    const { api, calls } = deferredApi();
+    show(<Loader api={api} url="/api/r?x=1" />);
+    await settle(() => calls[0]!.answer({ status: 400, body: { error: 'range_too_long' } }));
+    expect(screen.getByText(f.tooLong)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
