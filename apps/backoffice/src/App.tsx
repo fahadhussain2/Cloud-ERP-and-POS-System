@@ -83,7 +83,7 @@ import { CashVarianceScreen, DayReconciliationScreen } from './screens/ReportsSc
 import { PersonScreen } from './staff/PersonScreen';
 import { StaffScreen } from './staff/StaffScreen';
 import { applyTheme, type Theme } from './theme';
-import { notify, ScreenGuard, ShopDatesProvider } from './ui';
+import { notify, ScreenGuard, ShopDatesProvider, useHeld } from './ui';
 
 // The back office: sign in, the forced password change (W1-02), then the layout with its menu and the screen named by
 // the address (W1-04 plan).
@@ -150,11 +150,13 @@ export function App({ api }: { api: Api }) {
     if (theme) applyTheme(theme);
   }, [theme]);
   const [themeNotSaved, setThemeNotSaved] = useState(false);
+  // Opening (W2-44, D-153): the frame in grey once the sign-in check has taken 250 ms, then for at least 300 ms.
+  const booting = useHeld(me === undefined);
 
   // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
   if (route.screen === 'connect') return <ConnectScreen api={api} params={queryOf(window.location.hash)} />;
-  // Opening: the frame in grey while it asks who is signed in (W2-44, D-153).
-  if (me === undefined) return <BootSkeleton />;
+  if (booting) return <BootSkeleton />;
+  if (me === undefined) return null;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
   // from before signing out; a reload while signed in keeps its place.
   const signedIn = (m: Me) => {

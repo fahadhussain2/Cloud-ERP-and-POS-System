@@ -19,6 +19,7 @@ import { href, parseHash, queryOf } from '../router';
 import { ReportsHomeScreen } from './FinancialScreens';
 import { PrintProvider } from './frame/ReportFrame';
 import { chooseValue } from '../ui/testing/choose';
+import { findList } from '../ui/testing/lists';
 import {
   PurchaseRegisterScreen,
   RatesScreen,
@@ -539,5 +540,33 @@ describe('the Reports home', () => {
     for (const key of ['salesProfit', 'purchaseRegister', 'rates', 'salesOverTime'] as const)
       expect(screen.getByRole('link', { name: new RegExp(en.nav[key]) })).toBeDefined();
     expect(untranslated()).toEqual([]);
+  });
+});
+
+// Loading (W2-44 part B, D-153): another grouping's rows are not this one's. While the new grouping loads, the list
+// shows its new headings over grey rows, not the old rows under them.
+describe('sales and gross profit, grouped another way', () => {
+  it('drops the old rows while the new grouping loads', async () => {
+    window.location.hash = href.salesProfit;
+    let answer: (r: { status: number; body: unknown }) => void = () => undefined;
+    const api: Api = (_method, path) => {
+      if (path.startsWith('/api/reports/sales-choices'))
+        return Promise.resolve({ status: 200, body: CHOICES['GET /api/reports/sales-choices'] });
+      if (path.includes('group=category')) return Promise.resolve({ status: 200, body: PROFIT });
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    };
+    show(<SalesProfitScreen api={api} />);
+    const table = await findList({ name: en.nav.salesProfit });
+    expect(within(table).getByText('OIL')).toBeTruthy();
+    await chooseValue(r.groupBy, 'salesman');
+    await waitFor(() => expect(within(table).queryByText('OIL')).toBeNull());
+    expect(within(table).getAllByRole('columnheader')[0]!.textContent).toBe(r.group.salesman);
+    answer({
+      status: 200,
+      body: { ...PROFIT, group: 'salesman', rows: [{ ...PROFIT.rows[0]!, key: 'u1', name: 'Sara' }] },
+    });
+    expect(await within(table).findByText('Sara')).toBeTruthy();
   });
 });

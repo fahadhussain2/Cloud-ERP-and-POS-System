@@ -1625,3 +1625,10 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a spinner or "Loading…" text, as today; a sweeping shimmer in place of the pulse; grey rows on every filter change in place of dimming; a centred logo when the back office opens; a data-fetching library (TanStack Query) with caching between visits, more than one shop's back office needs now and a change to every screen's code.
 - **Why:** the page keeps its shape, so nothing jumps; a quick answer just appears; an update is visible without losing what was there; and a failure is never mistaken for "nothing found".
 - **Status:** Accepted (owner, 2026-12-11; plan #318). The mockup's four questions (the 250 ms wait, the pulse, dimming on a filter change, the frame at opening) as drawn, owner in chat. [Plan](modules/platform/plans/W2-44-loading-states.md).
+
+### D-154 The goods receipts and purchase returns lists move onto the report frame (2026-12-11)
+- **Context:** the owner, 11 Dec: *Goods receipts* and *Purchase returns* have no search or filters. They are not on the report frame, so D-152 didn't reach them, and they show only the latest 200 documents, so older ones can't be found from the list.
+- **Decision:** both lists are drawn with the report frame, as Bills is: one Dates button (from *This month*, up to 92 days), *Supplier* and *Status* (Any, Draft, Posted, Cancelled), one server search (the document number, the supplier's bill number, the supplier's name), the count and total at the foot, CSV and Print. Drafts are listed first whatever the dates. The 200 cap goes.
+- **Alternatives:** a search box on today's lists (still capped at 200, and unlike every other list); a Supplier filter alone.
+- **Why:** every list in the back office works the same way, and any document can be found again.
+- **Status:** Accepted (owner, 2026-12-11, in chat: "Yes, go ahead", the choices as proposed). [Plan](modules/platform/plans/W2-44-loading-states.md#part-d-the-goods-receipts-and-purchase-returns-lists-on-the-report-frame-owner-2026-12-11), part D.

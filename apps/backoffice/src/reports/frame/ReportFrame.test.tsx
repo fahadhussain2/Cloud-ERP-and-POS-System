@@ -527,3 +527,75 @@ describe('loading', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
+
+// While a list loads (W2-44 part B, D-153): its real headings at once, grey rows under them from 250 ms; a failure
+// takes the list away.
+describe('a list while it loads', () => {
+  function deferredApi() {
+    const calls: { path: string; answer: (r: ApiResponse) => void }[] = [];
+    const api: Api = (_method, path) =>
+      new Promise<ApiResponse>((resolve) => {
+        calls.push({ path, answer: resolve });
+      });
+    return { api, calls };
+  }
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const settle = (f: () => void) =>
+    act(async () => {
+      f();
+      await Promise.resolve();
+    });
+  function Lister({ api }: { api: Api }) {
+    const { report, load } = useReport<{ rows: Row[] }>(api, '/api/r');
+    return (
+      <ReportPage title="Bills" help="" filters={null} printFilters="" csv={null} load={load}>
+        <ListTable
+          label="Bills"
+          columns={COLUMNS}
+          rows={report?.rows ?? null}
+          rowKey={(r) => r.id}
+          text={(r) => r.number}
+        />
+      </ReportPage>
+    );
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows its real headings at once and grey rows under them from 250 ms, not the plain grey table', async () => {
+    const { api, calls } = deferredApi();
+    show(<Lister api={api} />);
+    const table = screen.getByRole('table', { name: 'Bills' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => plain(h.textContent)),
+    ).toEqual(['Bill number', 'Items', 'Total']);
+    expect(table.querySelector('[data-skeleton]')).toBeNull();
+    expect(within(table).queryByText(en.reports.none)).toBeNull();
+    await wait(250);
+    expect(table.querySelectorAll('tbody [data-skeleton]').length).toBeGreaterThan(0);
+    expect(table.querySelector('tbody')?.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelector('[data-skeleton="table"]')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    await wait(300);
+    await settle(() => calls[0]!.answer({ status: 200, body: { rows: ROWS } }));
+    expect(within(screen.getByRole('table', { name: 'Bills' })).getByText('C03-S000436')).toBeTruthy();
+    expect(document.querySelector('[data-skeleton]')).toBeNull();
+  });
+
+  it('a failed load takes the list away and shows the message in its place', async () => {
+    const { api, calls } = deferredApi();
+    show(<Lister api={api} />);
+    await settle(() => calls[0]!.answer({ status: 500, body: null }));
+    expect(screen.queryByRole('table', { name: 'Bills' })).toBeNull();
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});

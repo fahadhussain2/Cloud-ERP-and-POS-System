@@ -46,6 +46,7 @@ import {
   LoadError,
   LoadingNote,
   Select,
+  Skeleton,
   TableSkeleton,
   TextBox,
   UpdatingNote,
@@ -126,6 +127,14 @@ interface Frame {
   carrier: string | null;
   /** A list offers to carry them; undone when it goes. */
   claim: (id: string) => () => void;
+  /** The first answer is out and its grey shows (W2-44, D-153). */
+  grey: boolean;
+  /** The next answer is out and the old rows are dimmed. */
+  updating: boolean;
+  /** The report failed to load: a list still waiting for it draws nothing. */
+  failed: boolean;
+  /** A list waiting for its rows draws its own grey rows, so the page draws no grey table; undone when it has them. */
+  wait: () => () => void;
 }
 
 const FrameContext = createContext<Frame>({
@@ -134,6 +143,10 @@ const FrameContext = createContext<Frame>({
   figures: [],
   carrier: null,
   claim: () => () => undefined,
+  grey: false,
+  updating: false,
+  failed: false,
+  wait: () => () => undefined,
 });
 
 /** A filter's place in *Clear filters*: set, it is cleared with the others. */
@@ -228,9 +241,27 @@ export function ReportPage({
   const [rowsText, setRowsText] = useState('');
   const rows = search === 'rows' ? rowsText.trim().toLocaleLowerCase() : '';
   const carrier = figuresBar ? null : (carriers[0] ?? null);
+
+  // Loading (W2-44, D-153): grey in the data's place while the first answer is out (from 250 ms), the old rows dimmed
+  // while the next one is, and a failure in their place. Paper and CSV only once the rows match the filters.
+  const waiting = useShown(loading);
+  const failure = load?.failure ?? null;
+  const tooLong = failure?.error === 'range_too_long';
+  const updating = load !== undefined && load.shown && load.data !== null;
+  const grey = waiting || (load !== undefined && load.shown && load.data === null);
+  const ready = load
+    ? !load.loading && failure === null && load.data !== null && !loading
+    : !loading && error === null;
+  // Lists drawing their own grey rows under their headings (part B): the page's plain grey table is for the others.
+  const [waiters, setWaiters] = useState(0);
+  const wait = useCallback(() => {
+    setWaiters((n) => n + 1);
+    return () => setWaiters((n) => n - 1);
+  }, []);
+  const failed = failure !== null;
   const frame = useMemo(
-    () => ({ mark, rows, figures, carrier, claim }),
-    [mark, rows, figures, carrier, claim],
+    () => ({ mark, rows, figures, carrier, claim, grey, updating, failed, wait }),
+    [mark, rows, figures, carrier, claim, grey, updating, failed, wait],
   );
 
   // "/" jumps to the search, unless typing in a box.
@@ -253,16 +284,6 @@ export function ReportPage({
 
   const bar = figures.length > 0 && carrier === null;
 
-  // Loading (W2-44, D-153): grey in the data's place while the first answer is out (from 250 ms), the old rows dimmed
-  // while the next one is, and a failure in their place. Paper and CSV only once the rows match the filters.
-  const waiting = useShown(loading);
-  const failure = load?.failure ?? null;
-  const tooLong = failure?.error === 'range_too_long';
-  const updating = load !== undefined && load.shown && load.data !== null;
-  const grey = waiting || (load !== undefined && load.shown && load.data === null);
-  const ready = load
-    ? !load.loading && failure === null && load.data !== null && !loading
-    : !loading && error === null;
   return (
     <FrameContext.Provider value={frame}>
       <div data-slot="print-header" className="hidden print:block">
@@ -358,7 +379,7 @@ export function ReportPage({
         {grey && (
           <>
             <LoadingNote />
-            <TableSkeleton />
+            {waiters === 0 && <TableSkeleton />}
           </>
         )}
         {children}
@@ -1031,6 +1052,21 @@ export interface ListColumn<R> {
   cell: (r: R) => ReactNode;
 }
 
+/**
+ * A list's columns, built before its report is in so the headings show while it loads (W2-44 part B, D-153). A cell
+ * runs only for a row, and rows come with the report's money format, so the stand-in below never reaches the screen.
+ */
+export function columnsOf<R>(
+  m: MoneyFormat | null | undefined,
+  build: (m: MoneyFormat) => ListColumn<R>[],
+): ListColumn<R>[] {
+  return build(m ?? HEADINGS_ONLY);
+}
+const HEADINGS_ONLY: MoneyFormat = { locale: 'en', currency: 'XXX', minorUnits: 0 };
+
+/** A grey row's bars differ a little, as text does (W2-44). */
+const GREY_WIDTHS = ['w-3/4', 'w-1/2', 'w-2/3', 'w-5/6', 'w-2/5', 'w-3/5'];
+
 /** A list of documents or lines (the day book, a ledger, the cash book): sort by a column, search by text. */
 export function ListTable<R>({
   label,
@@ -1045,12 +1081,13 @@ export function ListTable<R>({
 }: {
   label: string;
   columns: ListColumn<R>[];
-  rows: R[];
+  /** Null while the report first loads: the headings at once, grey rows under them from 250 ms (W2-44, D-153). */
+  rows: R[] | null;
   rowKey: (r: R) => string;
   /** What the search looks in. */
   text: (r: R) => string;
   /** Cells under the list (a closing balance, totals), one per column. */
-  footer?: ReactNode[];
+  footer?: ReactNode[] | undefined;
   /** Rows shown under a row (a journal entry's lines). */
   details?: (r: R) => ReactNode;
   /** What an empty list says, unless "Nothing in these dates". */
@@ -1060,9 +1097,12 @@ export function ListTable<R>({
 }) {
   const { t } = useTranslation();
   const [sort, setSort] = useState<{ key: string; up: boolean } | null>(null);
-  const q = useContext(FrameContext).rows;
+  const { rows: q, grey, updating, failed, wait } = useContext(FrameContext);
   const carried = useCarried(totals);
-  const found = q === '' ? rows : rows.filter((r) => text(r).toLocaleLowerCase().includes(q));
+  const waiting = rows === null;
+  useLayoutEffect(() => (waiting ? wait() : undefined), [wait, waiting]);
+  const all = rows ?? [];
+  const found = q === '' ? all : all.filter((r) => text(r).toLocaleLowerCase().includes(q));
   const by = columns.find((c) => c.key === sort?.key)?.sort;
   const shown =
     by && sort
@@ -1072,9 +1112,11 @@ export function ListTable<R>({
           return (x < y ? -1 : x > y ? 1 : 0) * (sort.up ? 1 : -1);
         })
       : found;
+  // A report that failed to load: its message stands in the list's place.
+  if (waiting && failed) return null;
   return (
     <Panel className="px-1.5 py-1.5 lg:[&_[data-slot=table-container]]:overflow-visible">
-      <Table aria-label={label}>
+      <Table aria-label={label} aria-busy={waiting || undefined}>
         <TableHeader className="sticky top-0 bg-surface print:static">
           <TableRow>
             {columns.map((c) => (
@@ -1104,19 +1146,38 @@ export function ListTable<R>({
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {shown.map((r) => (
-            <ListRow key={rowKey(r)} columns={columns} row={r} details={details} />
-          ))}
-          {shown.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={columns.length} className="text-muted-foreground">
-                {empty ?? t('reports.none')}
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-        <Foot own={footer} columns={columns.map((c) => ({ key: c.key, end: c.end }))} figures={carried} />
+        {waiting ? (
+          <TableBody aria-hidden="true">
+            {(grey || updating) &&
+              Array.from({ length: 8 }, (_, i) => (
+                <TableRow key={i}>
+                  {columns.map((c, j) => (
+                    <TableCell key={c.key} className={cn(c.end && 'text-end')}>
+                      <Skeleton
+                        className={cn(GREY_WIDTHS[(i + j * 2) % GREY_WIDTHS.length], c.end && 'ms-auto')}
+                      />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+          </TableBody>
+        ) : (
+          <TableBody>
+            {shown.map((r) => (
+              <ListRow key={rowKey(r)} columns={columns} row={r} details={details} />
+            ))}
+            {shown.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="text-muted-foreground">
+                  {empty ?? t('reports.none')}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        )}
+        {!waiting && (
+          <Foot own={footer} columns={columns.map((c) => ({ key: c.key, end: c.end }))} figures={carried} />
+        )}
       </Table>
     </Panel>
   );

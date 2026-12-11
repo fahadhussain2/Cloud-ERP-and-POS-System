@@ -37,6 +37,7 @@ import {
   StatementTable,
   useReport,
   type StatementLine,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The Reports home and the financial statements (W2-01 plan; ACC-07, RPT-11; owner answers 1–7; D-116), each on the
@@ -790,78 +791,79 @@ export function DayBookScreen({ api }: { api: Api }) {
           : []
       }
     >
+      <ListTable<DayBookEntry>
+        label={t('nav.dayBook')}
+        rows={report?.entries ?? null}
+        rowKey={(e) => e.id}
+        text={(e) =>
+          `${e.journalNumber} ${e.number ?? ''} ${e.memo ?? ''} ${t(`reports.sources.${e.sourceType}`)} ${e.lines
+            .map((l) => `${l.accountCode} ${l.accountName} ${l.partyName ?? ''}`)
+            .join(' ')}`
+        }
+        columns={columnsOf(m, (m) => [
+          { key: 'date', label: t('accounting.fields.date'), sort: (e) => e.date, cell: (e) => e.date },
+          {
+            key: 'journal',
+            label: t('accounting.ledger.journal'),
+            sort: (e) => e.journalNumber,
+            cell: (e) => <span className="font-mono">{e.journalNumber}</span>,
+          },
+          {
+            key: 'document',
+            label: t('reports.frame.document'),
+            cell: (e) => {
+              const link = documentHref(e.sourceType, e.sourceId, e.number);
+              return link ? (
+                <a href={link} className="font-mono underline-offset-4 hover:underline">
+                  {e.number ?? e.journalNumber}
+                </a>
+              ) : (
+                <span className="font-mono">{e.number ?? ''}</span>
+              );
+            },
+          },
+          {
+            key: 'type',
+            label: t('reports.dayBook.type'),
+            sort: (e) => e.sourceType,
+            cell: (e) => (
+              <>
+                {t(`reports.sources.${e.sourceType}`)}
+                {e.reversal && (
+                  <span className="ms-2">
+                    <StatusChip tone="warn">{t('reports.dayBook.reversal')}</StatusChip>
+                  </span>
+                )}
+              </>
+            ),
+          },
+          { key: 'memo', label: t('accounting.ledger.memo'), cell: (e) => e.memo ?? '' },
+          {
+            key: 'amount',
+            label: t('reports.dayBook.amount'),
+            end: true,
+            sort: (e) => e.debit,
+            cell: (e) => moneyText(e.debit, m),
+          },
+        ])}
+        details={(e) =>
+          m &&
+          e.lines.map((l, i) => (
+            <TableRow key={`${e.id}-${i}`} className="text-sm text-muted-foreground">
+              <TableCell />
+              <TableCell colSpan={3} style={{ paddingInlineStart: '1.5rem' }}>
+                <span className="me-2 font-mono">{l.accountCode}</span>
+                {l.accountName}
+                {l.partyName ? ` · ${l.partyName}` : ''}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{moneyText(l.debit, m, true)}</TableCell>
+              <TableCell className="text-end tabular-nums">{moneyText(l.credit, m, true)}</TableCell>
+            </TableRow>
+          ))
+        }
+      />
       {report && m && (
         <>
-          <ListTable<DayBookEntry>
-            label={t('nav.dayBook')}
-            rows={report.entries}
-            rowKey={(e) => e.id}
-            text={(e) =>
-              `${e.journalNumber} ${e.number ?? ''} ${e.memo ?? ''} ${t(`reports.sources.${e.sourceType}`)} ${e.lines
-                .map((l) => `${l.accountCode} ${l.accountName} ${l.partyName ?? ''}`)
-                .join(' ')}`
-            }
-            columns={[
-              { key: 'date', label: t('accounting.fields.date'), sort: (e) => e.date, cell: (e) => e.date },
-              {
-                key: 'journal',
-                label: t('accounting.ledger.journal'),
-                sort: (e) => e.journalNumber,
-                cell: (e) => <span className="font-mono">{e.journalNumber}</span>,
-              },
-              {
-                key: 'document',
-                label: t('reports.frame.document'),
-                cell: (e) => {
-                  const link = documentHref(e.sourceType, e.sourceId, e.number);
-                  return link ? (
-                    <a href={link} className="font-mono underline-offset-4 hover:underline">
-                      {e.number ?? e.journalNumber}
-                    </a>
-                  ) : (
-                    <span className="font-mono">{e.number ?? ''}</span>
-                  );
-                },
-              },
-              {
-                key: 'type',
-                label: t('reports.dayBook.type'),
-                sort: (e) => e.sourceType,
-                cell: (e) => (
-                  <>
-                    {t(`reports.sources.${e.sourceType}`)}
-                    {e.reversal && (
-                      <span className="ms-2">
-                        <StatusChip tone="warn">{t('reports.dayBook.reversal')}</StatusChip>
-                      </span>
-                    )}
-                  </>
-                ),
-              },
-              { key: 'memo', label: t('accounting.ledger.memo'), cell: (e) => e.memo ?? '' },
-              {
-                key: 'amount',
-                label: t('reports.dayBook.amount'),
-                end: true,
-                sort: (e) => e.debit,
-                cell: (e) => moneyText(e.debit, m),
-              },
-            ]}
-            details={(e) =>
-              e.lines.map((l, i) => (
-                <TableRow key={`${e.id}-${i}`} className="text-sm text-muted-foreground">
-                  <TableCell />
-                  <TableCell colSpan={3} style={{ paddingInlineStart: '1.5rem' }}>
-                    <span className="me-2 font-mono">{l.accountCode}</span>
-                    {l.accountName}
-                    {l.partyName ? ` · ${l.partyName}` : ''}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{moneyText(l.debit, m, true)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{moneyText(l.credit, m, true)}</TableCell>
-                </TableRow>
-              ))
-            }
-          />
           {report.truncated && <p className="m-0 px-2 text-sm text-warn">{t('reports.frame.truncated')}</p>}
         </>
       )}

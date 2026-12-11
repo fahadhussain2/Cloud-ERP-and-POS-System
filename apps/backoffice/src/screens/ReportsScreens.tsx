@@ -237,6 +237,8 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
       printFilters={`${branchName} · ${date}`}
       csv={report && `${url}&format=csv`}
       load={load}
+      // The address waits for the branches and the shop's date: grey meanwhile.
+      loading={url === null}
       error={ackError}
       figures={
         report
@@ -288,15 +290,19 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
           )}
 
           <h2 className="m-0 text-base font-semibold">{t('reports.day.sessions')}</h2>
-          <ListTable
-            label={t('reports.day.sessions')}
-            columns={columns}
-            rows={report.sessions}
-            rowKey={(s) => s.id}
-            text={(s) => `${s.number} ${s.deviceCode} ${s.cashierName}`}
-            empty={t('reports.day.noSessions')}
-          />
+        </>
+      )}
+      <ListTable
+        label={t('reports.day.sessions')}
+        columns={columns}
+        rows={report?.sessions ?? null}
+        rowKey={(s) => s.id}
+        text={(s) => `${s.number} ${s.deviceCode} ${s.cashierName}`}
+        empty={t('reports.day.noSessions')}
+      />
 
+      {report && (
+        <>
           {report.missingHandovers !== null && (
             <Panel title={t('reports.day.missing')} className="flex flex-col gap-2 pb-3 break-inside-avoid">
               {report.missingHandovers.length === 0 ? (
@@ -485,16 +491,16 @@ export function CashVarianceScreen({ api }: { api: Api }) {
             </Table>
           </Panel>
           <h2 className="m-0 text-base font-semibold">{t('reports.variance.sessionsTitle')}</h2>
-          <ListTable
-            label={t('reports.variance.sessionsTitle')}
-            columns={columns}
-            rows={report.sessions}
-            rowKey={(s) => s.sessionId}
-            text={(s) => `${s.number} ${s.cashierName} ${s.businessDate}`}
-            empty={t('reports.variance.none')}
-          />
         </>
       )}
+      <ListTable
+        label={t('reports.variance.sessionsTitle')}
+        columns={columns}
+        rows={report?.sessions ?? null}
+        rowKey={(s) => s.sessionId}
+        text={(s) => `${s.number} ${s.cashierName} ${s.businessDate}`}
+        empty={t('reports.variance.none')}
+      />
     </ReportPage>
   );
 }

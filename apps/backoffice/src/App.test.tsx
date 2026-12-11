@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api, ApiResponse } from './api';
 import { App } from './App';
@@ -123,7 +123,8 @@ afterEach(cleanup);
 // Opening the back office (W2-44 part A, D-153): while it asks who is signed in, its own frame in grey, not
 // "Loading…" on a blank page.
 describe('opening the back office', () => {
-  it('draws the frame in grey while it asks who is signed in, then the real one in its place', async () => {
+  /** An API whose sign-in check the test answers; the rest answer at once. */
+  const slowMe = () => {
     let answer: (r: ApiResponse) => void = () => undefined;
     const routes: Record<string, Handler> = signedIn();
     const api: Api = (method, path) => {
@@ -134,18 +135,74 @@ describe('opening the back office', () => {
       const h = routes[`${method} ${path}`];
       return Promise.resolve(h ? h(undefined) : { status: 404, body: { error: 'not_found' } });
     };
-    show(api);
-    const boot = document.querySelector('[data-skeleton="boot"]');
-    expect(boot?.getAttribute('aria-busy')).toBe('true');
-    expect(boot?.querySelector('aside')).toBeTruthy();
+    return { api, answer: (r: ApiResponse) => answer(r) };
+  };
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const boot = () => document.querySelector('[data-skeleton="boot"]');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('draws the frame in grey from 250 ms while it asks who is signed in, then the real one in its place', async () => {
+    vi.useFakeTimers();
+    const me = slowMe();
+    show(me.api);
+    // Nothing grey yet: a quick check just opens the screen (the 250 ms of D-153, W2-44 part B).
+    expect(boot()).toBeNull();
+    await wait(249);
+    expect(boot()).toBeNull();
+    await wait(1);
+    expect(boot()?.getAttribute('aria-busy')).toBe('true');
+    expect(boot()?.querySelector('aside')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(en.app.loading);
     expect(screen.queryByText(en.app.loading, { selector: 'p' })).toBeNull();
+    // Answered at 1 s: the grey has shown its 300 ms, so the frame takes its place.
+    await wait(750);
     await act(async () => {
-      answer({ status: 200, body: OWNER });
-      await Promise.resolve();
+      me.answer({ status: 200, body: OWNER });
+      await vi.advanceTimersByTimeAsync(0);
     });
+    vi.useRealTimers();
     expect(await screen.findByRole('navigation', { name: en.nav.menu })).toBeTruthy();
-    expect(document.querySelector('[data-skeleton="boot"]')).toBeNull();
+    expect(boot()).toBeNull();
+  });
+
+  it('a quick answer (100 ms) never shows the grey frame', async () => {
+    vi.useFakeTimers();
+    const me = slowMe();
+    show(me.api);
+    expect(boot()).toBeNull();
+    await wait(100);
+    expect(boot()).toBeNull();
+    await act(async () => {
+      me.answer({ status: 200, body: OWNER });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await wait(1000);
+    vi.useRealTimers();
+    expect(await screen.findByRole('navigation', { name: en.nav.menu })).toBeTruthy();
+    expect(boot()).toBeNull();
+  });
+
+  it('once shown, the grey stays 300 ms: an answer at 300 ms opens the screen at 550 ms', async () => {
+    vi.useFakeTimers();
+    const me = slowMe();
+    show(me.api);
+    await wait(300);
+    await act(async () => {
+      me.answer({ status: 200, body: OWNER });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(boot()).toBeTruthy();
+    await wait(240);
+    expect(boot()).toBeTruthy();
+    await wait(20);
+    expect(boot()).toBeNull();
+    vi.useRealTimers();
+    expect(await screen.findByRole('navigation', { name: en.nav.menu })).toBeTruthy();
   });
 });
 

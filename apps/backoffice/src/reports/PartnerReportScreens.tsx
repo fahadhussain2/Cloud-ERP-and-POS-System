@@ -61,6 +61,7 @@ import {
   useReport,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The customer, supplier and control reports and the cash flow (W2-04 plan; RPT-16, RPT-17, ACC-07; owner answers
@@ -213,45 +214,43 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, LEDGER_QUERY));
   const setPeriod = (v: PeriodValue) =>
     setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(v) }, LEDGER_QUERY));
-  const columns: ListColumn<LedgerLineView>[] = m
-    ? [
-        { key: 'date', label: p(t, 'date'), sort: (l) => l.date, cell: (l) => l.date },
-        {
-          key: 'number',
-          label: t('reports.frame.document'),
-          sort: (l) => l.number,
-          cell: (l) => <DocumentLink kind={l.kind} id={l.sourceId} number={l.number} />,
-        },
-        {
-          key: 'kind',
-          label: p(t, 'kind'),
-          sort: (l) => l.kind,
-          cell: (l) => (
-            <span className="inline-flex items-center gap-2">
-              {kindWords(t, l.kind)}
-              {l.voided && <Badge variant="outline">{p(t, 'voided')}</Badge>}
-            </span>
-          ),
-        },
-        { key: 'memo', label: p(t, 'memo'), cell: (l) => l.memo ?? '' },
-        { key: 'due', label: p(t, 'due'), sort: (l) => l.dueDate, cell: (l) => l.dueDate },
-        {
-          key: 'debit',
-          label: p(t, 'debit'),
-          end: true,
-          sort: (l) => l.debit,
-          cell: (l) => moneyText(l.debit, m, true),
-        },
-        {
-          key: 'credit',
-          label: p(t, 'credit'),
-          end: true,
-          sort: (l) => l.credit,
-          cell: (l) => moneyText(l.credit, m, true),
-        },
-        { key: 'balance', label: p(t, 'balance.label'), end: true, cell: (l) => moneyText(l.balance, m) },
-      ]
-    : [];
+  const columns: ListColumn<LedgerLineView>[] = columnsOf(m, (m) => [
+    { key: 'date', label: p(t, 'date'), sort: (l) => l.date, cell: (l) => l.date },
+    {
+      key: 'number',
+      label: t('reports.frame.document'),
+      sort: (l) => l.number,
+      cell: (l) => <DocumentLink kind={l.kind} id={l.sourceId} number={l.number} />,
+    },
+    {
+      key: 'kind',
+      label: p(t, 'kind'),
+      sort: (l) => l.kind,
+      cell: (l) => (
+        <span className="inline-flex items-center gap-2">
+          {kindWords(t, l.kind)}
+          {l.voided && <Badge variant="outline">{p(t, 'voided')}</Badge>}
+        </span>
+      ),
+    },
+    { key: 'memo', label: p(t, 'memo'), cell: (l) => l.memo ?? '' },
+    { key: 'due', label: p(t, 'due'), sort: (l) => l.dueDate, cell: (l) => l.dueDate },
+    {
+      key: 'debit',
+      label: p(t, 'debit'),
+      end: true,
+      sort: (l) => l.debit,
+      cell: (l) => moneyText(l.debit, m, true),
+    },
+    {
+      key: 'credit',
+      label: p(t, 'credit'),
+      end: true,
+      sort: (l) => l.credit,
+      cell: (l) => moneyText(l.credit, m, true),
+    },
+    { key: 'balance', label: p(t, 'balance.label'), end: true, cell: (l) => moneyText(l.balance, m) },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -317,26 +316,36 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
           {statement && (
             <StatementHeading header={report.header} party={report.party} from={report.from} to={report.to} />
           )}
-          <ListTable
-            label={t('nav.partnerLedger')}
-            columns={columns}
-            rows={report.lines}
-            rowKey={(l) => `${l.kind}-${l.sourceId}`}
-            text={(l) => `${l.number} ${l.memo ?? ''} ${kindWords(t, l.kind)}`}
-            footer={[
-              '',
-              '',
-              p(t, 'closing'),
-              '',
-              '',
-              moneyText(report.debit, m),
-              moneyText(report.credit, m),
-              moneyText(report.closing, m),
-            ]}
-            {...(withItems
-              ? { details: (l: LedgerLineView) => <ItemRows line={l} columns={8} money={m} /> }
-              : {})}
-          />
+        </>
+      )}
+      {filters['partyId'] && (
+        <ListTable
+          label={t('nav.partnerLedger')}
+          columns={columns}
+          rows={report?.lines ?? null}
+          rowKey={(l) => `${l.kind}-${l.sourceId}`}
+          text={(l) => `${l.number} ${l.memo ?? ''} ${kindWords(t, l.kind)}`}
+          footer={
+            report && m
+              ? [
+                  '',
+                  '',
+                  p(t, 'closing'),
+                  '',
+                  '',
+                  moneyText(report.debit, m),
+                  moneyText(report.credit, m),
+                  moneyText(report.closing, m),
+                ]
+              : undefined
+          }
+          {...(withItems && m
+            ? { details: (l: LedgerLineView) => <ItemRows line={l} columns={8} money={m} /> }
+            : {})}
+        />
+      )}
+      {report && m && (
+        <>
           {report.byKind.length > 0 && <KindTotals body={report} money={m} />}
           <AgeingStrip ageing={report.ageing} money={m} />
         </>
@@ -610,16 +619,16 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
               tick={(i) => chronological[i] ?? ''}
             />
           </ChartPanel>
-          <ListTable
-            label={t('nav.balanceTrend')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.partyId}
-            text={(r) => `${r.code} ${r.name}`}
-            footer={[p(t, 'total'), ...report.totals.map((v) => amount(v)), '']}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.balanceTrend')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name}`}
+        footer={report ? [p(t, 'total'), ...report.totals.map((v) => amount(v)), ''] : undefined}
+      />
     </ReportPage>
   );
 }
@@ -745,15 +754,13 @@ export function OverdueScreen({ api }: { api: Api }) {
           : []
       }
     >
-      {report && m && (
-        <ListTable
-          label={t('nav.overdue')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => r.partyId}
-          text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.overdue')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
+      />
     </ReportPage>
   );
 }
@@ -858,15 +865,13 @@ export function OverLimitScreen({ api }: { api: Api }) {
           {p(t, 'limits.noneSet')} <a href={href.customers}>{t('nav.customers')}</a>
         </p>
       )}
-      {report && m && (
-        <ListTable
-          label={t('nav.overLimit')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => r.partyId}
-          text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.overLimit')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
+      />
     </ReportPage>
   );
 }
@@ -915,39 +920,37 @@ export function CollectionsScreen({ api }: { api: Api }) {
     setFilters(
       only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(v) }, REGISTER_QUERY),
     );
-  const columns: ListColumn<MoneyRegisterRow>[] = m
-    ? [
-        { key: 'date', label: p(t, 'date'), sort: (r) => `${r.date}${r.number}`, cell: (r) => r.date },
-        {
-          key: 'number',
-          label: t('reports.frame.document'),
-          sort: (r) => r.number,
-          cell: (r) => <DocumentLink kind={r.kind} id={r.sourceId} number={r.number} />,
-        },
-        { key: 'kind', label: p(t, 'kind'), sort: (r) => r.kind, cell: (r) => kindWords(t, r.kind) },
-        {
-          key: 'party',
-          label: p(t, side === 'received' ? 'roles.customer' : 'roles.supplier'),
-          sort: (r) => r.partyName,
-          cell: (r) => `${r.partyName} (${r.partyCode})`,
-        },
-        { key: 'how', label: p(t, 'register.how'), sort: (r) => r.how, cell: (r) => r.how },
-        {
-          key: 'where',
-          label: p(t, 'register.where'),
-          cell: (r) => r.counter ?? p(t, 'backOffice'),
-        },
-        { key: 'by', label: p(t, 'register.by'), sort: (r) => r.by ?? '', cell: (r) => r.by ?? '' },
-        { key: 'reference', label: p(t, 'register.reference'), cell: (r) => r.reference ?? '' },
-        {
-          key: 'amount',
-          label: p(t, 'amount'),
-          end: true,
-          sort: (r) => r.amount,
-          cell: (r) => moneyText(r.amount, m),
-        },
-      ]
-    : [];
+  const columns: ListColumn<MoneyRegisterRow>[] = columnsOf(m, (m) => [
+    { key: 'date', label: p(t, 'date'), sort: (r) => `${r.date}${r.number}`, cell: (r) => r.date },
+    {
+      key: 'number',
+      label: t('reports.frame.document'),
+      sort: (r) => r.number,
+      cell: (r) => <DocumentLink kind={r.kind} id={r.sourceId} number={r.number} />,
+    },
+    { key: 'kind', label: p(t, 'kind'), sort: (r) => r.kind, cell: (r) => kindWords(t, r.kind) },
+    {
+      key: 'party',
+      label: p(t, side === 'received' ? 'roles.customer' : 'roles.supplier'),
+      sort: (r) => r.partyName,
+      cell: (r) => `${r.partyName} (${r.partyCode})`,
+    },
+    { key: 'how', label: p(t, 'register.how'), sort: (r) => r.how, cell: (r) => r.how },
+    {
+      key: 'where',
+      label: p(t, 'register.where'),
+      cell: (r) => r.counter ?? p(t, 'backOffice'),
+    },
+    { key: 'by', label: p(t, 'register.by'), sort: (r) => r.by ?? '', cell: (r) => r.by ?? '' },
+    { key: 'reference', label: p(t, 'register.reference'), cell: (r) => r.reference ?? '' },
+    {
+      key: 'amount',
+      label: p(t, 'amount'),
+      end: true,
+      sort: (r) => r.amount,
+      cell: (r) => moneyText(r.amount, m),
+    },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -976,18 +979,18 @@ export function CollectionsScreen({ api }: { api: Api }) {
           : []
       }
     >
+      <ListTable
+        label={p(t, `register.title.${side}`)}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.kind}-${r.sourceId}`}
+        text={(r) => `${r.number} ${r.partyCode} ${r.partyName} ${r.reference ?? ''} ${r.how} ${r.by ?? ''}`}
+        footer={
+          report && m ? ['', '', '', '', '', '', '', p(t, 'total'), moneyText(report.total, m)] : undefined
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={p(t, `register.title.${side}`)}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => `${r.kind}-${r.sourceId}`}
-            text={(r) =>
-              `${r.number} ${r.partyCode} ${r.partyName} ${r.reference ?? ''} ${r.how} ${r.by ?? ''}`
-            }
-            footer={['', '', '', '', '', '', '', p(t, 'total'), moneyText(report.total, m)]}
-          />
           <div className="flex flex-wrap gap-3">
             <Totals title={p(t, 'register.byMethod')} rows={report.byMethod} money={m} />
             <Totals title={p(t, 'register.byPerson')} rows={report.byPerson} money={m} />
@@ -1100,15 +1103,13 @@ export function UserActivityScreen({ api }: { api: Api }) {
           {p(t, 'activity.newest', { shown: report.rows.length, count: report.count })}
         </p>
       )}
-      {report && (
-        <ListTable
-          label={t('nav.userActivity')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => `${r.at}-${r.entity}-${r.entityId ?? ''}-${r.action}`}
-          text={(r) => `${r.userName} ${r.action} ${r.entity} ${r.label ?? ''} ${r.device ?? ''}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.userActivity')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.at}-${r.entity}-${r.entityId ?? ''}-${r.action}`}
+        text={(r) => `${r.userName} ${r.action} ${r.entity} ${r.label ?? ''} ${r.device ?? ''}`}
+      />
     </ReportPage>
   );
 }
