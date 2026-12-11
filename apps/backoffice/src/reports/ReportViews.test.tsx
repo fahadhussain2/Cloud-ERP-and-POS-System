@@ -27,6 +27,7 @@ import {
   TraceScreen,
   VoidsReturnsScreen,
 } from './ReportViews';
+import { findList } from '../ui/testing/lists';
 
 // The W1-20 report screens (D-110) over a fake API: the register's struck-through void, left out of the totals; the
 // ageing buckets and their check against the control account; stock without cost.view; reviewing an exception; a
@@ -120,7 +121,7 @@ describe('the sales register', () => {
       },
     };
     show(<SalesRegisterScreen api={fakeApi({ 'GET /api/reports/sales-register': view }).api} />);
-    const list = await screen.findByRole('table', { name: r.register.list });
+    const list = await findList({ name: r.register.list });
     const voided = within(list).getByText('S-C1-000002');
     expect(voided.closest('.line-through')).toBeTruthy();
     expect(within(list).getByText('Voided V-C1-000001')).toBeTruthy();
@@ -164,7 +165,7 @@ describe('the sales register', () => {
         permissions={['reports.view', 'support.trace']}
       />,
     );
-    const list = await screen.findByRole('table', { name: r.register.list });
+    const list = await findList({ name: r.register.list });
     expect(within(list).getByRole('link', { name: 'S-C1-000001' }).getAttribute('href')).toBe(
       href.bill('S-C1-000001'),
     );
@@ -204,7 +205,7 @@ describe('overrides', () => {
     };
     const f = fakeApi({ 'GET /api/reports/overrides': view });
     show(<OverridesScreen api={f.api} />);
-    const list = await screen.findByRole('table', { name: r.ovr.list });
+    const list = await findList({ name: r.ovr.list });
     expect(calledWith(f.calls, '/api/reports/overrides')).toEqual([
       '/api/reports/overrides?from=2026-11-19&to=2026-11-19',
     ]);
@@ -254,7 +255,7 @@ describe('voids and returns', () => {
       returnsByCondition: [{ condition: 'resellable', count: 2, amount: 600000 }],
     };
     show(<VoidsReturnsScreen api={fakeApi({ 'GET /api/reports/voids-returns': view }).api} />);
-    const voids = await screen.findByRole('table', { name: r.vr.voids });
+    const voids = await findList({ name: r.vr.voids });
     expect(plain(within(voids).getAllByRole('row')[1]!.textContent ?? '')).toMatch(
       /V-C1-000001S-C1-000004wrong_priceSaraImranS-C1-000005Rs 4,500/,
     );
@@ -289,7 +290,7 @@ describe('ageing', () => {
       controlBalance: 150000,
     };
     show(<AgeingScreen api={fakeApi({ 'GET /api/reports/ageing': view }).api} />);
-    const table = await screen.findByRole('table', { name: r.ageing.customers });
+    const table = await findList({ name: r.ageing.customers });
     for (const b of Object.values(r.ageing.buckets)) expect(within(table).getByText(b)).toBeTruthy();
     expect(plain(screen.getByText(/^Equals Accounts receivable/).textContent ?? '')).toMatch(/Rs 1,500/);
     // The totals under the list, as the server counted them.
@@ -356,7 +357,7 @@ describe('stock', () => {
   };
   it('shows quantities only when the server sends no values (no cost.view)', async () => {
     show(<StockReportScreen api={fakeApi({ 'GET /api/reports/stock': view }).api} />);
-    const list = await screen.findByRole('table', { name: r.stock.list });
+    const list = await findList({ name: r.stock.list });
     expect(within(list).queryByText(r.stock.value)).toBeNull();
     expect(within(list).getAllByText('8').length).toBeGreaterThan(0);
   });
@@ -365,7 +366,7 @@ describe('stock', () => {
     window.location.hash = href.stockReport;
     const f = fakeApi({ 'GET /api/reports/stock': view });
     show(<StockReportScreen api={f.api} />);
-    await screen.findByRole('table', { name: r.stock.list });
+    await findList({ name: r.stock.list });
     expect(calledWith(f.calls, '/api/reports/stock')).toEqual(['/api/reports/stock?q=']);
     fireEvent.change(screen.getByLabelText(r.stock.search), { target: { value: 'oil 4l ' } });
     await waitFor(() =>

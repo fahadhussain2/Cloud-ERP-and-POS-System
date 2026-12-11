@@ -28,6 +28,7 @@ import {
   useReport,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from './frame/ReportFrame';
 import { useDates } from '../ui';
 
@@ -100,54 +101,52 @@ export function BillsScreen({ api }: { api: Api }) {
   if (report && report.methods !== methods && report.methods.length > 0 && methods.length === 0)
     setMethods(report.methods);
   const m = report?.money;
-  const columns: ListColumn<BillListRow>[] = m
-    ? [
-        {
-          key: 'number',
-          label: s(t, 'col.number'),
-          sort: (r) => r.number,
-          cell: (r) => <BillLink number={r.number} />,
-        },
-        { key: 'at', label: s(t, 'col.at'), sort: (r) => r.at, cell: (r) => when(r.at) },
-        {
-          key: 'customer',
-          label: s(t, 'col.customer'),
-          sort: (r) => customerText(t, r.customer, r.walkinPhone),
-          cell: (r) => customerText(t, r.customer, r.walkinPhone),
-        },
-        {
-          key: 'items',
-          label: s(t, 'col.items'),
-          end: true,
-          sort: (r) => r.items,
-          cell: (r) => String(r.items),
-        },
-        {
-          key: 'total',
-          label: s(t, 'col.total'),
-          end: true,
-          sort: (r) => r.total,
-          cell: (r) => moneyText(r.total, m),
-        },
-        {
-          key: 'paidBy',
-          label: s(t, 'col.paidBy'),
-          sort: (r) => r.paidBy.join(', '),
-          cell: (r) => r.paidBy.join(', '),
-        },
-        {
-          key: 'status',
-          label: s(t, 'col.status'),
-          sort: (r) => r.status,
-          cell: (r) =>
-            r.status === 'voided' ? (
-              <StatusChip tone="bad">{s(t, 'voided', { number: r.voidNumber ?? '' })}</StatusChip>
-            ) : (
-              s(t, 'finalized')
-            ),
-        },
-      ]
-    : [];
+  const columns: ListColumn<BillListRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'number',
+      label: s(t, 'col.number'),
+      sort: (r) => r.number,
+      cell: (r) => <BillLink number={r.number} />,
+    },
+    { key: 'at', label: s(t, 'col.at'), sort: (r) => r.at, cell: (r) => when(r.at) },
+    {
+      key: 'customer',
+      label: s(t, 'col.customer'),
+      sort: (r) => customerText(t, r.customer, r.walkinPhone),
+      cell: (r) => customerText(t, r.customer, r.walkinPhone),
+    },
+    {
+      key: 'items',
+      label: s(t, 'col.items'),
+      end: true,
+      sort: (r) => r.items,
+      cell: (r) => String(r.items),
+    },
+    {
+      key: 'total',
+      label: s(t, 'col.total'),
+      end: true,
+      sort: (r) => r.total,
+      cell: (r) => moneyText(r.total, m),
+    },
+    {
+      key: 'paidBy',
+      label: s(t, 'col.paidBy'),
+      sort: (r) => r.paidBy.join(', '),
+      cell: (r) => r.paidBy.join(', '),
+    },
+    {
+      key: 'status',
+      label: s(t, 'col.status'),
+      sort: (r) => r.status,
+      cell: (r) =>
+        r.status === 'voided' ? (
+          <StatusChip tone="bad">{s(t, 'voided', { number: r.voidNumber ?? '' })}</StatusChip>
+        ) : (
+          s(t, 'finalized')
+        ),
+    },
+  ]);
   return (
     <ReportPage
       title={t('nav.bills')}
@@ -195,18 +194,14 @@ export function BillsScreen({ api }: { api: Api }) {
           : []
       }
     >
-      {report && m && (
-        <>
-          {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={t('nav.bills')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.id}
-            text={(r) => `${r.number} ${customerText(t, r.customer, r.walkinPhone)}`}
-          />
-        </>
-      )}
+      {report?.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
+      <ListTable
+        label={t('nav.bills')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.id}
+        text={(r) => `${r.number} ${customerText(t, r.customer, r.walkinPhone)}`}
+      />
     </ReportPage>
   );
 }
@@ -226,57 +221,55 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
       : r.refund === 'pending'
         ? s(t, 'notYet')
         : '—';
-  const columns: ListColumn<ReturnListRow>[] = m
-    ? [
-        {
-          key: 'number',
-          label: s(t, 'col.returnNumber'),
-          sort: (r) => r.number,
-          cell: (r) => <BillLink number={r.number} />,
-        },
-        { key: 'at', label: s(t, 'col.at'), sort: (r) => r.at, cell: (r) => when(r.at) },
-        { key: 'type', label: s(t, 'col.type'), sort: (r) => r.kind, cell: (r) => s(t, `kind.${r.kind}`) },
-        {
-          key: 'original',
-          label: s(t, 'col.originalBill'),
-          sort: (r) => r.originalBill ?? '',
-          cell: (r) => (r.originalBill ? <BillLink number={r.originalBill} /> : s(t, 'noReceipt')),
-        },
-        {
-          key: 'customer',
-          label: s(t, 'col.customer'),
-          sort: (r) => customerText(t, r.customer, r.walkinPhone),
-          cell: (r) => customerText(t, r.customer, r.walkinPhone),
-        },
-        {
-          key: 'itemsBack',
-          label: s(t, 'col.itemsBack'),
-          end: true,
-          sort: (r) => r.itemsBack,
-          cell: (r) => qtyText(r.itemsBack),
-        },
-        { key: 'reason', label: s(t, 'col.reason'), sort: reasonText, cell: reasonText },
-        {
-          key: 'refund',
-          label: s(t, 'col.refund'),
-          end: true,
-          sort: (r) => r.total,
-          cell: (r) => moneyText(r.total, m),
-        },
-        { key: 'refundPaid', label: s(t, 'col.refundPaid'), sort: refundText, cell: refundText },
-        {
-          key: 'status',
-          label: s(t, 'col.status'),
-          sort: (r) => r.status,
-          cell: (r) =>
-            r.status === 'voided' ? (
-              <StatusChip tone="bad">{s(t, 'statuses.voided')}</StatusChip>
-            ) : (
-              s(t, 'finalized')
-            ),
-        },
-      ]
-    : [];
+  const columns: ListColumn<ReturnListRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'number',
+      label: s(t, 'col.returnNumber'),
+      sort: (r) => r.number,
+      cell: (r) => <BillLink number={r.number} />,
+    },
+    { key: 'at', label: s(t, 'col.at'), sort: (r) => r.at, cell: (r) => when(r.at) },
+    { key: 'type', label: s(t, 'col.type'), sort: (r) => r.kind, cell: (r) => s(t, `kind.${r.kind}`) },
+    {
+      key: 'original',
+      label: s(t, 'col.originalBill'),
+      sort: (r) => r.originalBill ?? '',
+      cell: (r) => (r.originalBill ? <BillLink number={r.originalBill} /> : s(t, 'noReceipt')),
+    },
+    {
+      key: 'customer',
+      label: s(t, 'col.customer'),
+      sort: (r) => customerText(t, r.customer, r.walkinPhone),
+      cell: (r) => customerText(t, r.customer, r.walkinPhone),
+    },
+    {
+      key: 'itemsBack',
+      label: s(t, 'col.itemsBack'),
+      end: true,
+      sort: (r) => r.itemsBack,
+      cell: (r) => qtyText(r.itemsBack),
+    },
+    { key: 'reason', label: s(t, 'col.reason'), sort: reasonText, cell: reasonText },
+    {
+      key: 'refund',
+      label: s(t, 'col.refund'),
+      end: true,
+      sort: (r) => r.total,
+      cell: (r) => moneyText(r.total, m),
+    },
+    { key: 'refundPaid', label: s(t, 'col.refundPaid'), sort: refundText, cell: refundText },
+    {
+      key: 'status',
+      label: s(t, 'col.status'),
+      sort: (r) => r.status,
+      cell: (r) =>
+        r.status === 'voided' ? (
+          <StatusChip tone="bad">{s(t, 'statuses.voided')}</StatusChip>
+        ) : (
+          s(t, 'finalized')
+        ),
+    },
+  ]);
   return (
     <ReportPage
       title={t('nav.returns')}
@@ -328,18 +321,14 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
           : []
       }
     >
-      {report && m && (
-        <>
-          {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={t('nav.returns')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.id}
-            text={(r) => `${r.number} ${r.originalBill ?? ''} ${customerText(t, r.customer, r.walkinPhone)}`}
-          />
-        </>
-      )}
+      {report?.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
+      <ListTable
+        label={t('nav.returns')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.id}
+        text={(r) => `${r.number} ${r.originalBill ?? ''} ${customerText(t, r.customer, r.walkinPhone)}`}
+      />
     </ReportPage>
   );
 }
