@@ -16,6 +16,10 @@ import {
   FormDialog,
   IconButton,
   ListToolbar,
+  LoadError,
+  LoadingNote,
+  Skeleton,
+  TableSkeleton,
   notify,
   ScreenGuard,
   SearchBox,
@@ -577,5 +581,33 @@ describe('ScreenGuard', () => {
     );
     expect(screen.getByText('The list')).toBeDefined();
     quiet.mockRestore();
+  });
+});
+
+// The loading pieces (W2-44, D-153): grey shapes hidden from screen readers, one polite "Loading…" for them instead, and
+// a failed load as an alert whose Try again asks again.
+describe('loading pieces', () => {
+  it('a grey shape is hidden from screen readers; the note says Loading… to them alone', () => {
+    show(
+      <>
+        <Skeleton className="w-24" />
+        <TableSkeleton />
+        <LoadingNote />
+      </>,
+    );
+    for (const grey of document.querySelectorAll('[data-skeleton]'))
+      expect(grey.closest('[aria-hidden="true"]')).not.toBeNull();
+    const note = screen.getByRole('status');
+    expect(note.textContent).toBe(en.app.loading);
+    expect(note.className).toMatch(/sr-only/);
+  });
+
+  it('a failed load is an alert naming what failed, with Try again', () => {
+    const retry = vi.fn();
+    show(<LoadError what="Bills" onRetry={retry} />);
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'Bills could not be loaded.' })).toBeDefined();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

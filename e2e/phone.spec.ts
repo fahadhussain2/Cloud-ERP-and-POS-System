@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import { href } from '../apps/backoffice/src/router';
+import { settled } from './backoffice';
 import { expect, test } from './counter-test';
 import { BACKOFFICE_PORT, OWNER, OWNER_PASSWORD, SHOP } from './fixtures';
 
@@ -79,7 +80,9 @@ test('every screen fits a phone with no sideways scroll; the side menu stays put
     await page.goto(`${BACKOFFICE}/${screen}`);
     await expect(page.locator('main h1').first()).toBeVisible();
     await page.waitForLoadState('networkidle');
-    // Measured once the screen has its data, and a frame later (a phone widens its page after layout).
+    // Measured once the screen has its data (nothing busy loading, W2-44), and a frame later (a phone widens its
+    // page after layout).
+    await settled(page);
     for (const loading of [bo.app.loading, bo.dashboard.loading])
       await expect(page.locator('main')).not.toContainText(loading);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

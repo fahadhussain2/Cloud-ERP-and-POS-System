@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | platform (the back office's frame and kit), with reports (the report frame, the dashboard, Bill details) and every back-office screen that loads data. **Not** `apps/pos` or `packages/ui` (D-127): each PR shows `git diff --stat` with neither in it |
-| **Status** | Proposed, waiting for the owner. The mockup's four questions: as drawn (owner, 2026-12-11, in chat: "Yes, start the plan") |
+| **Status** | Accepted by the owner (2026-12-11: #318 merged, "Start plan A"). The mockup's four questions: as drawn (owner, 2026-12-11, in chat: "Yes, start the plan") |
 | **Refs** | D-153 (proposed here); D-127 (the back office's own controls); D-116 and D-152 (the report frame and its filter row); W2-06 (the dashboard); W2-40 and W2-41 (the documents, D-150 and D-151); W2-17 (the button's spinner, unchanged); PLT-13 (both themes); CLAUDE.md rule 10 |
 | **Depends on** | nothing: W2-42 and W2-43 are merged, so the frame is in its final form |
 | **Size** | about 3 days, in three PRs: A the kit and the report frame (1); B the lists' real headings, the dashboard and the documents (1); C the other screens (1) |
@@ -168,6 +168,19 @@ On each:
 - **Tests and e2e that read rows straight after a filter change** could read the dimmed old rows. They wait on `aria-busy` (part A changes them all at once).
 - **Pages that work something out from the answer** (Bills keeps the payment methods from its first answer) now see an older answer while loading again. Each such page is checked in part A's review; none changes a figure.
 - **Size**: the 40 report pages and 25 screens. Each part is one PR with its own checks, and the pages keep working between parts (the frame's plain grey table covers them until part B).
+
+## Part A as built
+
+- **The kit:** `ui/load.ts` (`useLoad`, `useShown`) and `ui/Loading.tsx` (`Skeleton`, `TableSkeleton`, `LoadingNote`, `UpdatingNote`, `BusyBar`, `LoadError`). `TilesSkeleton` and `FieldsSkeleton` come with the screens that use them (parts B and C). `BootSkeleton` is in `layout/`, beside the frame it copies.
+- **The report frame:** all 36 `ReportPage` uses pass `load`.
+  - The six pages whose address waits for the shop's business date (Sales register, Overrides, Voids and returns, Exceptions, Ageing, Cash variance) are grey while it does, as they showed "Loading…" before.
+  - *Download CSV* now shows on every report from the start, off until the rows match the filters; before, it appeared only once loaded.
+- **Small departures:**
+  - *Updating…* sits at the end of the filter row, not beside the search, so the filters don't move when it appears.
+  - The body is `aria-busy` from the moment a request is out (screen readers and the e2e flows); the grey still waits 250 ms.
+  - `reports.failed` stays: the dashboard (until part B) and Trace a bill still use it.
+- **E2E:** `settled(page)` in `e2e/backoffice.ts` waits until nothing in `main` is `aria-busy`; the report filter helpers (`chooseValue`, `chooseDates`) and the phone screens call it.
+- **Until part B:** the dashboard keeps its old figures without dimming when the period changes. On Sales and profit and Sales over time, a "group by" change shows the old rows under the new heading for a moment (dimmed, not clickable).
 
 ## Not in this task
 

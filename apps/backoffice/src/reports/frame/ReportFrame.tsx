@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../../api';
 import { addDays, useShopToday } from '../../shopDay';
 import {
+  BusyBar,
   Button,
   buttonClass,
   DateBox,
@@ -42,9 +43,16 @@ import {
   FIELD_LABEL,
   IconButton,
   ListPicker,
+  LoadError,
+  LoadingNote,
   Select,
+  TableSkeleton,
   TextBox,
+  UpdatingNote,
   useDates,
+  useLoad,
+  useShown,
+  type Load,
 } from '../../ui';
 import { current, only, useFilters, type Filters } from './filters';
 
@@ -69,40 +77,21 @@ export const usePrintInfo = () => useContext(PrintContext);
 
 /**
  * Fetches a report whenever its address changes, or `version` does (after a change on the screen: a review, an
- * acknowledgement); null while loading or after a refusal (with the words for it).
+ * acknowledgement). Loading again keeps the last report, so its rows stay, dimmed (W2-44, D-153); null before the first
+ * and after a failure. `load` goes to `ReportPage`, which draws the waiting, the dimming and a failure with Try again;
+ * `error` is the failure in words, for a page drawn without it (the dashboard).
  */
 export function useReport<T>(
   api: Api,
   url: string | null,
   version = 0,
-): { report: T | null; error: string | null } {
+): { report: T | null; error: string | null; load: Load<T> } {
   const { t } = useTranslation();
-  const [state, setState] = useState<{ url: string | null; report: T | null; error: string | null }>({
-    url: null,
-    report: null,
-    error: null,
-  });
-  useEffect(() => {
-    if (url === null) return;
-    let live = true;
-    void api('GET', url).then((r) => {
-      if (!live) return;
-      const error = (r.body as { error?: string } | null)?.error;
-      setState(
-        r.status === 200
-          ? { url, report: r.body as T, error: null }
-          : {
-              url,
-              report: null,
-              error: error === 'range_too_long' ? t('reports.frame.tooLong') : t('reports.failed'),
-            },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, url, version, t]);
-  return state.url === url ? { report: state.report, error: state.error } : { report: null, error: null };
+  const load = useLoad<T>(api, url, version);
+  const f = load.failure;
+  const error =
+    f === null ? null : f.error === 'range_too_long' ? t('reports.frame.tooLong') : t('reports.failed');
+  return { report: load.data, error, load };
 }
 
 // ---- The page ----
@@ -184,8 +173,9 @@ export function ReportPage({
   figuresBar = false,
   search,
   csv,
-  error,
-  loading,
+  error = null,
+  loading = false,
+  load,
   actions,
   children,
 }: {
@@ -203,8 +193,12 @@ export function ReportPage({
   search?: ReportSearch | undefined;
   /** The CSV's address, once the report has loaded. */
   csv: string | null;
-  error: string | null;
-  loading: boolean;
+  /** The report's loading (`useReport`): grey while it first loads, dimmed while it loads again, a failure with Try again (W2-44, D-153). */
+  load?: Load<unknown>;
+  /** Words for a problem besides the report's own loading (an acknowledgement not saved). */
+  error?: string | null;
+  /** Something besides the report still loading (the shop's money format): grey too. */
+  loading?: boolean;
   children: ReactNode;
 }) {
   const dates = useDates();
@@ -258,6 +252,17 @@ export function ReportPage({
   }, [searched]);
 
   const bar = figures.length > 0 && carrier === null;
+
+  // Loading (W2-44, D-153): grey in the data's place while the first answer is out (from 250 ms), the old rows dimmed
+  // while the next one is, and a failure in their place. Paper and CSV only once the rows match the filters.
+  const waiting = useShown(loading);
+  const failure = load?.failure ?? null;
+  const tooLong = failure?.error === 'range_too_long';
+  const updating = load !== undefined && load.shown && load.data !== null;
+  const grey = waiting || (load !== undefined && load.shown && load.data === null);
+  const ready = load
+    ? !load.loading && failure === null && load.data !== null && !loading
+    : !loading && error === null;
   return (
     <FrameContext.Provider value={frame}>
       <div data-slot="print-header" className="hidden print:block">
@@ -279,13 +284,19 @@ export function ReportPage({
           actions={
             <>
               {actions}
-              {csv && (
+              {csv && ready ? (
                 <a href={csv} className={buttonClass('outline')}>
                   <Download aria-hidden="true" className="size-4" />
                   {t('reports.csv')}
                 </a>
+              ) : (
+                load && (
+                  <Button variant="outline" icon={Download} disabled>
+                    {t('reports.csv')}
+                  </Button>
+                )
               )}
-              <Button variant="outline" icon={Printer} onClick={() => window.print()}>
+              <Button variant="outline" icon={Printer} disabled={!ready} onClick={() => window.print()}>
                 {t('reports.frame.print')}
               </Button>
             </>
@@ -320,6 +331,7 @@ export function ReportPage({
               {t('reports.frame.clear')}
             </Button>
           )}
+          {updating && <UpdatingNote className="ms-auto" />}
         </div>
       )}
       {error && (
@@ -327,18 +339,40 @@ export function ReportPage({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {loading && !error && <p className="text-muted-foreground">{t('app.loading')}</p>}
-      {children}
-      {bar && (
-        <section
-          aria-label={t('reports.frame.figures')}
-          className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm font-semibold"
-        >
-          {figures.map((f) => (
-            <FigureView key={f.key} figure={f} />
-          ))}
-        </section>
-      )}
+      {failure &&
+        (tooLong ? (
+          <Alert variant="destructive">
+            <AlertDescription>{t('reports.frame.tooLong')}</AlertDescription>
+          </Alert>
+        ) : (
+          <LoadError what={title} onRetry={load!.retry} />
+        ))}
+      <div
+        data-slot="report-body"
+        // Busy from the first moment a request is out, for screen readers and the e2e flows; the grey waits 250 ms.
+        aria-busy={load?.loading || loading || undefined}
+        data-load={updating ? 'stale' : undefined}
+        className="relative flex min-w-0 flex-col gap-2.5"
+      >
+        {updating && <BusyBar />}
+        {grey && (
+          <>
+            <LoadingNote />
+            <TableSkeleton />
+          </>
+        )}
+        {children}
+        {bar && (
+          <section
+            aria-label={t('reports.frame.figures')}
+            className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm font-semibold"
+          >
+            {figures.map((f) => (
+              <FigureView key={f.key} figure={f} />
+            ))}
+          </section>
+        )}
+      </div>
     </FrameContext.Provider>
   );
 }

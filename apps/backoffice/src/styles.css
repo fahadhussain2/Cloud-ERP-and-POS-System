@@ -36,6 +36,81 @@ body,
   --color-field-line: var(--field-line);
 }
 
+/*
+ * Loading (W2-44, D-153): soft grey shapes where the data will go, gently pulsing; a thin orange bar along the top of
+ * what loads again, whose rows stay dimmed and can't be clicked. Still for people who turn motion off. Logical
+ * properties, so the bar runs from the start of the line in either direction.
+ */
+:root,
+:root[data-theme='dark'] {
+  --skeleton: #e1e6eb;
+  --skeleton-2: #edf0f3;
+}
+@media screen {
+  :root[data-theme='dark'] {
+    --skeleton: #27323d;
+    --skeleton-2: #202a33;
+  }
+}
+.skeleton {
+  background: var(--skeleton);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+.skeleton-soft {
+  background: var(--skeleton-2);
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.busy-bar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: -6px;
+  z-index: 4;
+  block-size: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--accent-soft);
+}
+.busy-bar::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 35%;
+  border-radius: 3px;
+  background: var(--accent);
+  animation: busy-slide 1.1s ease-in-out infinite;
+}
+@keyframes busy-slide {
+  from {
+    inset-inline-start: -35%;
+  }
+  to {
+    inset-inline-start: 100%;
+  }
+}
+[data-load='stale'] {
+  pointer-events: none;
+}
+[data-load='stale'] :where(tbody, tfoot),
+[data-load='stale'] > :not(:has(table), [data-slot='busy-bar']) {
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .busy-bar::before {
+    animation: none;
+  }
+  .busy-bar::before {
+    inset-inline-start: 0;
+    inline-size: 100%;
+    opacity: 0.6;
+  }
+}
+
 /* Tailwind v4 leaves buttons on the default cursor: everything you can press shows the hand (owner, 2026-11-26). */
 button:not(:disabled),
 [role='button']:not([aria-disabled='true']),

@@ -94,7 +94,7 @@ export function BillsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const f = useListFilters('bills', BILLS_QUERY);
   const url = `/api/sales/bills?${apiQuery(f.query)}`;
-  const { report, error } = useReport<BillListView>(api, url);
+  const { report, load } = useReport<BillListView>(api, url);
   // The shop's methods stay in the filter while the list reloads after a change.
   const [methods, setMethods] = useState<BillListView['methods']>([]);
   if (report && report.methods !== methods && report.methods.length > 0 && methods.length === 0)
@@ -180,8 +180,7 @@ export function BillsScreen({ api }: { api: Api }) {
       search={{ label: s(t, 'search'), value: f.filters['q'] ?? '', onChange: (q) => f.set({ q }) }}
       printFilters={[periodWords(report), f.filters['q'] ?? ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -217,7 +216,7 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const f = useListFilters('returns', RETURNS_QUERY);
   const url = `/api/sales/returns?${apiQuery(f.query)}`;
-  const { report, error } = useReport<ReturnListView>(api, url);
+  const { report, load } = useReport<ReturnListView>(api, url);
   const m = report?.money;
   const reasonText = (r: ReturnListRow) =>
     r.reason === 'several' ? s(t, 'several') : t(`billDetails.returnReasons.${r.reason}`);
@@ -314,8 +313,7 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
       search={{ label: s(t, 'search'), value: f.filters['q'] ?? '', onChange: (q) => f.set({ q }) }}
       printFilters={[periodWords(report), f.filters['q'] ?? ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [

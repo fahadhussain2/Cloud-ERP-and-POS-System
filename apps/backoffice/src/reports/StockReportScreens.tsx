@@ -182,7 +182,7 @@ export function StockAtScreen({ api }: { api: Api }) {
   const negative = filters['negative'] === 'only';
   const query = only({ ...filters, group }, ['at', 'group', 'negative', ...AT_KEYS]);
   const url = `/api/reports/stock-at?${apiQuery(query)}`;
-  const { report, error } = useReport<StockAtView>(api, url);
+  const { report, load } = useReport<StockAtView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...current(filters), ...next }, ['at', 'group', 'negative', ...AT_KEYS]));
@@ -223,8 +223,7 @@ export function StockAtScreen({ api }: { api: Api }) {
       }
       printFilters={[report?.at ?? '', ...filterWords(t, choices, filters, AT_KEYS)].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -281,7 +280,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
   const measure = filters['show'] === 'value' ? 'value' : 'qty';
   const keep = ['preset', 'from', 'to', 'group', 'show', ...MOVE_KEYS];
   const url = `/api/reports/stock-movement?${apiQuery(only({ ...filters, ...periodQuery(period), group }, ['preset', 'from', 'to', 'group', ...MOVE_KEYS]))}`;
-  const { report, error } = useReport<StockMovementView>(api, url);
+  const { report, load } = useReport<StockMovementView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keep));
@@ -334,8 +333,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, MOVE_KEYS)].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -386,7 +384,7 @@ export function StockLedgerScreen({ api }: { api: Api }) {
   const url = itemId
     ? `/api/reports/stock-ledger?${apiQuery(only({ ...filters, ...periodQuery(period) }, keep))}`
     : null;
-  const { report, error } = useReport<StockLedgerView>(api, url);
+  const { report, load } = useReport<StockLedgerView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keep));
@@ -466,8 +464,7 @@ export function StockLedgerScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, ['locationId'])].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={itemId !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -520,7 +517,7 @@ export function ReorderScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('reorder');
   const choices = useChoices(api);
   const url = `/api/reports/reorder?${apiQuery(only(filters, REORDER_KEYS))}`;
-  const { report, error } = useReport<ReorderView>(api, url);
+  const { report, load } = useReport<ReorderView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, REORDER_KEYS));
   const values = report?.values === true;
@@ -625,8 +622,7 @@ export function ReorderScreen({ api }: { api: Api }) {
       }
       printFilters={[report?.today ?? '', ...filterWords(t, choices, filters, REORDER_KEYS)].join(' · ')}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -674,7 +670,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
   const days = DEAD_DAYS.find((d) => String(d) === filters['days']) ?? 90;
   const kind = KINDS.find((k) => k === filters['kind']) ?? null;
   const url = `/api/reports/dead-stock?${apiQuery({ ...only(filters, DEAD_KEYS), days: String(days) })}`;
-  const { report, error } = useReport<DeadStockView>(api, url);
+  const { report, load } = useReport<DeadStockView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ days: String(days), ...current(filters), ...next }, ['days', 'kind', ...DEAD_KEYS]));
@@ -782,8 +778,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, DEAD_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? KINDS.map((k) => ({
@@ -824,7 +819,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
   const chosen = filters['preset'] || (filters['from'] && filters['to']);
   const query = only(filters, ['preset', 'from', 'to', ...keys]);
   const url = `/api/reports/inventory-analysis?${apiQuery(query)}`;
-  const { report, error } = useReport<AnalysisView>(api, url);
+  const { report, load } = useReport<AnalysisView>(api, url);
   const m = report?.money;
   const period: PeriodValue = chosen
     ? periodOf(filters, 'thisYear')
@@ -934,8 +929,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, keys)].join(' · ')}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [

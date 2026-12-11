@@ -89,7 +89,7 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
 
   const url =
     branchId !== '' && date !== '' ? `/api/reports/day-reconciliation?${apiQuery({ branchId, date })}` : null;
-  const { report, error } = useReport<DayReconciliationResponse>(api, url, version);
+  const { report, load } = useReport<DayReconciliationResponse>(api, url, version);
 
   const acknowledge = async (s: Session) => {
     const r = await api('POST', `/api/reports/cash-sessions/${encodeURIComponent(s.id)}/acknowledge`);
@@ -236,8 +236,8 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
       }
       printFilters={`${branchName} · ${date}`}
       csv={report && `${url}&format=csv`}
-      error={error ?? ackError}
-      loading={report === null && error === null}
+      load={load}
+      error={ackError}
       figures={
         report
           ? [
@@ -388,7 +388,7 @@ export function CashVarianceScreen({ api }: { api: Api }) {
   // The week up to the shop's business date (D-117), until another period is picked.
   const days = useDays(api, 'cashVariance', [], 'weekToToday');
   const url = days.dates ? `/api/reports/cash-variance?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<CashVarianceResponse>(api, url);
+  const { report, load } = useReport<CashVarianceResponse>(api, url);
   const m = report?.money;
   const money = (v: number | null) => (v === null || !m ? '—' : formatMoney(v, m));
   const columns: ListColumn<VarianceSession>[] = [
@@ -447,8 +447,9 @@ export function CashVarianceScreen({ api }: { api: Api }) {
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
     >
       {report && m && (
         <>

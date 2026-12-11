@@ -136,7 +136,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
   const { t } = useTranslation();
   const days = useDays(api, 'salesRegister', []);
   const url = days.dates ? `/api/reports/sales-register?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<SalesRegisterView>(api, url);
+  const { report, load } = useReport<SalesRegisterView>(api, url);
   const m = report?.money;
   const columns: ListColumn<RegisterRow>[] = m
     ? [
@@ -219,8 +219,9 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report && m
           ? [
@@ -304,7 +305,7 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
   const { t } = useTranslation();
   const days = useDays(api, 'overridesReport', []);
   const url = days.dates ? `/api/reports/overrides?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<OverridesView>(api, url);
+  const { report, load } = useReport<OverridesView>(api, url);
   const m = report?.money;
   const columns: ListColumn<OverrideRow>[] = m
     ? [
@@ -385,8 +386,9 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={report ? [{ key: 'count', label: t('reports.ovr.list'), value: report.overrides.length }] : []}
     >
       {report && m && (
@@ -441,7 +443,7 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
   const { t } = useTranslation();
   const days = useDays(api, 'voidsReturns', []);
   const url = days.dates ? `/api/reports/voids-returns?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<VoidsReturnsView>(api, url);
+  const { report, load } = useReport<VoidsReturnsView>(api, url);
   const m = report?.money;
   const bill = (number: string) => (
     <span className="font-mono">
@@ -566,8 +568,9 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report
           ? [
@@ -654,7 +657,7 @@ export function StockReportScreen({ api }: { api: Api }) {
   const text = filters['q'] ?? '';
   const below = filters['below'] === '1';
   const url = `/api/reports/stock?${apiQuery({ q: text, ...(below ? { below: '1' } : {}) })}`;
-  const { report, error } = useReport<StockView>(api, url);
+  const { report, load } = useReport<StockView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['q', 'below']));
   const values = report?.values === true;
@@ -733,8 +736,7 @@ export function StockReportScreen({ api }: { api: Api }) {
       search={{ label: t('reports.stock.search'), value: text, onChange: (v) => set({ q: v }) }}
       printFilters={[text, below ? t('reports.stock.below') : ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -804,7 +806,7 @@ export function AgeingScreen({ api }: { api: Api }) {
   const side = filters['side'] === 'suppliers' ? 'suppliers' : 'customers';
   const asOf = filters['asOf'] || today || '';
   const url = asOf ? `/api/reports/ageing?${apiQuery({ side, asOf })}` : null;
-  const { report, error } = useReport<AgeingView>(api, url);
+  const { report, load } = useReport<AgeingView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['side', 'asOf']));
   const matches = report !== null && report.controlBalance === report.totals.balance;
@@ -865,8 +867,9 @@ export function AgeingScreen({ api }: { api: Api }) {
       }
       printFilters={`${t(`reports.ageing.${side}`)} · ${asOf}`}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report && m
           ? [
@@ -935,7 +938,7 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
   const url = days.dates
     ? `/api/reports/exceptions?${apiQuery({ ...days.dates, ...(all ? {} : { status: 'open' }) })}`
     : null;
-  const { report, error } = useReport<ExceptionsView>(api, url, version);
+  const { report, load } = useReport<ExceptionsView>(api, url, version);
   const canReview = permissions.includes('exceptions.review');
   const kindOf = (e: ExceptionRow) => t(`reports.exc.kinds.${e.kind}`, { defaultValue: e.kind });
   const columns: ListColumn<ExceptionRow>[] = [
@@ -1014,8 +1017,9 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
         .filter(Boolean)
         .join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report ? [{ key: 'count', label: t('reports.exc.list'), value: report.exceptions.length }] : []
       }

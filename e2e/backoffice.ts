@@ -53,6 +53,14 @@ export async function choose(scope: Page | Locator, label: string, option: strin
 }
 
 /**
+ * Waits until the screen has its data (W2-44, D-153): nothing in it is busy loading. A report keeps its old rows,
+ * dimmed, while it loads again, so a flow that changes a filter waits for this before it reads the rows.
+ */
+export async function settled(page: Page): Promise<void> {
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+}
+
+/**
  * Picks the option whose value is `value` in one of the back office's own dropdowns (W2-15): a report's filter set
  * by value. An empty value is a filter's "all" (`__all`).
  */
@@ -63,6 +71,7 @@ export async function chooseValue(scope: Page | Locator, label: string, value: s
     .locator(`[role="listbox"] [role="option"][data-value="${value === '' ? '__all' : value}"]`)
     .click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
+  await settled(page);
 }
 
 /**
@@ -77,6 +86,7 @@ export async function chooseDates(page: Page, from: string, to: string): Promise
   await panel.getByLabel(frame.to, { exact: true }).fill(to);
   await panel.getByRole('button', { name: frame.showDates }).click();
   await expect(panel).toHaveCount(0);
+  await settled(page);
 }
 
 /**

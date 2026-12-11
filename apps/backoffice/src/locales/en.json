@@ -2,6 +2,10 @@
   "app": {
     "title": "Back office",
     "loading": "Loading…",
+    "updating": "Updating…",
+    "loadFailed": "{{what}} could not be loaded.",
+    "loadFailedHelp": "Check the connection and try again. If it keeps happening, tell the support team.",
+    "tryAgain": "Try again",
     "error": "Something went wrong. Reload the page; if it stays, tell the support team.",
     "failed": {
       "title": "Something went wrong on this page",
