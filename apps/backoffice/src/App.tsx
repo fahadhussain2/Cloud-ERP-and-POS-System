@@ -1,5 +1,5 @@
 import { PageHeader } from '@erp/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from './api';
@@ -112,15 +112,31 @@ function screenFor(route: Route, permissions: readonly string[]): Route | null {
   return first ? ({ screen: first.screens[0]! } as Route) : null;
 }
 
-export function App({ api }: { api: Api }) {
+export function App({ api: rawApi }: { api: Api }) {
   const { t } = useTranslation();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const route = useRoute();
 
+  // Signed in, a call refused as `unauthenticated` means the session ended (48 h unused, 7 days, or revoked; D-155):
+  // back to sign-in, keeping the address. Keyed on the error, not the status: a wrong current password is a 401 too.
+  const api = useMemo<Api>(
+    () => async (method, path, body) => {
+      const r = await rawApi(method, path, body);
+      if (r.status === 401 && (r.body as { error?: unknown } | null)?.error === 'unauthenticated') {
+        notify.clear();
+        setSessionEnded(true);
+        setMe(null);
+      }
+      return r;
+    },
+    [rawApi],
+  );
+
   const fetchMe = useCallback(async () => {
-    const r = await api('GET', '/api/auth/me');
+    const r = await rawApi('GET', '/api/auth/me');
     return r.status === 200 ? (r.body as Me) : null;
-  }, [api]);
+  }, [rawApi]);
   const loadMe = async () => setMe(await fetchMe());
 
   useEffect(() => {
@@ -137,13 +153,14 @@ export function App({ api }: { api: Api }) {
   useEffect(() => {
     if (!seesReports) return;
     let live = true;
-    void api('GET', '/api/reports/exceptions/open-count').then((r) => {
+    // The raw API: the screen's own calls notice an ended session (D-155).
+    void rawApi('GET', '/api/reports/exceptions/open-count').then((r) => {
       if (live && r.status === 200) setOpenHigh((r.body as { high: number }).high);
     });
     return () => {
       live = false;
     };
-  }, [api, seesReports, route]);
+  }, [rawApi, seesReports, route]);
 
   // The person's theme wins over this browser's copy once they are known (W2-07); signed out, the copy stays.
   const theme = me?.theme;
@@ -155,20 +172,29 @@ export function App({ api }: { api: Api }) {
   const booting = useHeld(me === undefined);
 
   // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
-  if (route.screen === 'connect') return <ConnectScreen api={api} params={queryOf(window.location.hash)} />;
+  if (route.screen === 'connect')
+    return <ConnectScreen api={rawApi} params={queryOf(window.location.hash)} />;
   if (booting) return <BootSkeleton />;
   if (me === undefined) return null;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
-  // from before signing out; a reload while signed in keeps its place.
+  // from before signing out; a reload while signed in keeps its place, and so does signing in after a session ended.
   const signedIn = (m: Me) => {
-    navigate('');
+    if (!sessionEnded) navigate('');
+    setSessionEnded(false);
     setMe(m);
   };
-  if (me === null) return <LoginScreen api={api} onSignedIn={signedIn} />;
+  if (me === null)
+    return (
+      <LoginScreen
+        api={rawApi}
+        onSignedIn={signedIn}
+        notice={sessionEnded ? t('login.sessionEnded') : undefined}
+      />
+    );
   if (me.mustChangePassword) return <PasswordScreen api={api} onChanged={() => void loadMe()} />;
 
   const signOut = async () => {
-    await api('POST', '/api/auth/logout');
+    await rawApi('POST', '/api/auth/logout');
     notify.clear();
     setMe(null);
   };

@@ -1,3 +1,5 @@
+import pg from 'pg';
+
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import { account, signOut } from './backoffice';
 import { expect, test } from './counter-test';
@@ -61,5 +63,50 @@ test('the owner folds the menu into a rail, opens a screen from it, and finds an
   await expect(nav.getByRole('link', { name: bo.nav.dashboard })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: bo.dashboard.title, level: 1 })).toBeVisible();
   await signOut(page);
+  await office.close();
+});
+
+// D-155: a session that ends while a screen is open (here revoked in the database, as a password change elsewhere would)
+// takes the next request to the sign-in screen with a message; signing in again returns to the same screen.
+test('an ended session goes back to sign-in, then to the same screen', async ({ browser }) => {
+  const office = await browser.newContext();
+  const page = await office.newPage();
+  const signIn = async () => {
+    await page.getByLabel(bo.login.shopCode).fill(SHOP);
+    await page.getByLabel(bo.login.username).fill(OWNER.username);
+    await page.getByLabel(bo.login.password).fill(OWNER_PASSWORD);
+    await page.getByRole('button', { name: bo.login.submit }).click();
+  };
+  await page.goto(BACKOFFICE);
+  await signIn();
+  const nav = page.getByRole('navigation', { name: bo.nav.menu });
+  await expect(nav.getByRole('link', { name: bo.nav.dashboard })).toHaveAttribute('aria-current', 'page');
+  await page.goto(`${BACKOFFICE}/#/stock/transfers`);
+  await expect(page.getByRole('heading', { name: bo.inventory.transfers.title })).toBeVisible();
+
+  const url = new URL(process.env['DATABASE_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54329/postgres');
+  url.pathname = '/erp_e2e';
+  const c = new pg.Client({ connectionString: url.toString() });
+  await c.connect();
+  try {
+    // One worker (playwright.config.ts): this context's sign-in is the owner's newest open session.
+    await c.query(
+      `UPDATE erp.sessions SET revoked_at = now() WHERE id = (
+         SELECT s.id FROM erp.sessions s JOIN erp.users u ON u.id = s.user_id
+         WHERE u.username = $1 AND s.revoked_at IS NULL ORDER BY s.created_at DESC LIMIT 1)`,
+      [OWNER.username],
+    );
+  } finally {
+    await c.end();
+  }
+
+  // Transfers opened the Stock group already.
+  await nav.getByRole('link', { name: bo.nav.adjustments }).click();
+  await expect(page.getByRole('heading', { name: bo.login.title })).toBeVisible();
+  await expect(page.getByText(bo.login.sessionEnded)).toBeVisible();
+  await expect(page).toHaveURL(/#\/stock\/adjustments$/);
+  await signIn();
+  await expect(page.getByRole('heading', { name: bo.inventory.adjustments.title })).toBeVisible();
+  await expect(page).toHaveURL(/#\/stock\/adjustments$/);
   await office.close();
 });
