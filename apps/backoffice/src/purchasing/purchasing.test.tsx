@@ -1794,9 +1794,10 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
 // Loading (W2-44 part B, D-153): a goods receipt's or a purchase return's labels at once, its values grey; a server
 // error is a failure with Try again, and only an unknown one says "No such …".
 describe('a purchase document while it loads', () => {
-  const lookupsOnly = (rest: () => Promise<{ status: number; body: unknown }>): Api =>
-    ((_method: string, path: string) =>
-      path === '/api/purchasing/lookups' ? Promise.resolve({ status: 200, body: lookups() }) : rest()) as Api;
+  const lookupsOnly =
+    (rest: () => Promise<{ status: number; body: unknown }>): Api =>
+    (_method: string, path: string) =>
+      path === '/api/purchasing/lookups' ? Promise.resolve({ status: 200, body: lookups() }) : rest();
 
   it('a goods receipt: its labels before the answer, the values grey', async () => {
     vi.useFakeTimers();

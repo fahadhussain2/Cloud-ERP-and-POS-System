@@ -539,7 +539,7 @@ describe('Bill details while it loads', () => {
   it('shows the labels and the line headings before the answer, with Print off', async () => {
     vi.useFakeTimers();
     try {
-      show(<BillScreen api={(() => new Promise(() => undefined)) as Api} number="C01-S000007" />);
+      show(<BillScreen api={() => new Promise(() => undefined)} number="C01-S000007" />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(250);
       });
