@@ -13,7 +13,6 @@ import {
 } from '@erp/ui';
 import { Lock, Plus, Save, Trash2, X } from 'lucide-react';
 import {
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -33,13 +32,18 @@ import {
   ConfirmDialog,
   FIELD_LABEL,
   FieldNote,
+  FormWait,
   IconButton,
+  isMissing,
   ListPicker,
+  loadState,
   notify,
+  RecordWait,
   REQUIRED,
   Select,
   TextBox,
   TextInput,
+  useLoad,
   type ListPickerAdd,
 } from '../ui';
 import { catalogRefusal, moneyText, moneyValue, NONE, qtyText, qtyValue, useLookups } from './data';
@@ -146,34 +150,50 @@ const text = (s: string) => (s.trim() === '' ? null : s.trim());
 const yearOf = (s: string) =>
   s.trim() === '' ? null : /^\d{1,4}$/.test(s.trim()) ? Number(s.trim()) : undefined;
 
+/** The labels the form's first section opens with, shown while it waits. */
+const FORM_LABELS = ['code', 'name', 'category', 'brand', 'unit', 'origin'];
+
 /** The item's edit page (`#/catalog/items/<id>/edit`). */
 export function ItemEditScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
-  const [detail, setDetail] = useState<ItemDetail | null | undefined>(undefined);
-  const fetchDetail = useCallback(async () => {
-    const r = await api('GET', `/api/catalog/items/${encodeURIComponent(id)}`);
-    return r.status === 200 ? (r.body as ItemDetail) : null;
-  }, [api, id]);
-  useEffect(() => {
-    let live = true;
-    void fetchDetail().then((d) => live && setDetail(d));
-    return () => {
-      live = false;
-    };
-  }, [fetchDetail]);
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null)
+  const { lookups, load: lookupsLoad } = useLookups(api);
+  const load = useLoad<ItemDetail>(api, `/api/catalog/items/${encodeURIComponent(id)}`);
+  const detail = load.data;
+  // Loading (W2-44 part C, D-153): only an unknown item is "not found"; meanwhile the form's first labels show with
+  // grey values (Save comes with the form), and any other failure says so with Try again.
+  if (isMissing(load.failure))
     return <PageHeader eyebrow={<Back to={href.items} />} title={t('catalog.item.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={<Back to={href.items} />}
+        kind={t('catalog.item.one')}
+        what={t('catalog.item.what')}
+        labels={FORM_LABELS.map((f) => t(`catalog.fields.${f}`))}
+      />
+    );
   return <ItemForm api={api} lookups={lookups} detail={detail} />;
 }
 
 /** New item (`#/catalog/new`): the same form, every field. */
 export function NewItemScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  const { lookups, load } = useLookups(api);
+  // Loading (W2-44 part C, D-153): the title at once, the form's first labels with grey values until its choices are
+  // in, or a failure with Try again.
+  if (lookups === null)
+    return (
+      <>
+        <PageHeader eyebrow={<Back to={href.items} />} title={t('catalog.newItem.title')} />
+        <FormWait
+          state={loadState(load)}
+          what={t('catalog.form.what')}
+          labels={FORM_LABELS.map((f) => t(`catalog.fields.${f}`))}
+        />
+      </>
+    );
   return <ItemForm api={api} lookups={lookups} detail={null} />;
 }
 

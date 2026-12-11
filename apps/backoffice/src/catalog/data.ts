@@ -2,29 +2,28 @@ import type { CatalogLookups } from '@erp/contracts';
 import { parseMoney, parseQty } from '@erp/domain';
 import { plainAmount } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { Api } from '../api';
+import { useLoad, type Load } from '../ui/load';
 
 // What the catalog screens share (W1-15): the lookups (categories, units, brands, tiers, the shop's money format, what
 // this person may do), the text of a refusal, and money and quantities to and from the fields (CLAUDE.md rule 1:
 // integers only; rule 10: the shop's money format).
 
-export function useLookups(api: Api): { lookups: CatalogLookups | null; reload: () => Promise<void> } {
-  const [lookups, setLookups] = useState<CatalogLookups | null>(null);
-  const fetchIt = useCallback(async () => {
-    const r = await api('GET', '/api/catalog/lookups');
-    return r.status === 200 ? (r.body as CatalogLookups) : null;
-  }, [api]);
-  useEffect(() => {
-    let live = true;
-    void fetchIt().then((l) => live && setLookups(l));
-    return () => {
-      live = false;
-    };
-  }, [fetchIt]);
-  const reload = useCallback(async () => setLookups(await fetchIt()), [fetchIt]);
-  return { lookups, reload };
+/**
+ * The lookups, as a load (W2-44 part C): a failure says so, never endless loading. `reload` reads them again (a new
+ * category); the last ones stay meanwhile.
+ */
+export function useLookups(api: Api): {
+  lookups: CatalogLookups | null;
+  load: Load<CatalogLookups>;
+  reload: () => void;
+} {
+  const [version, setVersion] = useState(0);
+  const load = useLoad<CatalogLookups>(api, '/api/catalog/lookups', version);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { lookups: load.data, load, reload };
 }
 
 /** A problem's row from its place on the form (W2-24): `identifiers.2` or `vehicles.0.yearTo` → 2, 0. */

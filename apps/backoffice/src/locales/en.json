@@ -268,7 +268,9 @@
       "salesman": "Sells at the counter, with discounts down to the floor price.",
       "purchaser": "Suppliers, goods receipts and purchase returns.",
       "accountant": "The books, payments and reports."
-    }
+    },
+    "one": "Person",
+    "what": "This person"
   },
   "counters": {
     "title": "Counters",
@@ -1471,7 +1473,9 @@
       "note": "Note",
       "history": "Price history",
       "noHistory": "No price changes yet.",
-      "stockCard": "Stock card"
+      "stockCard": "Stock card",
+      "one": "Item",
+      "what": "This item"
     },
     "cost": {
       "average": "Average cost",
@@ -1627,7 +1631,8 @@
         "origins": "Add origin \"{{name}}\"",
         "makes": "Add make \"{{name}}\"",
         "sizes": "Add size \"{{name}}\""
-      }
+      },
+      "what": "The item form"
     },
     "deactivate": {
       "title": "Deactivate {{code}}?",

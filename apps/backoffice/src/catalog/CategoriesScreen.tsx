@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, notify, TextBox } from '../ui';
+import { Button, ListLoad, loadState, notify, TextBox } from '../ui';
 import { catalogRefusal, useLookups } from './data';
 
 // Categories (W1-15, CAT-05): each category's floor margin, the "+ 5 %" of floor = cost + margin (PRD Q2). Changing it
@@ -26,40 +26,45 @@ export function percentValue(text: string): number | null | undefined {
 
 export function CategoriesScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const { lookups, reload } = useLookups(api);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  const { lookups, load, reload } = useLookups(api);
+  // Loading (W2-44 part C, D-153): grey rows until the categories are in, dimmed while they load again after a save,
+  // and a failure with Try again.
   return (
     <>
       <PageHeader title={t('catalog.categories.title')} help={t('catalog.categories.help')} />
       <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <Table aria-label={t('catalog.categories.title')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('catalog.fields.code')}</TableHead>
-              <TableHead>{t('catalog.fields.name')}</TableHead>
-              <TableHead>{t('catalog.categories.margin')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {lookups.categories.map((c) => (
-              <CategoryRow
-                key={`${c.id}:${c.rowVersion}`}
-                category={c}
-                can={lookups.can.editPrices}
-                onSave={async (bp) => {
-                  const r = await api('PATCH', `/api/catalog/categories/${encodeURIComponent(c.id)}`, {
-                    rowVersion: c.rowVersion,
-                    floorMarginBp: bp,
-                  });
-                  if (r.status === 200) {
-                    notify.done(t('catalog.categories.saved', { code: c.code }));
-                    await reload();
-                  } else notify.problem(catalogRefusal(t, (k) => t(k) !== k, r.body));
-                }}
-              />
-            ))}
-          </TableBody>
-        </Table>
+        <ListLoad state={loadState(load)} what={t('catalog.categories.title')} columns={3}>
+          {lookups && (
+            <Table aria-label={t('catalog.categories.title')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('catalog.fields.code')}</TableHead>
+                  <TableHead>{t('catalog.fields.name')}</TableHead>
+                  <TableHead>{t('catalog.categories.margin')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lookups.categories.map((c) => (
+                  <CategoryRow
+                    key={`${c.id}:${c.rowVersion}`}
+                    category={c}
+                    can={lookups.can.editPrices}
+                    onSave={async (bp) => {
+                      const r = await api('PATCH', `/api/catalog/categories/${encodeURIComponent(c.id)}`, {
+                        rowVersion: c.rowVersion,
+                        floorMarginBp: bp,
+                      });
+                      if (r.status === 200) {
+                        notify.done(t('catalog.categories.saved', { code: c.code }));
+                        reload();
+                      } else notify.problem(catalogRefusal(t, (k) => t(k) !== k, r.body));
+                    }}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListLoad>
       </Panel>
     </>
   );
