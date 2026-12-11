@@ -17,7 +17,7 @@ import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, parseHash, queryOf } from '../router';
 import { notify, Toaster } from '../ui';
-import { chooseValue } from '../ui/testing/choose';
+import { chooseDates, chooseValue } from '../ui/testing/choose';
 import {
   AgeingScreen,
   ExceptionsScreen,
@@ -87,6 +87,7 @@ describe('the sales register', () => {
           salespersonName: 'Sara',
           customerName: null,
           total: 240000,
+          labour: 0,
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 240000 }],
           voidNumber: null,
           voidReason: null,
@@ -102,6 +103,7 @@ describe('the sales register', () => {
           salespersonName: 'Sara',
           customerName: null,
           total: 360000,
+          labour: 0,
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 360000 }],
           voidNumber: 'V-C1-000001',
           voidReason: 'wrong_price',
@@ -111,6 +113,7 @@ describe('the sales register', () => {
         bills: 1,
         voided: 1,
         total: 240000,
+        labour: 0,
         bySalesperson: [{ id: 'u1', name: 'Sara', bills: 1, total: 240000 }],
         byCounter: [{ code: 'C1', bills: 1, total: 240000 }],
         byTender: [{ code: 'cash', name: 'Cash', amount: 240000 }],
@@ -123,8 +126,9 @@ describe('the sales register', () => {
     expect(within(list).getByText('Voided V-C1-000001')).toBeTruthy();
     expect(screen.getByRole('link', { name: r.csv }).getAttribute('href')).toContain('format=csv');
     // The key figures are the server's, the voided bill left out (W2-04 answer 8: no figure moves).
-    const figures = screen.getByRole('region', { name: r.frame.figures });
-    expect(plain(figures.textContent ?? '')).toMatch(/Bills1Net salesRs 2,400Voided1/);
+    // In the list's totals row (W2-42): the counts first, the net sales under the Total column.
+    const figures = within(list).getByLabelText(r.frame.figures);
+    expect(plain(figures.textContent ?? '')).toMatch(/Bills1Voided1Net salesRs 2,400/);
     // Every report reader opens a bill's details from its number (D-125), Trace or not.
     expect(within(list).getByRole('link', { name: 'S-C1-000001' }).getAttribute('href')).toBe(
       href.bill('S-C1-000001'),
@@ -147,11 +151,12 @@ describe('the sales register', () => {
         salespersonName: i === 0 ? 'Sara' : 'Bilal',
         customerName: null,
         total: 1000,
+        labour: 0,
         payments: [],
         voidNumber: null,
         voidReason: null,
       })),
-      totals: { bills: 2, voided: 0, total: 2000, bySalesperson: [], byCounter: [], byTender: [] },
+      totals: { bills: 2, voided: 0, total: 2000, labour: 0, bySalesperson: [], byCounter: [], byTender: [] },
     };
     show(
       <SalesRegisterScreen
@@ -288,8 +293,11 @@ describe('ageing', () => {
     for (const b of Object.values(r.ageing.buckets)) expect(within(table).getByText(b)).toBeTruthy();
     expect(plain(screen.getByText(/^Equals Accounts receivable/).textContent ?? '')).toMatch(/Rs 1,500/);
     // The totals under the list, as the server counted them.
+    // The control account's figure fills the one empty cell (W2-42).
     const foot = within(table).getAllByRole('row').at(-1)!;
-    expect(plain(foot.textContent ?? '')).toBe(`${r.ageing.total}Rs 500Rs 0Rs 0Rs 0Rs 1,000Rs 1,500`);
+    expect(plain(foot.textContent ?? '')).toBe(
+      `${r.ageing.total}${r.ageing.control.customers}Rs 1,500Rs 500Rs 0Rs 0Rs 0Rs 1,000Rs 1,500`,
+    );
   });
 
   it('remembers the side but not the date, which starts on the business date again (D-117)', async () => {
@@ -350,7 +358,7 @@ describe('stock', () => {
     show(<StockReportScreen api={fakeApi({ 'GET /api/reports/stock': view }).api} />);
     const list = await screen.findByRole('table', { name: r.stock.list });
     expect(within(list).queryByText(r.stock.value)).toBeNull();
-    expect(within(list).getByText('8')).toBeTruthy();
+    expect(within(list).getAllByText('8').length).toBeGreaterThan(0);
   });
 
   it('searches the server once typing stops and keeps the search and "below zero" in the address', async () => {
@@ -529,7 +537,7 @@ describe('the dates of a W1 report on the frame', () => {
         '/api/reports/sales-register?from=2026-11-12&to=2026-11-19',
       ]),
     );
-    fireEvent.change(screen.getByLabelText(r.frame.from), { target: { value: '01/11/2026' } });
+    await chooseDates({ from: '01/11/2026' });
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       from: '2026-11-01',
       to: '2026-11-19',

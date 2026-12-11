@@ -82,6 +82,8 @@ A short line at the foot: a finalized bill is never changed; corrections are a v
 
 ## Results
 
+**Since W2-40 (D-150):** the page shows the bill as the counter printed it, its facts beside it ([plan](W2-40-bill-sheet.md)). The card layout below, the approval chips under the lines and each line's location are gone.
+
 **Since W2-11 (D-126):** the *Bill details* menu entry and its lookup box are gone. Sales lists **Bills** and **Returns** ([plan](W2-11-bills-returns-lists.md)); each row opens this page, whose back link goes to the list by the document's kind.
 
 Built as planned, with these details settled while building:

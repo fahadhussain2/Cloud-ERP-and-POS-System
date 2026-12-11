@@ -222,7 +222,7 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
   const [filters, setFilters] = useFilters('ledger');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/accounting/accounts/${encodeURIComponent(id)}/ledger?${apiQuery(periodQuery(period))}`;
-  const { report: ledger, error } = useReport<LedgerView>(api, url);
+  const { report: ledger, load } = useReport<LedgerView>(api, url);
   const lookups = useAccountingLookups(api);
   const m = lookups?.money ?? null;
   const title = ledger ? `${ledger.account.code} ${ledger.account.name}` : t('nav.accountLedger');
@@ -238,15 +238,21 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
       title={title}
       help={t('accounting.ledger.help')}
       filters={<PeriodFilter value={period} shown={ledger} onChange={(p) => setFilters(periodQuery(p))} />}
+      search="rows"
       printFilters={periodWords(ledger)}
       csv={ledger && `${url}&format=csv`}
-      error={error}
-      loading={ledger === null || m === null}
+      load={load}
+      loading={m === null}
       figures={
         ledger && m
           ? [
               { key: 'opening', label: t('accounting.ledger.opening'), value: moneyText(ledger.opening, m) },
-              { key: 'closing', label: t('accounting.ledger.closing'), value: moneyText(ledger.closing, m) },
+              {
+                key: 'closing',
+                label: t('accounting.ledger.closing'),
+                value: moneyText(ledger.closing, m),
+                column: 'balance',
+              },
             ]
           : []
       }

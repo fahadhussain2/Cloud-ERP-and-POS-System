@@ -142,3 +142,5 @@ Every change is in the audit log through the W0-09 triggers (before/after, secre
 2. **One *Staff* screen** replaces *Staff PINs*; the actions shown follow the permissions.
 3. **A new temporary PIN from the back office clears that person's lock** on every counter at its next pull.
 4. **The menu shows only screens that exist**; each later task adds its entry when its screen is built (no greyed-out future modules).
+
+**Since W2-41 (D-151):** a person's details and roles are one form with one Save, all or nothing (`PATCH /api/users/:id` takes `roles`); password and PIN still act at once ([plan](../../purchasing/plans/W2-41-documents-and-staff-save.md)).

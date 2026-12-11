@@ -36,6 +36,12 @@ export const creditApprovers =
   (_, grants) =>
     can(grants, 'pos.credit.over_limit', branchId);
 
+/** Labour Charges above the shop's limit (W2-39, answer 5): `pos.labour.over_limit`; the seller too, when they may. */
+export const labourApprovers =
+  (branchId: string | null): ApproverRule =>
+  (_, grants) =>
+    can(grants, 'pos.labour.over_limit', branchId);
+
 /** A void: `pos.void` with a window other than `none` (`canVoid`). */
 export const voidApprovers =
   (branchId: string): ApproverRule =>
@@ -108,6 +114,18 @@ export function checkCreditApprover(opts: {
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
   return checkStaffPin({ ...opts, rule: creditApprovers(opts.branchId) });
+}
+
+/** Labour Charges above the shop's limit (W2-39): `pos.labour.over_limit` here. */
+export function checkLabourApprover(opts: {
+  approver: StaffUser;
+  approverState: PinState;
+  approverGrants: readonly RoleGrant[];
+  branchId: string | null;
+  pin: string;
+  verify: (verifier: string, pin: string) => Promise<boolean>;
+}): Promise<{ result: ApproverResult; approverState: PinState }> {
+  return checkStaffPin({ ...opts, rule: labourApprovers(opts.branchId) });
 }
 
 /** A void (POS spec §18, W1-12): `pos.void` here with a window other than `none` (`canVoid`). */

@@ -22,7 +22,6 @@ import {
   type ListColumn,
   type PeriodValue,
 } from '../reports/frame/ReportFrame';
-import { SearchFilter } from '../reports/ReportViews';
 import { href, navigate } from '../router';
 import { Button, notify } from '../ui';
 import { useAccountingLookups } from './data';
@@ -202,7 +201,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
   const setPeriod = (p: PeriodValue) =>
     setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(p) }, QUERY));
   const url = `/api/accounting/documents?type=${list}&${apiQuery(query)}`;
-  const { report, error } = useReport<MoneyListView>(api, url, version);
+  const { report, load } = useReport<MoneyListView>(api, url, version);
   const page = LIST_PAGE[list];
   const title = t(page.nav);
   const m = report?.money;
@@ -274,7 +273,6 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <SearchFilter label={s(t, 'search')} value={filters['q'] ?? ''} onChange={(q) => set({ q })} />
           {desk && (
             <ChoiceFilter
               label={s(t, 'source.label')}
@@ -300,17 +298,22 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
           )}
         </>
       }
+      search={{ label: s(t, 'search'), value: filters['q'] ?? '', onChange: (q) => set({ q }) }}
       printFilters={[periodWords(report), filters['q'] ?? '', sourceLabel(filters['source'] ?? '')]
         .filter(Boolean)
         .join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: s(t, 'figures.count'), value: String(report.total.count) },
-              { key: 'total', label: s(t, 'figures.total'), value: moneyText(report.total.amount, m) },
+              {
+                key: 'total',
+                label: s(t, 'figures.total'),
+                value: moneyText(report.total.amount, m),
+                column: 'amount',
+              },
             ]
           : []
       }

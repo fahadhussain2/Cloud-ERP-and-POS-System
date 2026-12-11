@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DeviceRefusedError } from '../device/session';
 import { OfflineError, type Api } from '../net/api';
-import { pullAll, type PullDeps } from './pull';
+import { datasetsFor, pullAll, type PullDeps } from './pull';
 
 // The counter's pull loop (sync spec §2, §4): page by page from the stored cursor, each page applied with its cursor;
 // the last page of a complete pull says so (the first catalog load, W1-03).
@@ -48,6 +48,14 @@ const setup = (replies: (() => Promise<{ status: number; body: unknown }>)[]) =>
   return { deps, applied, paths, tokensUsed, invalidated: () => invalidated };
 };
 const ok = (body: unknown) => () => Promise.resolve({ status: 200, body });
+
+describe('what a device pulls', () => {
+  it("a desk pulls everything, and the fitters' balances (W2-39 part C); a counter never asks for them", () => {
+    expect(datasetsFor('cash_desk')).toEqual([...PULL_DATASETS, 'fitter_balances']);
+    expect(datasetsFor('counter')).not.toContain('fitter_balances');
+    expect(datasetsFor('counter')).toContain('bill_labour');
+  });
+});
 
 describe('pull', () => {
   it("pulls every counter's dataset, a full page at a time, from the stored cursor and applies each page with its cursor", async () => {

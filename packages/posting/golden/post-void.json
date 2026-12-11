@@ -18,10 +18,30 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 432000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 432000 },
-              { "accountId": "5100", "partyId": null, "debit": 290000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 290000 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 432000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 432000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 290000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 290000
+              }
             ]
           },
           "movements": [
@@ -48,8 +68,14 @@
           "exceptions": [],
           "state": {
             "costs": {
-              "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 100000, "onHand": 1000 },
-              "019a0000-0000-7000-8000-0000000000c2": { "avgCost": 90000, "onHand": 0 }
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 100000,
+                "onHand": 1000
+              },
+              "019a0000-0000-7000-8000-0000000000c2": {
+                "avgCost": 90000,
+                "onHand": 0
+              }
             },
             "balances": {
               "019a0000-0000-7000-8000-0000000000f1": {
@@ -61,8 +87,14 @@
         },
         "state": {
           "costs": {
-            "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 110000, "onHand": 3000 },
-            "019a0000-0000-7000-8000-0000000000c2": { "avgCost": 90000, "onHand": 0 }
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 110000,
+              "onHand": 3000
+            },
+            "019a0000-0000-7000-8000-0000000000c2": {
+              "avgCost": 90000,
+              "onHand": 0
+            }
           },
           "balances": {
             "019a0000-0000-7000-8000-0000000000f1": {
@@ -80,10 +112,30 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-V000001 C03-S000412",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 0, "credit": 432000 },
-              { "accountId": "4100", "partyId": null, "debit": 432000, "credit": 0 },
-              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 290000 },
-              { "accountId": "1300", "partyId": null, "debit": 290000, "credit": 0 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 432000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 432000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 290000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 290000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -110,8 +162,14 @@
           "exceptions": [],
           "state": {
             "costs": {
-              "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 106000, "onHand": 5000 },
-              "019a0000-0000-7000-8000-0000000000c2": { "avgCost": 90000, "onHand": 1000 }
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 106000,
+                "onHand": 5000
+              },
+              "019a0000-0000-7000-8000-0000000000c2": {
+                "avgCost": 90000,
+                "onHand": 1000
+              }
             },
             "balances": {
               "019a0000-0000-7000-8000-0000000000f1": {
@@ -145,7 +203,12 @@
                 "debit": 150000,
                 "credit": 0
               },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 150000 }
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 150000
+              }
             ]
           },
           "movements": [
@@ -168,7 +231,12 @@
             }
           ],
           "exceptions": [
-            { "kind": "no_cost", "details": { "itemId": "019a0000-0000-7000-8000-0000000000c3" } },
+            {
+              "kind": "no_cost",
+              "details": {
+                "itemId": "019a0000-0000-7000-8000-0000000000c3"
+              }
+            },
             {
               "kind": "negative_stock",
               "details": {
@@ -179,16 +247,30 @@
             }
           ],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": -1000 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c3": {
+                "avgCost": null,
+                "onHand": -1000
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": -1000 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c3": -1000
+              }
             }
           }
         },
         "state": {
-          "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": -1000 } },
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c3": {
+              "avgCost": null,
+              "onHand": -1000
+            }
+          },
           "balances": {
-            "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": -1000 }
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c3": -1000
+            }
           }
         }
       },
@@ -206,7 +288,12 @@
                 "debit": 0,
                 "credit": 150000
               },
-              { "accountId": "4100", "partyId": null, "debit": 150000, "credit": 0 }
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 150000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -230,9 +317,16 @@
           ],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": 0 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c3": {
+                "avgCost": null,
+                "onHand": 0
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": 0 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c3": 0
+              }
             }
           }
         }
@@ -254,12 +348,42 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-S000413",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 135000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 145050 },
-              { "accountId": "4120", "partyId": null, "debit": 10000, "credit": 0 },
-              { "accountId": "4210", "partyId": null, "debit": 50, "credit": 0 },
-              { "accountId": "5100", "partyId": null, "debit": 120000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 120000 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 135000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 145050
+              },
+              {
+                "accountId": "4120",
+                "partyId": null,
+                "debit": 10000,
+                "credit": 0
+              },
+              {
+                "accountId": "4210",
+                "partyId": null,
+                "debit": 50,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              }
             ]
           },
           "movements": [
@@ -276,16 +400,30 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 120000, "onHand": 0 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 120000,
+                "onHand": 0
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": 0 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 0
+              }
             }
           }
         },
         "state": {
-          "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 120000, "onHand": -2000 } },
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 120000,
+              "onHand": -2000
+            }
+          },
           "balances": {
-            "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": -2000 }
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c1": -2000
+            }
           }
         }
       },
@@ -297,12 +435,42 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-V000003 C03-S000413",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 0, "credit": 135000 },
-              { "accountId": "4100", "partyId": null, "debit": 145050, "credit": 0 },
-              { "accountId": "4120", "partyId": null, "debit": 0, "credit": 10000 },
-              { "accountId": "4210", "partyId": null, "debit": 0, "credit": 50 },
-              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 120000 },
-              { "accountId": "1300", "partyId": null, "debit": 120000, "credit": 0 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 0,
+                "credit": 135000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 145050,
+                "credit": 0
+              },
+              {
+                "accountId": "4120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 10000
+              },
+              {
+                "accountId": "4210",
+                "partyId": null,
+                "debit": 0,
+                "credit": 50
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -319,9 +487,16 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 120000, "onHand": -1000 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 120000,
+                "onHand": -1000
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": -1000 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": -1000
+              }
             }
           }
         }
@@ -343,8 +518,18 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-S000430",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 80000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 80000 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              }
             ]
           },
           "movements": [
@@ -361,19 +546,35 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": 4000 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c3": {
+                "avgCost": null,
+                "onHand": 4000
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": 4000 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c3": 4000
+              }
             }
           }
         },
         "state": {
-          "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": 4000 } },
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c3": {
+              "avgCost": null,
+              "onHand": 4000
+            }
+          },
           "balances": {
-            "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": 4000 }
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c3": 4000
+            }
           }
         },
-        "context": { "lockDate": "2026-11-03" }
+        "context": {
+          "lockDate": "2026-11-03"
+        }
       },
       "expected": {
         "ok": true,
@@ -383,8 +584,18 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-V000004 C03-S000430",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 0, "credit": 80000 },
-              { "accountId": "4100", "partyId": null, "debit": 80000, "credit": 0 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -402,13 +613,23 @@
           "exceptions": [
             {
               "kind": "posted_after_lock",
-              "details": { "businessDate": "2026-11-03", "lockDate": "2026-11-03" }
+              "details": {
+                "businessDate": "2026-11-03",
+                "lockDate": "2026-11-03"
+              }
             }
           ],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c3": { "avgCost": null, "onHand": 5000 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c3": {
+                "avgCost": null,
+                "onHand": 5000
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c3": 5000 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c3": 5000
+              }
             }
           }
         }
@@ -430,10 +651,30 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-S000440",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 200000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 200000 },
-              { "accountId": "5100", "partyId": null, "debit": 150000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 150000 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 200000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 200000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 150000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 150000
+              }
             ]
           },
           "movements": [
@@ -459,16 +700,30 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 75000, "onHand": 0 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 75000,
+                "onHand": 0
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": 0 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 0
+              }
             }
           }
         },
         "state": {
-          "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 80000, "onHand": 1000 } },
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 80000,
+              "onHand": 1000
+            }
+          },
           "balances": {
-            "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": 1000 }
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c1": 1000
+            }
           }
         }
       },
@@ -480,10 +735,30 @@
             "branchId": "019a0000-0000-7000-8000-0000000000e1",
             "memo": "C03-V000005 C03-S000440",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 0, "credit": 200000 },
-              { "accountId": "4100", "partyId": null, "debit": 200000, "credit": 0 },
-              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 150000 },
-              { "accountId": "1300", "partyId": null, "debit": 150000, "credit": 0 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 200000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 200000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 150000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 150000,
+                "credit": 0
+              }
             ]
           },
           "movements": [
@@ -509,10 +784,118 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "019a0000-0000-7000-8000-0000000000c1": { "avgCost": 76667, "onHand": 3000 } },
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 76667,
+                "onHand": 3000
+              }
+            },
             "balances": {
-              "019a0000-0000-7000-8000-0000000000f1": { "019a0000-0000-7000-8000-0000000000c1": 3000 }
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 3000
+              }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: a void of Labour Charges on account: the customer and the fitter entries reversed on their own due dates",
+      "input": {
+        "void": {
+          "id": "void-9",
+          "number": "C03-V000009",
+          "saleNumber": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02"
+        },
+        "original": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1200",
+                "partyId": "cust-1",
+                "debit": 300000,
+                "credit": 0
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 0,
+                "credit": 300000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "cust-1",
+              "role": "customer",
+              "amount": 300000,
+              "dueDate": "2026-12-02"
+            },
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": 300000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-V000009 C03-S000412",
+            "lines": [
+              {
+                "accountId": "1200",
+                "partyId": "cust-1",
+                "debit": 0,
+                "credit": 300000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 300000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "cust-1",
+              "role": "customer",
+              "amount": -300000,
+              "dueDate": "2026-12-02"
+            },
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": -300000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
           }
         }
       }

@@ -39,6 +39,7 @@ export type {
   JournalLine,
   LedgerState,
   PartyEntry,
+  PartyRole,
   Posting,
   PostingCashMovement,
   PostingCollection,

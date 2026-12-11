@@ -28,6 +28,8 @@ describe('system roles', () => {
         'COGS',
         'SALES',
         'ROUNDING',
+        // 2150 Labour payable (fitters): the fitter's money on a bill (W2-39, D-149).
+        'LABOUR_PAYABLE',
       ]),
     );
   });

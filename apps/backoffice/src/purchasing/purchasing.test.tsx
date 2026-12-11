@@ -84,6 +84,7 @@ const DRAFT: ReceiptView = {
       lastCost: 100000,
       retail: 160000,
       returnable: null,
+      unit: 'PCS',
     },
     {
       id: 'l2',
@@ -100,10 +101,20 @@ const DRAFT: ReceiptView = {
       lastCost: null,
       retail: null,
       returnable: null,
+      unit: 'PCS',
     },
   ],
   changes: null,
   check: { problems: [], warnings: [], total: null, difference: null },
+  document: {
+    supplierCode: '0210',
+    sheet: { shopName: 'Delux Autos', headerLines: [] },
+    createdAt: '2026-11-06T09:00:00Z',
+    postedBy: null,
+    journal: null,
+    account: null,
+    returns: [],
+  },
 };
 const LEDGER: SupplierDetail = {
   supplier: {
@@ -511,11 +522,21 @@ const RETURN_DRAFT: ReturnView = {
       unitCost: 125000,
       allowsFraction: false,
       returnable: null,
+      unit: 'PCS',
     },
   ],
   check: { problems: [], total: 125000 },
   onHand: null,
   changes: null,
+  document: {
+    supplierCode: '0210',
+    sheet: { shopName: 'Delux Autos', headerLines: [] },
+    createdAt: '2026-11-07T09:00:00Z',
+    postedBy: null,
+    journal: null,
+    account: null,
+    supplierBillNo: null,
+  },
 };
 
 describe('deleting a draft, and the labels of a receipt (W2-16)', () => {
@@ -1400,7 +1421,10 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
     expect(screen.getByText(en.purchasing.amend.cancellation)).toBeDefined();
     const at = formatDateTime('2026-11-07T09:35:00Z', { locale: 'en-PK', timeZone: 'Asia/Karachi' });
     expect(screen.getByText(`by Maria, ${at}`)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
     expect(screen.getByRole('note').textContent).toContain('Cancels GR000001');
 
     const out = screen.getByRole('region', { name: en.purchasing.amend.takenOut });
@@ -1437,12 +1461,18 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
     let f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: by(true) } });
     show(<ReceiptScreen api={f.api} id="r1" />);
     expect(await screen.findByText(en.purchasing.amend.cancelled)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
     cleanup();
     f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r1': { status: 200, body: by(false) } });
     show(<ReceiptScreen api={f.api} id="r1" />);
     expect(await screen.findByText(en.purchasing.amend.replaced)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
   });
 });
 
@@ -1589,7 +1619,10 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     expect(link.getAttribute('href')).toBe(href.purchaseReturn('p2'));
     expect(link.closest('p')!.textContent).toBe('Replaced by PR000001-1. Reason: Only 1 went back');
     expect(screen.getByText(en.purchasing.amend.replaced)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: en.purchasing.amend.amend })).toBeNull();
     expect(screen.queryByRole('button', { name: en.purchasing.returnAmend.cancel })).toBeNull();
   });
@@ -1600,7 +1633,10 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     });
     show(<ReturnScreen api={f.api} id="p1" />);
     expect(await screen.findByText(en.purchasing.amend.cancelled)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'PR000001-1' }).closest('p')!.textContent).toBe(
       'Cancelled by PR000001-1. Reason: Only 1 went back',
     );
@@ -1708,7 +1744,10 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     expect(screen.getByText(en.purchasing.amend.cancellation)).toBeDefined();
     const at = formatDateTime('2026-11-08T09:35:00Z', { locale: 'en-PK', timeZone: 'Asia/Karachi' });
     expect(screen.getByText(`by Maria, ${at}`)).toBeDefined();
-    expect(screen.queryByText(en.purchasing.posted)).toBeNull();
+    // Not in the page's head (History still tells when it was posted, W2-43).
+    expect(
+      within(screen.getByRole('heading', { level: 1 }).closest('header')!).queryByText(en.purchasing.posted),
+    ).toBeNull();
     expect(screen.getByRole('note').textContent).toContain('Cancels PR000001');
 
     const back = screen.getByRole('region', { name: en.purchasing.returnAmend.broughtBack });

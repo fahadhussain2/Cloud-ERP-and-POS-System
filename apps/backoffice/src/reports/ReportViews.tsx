@@ -29,14 +29,14 @@ import {
   TableRow,
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href, navigate } from '../router';
 import { useShopToday } from '../shopDay';
-import { Button, Checkbox, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
+import { Button, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
 import {
   ChoiceFilter,
@@ -45,6 +45,7 @@ import {
   ListTable,
   periodWords,
   ReportPage,
+  ToggleFilter,
   useDays,
   useReport,
   type ListColumn,
@@ -135,7 +136,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
   const { t } = useTranslation();
   const days = useDays(api, 'salesRegister', []);
   const url = days.dates ? `/api/reports/sales-register?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<SalesRegisterView>(api, url);
+  const { report, load } = useReport<SalesRegisterView>(api, url);
   const m = report?.money;
   const columns: ListColumn<RegisterRow>[] = m
     ? [
@@ -212,13 +213,15 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.register.title')}
       help={t('reports.register.help')}
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report && m
           ? [
@@ -231,6 +234,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
                 key: 'total',
                 label: t('reports.register.total'),
                 value: formatMoney(report.totals.total, m),
+                column: 'total',
               },
               {
                 key: 'voided',
@@ -301,7 +305,7 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
   const { t } = useTranslation();
   const days = useDays(api, 'overridesReport', []);
   const url = days.dates ? `/api/reports/overrides?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<OverridesView>(api, url);
+  const { report, load } = useReport<OverridesView>(api, url);
   const m = report?.money;
   const columns: ListColumn<OverrideRow>[] = m
     ? [
@@ -376,13 +380,15 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.ovr.title')}
       help={t('reports.ovr.help')}
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={report ? [{ key: 'count', label: t('reports.ovr.list'), value: report.overrides.length }] : []}
     >
       {report && m && (
@@ -437,7 +443,7 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
   const { t } = useTranslation();
   const days = useDays(api, 'voidsReturns', []);
   const url = days.dates ? `/api/reports/voids-returns?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<VoidsReturnsView>(api, url);
+  const { report, load } = useReport<VoidsReturnsView>(api, url);
   const m = report?.money;
   const bill = (number: string) => (
     <span className="font-mono">
@@ -554,13 +560,17 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
     : [];
   return (
     <ReportPage
+      search="rows"
+      // Voids and returns are two lists: their counts are not one list's.
+      figuresBar
       title={t('reports.vr.title')}
       help={t('reports.vr.help')}
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report
           ? [
@@ -641,53 +651,13 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
 
 // ---- Stock and valuation (RPT-05, owner answer 7) ----
 
-/**
- * A text the server searches (beyond the lines a list can hold): typed here, put in the address once typing stops,
- * and back to the address's on Back.
- */
-export function SearchFilter({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    setText(value);
-  }
-  const latest = useRef(onChange);
-  useEffect(() => {
-    latest.current = onChange;
-  });
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const id = setTimeout(() => latest.current(text.trim()), 300);
-    return () => clearTimeout(id);
-  }, [text, value]);
-  return (
-    <TextInput
-      type="search"
-      label={label}
-      value={text}
-      wrapperClassName="gap-1"
-      className="h-9 w-64"
-      onChange={(e) => setText(e.target.value)}
-    />
-  );
-}
-
 export function StockReportScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [filters, setFilters] = useFilters('stockReport');
   const text = filters['q'] ?? '';
   const below = filters['below'] === '1';
   const url = `/api/reports/stock?${apiQuery({ q: text, ...(below ? { below: '1' } : {}) })}`;
-  const { report, error } = useReport<StockView>(api, url);
+  const { report, load } = useReport<StockView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['q', 'below']));
   const values = report?.values === true;
@@ -756,26 +726,35 @@ export function StockReportScreen({ api }: { api: Api }) {
       help={t('reports.stock.help')}
       filters={
         <>
-          <SearchFilter label={t('reports.stock.search')} value={text} onChange={(v) => set({ q: v })} />
-          <Checkbox
-            className="h-9 items-center"
-            id="stock-below"
+          <ToggleFilter
             label={t('reports.stock.below')}
             checked={below}
-            onCheckedChange={(c) => set({ below: c ? '1' : '' })}
+            onChange={(c) => set({ below: c ? '1' : '' })}
           />
         </>
       }
+      search={{ label: t('reports.stock.search'), value: text, onChange: (v) => set({ q: v }) }}
       printFilters={[text, below ? t('reports.stock.below') : ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
-              { key: 'qty', label: t('reports.stock.onHand'), value: qtyText(report.total.qty) },
+              {
+                key: 'qty',
+                label: t('reports.stock.onHand'),
+                value: qtyText(report.total.qty),
+                column: 'qty',
+              },
               ...(values
-                ? [{ key: 'value', label: t('reports.stock.value'), value: money(report.total.value, m) }]
+                ? [
+                    {
+                      key: 'value',
+                      label: t('reports.stock.value'),
+                      value: money(report.total.value, m),
+                      column: 'value',
+                    },
+                  ]
                 : []),
             ]
           : []
@@ -827,7 +806,7 @@ export function AgeingScreen({ api }: { api: Api }) {
   const side = filters['side'] === 'suppliers' ? 'suppliers' : 'customers';
   const asOf = filters['asOf'] || today || '';
   const url = asOf ? `/api/reports/ageing?${apiQuery({ side, asOf })}` : null;
-  const { report, error } = useReport<AgeingView>(api, url);
+  const { report, load } = useReport<AgeingView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['side', 'asOf']));
   const matches = report !== null && report.controlBalance === report.totals.balance;
@@ -872,6 +851,7 @@ export function AgeingScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.ageing.title')}
       help={t('reports.ageing.help')}
       filters={
@@ -887,8 +867,9 @@ export function AgeingScreen({ api }: { api: Api }) {
       }
       printFilters={`${t(`reports.ageing.${side}`)} · ${asOf}`}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report && m
           ? [
@@ -896,11 +877,13 @@ export function AgeingScreen({ api }: { api: Api }) {
                 key: 'balance',
                 label: t('reports.ageing.balance'),
                 value: formatMoney(report.totals.balance, m),
+                column: 'balance',
               },
               {
                 key: 'over90',
                 label: t('reports.ageing.buckets.over90'),
                 value: formatMoney(report.totals.over90, m),
+                column: 'over90',
                 ...(report.totals.over90 > 0 ? { tone: 'bad' as const } : {}),
               },
               {
@@ -955,7 +938,7 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
   const url = days.dates
     ? `/api/reports/exceptions?${apiQuery({ ...days.dates, ...(all ? {} : { status: 'open' }) })}`
     : null;
-  const { report, error } = useReport<ExceptionsView>(api, url, version);
+  const { report, load } = useReport<ExceptionsView>(api, url, version);
   const canReview = permissions.includes('exceptions.review');
   const kindOf = (e: ExceptionRow) => t(`reports.exc.kinds.${e.kind}`, { defaultValue: e.kind });
   const columns: ListColumn<ExceptionRow>[] = [
@@ -1017,17 +1000,16 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('reports.exc.title')}
       help={t('reports.exc.help')}
       filters={
         <>
           <DaysFilter days={days} />
-          <Checkbox
-            className="h-9 items-center"
-            id="exceptions-all"
+          <ToggleFilter
             label={t('reports.exc.showReviewed')}
             checked={all}
-            onCheckedChange={(c) => days.set({ status: c ? 'all' : '' })}
+            onChange={(c) => days.set({ status: c ? 'all' : '' })}
           />
         </>
       }
@@ -1035,8 +1017,9 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
         .filter(Boolean)
         .join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
       figures={
         report ? [{ key: 'count', label: t('reports.exc.list'), value: report.exceptions.length }] : []
       }

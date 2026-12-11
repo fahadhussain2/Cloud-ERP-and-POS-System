@@ -1,4 +1,4 @@
-import { businessDate, checkHold, DomainError, heldExpired } from '@erp/domain';
+import { billLineCount, businessDate, checkHold, DomainError, heldExpired } from '@erp/domain';
 
 import { parseOpenBill, type OpenBill } from '../bill/open-bill';
 import { checkoutSettings } from './checkout';
@@ -63,7 +63,8 @@ function holdOpen(db: SqlDb, req: HoldRequest): HeldBill {
   const check = checkHold({
     grants: grantsFor(db, req.userId),
     branchId,
-    lineCount: open?.bill.lines.length ?? 0,
+    // Items and Labour Charges (W2-39): a bill of Labour Charges only can be held.
+    lineCount: open === null ? 0 : billLineCount(open.bill),
     heldCount: heldCount(db),
     label: req.label,
   });

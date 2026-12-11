@@ -329,6 +329,35 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 16,
     statements: ['ALTER TABLE held_bills ADD COLUMN pick_list_printed_at TEXT'],
   },
+  {
+    // Labour Charges (W2-39 part B, D-149): the shop's fitters for the `Alt+B` dropdown and the labour lines of the
+    // branch's 90-day bills for a return's refund, exactly the pulled columns. New tables only (rule 9); the datasets
+    // start from the beginning on the next pull.
+    version: 17,
+    statements: [
+      `CREATE TABLE fitters (
+        id TEXT PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, row_version TEXT NOT NULL,
+        deleted_at TEXT
+      )`,
+      `CREATE TABLE bill_labour (
+        id TEXT PRIMARY KEY, document_id TEXT NOT NULL, line_no INTEGER NOT NULL, fitter_party_id TEXT NOT NULL,
+        amount INTEGER NOT NULL, original_labour_line_id TEXT, row_version TEXT NOT NULL, deleted_at TEXT
+      )`,
+      'CREATE INDEX bill_labour_document ON bill_labour (document_id, line_no)',
+      'CREATE INDEX bill_labour_original ON bill_labour (original_labour_line_id) WHERE original_labour_line_id IS NOT NULL',
+    ],
+  },
+  {
+    // W2-39 part C (D-149): what the shop owes each fitter, for the desk's Fitters to pay and the fitter payment's
+    // check; one row per fitter, like supplier_balances. A new table only (rule 9); a desk pulls it from the beginning.
+    version: 18,
+    statements: [
+      `CREATE TABLE fitter_balances (
+        party_id TEXT PRIMARY KEY, balance INTEGER NOT NULL, updated_at TEXT NOT NULL, row_version TEXT NOT NULL,
+        deleted_at TEXT
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

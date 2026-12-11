@@ -458,6 +458,8 @@ describe('the sales register (RPT-01)', () => {
       bills: 3,
       voided: 1,
       total: 240000 + 120000 - 120000,
+      // No Labour Charges on these bills (W2-39).
+      labour: 0,
       bySalesperson: [{ id: seller, name: 'sara', bills: 3, total: 240000 }],
       byCounter: [{ code: counter.code, bills: 3, total: 240000 }],
       byTender: [

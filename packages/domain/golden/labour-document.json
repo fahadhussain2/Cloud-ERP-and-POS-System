@@ -1,0 +1,227 @@
+{
+  "description": "Labour Charges on the finalized sale and on its reissue (W2-39, D-149, sync spec §6.1). A sale case builds the bill of seller …a1 in tier …b1 from `items` lines of one Rs 4,500 part at list and the given `labour`, paid in cash in full, on counter C03 (device …d1, branch …e1, Asia/Karachi, 04:00 cutoff, Rs 1 rounding) at 2026-12-11 10:00 Karachi with the shop's limit `limit`, and reports the document's line count, its labour, amounts, cash due and overrides. The labour lines are numbered after the items; the subtotal is the items' only; the total is everything. A reissue case gives the voided sale and the new ids, and reports the open bill's labour and how many item lines it has. Fitters …f01 and …f02; manager …a2.",
+  "cases": [
+    {
+      "name": "items and two charges: numbered after the items, in the total, the one above the limit with its approval",
+      "input": {
+        "sale": {
+          "items": 1,
+          "limit": 1000000,
+          "labour": [
+            {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 200000,
+              "approval": null
+            },
+            {
+              "id": "k2",
+              "fitterId": "019a0000-0000-7000-8000-000000000f02",
+              "amount": 1500000,
+              "approval": {
+                "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+                "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+                "reason": "big_job",
+                "note": null,
+                "at": "2026-12-11T05:00:00.000Z",
+                "values": { "limit": 1000000, "amount": 1500000 }
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": 1,
+        "labour": [
+          { "lineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 },
+          { "lineNo": 3, "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 1500000 }
+        ],
+        "amounts": {
+          "subtotal": 450000,
+          "lineDiscountTotal": 0,
+          "billDiscount": 0,
+          "rounding": 0,
+          "taxTotal": 0,
+          "labourTotal": 1700000,
+          "total": 2150000
+        },
+        "cashDue": 2150000,
+        "overrides": [
+          {
+            "kind": "labour_over_limit",
+            "lineNo": 3,
+            "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+            "reason": "big_job",
+            "note": null,
+            "at": "2026-12-11T05:00:00.000Z",
+            "values": { "limit": 1000000, "amount": 1500000 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a bill of Labour Charges only",
+      "input": {
+        "sale": {
+          "items": 0,
+          "limit": 1000000,
+          "labour": [
+            {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 300000,
+              "approval": null
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": 0,
+        "labour": [{ "lineNo": 1, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 300000 }],
+        "amounts": {
+          "subtotal": 0,
+          "lineDiscountTotal": 0,
+          "billDiscount": 0,
+          "rounding": 0,
+          "taxTotal": 0,
+          "labourTotal": 300000,
+          "total": 300000
+        },
+        "cashDue": 300000,
+        "overrides": []
+      }
+    },
+    {
+      "name": "no Labour Charges: neither labour nor labourTotal on the document",
+      "input": { "sale": { "items": 1, "limit": 1000000, "labour": [] } },
+      "expected": {
+        "lines": 1,
+        "amounts": {
+          "subtotal": 450000,
+          "lineDiscountTotal": 0,
+          "billDiscount": 0,
+          "rounding": 0,
+          "taxTotal": 0,
+          "total": 450000
+        },
+        "cashDue": 450000,
+        "overrides": []
+      }
+    },
+    {
+      "name": "a charge above today's limit without its approval is refused at payment",
+      "input": {
+        "sale": {
+          "items": 1,
+          "limit": 1000000,
+          "labour": [
+            {
+              "id": "k1",
+              "fitterId": "019a0000-0000-7000-8000-000000000f01",
+              "amount": 1500000,
+              "approval": null
+            }
+          ]
+        }
+      },
+      "error": "labour_approval_pending"
+    },
+    {
+      "name": "a bill with nothing on it is still refused",
+      "input": { "sale": { "items": 0, "limit": 1000000, "labour": [] } },
+      "error": "empty_bill"
+    },
+    {
+      "name": "a reissue keeps the Labour Charges and their approval",
+      "input": {
+        "reissue": {
+          "labourIds": ["n2", "n3"],
+          "document": {
+            "lines": 1,
+            "labour": [
+              { "lineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 },
+              { "lineNo": 3, "fitterId": "019a0000-0000-7000-8000-000000000f02", "amount": 1500000 }
+            ],
+            "overrides": [
+              {
+                "kind": "labour_over_limit",
+                "lineNo": 3,
+                "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+                "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+                "reason": "big_job",
+                "note": null,
+                "at": "2026-12-11T05:00:00.000Z",
+                "values": { "limit": 1000000, "amount": 1500000 }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "lines": 1,
+        "labour": [
+          {
+            "id": "n2",
+            "fitterId": "019a0000-0000-7000-8000-000000000f01",
+            "amount": 200000,
+            "approval": null
+          },
+          {
+            "id": "n3",
+            "fitterId": "019a0000-0000-7000-8000-000000000f02",
+            "amount": 1500000,
+            "approval": {
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+              "reason": "big_job",
+              "note": null,
+              "at": "2026-12-11T05:00:00.000Z",
+              "values": { "limit": 1000000, "amount": 1500000 }
+            }
+          }
+        ],
+        "pending": []
+      }
+    },
+    {
+      "name": "a reissue of Labour Charges only",
+      "input": {
+        "reissue": {
+          "labourIds": ["n1"],
+          "document": {
+            "lines": 0,
+            "labour": [{ "lineNo": 1, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 300000 }],
+            "overrides": []
+          }
+        }
+      },
+      "expected": {
+        "lines": 0,
+        "labour": [
+          {
+            "id": "n1",
+            "fitterId": "019a0000-0000-7000-8000-000000000f01",
+            "amount": 300000,
+            "approval": null
+          }
+        ],
+        "pending": []
+      }
+    },
+    {
+      "name": "a reissue needs one new id for every charge",
+      "input": {
+        "reissue": {
+          "labourIds": [],
+          "document": {
+            "lines": 1,
+            "labour": [{ "lineNo": 2, "fitterId": "019a0000-0000-7000-8000-000000000f01", "amount": 200000 }],
+            "overrides": []
+          }
+        }
+      },
+      "error": "unknown_line"
+    }
+  ]
+}

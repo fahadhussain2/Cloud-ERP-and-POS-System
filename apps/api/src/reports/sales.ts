@@ -109,7 +109,9 @@ const MAKES = `mk AS (
  * counts for (owner answer 2, @erp/domain's creditedTo: a returned line counts for the bill it returns, when known);
  * quantity, what was paid, its cost (Σ −value of its stock movements that move stock; a cost correction is on a line of
  * its own, correctionsOf) and the same at list price (listAmount: a line
- * with no list price at what was paid). $1 and $2 are the period.
+ * with no list price at what was paid). $1 and $2 are the period. "Moves stock" is a FILTER on the sum, not a
+ * condition of the scan: under row security the planner may judge `qty_delta <> 0` to match no movement and join every
+ * movement to every bill (W2-43).
  */
 const LINES = `
   docs AS (
@@ -118,8 +120,9 @@ const LINES = `
     WHERE d.status = 'finalized' AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
   ),
   costs AS (
-    SELECT m.source_line_id AS line_id, -sum(m.value_delta) AS cost FROM erp.stock_movements m
-    WHERE m.source_type = 'sale' AND m.qty_delta <> 0 AND m.source_id IN (SELECT id FROM docs) GROUP BY 1
+    SELECT m.source_line_id AS line_id, -sum(m.value_delta) FILTER (WHERE m.qty_delta <> 0) AS cost
+    FROM erp.stock_movements m
+    WHERE m.source_type = 'sale' AND m.source_id IN (SELECT id FROM docs) GROUP BY 1
   ),
   ${MAKES},
   ln AS (

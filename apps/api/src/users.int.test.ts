@@ -647,3 +647,86 @@ describe('who may change people', () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+describe('details and roles with one Save (W2-41, D-151)', () => {
+  const rolesOf = async (cookie: string, id: string) =>
+    (await listUsers(cookie))
+      .find((x) => x.id === id)!
+      .roles.map((r) => r.roleId)
+      .sort();
+
+  it('PATCH with roles saves both, in one request', async () => {
+    const cookie = await login('owner');
+    const id = await addUser('onesave', [roles['salesman']!]);
+    const res = await send('PATCH', `/api/users/${id}`, cookie, {
+      fullName: 'One Save',
+      shortCode: 'OS',
+      roles: [
+        { roleId: roles['salesman'], branchId: null },
+        { roleId: roles['cashier'], branchId: branch },
+      ],
+    });
+    expect(res.statusCode).toBe(204);
+    const u = (await listUsers(cookie)).find((x) => x.id === id)!;
+    expect(u).toMatchObject({ fullName: 'One Save', shortCode: 'OS' });
+    expect(u.roles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ roleId: roles['salesman'], branchId: null }),
+        expect.objectContaining({ roleId: roles['cashier'], branchId: branch }),
+      ]),
+    );
+    expect(u.roles).toHaveLength(2);
+  });
+
+  it('a refused role saves nothing: not the details either', async () => {
+    const cookie = await login('staffadmin');
+    const id = await addUser('halfsave', []);
+    const res = await send('PATCH', `/api/users/${id}`, cookie, {
+      fullName: 'Half Saved',
+      roles: [{ roleId: roles['owner'], branchId: null }],
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'cannot_grant' });
+    const u = (await listUsers(await login('owner'))).find((x) => x.id === id)!;
+    expect(u.fullName).not.toBe('Half Saved');
+    expect(u.roles).toEqual([]);
+  });
+
+  it('taking your own user admin away saves nothing', async () => {
+    const cookie = await login('staffadmin');
+    const before = (await listUsers(cookie)).find((x) => x.id === ids['staffAdmin'])!;
+    const res = await send('PATCH', `/api/users/${ids['staffAdmin']}`, cookie, {
+      email: 'self@example.test',
+      roles: [{ roleId: roles['devicesOnly'], branchId: null }],
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'self' });
+    const after = (await listUsers(cookie)).find((x) => x.id === ids['staffAdmin'])!;
+    expect(after.email).toBe(before.email);
+    expect(await rolesOf(cookie, ids['staffAdmin']!)).toEqual(before.roles.map((r) => r.roleId).sort());
+  });
+
+  it('a duplicate short code saves nothing: not the roles either', async () => {
+    const cookie = await login('owner');
+    await addUser('codeholder', []);
+    const holder = (await listUsers(cookie)).find((x) => x.username === 'codeholder')!;
+    await send('PATCH', `/api/users/${holder.id}`, cookie, { shortCode: 'CH1' });
+    const id = await addUser('codetaker', [roles['salesman']!]);
+    const res = await send('PATCH', `/api/users/${id}`, cookie, {
+      shortCode: 'CH1',
+      roles: [{ roleId: roles['cashier'], branchId: null }],
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'duplicate', field: 'shortCode' });
+    expect(await rolesOf(cookie, id)).toEqual([roles['salesman']]);
+  });
+
+  it('without roles, the roles stay as they are', async () => {
+    const cookie = await login('owner');
+    const id = await addUser('keeproles', [roles['salesman']!]);
+    expect((await send('PATCH', `/api/users/${id}`, cookie, { fullName: 'Keeps Roles' })).statusCode).toBe(
+      204,
+    );
+    expect(await rolesOf(cookie, id)).toEqual([roles['salesman']]);
+  });
+});

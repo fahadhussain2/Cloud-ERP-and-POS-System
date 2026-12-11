@@ -9,6 +9,7 @@ import * as checkout from './checkout';
 import * as customers from './customers';
 import * as desk from './desk';
 import * as held from './held';
+import * as labour from './labour';
 import * as returns from './returns';
 import { stockFor } from './stock';
 import * as voids from './void';
@@ -146,6 +147,8 @@ const ops = {
     return returns.findBills(open(), query, money(10 ** (t?.minorUnits ?? 2)));
   },
   returnableBill: (id: string) => returns.returnableBill(open(), id),
+  /** Labour Charges (W2-39 part B): the shop's fitters as pulled. */
+  fitters: () => labour.listFitters(open()),
   noReceiptPrice: (itemId: string) => {
     const s = checkout.checkoutSettings(open());
     if (s === null) throw new Error('this counter is not set up yet');

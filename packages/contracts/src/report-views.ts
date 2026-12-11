@@ -26,6 +26,8 @@ export interface RegisterRow {
   salespersonName: string;
   customerName: string | null;
   total: number;
+  /** The bill's Labour Charges, in its total: the fitters' money, not the shop's sales (W2-39, D-149). */
+  labour: number;
   payments: { methodCode: string; methodName: string; amount: number }[];
   /** For a voided bill: its void's number and reason (owner answer 3). */
   voidNumber: string | null;
@@ -39,6 +41,8 @@ export interface SalesRegisterView extends ReportRange {
     bills: number;
     voided: number;
     total: number;
+    /** The finalized bills' Labour Charges, in `total` (W2-39). */
+    labour: number;
     bySalesperson: { id: string; name: string; bills: number; total: number }[];
     byCounter: { code: string; bills: number; total: number }[];
     byTender: { code: string; name: string; amount: number }[];
@@ -245,6 +249,8 @@ export interface BillLineView {
   name: string;
   /** The location's code, e.g. SHOP. */
   location: string | null;
+  /** The item's unit's code, e.g. PCS, METER: printed after Qty (W2-40, D-150). */
+  unit: string;
   /** Thousandths: below 0 for a returned line. */
   qty: number;
   allowsFraction: boolean;
@@ -275,6 +281,8 @@ export interface BillPaymentView {
   cashReceived: number | null;
   change: number | null;
   reference: string | null;
+  /** The bank it went into, named only when its method takes money into more than one (W2-23), as the bill prints. */
+  bank: string | null;
 }
 
 export interface BillView {
@@ -296,7 +304,19 @@ export interface BillView {
     salesman: string;
     customer: { id: string; code: string; name: string } | null;
     walkinPhone: string | null;
+    /** The bill code's text (D-146): the number and the cash due in whole rupees; null when the cash due has paisa. */
+    code: string | null;
+    /** A return's original bill's business date, as the bill prints it beside the number. */
+    returnOfDate: string | null;
+    /** A return without a receipt: the old bill's number typed at the counter, if any. */
+    noReceiptRef: string | null;
   };
+  /**
+   * The printed sheet's head (W2-40, D-150), as set now: the shop's name; the bill's branch's address, phone and lines,
+   * then its counter's print profile's lines (else the shop's default profile's); the profile's policy line, null when
+   * none is set (the counter prints its default words).
+   */
+  sheet: { shopName: string; headerLines: string[]; policy: string | null };
   /** The cash handover at the desk, or null when none (paid without cash, or not yet). */
   handover: {
     status: 'not_applicable' | 'pending' | 'received' | 'paid_out';
@@ -314,7 +334,17 @@ export interface BillView {
     reissue: string | null;
   } | null;
   lines: BillLineView[];
-  totals: { lines: number; billDiscount: number; rounding: number; tax: number; total: number };
+  /** The bill's Labour Charges (W2-39, D-149): each fitter's charge, − a refund; none on most bills. */
+  labour: { lineNo: number; fitterCode: string | null; fitterName: string | null; amount: number }[];
+  /** `labour`: the Labour Charges in the total, the fitters' money (W2-39). */
+  totals: {
+    lines: number;
+    billDiscount: number;
+    rounding: number;
+    tax: number;
+    labour: number;
+    total: number;
+  };
   /** The bill discount's approval, if it needed one. */
   billApprovals: BillApprovalView[];
   payments: BillPaymentView[];

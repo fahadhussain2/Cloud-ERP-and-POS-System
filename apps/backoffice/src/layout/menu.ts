@@ -29,6 +29,7 @@ export interface MenuItem {
     | 'categories'
     | 'labels'
     | 'customers'
+    | 'fitters'
     | 'bills'
     | 'returns'
     | 'suppliers'
@@ -38,6 +39,7 @@ export interface MenuItem {
     | 'adjustments'
     | 'stockCard'
     | 'transferNeeded'
+    | 'salesSettings'
     | 'stockSettings'
     | 'customerPayments'
     | 'supplierPayments'
@@ -96,6 +98,8 @@ export const MENU: readonly MenuGroup[] = [
         needs: ['cust.edit', 'cust.terms.edit'],
         screens: ['customers', 'customer'],
       },
+      // The fitters whose Labour Charges go on bills (W2-39, D-149): the owner and the manager (answer 3).
+      { key: 'fitters', href: href.fitters, needs: ['fitters.edit'], screens: ['fitters', 'fitter'] },
       // The sales documents as lists (W2-11, D-126), each row opening its details (W2-10): anyone who reads the reports.
       { key: 'bills', href: href.bills, needs: ['reports.view'], screens: ['bills', 'bill'] },
       { key: 'returns', href: href.returns, needs: ['reports.view'], screens: ['returns'] },
@@ -273,6 +277,13 @@ export const MENU: readonly MenuGroup[] = [
         href: href.aiConnections,
         needs: ['ai.connect', 'admin.settings'],
         screens: ['aiConnections'],
+      },
+      // The counter's sales rules (W2-39, answer 5): the Labour Charges approval limit, the owner's.
+      {
+        key: 'salesSettings',
+        href: href.salesSettings,
+        needs: ['admin.settings'],
+        screens: ['salesSettings'],
       },
       {
         key: 'stockSettings',

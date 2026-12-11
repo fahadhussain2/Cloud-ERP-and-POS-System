@@ -40,7 +40,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, FIELD_LABEL, useDates } from '../ui';
+import { FIELD_LABEL, useDates } from '../ui';
 import { qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, queryOf, withQuery } from '../router';
@@ -53,6 +53,7 @@ import {
   ListTable,
   moneyText,
   PeriodFilter,
+  ToggleFilter,
   periodOf,
   periodQuery,
   periodWords,
@@ -206,7 +207,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
   const url = filters['partyId']
     ? `/api/reports/partner-ledger?${apiQuery(only({ ...filters, role, ...periodQuery(period) }, LEDGER_QUERY))}`
     : null;
-  const { report, error } = useReport<PartnerLedgerView>(api, url);
+  const { report, load } = useReport<PartnerLedgerView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, LEDGER_QUERY));
@@ -253,6 +254,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={report ? `${report.party.name} (${report.party.code})` : t('nav.partnerLedger')}
       eyebrow={report ? t(statement ? 'nav.statement' : 'nav.partnerLedger') : undefined}
       help={p(t, 'help.partnerLedger')}
@@ -279,28 +281,28 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
           </div>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
           {(['statement', 'items'] as const).map((k) => (
-            <Checkbox
+            <ToggleFilter
               key={k}
-              className="h-9 items-center"
-              id={`ledger-${k}`}
               label={p(t, `ledger.${k}`)}
               checked={k === 'statement' ? statement : withItems}
-              onCheckedChange={(c) => set({ [k]: c ? '1' : '' })}
+              onChange={(c) => set({ [k]: c ? '1' : '' })}
+              // Both show the same lines another way: not filters to clear.
+              clears={false}
             />
           ))}
         </>
       }
       printFilters={report ? `${report.party.name} · ${periodWords(report)}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={url !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'opening', label: p(t, 'opening'), value: moneyText(report.opening, m) },
-              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m) },
-              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m) },
+              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m), column: 'debit' },
+              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m), column: 'credit' },
               {
+                // Not under the balance column: the list's own closing cell is there, and this one says who owes.
                 key: 'closing',
                 label: p(t, 'closing'),
                 value: `${moneyText(report.closing, m)} · ${balanceWords(t, role, report.closing)}`,
@@ -446,7 +448,7 @@ export function StatementsScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'lastMonth');
   const withItems = filters['items'] === '1';
   const url = `/api/reports/statements?${apiQuery(only({ ...filters, ...periodQuery(period) }, STATEMENTS_QUERY))}`;
-  const { report, error } = useReport<StatementsView>(api, url);
+  const { report, load } = useReport<StatementsView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, STATEMENTS_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -455,24 +457,25 @@ export function StatementsScreen({ api }: { api: Api }) {
     );
   return (
     <ReportPage
+      search="rows"
+      // A page of statements, one per customer: the figures are for them all.
+      figuresBar
       title={t('nav.statements')}
       help={p(t, 'help.statements')}
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <Checkbox
-            className="h-9 items-center"
-            id="statements-items"
+          <ToggleFilter
             label={p(t, 'ledger.items')}
             checked={withItems}
-            onCheckedChange={(c) => set({ items: c ? '1' : '' })}
+            onChange={(c) => set({ items: c ? '1' : '' })}
+            clears={false}
           />
         </>
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -508,7 +511,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('balanceTrend');
   const role = roleOf(filters);
   const url = `/api/reports/balance-trend?${apiQuery(only({ ...filters, role }, ['role', 'asOf']))}`;
-  const { report, error } = useReport<BalanceTrendView>(api, url);
+  const { report, load } = useReport<BalanceTrendView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['role', 'asOf']));
   const amount = (v: number | null) => (v === null || !m ? p(t, 'beforeGoLive') : moneyText(v, m));
@@ -544,6 +547,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const chronological = report ? [...report.dates].reverse() : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.balanceTrend')}
       help={p(t, 'help.balanceTrend')}
       filters={
@@ -566,13 +570,17 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${p(t, `rolesMany.${role}`)} · ${report.asOf}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'parties', label: p(t, `rolesMany.${role}`), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: amount(report.totals[0] ?? null) },
+              {
+                key: 'total',
+                label: p(t, 'total'),
+                value: amount(report.totals[0] ?? null),
+                column: POINTS[0],
+              },
               {
                 key: 'month',
                 label: p(t, 'changeMonth'),
@@ -622,7 +630,7 @@ export function OverdueScreen({ api }: { api: Api }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useFilters('overdue');
   const url = `/api/reports/overdue?${apiQuery(only(filters, ['asOf', 'days']))}`;
-  const { report, error } = useReport<OverdueView>(api, url);
+  const { report, load } = useReport<OverdueView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['asOf', 'days']));
   const columns: ListColumn<OverdueRow>[] =
@@ -692,6 +700,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overdue')}
       help={p(t, 'help.overdue')}
       filters={
@@ -714,8 +723,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${report.asOf} · ${p(t, 'overdue.more', { count: report.days })}` : ''}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -725,8 +733,14 @@ export function OverdueScreen({ api }: { api: Api }) {
                 label: p(t, 'overdue.total'),
                 value: moneyText(report.totals.overdue, m),
                 tone: 'bad',
+                column: 'overdue',
               },
-              { key: 'balance', label: p(t, 'balance.label'), value: moneyText(report.totals.balance, m) },
+              {
+                key: 'balance',
+                label: p(t, 'balance.label'),
+                value: moneyText(report.totals.balance, m),
+                column: 'balance',
+              },
             ]
           : []
       }
@@ -754,7 +768,7 @@ function monthsBefore(date: string, n: number): string {
 export function OverLimitScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const url = '/api/reports/over-limit';
-  const { report, error } = useReport<OverLimitView>(api, url);
+  const { report, load } = useReport<OverLimitView>(api, url);
   const m = report?.money;
   const columns: ListColumn<OverLimitRow>[] =
     report && m
@@ -811,6 +825,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overLimit')}
       help={p(t, 'help.overLimit')}
       filters={
@@ -818,8 +833,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       }
       printFilters={report ? p(t, 'asOfDate', { date: report.asOf }) : ''}
       csv={report && `${url}?format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -893,7 +907,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
   const side = filters['side'] === 'paid' ? 'paid' : 'received';
   const period = periodOf(filters, 'today');
   const url = `/api/reports/collections?${apiQuery(only({ ...filters, side, ...periodQuery(period) }, REGISTER_QUERY))}`;
-  const { report, error } = useReport<CollectionsView>(api, url);
+  const { report, load } = useReport<CollectionsView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, REGISTER_QUERY));
@@ -936,6 +950,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={p(t, `register.title.${side}`)}
       help={p(t, 'help.collections')}
       filters={
@@ -951,13 +966,12 @@ export function CollectionsScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: p(t, 'count'), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m) },
+              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m), column: 'amount' },
             ]
           : []
       }
@@ -1002,7 +1016,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('userActivity');
   const period = periodOf(filters, 'today');
   const url = `/api/reports/user-activity?${apiQuery(only({ ...filters, ...periodQuery(period) }, ACTIVITY_QUERY))}`;
-  const { report, error } = useReport<UserActivityView>(api, url);
+  const { report, load } = useReport<UserActivityView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, ACTIVITY_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -1050,6 +1064,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.userActivity')}
       help={p(t, 'help.userActivity')}
       filters={
@@ -1077,8 +1092,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={report ? [{ key: 'count', label: p(t, 'activity.count'), value: report.count }] : []}
     >
       {report && report.count > report.rows.length && (
@@ -1106,7 +1120,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('cashFlow');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/reports/cash-flow?${apiQuery(only({ ...filters, ...periodQuery(period) }, ['preset', 'from', 'to']))}`;
-  const { report, error } = useReport<CashFlowView>(api, url);
+  const { report, load } = useReport<CashFlowView>(api, url);
   const m = report?.money;
   const setPeriod = (v: PeriodValue) =>
     setFilters(
@@ -1138,8 +1152,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
       filters={<PeriodFilter value={period} shown={report} onChange={setPeriod} />}
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [

@@ -1,35 +1,31 @@
-import type { BillLineView, BillView } from '@erp/contracts';
-import {
-  Alert,
-  AlertDescription,
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import type { BillApprovalView, BillView } from '@erp/contracts';
+import { code128Svg } from '@erp/print';
+import { Alert, AlertDescription, cn, formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { Activity, Printer } from 'lucide-react';
+import { Activity, Ban, FileText, Printer, TrendingUp } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, useDates } from '../ui';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
+import { Button, useDates } from '../ui';
+import { Timeline, TimelineEvent } from '../ui/Timeline';
+import { cashOf, discountOf, hasDisc, methodLabel, rateOf, refundOf, sheetTotals } from './bill-sheet';
 import { usePrintInfo } from './frame/ReportFrame';
 
-// Bill details (W2-10 plan, D-125; the owner's mockup): one bill, read only, for anyone with reports.view. The header,
-// who and where, the items with their approvals, the totals and payments, cost and profit (only with cost.view, which
-// the API already leaves out), and what is related. Print prints this page on A4, headed with who printed it and when,
-// never the counter's A5 bill. Strings are i18n keys (rule 10), money in the shop's format, CSS logical properties.
+// Bill details (W2-10 plan D-125; W2-40 plan D-150, the owner's mockup): one bill, read only, for anyone with
+// reports.view, shown as the bill the counter printed — its head, lines, totals, payments, code and policy, in the
+// counter's order and words (bill-sheet.ts) — with the back office's facts beside it: cost and profit (cost.view, which
+// the API already leaves out), the cash handover, the approvals and the history. With cost.view a switch adds Cost and
+// Profit to the lines. Print prints this page on A4 with who printed it and when, never the counter's A5 bill, and
+// leaves the bars out (D-125). Strings are i18n keys (rule 10), money and dates in the shop's format, CSS logical
+// properties; the sheet's paper colours are styles.css's `--paper*` tokens.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`billDetails.${key}`, o ?? {});
+
+/** The bars on screen: sized by the box, not in millimetres as the counter prints them (BILL_BARS). */
+const SCREEN_BARS = { module: 1, height: 40, quiet: 10 };
 
 function useBill(api: Api, number: string) {
   const url: string | null = `/api/sales/bills/${encodeURIComponent(number)}`;
@@ -55,27 +51,17 @@ function useBill(api: Api, number: string) {
   };
 }
 
-const BillLink = ({ number }: { number: string }) => (
-  <a href={href.bill(number)} className="font-mono underline-offset-4 hover:underline">
+const BillLink = ({ number, className }: { number: string; className?: string }) => (
+  <a href={href.bill(number)} className={cn('font-mono underline-offset-4 hover:underline', className)}>
     {number}
   </a>
 );
 
-/** A label over its value, as in the mockup's "Who and where". */
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex flex-col gap-0.5">
-    <span className="text-xs text-muted-foreground">{label}</span>
-    <span className="font-medium">{children}</span>
-  </div>
-);
-
-/** A label and an amount on one line. */
-const Row = ({ label, value, strong }: { label: ReactNode; value: string; strong?: boolean }) => (
-  <div className={`flex justify-between gap-3 tabular-nums ${strong ? 'text-lg font-bold' : 'text-sm'}`}>
-    <span>{label}</span>
-    <span>{value}</span>
-  </div>
-);
+/** The shop's way of writing a stored date (YYYY-MM-DD): midday, so no time zone moves it to another day. */
+const useDay = () => {
+  const dates = useDates();
+  return (iso: string) => dates.date(`${iso}T12:00:00Z`);
+};
 
 export function BillScreen({ api, number }: { api: Api; number: string }) {
   const dates = useDates();
@@ -88,6 +74,23 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
     window.addEventListener('beforeprint', stamp);
     return () => window.removeEventListener('beforeprint', stamp);
   }, []);
+  const back =
+    // Back to the list it belongs to (W2-11, D-126): Bills for a sale, Returns for a return or exchange.
+    bill?.bill.kind === 'return' || bill?.bill.kind === 'exchange' ? (
+      <a
+        href={href.returns}
+        className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
+      >
+        ← {t('nav.returns')}
+      </a>
+    ) : (
+      <a
+        href={href.bills}
+        className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
+      >
+        ← {t('nav.bills')}
+      </a>
+    );
 
   return (
     <>
@@ -102,20 +105,25 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
       )}
       <div className="print:hidden">
         <PageHeader
-          eyebrow={
-            // Back to the list it belongs to (W2-11, D-126): Bills for a sale, Returns for a return or exchange.
-            bill?.bill.kind === 'return' || bill?.bill.kind === 'exchange' ? (
-              <a href={href.returns} className="underline-offset-4 hover:underline">
-                ← {t('nav.returns')}
-              </a>
+          eyebrow={back}
+          title={
+            bill ? (
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span>
+                  {s(t, 'sheet.billWord')}{' '}
+                  <span className="font-mono text-[24px] font-semibold">{bill.bill.number}</span>
+                </span>
+                <span className="flex items-center gap-2 font-sans text-sm">
+                  <StatusChip tone={bill.bill.status === 'voided' ? 'bad' : 'ok'}>
+                    {s(t, `status.${bill.bill.status}`)}
+                  </StatusChip>
+                  <StatusChip tone="neutral">{s(t, `kind.${bill.bill.kind}`)}</StatusChip>
+                </span>
+              </span>
             ) : (
-              <a href={href.bills} className="underline-offset-4 hover:underline">
-                ← {t('nav.bills')}
-              </a>
+              s(t, 'title')
             )
           }
-          title={bill ? `${s(t, 'title')}: ${bill.bill.number}` : s(t, 'title')}
-          help={s(t, 'help')}
           actions={
             bill && (
               <>
@@ -148,299 +156,590 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
 
 function Bill({ view }: { view: BillView }) {
   const dates = useDates();
-  const when = (at: string | null) => (at === null ? '' : dates.dateTime(at));
   const { t } = useTranslation();
-  const m = view.money;
-  const money = (v: number | null) => (v === null ? '' : formatMoney(v, m));
-  const b = view.bill;
-  const h = view.handover;
+  // Starts as printed; the switch is there only with cost.view.
+  const [withCost, setWithCost] = useState(false);
+  const seesCost = view.values && view.cost !== null;
+  const costShown = seesCost && withCost;
+  const v = view.void;
   return (
     <div className="flex flex-col gap-4">
-      {view.void && (
-        <div role="status" className="rounded-[10px] border border-bad bg-bad-soft p-3.5 text-sm text-bad">
-          {s(t, 'voided', {
-            number: view.void.number ?? '',
-            at: when(view.void.at),
-            reason: view.void.reason ? s(t, `voidReasons.${view.void.reason}`) : '',
-            by: view.void.approvedBy ?? '',
-          })}
-          {view.void.reissue && (
-            <>
-              {' '}
-              {s(t, 'reissuedAs')} <BillLink number={view.void.reissue} />
-            </>
-          )}
+      {v && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-bad bg-bad-soft px-4 py-3 text-sm text-bad"
+        >
+          <Ban aria-hidden="true" className="mt-px size-[18px] shrink-0" />
+          <p className="m-0">
+            {s(t, 'voided', {
+              number: v.number ?? '',
+              at: v.at === null ? '' : dates.dateTime(v.at),
+              reason: v.reason ? s(t, `voidReasons.${v.reason}`) : '',
+              by: v.approvedBy ?? '',
+            })}
+            {v.reissue && (
+              <>
+                {' '}
+                {s(t, 'reissuedAs')} <BillLink number={v.reissue} className="font-semibold text-bad" />
+              </>
+            )}
+          </p>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <StatusChip tone={b.status === 'voided' ? 'bad' : 'ok'}>{s(t, `status.${b.status}`)}</StatusChip>
-        <StatusChip tone="neutral">{s(t, `kind.${b.kind}`)}</StatusChip>
-        <span className="text-sm text-muted-foreground">
-          {s(t, 'meta', { at: when(b.createdAt), device: b.device, tier: b.priceTier })}
-        </span>
-      </div>
-
-      <Panel
-        aria-label={s(t, 'who')}
-        className="grid grid-cols-1 gap-x-6 gap-y-3.5 p-3.5 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <Fact label={s(t, 'salesman')}>{b.salesman}</Fact>
-        <Fact label={s(t, 'customer')}>
-          {b.customer ? (
-            <a href={href.customer(b.customer.id)} className="underline-offset-4 hover:underline">
-              {b.customer.name} ({b.customer.code})
-            </a>
-          ) : b.walkinPhone ? (
-            s(t, 'walkInPhone', { phone: b.walkinPhone })
-          ) : (
-            s(t, 'walkIn')
-          )}
-        </Fact>
-        <Fact label={s(t, 'handover')}>
-          {s(t, `handoverStates.${h.status}`, {
-            number: h.number ?? '',
-            desk: h.desk ?? '',
-            cashier: h.cashier ?? '',
-            at: when(h.at),
-          })}
-        </Fact>
-        <Fact label={s(t, 'businessDate')}>{b.businessDate}</Fact>
-      </Panel>
-
-      <Items view={view} />
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel
-          aria-label={s(t, 'totals')}
-          title={s(t, 'totals')}
-          className="flex flex-col gap-2 px-3.5 pb-3.5"
-        >
-          <Row label={s(t, 'linesTotal')} value={money(view.totals.lines)} />
-          <Row
-            label={
-              <>
-                {s(t, 'billDiscount')}
-                {view.billApprovals.map((a, i) => (
-                  <span key={i} className="text-muted-foreground">
-                    {' · '}
-                    {s(t, 'approvedBy', { reason: s(t, `reasons.${a.reason}`), by: a.approvedBy })}
-                  </span>
+      <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] print:block">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 print:hidden">
+            {seesCost && (
+              <div
+                role="group"
+                aria-label={s(t, 'sheet.show')}
+                className="flex gap-0.5 rounded-lg border border-line bg-surface p-[3px]"
+              >
+                {[
+                  { on: false, label: s(t, 'sheet.asPrinted'), Icon: FileText },
+                  { on: true, label: s(t, 'sheet.withCost'), Icon: TrendingUp },
+                ].map(({ on, label, Icon }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={withCost === on}
+                    onClick={() => setWithCost(on)}
+                    className={cn(
+                      'inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-sm',
+                      withCost === on
+                        ? 'bg-surface font-semibold text-ink shadow-panel'
+                        : 'font-medium text-muted-foreground',
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    {label}
+                  </button>
                 ))}
-              </>
-            }
-            value={money(-view.totals.billDiscount)}
-          />
-          <Row label={s(t, 'rounding')} value={money(view.totals.rounding)} />
-          {view.totals.tax !== 0 && <Row label={s(t, 'tax')} value={money(view.totals.tax)} />}
-          <div className="border-t border-line pt-2">
-            <Row label={s(t, 'total')} value={money(view.totals.total)} strong />
+              </div>
+            )}
+            <span className="text-sm text-muted-foreground">
+              {s(t, 'sheet.soldAt', { at: dates.dateTime(view.bill.createdAt) })}
+            </span>
           </div>
-          <h3 className="m-0 mt-2 text-xs font-semibold tracking-[.06em] text-muted-foreground uppercase">
-            {s(t, 'paid')}
-          </h3>
-          {view.payments.map((p, i) => (
-            <Row
-              key={i}
-              label={
-                <>
-                  {p.name}
-                  {p.cashReceived !== null && (
-                    <span className="text-muted-foreground">
-                      {' · '}
-                      {s(t, 'cashDetail', { received: money(p.cashReceived), change: money(p.change ?? 0) })}
-                    </span>
-                  )}
-                  {p.reference && (
-                    <span className="text-muted-foreground">
-                      {' · '}
-                      {s(t, 'reference', { reference: p.reference })}
-                    </span>
-                  )}
-                </>
-              }
-              value={money(p.amount)}
-            />
-          ))}
-        </Panel>
-
-        <div className="flex flex-col gap-4">
-          {view.cost && (
-            <Panel
-              aria-label={s(t, 'costProfit')}
-              title={s(t, 'costProfit')}
-              className="flex flex-col gap-2 px-3.5 pb-3.5"
-            >
-              <Row label={s(t, 'cost')} value={money(view.cost.cost)} />
-              <Row
-                label={s(t, 'profit')}
-                value={
-                  view.cost.marginBp === null
-                    ? money(view.cost.profit)
-                    : `${money(view.cost.profit)} · ${(view.cost.marginBp / 100).toLocaleString(m.locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`
-                }
-                strong
-              />
-              {view.cost.noCostLines > 0 && (
-                <p className="m-0 rounded-md bg-warn-soft p-2 text-sm text-warn">
-                  {s(t, 'noCostNote', { count: view.cost.noCostLines })}
-                </p>
-              )}
-            </Panel>
-          )}
-          <Related view={view} />
+          <div className="overflow-x-auto rounded-md print:overflow-visible">
+            <Sheet view={view} withCost={costShown} />
+          </div>
+          <p className="m-0 text-[12.5px] text-muted-foreground">{s(t, 'readOnly')}</p>
         </div>
-      </div>
 
-      <p className="m-0 text-xs text-muted-foreground">{s(t, 'readOnly')}</p>
+        <aside className="flex min-w-0 flex-col gap-4 print:mt-4">
+          {view.cost && <CostPanel view={view} />}
+          <HandoverPanel view={view} />
+          <ApprovalsPanel view={view} />
+          <HistoryPanel view={view} />
+        </aside>
+      </div>
     </div>
   );
 }
 
-function Items({ view }: { view: BillView }) {
+/** A label and its amount on one line of the sheet's totals. */
+const Total = ({ label, value, className }: { label: ReactNode; value: string; className?: string }) => (
+  <div className={cn('flex justify-between gap-3 py-1 tabular-nums', className)}>
+    <dt className="text-paper-muted">{label}</dt>
+    <dd className="m-0 text-end whitespace-nowrap">{value}</dd>
+  </div>
+);
+
+/** The bill as the counter printed it (POS spec §13, BillPrint.tsx). */
+function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
+  const dates = useDates();
+  const day = useDay();
   const { t } = useTranslation();
-  const m = view.money;
-  const money = (v: number | null) => (v === null ? '—' : formatMoney(v, m));
-  const values = view.values;
-  const note = (l: BillLineView) => [
-    ...l.approvals.map((a) =>
-      s(t, `approval.${a.kind}`, { by: a.approvedBy, defaultValue: `${a.kind}: ${a.approvedBy}` }),
-    ),
-    ...(l.noCost ? [s(t, 'noCost')] : []),
-  ];
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const b = view.bill;
+  const r = view.related;
+  const disc = hasDisc(view);
+  const totals = sheetTotals(view);
+  const cash = cashOf(view);
+  const refund = refundOf(view);
+  const title = s(t, `sheet.title.${b.kind}`);
+  const head = 'px-2 py-2.5 text-[11.5px] font-bold tracking-[.06em] whitespace-nowrap uppercase';
+  const cell = 'border-b border-paper-hair px-2 py-2.5 align-top';
+  const num = 'text-end whitespace-nowrap tabular-nums';
+  const costCell = 'bg-paper-tint text-paper-muted';
+  const link = 'underline decoration-paper-hair underline-offset-[3px] hover:decoration-current';
+  const empty = (n: number) => Array.from({ length: n }, (_, i) => <td key={i} className={cell} />);
+
   return (
-    <Panel aria-label={s(t, 'items')} className="pb-2">
-      <div className="flex items-baseline justify-between px-3.5 pt-2.5 pb-1.5">
-        <h2 className="m-0 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
-          {s(t, 'items')}
+    <article
+      aria-label={s(t, 'sheet.label', { title, number: b.number })}
+      className="bill-sheet relative min-w-[720px] overflow-hidden rounded-md border border-line bg-paper px-10 pt-9 pb-8 text-paper-ink shadow-panel print:min-w-0 print:border-0 print:p-0 print:shadow-none"
+    >
+      <header className="flex flex-col items-center gap-0.5 border-b-2 border-paper-rule pb-4 text-center">
+        <h2 className="m-0 font-display text-[34px] leading-[1.05] font-bold tracking-[.08em] uppercase">
+          {view.sheet.shopName}
         </h2>
-        <span className="text-sm text-muted-foreground">
-          {s(t, 'lineCount', { count: view.lines.length })}
-        </span>
-      </div>
-      <div className="overflow-x-auto">
-        <Table aria-label={s(t, 'items')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{s(t, 'col.no')}</TableHead>
-              <TableHead>{s(t, 'col.item')}</TableHead>
-              <TableHead className="text-end">{s(t, 'col.qty')}</TableHead>
-              <TableHead className="text-end">{s(t, 'col.list')}</TableHead>
-              <TableHead className="text-end">{s(t, 'col.price')}</TableHead>
-              <TableHead className="text-end">{s(t, 'col.discount')}</TableHead>
-              <TableHead className="text-end">{s(t, 'col.amount')}</TableHead>
-              {values && <TableHead className="border-s border-line text-end">{s(t, 'col.cost')}</TableHead>}
-              {values && <TableHead className="text-end">{s(t, 'col.profit')}</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {view.lines.map((l) => (
-              <TableRow key={l.lineNo} className="align-top">
-                <TableCell className="text-muted-foreground">{l.lineNo}</TableCell>
-                <TableCell>
-                  <div className="flex flex-col gap-1">
-                    <span>
-                      <a
-                        href={href.item(l.itemId)}
-                        className="font-mono text-sm underline-offset-4 hover:underline"
-                      >
-                        {l.code}
-                      </a>{' '}
-                      <span className="font-medium">{l.name}</span>
+        {view.sheet.headerLines.map((line, i) => (
+          <p key={i} className="m-0 text-[13px] text-paper-muted">
+            {line}
+          </p>
+        ))}
+        <p className="m-0 mt-2.5 rounded border-[1.5px] border-paper-rule px-3.5 py-0.5 text-[13px] font-bold tracking-[.14em]">
+          {title}
+        </p>
+        {b.kind !== 'sale' && (
+          <p className="m-0 mt-1 text-[13px] text-paper-muted">
+            {r.returnOf ? (
+              <>
+                {s(t, 'sheet.returnedFrom')} <BillLink number={r.returnOf} className={link} />
+                {b.returnOfDate && ` (${day(b.returnOfDate)})`}
+              </>
+            ) : b.noReceiptRef ? (
+              s(t, 'sheet.noReceiptRef', { ref: b.noReceiptRef })
+            ) : (
+              s(t, 'sheet.noReceipt')
+            )}
+          </p>
+        )}
+        {r.reissueOf && (
+          <p className="m-0 mt-1 text-[13px] text-paper-muted">
+            {s(t, 'sheet.reissueOf')} <BillLink number={r.reissueOf} className={link} />
+          </p>
+        )}
+      </header>
+
+      <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-2.5 border-b border-paper-rule py-3.5 sm:grid-cols-3">
+        {[
+          [s(t, 'sheet.facts.number'), <span className="font-mono text-sm">{b.number}</span>],
+          [s(t, 'sheet.facts.date'), dates.dateTime(b.createdAt)],
+          [s(t, 'sheet.facts.counter'), s(t, 'sheet.counterTier', { device: b.device, tier: b.priceTier })],
+          [
+            s(t, 'sheet.facts.customer'),
+            b.customer ? (
+              <a href={href.customer(b.customer.id)} className={link}>
+                {b.customer.name} ({b.customer.code})
+              </a>
+            ) : b.walkinPhone ? (
+              s(t, 'walkInPhone', { phone: b.walkinPhone })
+            ) : (
+              s(t, 'walkIn')
+            ),
+          ],
+          [s(t, 'sheet.facts.salesman'), b.salesman],
+          [s(t, 'sheet.facts.businessDate'), day(b.businessDate)],
+        ].map(([label, value], i) => (
+          <div key={i} className="flex min-w-0 flex-col gap-px">
+            <dt className="text-[11.5px] font-semibold tracking-[.06em] text-paper-muted uppercase">
+              {label}
+            </dt>
+            <dd className="m-0 font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <table aria-label={s(t, 'sheet.lines')} className="mt-1.5 w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-paper-rule text-start">
+            <th className={cn(head, 'w-[1%] text-start text-paper-muted')}>{s(t, 'sheet.head.no')}</th>
+            <th className={cn(head, 'text-start')}>{s(t, 'sheet.head.code')}</th>
+            <th className={cn(head, 'w-2/5 text-start')}>{s(t, 'sheet.head.description')}</th>
+            <th className={cn(head, 'text-end')}>{s(t, 'sheet.head.qty')}</th>
+            <th className={cn(head, 'text-start')}>{s(t, 'sheet.head.unit')}</th>
+            <th className={cn(head, 'text-end')}>{s(t, 'sheet.head.rate')}</th>
+            {disc && <th className={cn(head, 'text-end')}>{s(t, 'sheet.head.discount')}</th>}
+            <th className={cn(head, 'text-end')}>{s(t, 'sheet.head.amount')}</th>
+            {withCost && (
+              <>
+                <th className={cn(head, 'border-s border-dashed border-paper-hair bg-paper-tint text-end')}>
+                  {s(t, 'sheet.head.cost')}
+                </th>
+                <th className={cn(head, 'bg-paper-tint text-end')}>{s(t, 'sheet.head.profit')}</th>
+              </>
+            )}
+          </tr>
+        </thead>
+        <tbody className="[&>tr:last-child>td]:border-paper-rule">
+          {view.lines.map((l) => {
+            const off = discountOf(l);
+            return (
+              <tr key={l.lineNo}>
+                <td className={cn(cell, 'text-paper-muted')}>{l.lineNo}</td>
+                <td className={cn(cell, 'font-mono text-[12.5px] whitespace-nowrap')}>
+                  <a href={href.item(l.itemId)} className={link}>
+                    {l.code}
+                  </a>
+                </td>
+                <td className={cell}>
+                  {l.name}
+                  {l.returned && (
+                    <span className="text-paper-muted">
+                      {' · '}
+                      {s(t, 'sheet.returnedLine', {
+                        reason: s(t, `returnReasons.${l.returned.reason}`),
+                        condition: s(t, `conditions.${l.returned.condition}`),
+                      })}
                     </span>
-                    {l.location && <span className="text-xs text-muted-foreground">{l.location}</span>}
-                    {l.returned && (
-                      <span className="text-xs text-muted-foreground">
-                        {l.returned.billNumber ? (
-                          <>
-                            {s(t, 'returnedFrom')} <BillLink number={l.returned.billNumber} />
-                          </>
-                        ) : (
-                          s(t, 'noReceipt')
-                        )}
-                        {' · '}
-                        {s(t, `returnReasons.${l.returned.reason}`)}
-                        {' · '}
-                        {s(t, `conditions.${l.returned.condition}`)}
-                        {l.returned.note ? ` · ${l.returned.note}` : ''}
-                      </span>
-                    )}
-                    {(values ? note(l) : note({ ...l, noCost: false })).map((n, i) => (
-                      <span key={i} className="self-start">
-                        <StatusChip tone="warn">{n}</StatusChip>
-                      </span>
-                    ))}
-                  </div>
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{qtyText(l.qty)}</TableCell>
-                <TableCell className="text-end text-muted-foreground tabular-nums">
-                  {money(l.listPrice)}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{money(l.unitPrice)}</TableCell>
-                <TableCell className="text-end text-muted-foreground tabular-nums">
-                  {l.lineDiscount === 0 ? '—' : money(l.lineDiscount)}
-                </TableCell>
-                <TableCell className="text-end font-semibold tabular-nums">{money(l.amount)}</TableCell>
-                {values && (
-                  <TableCell className="border-s border-line text-end text-muted-foreground tabular-nums">
-                    {money(l.cost)}
-                  </TableCell>
+                  )}
+                </td>
+                <td className={cn(cell, num)}>{qtyText(l.qty)}</td>
+                <td className={cn(cell, 'text-[12.5px] text-paper-muted')}>{l.unit}</td>
+                <td className={cn(cell, num)}>{money(rateOf(l))}</td>
+                {disc && <td className={cn(cell, num)}>{off === null ? '' : money(off)}</td>}
+                <td className={cn(cell, num, 'font-semibold')}>{money(l.amount)}</td>
+                {withCost && (
+                  <>
+                    <td className={cn(cell, num, costCell, 'border-s border-dashed border-s-paper-hair')}>
+                      {l.noCost ? s(t, 'sheet.noCostYet') : l.cost === null ? '' : money(l.cost)}
+                    </td>
+                    <td className={cn(cell, num, costCell, 'font-semibold text-paper-good')}>
+                      {l.profit === null ? '' : money(l.profit)}
+                    </td>
+                  </>
                 )}
-                {values && <TableCell className="text-end tabular-nums">{money(l.profit)}</TableCell>}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+              </tr>
+            );
+          })}
+          {/* Labour Charges (W2-39, D-149): after the items, by fitter; the fitter's money, not the shop's sales. */}
+          {view.labour.map((l) => (
+            <tr key={`labour-${l.lineNo}`}>
+              <td className={cn(cell, 'text-paper-muted')}>{l.lineNo}</td>
+              <td className={cell} />
+              <td className={cell}>
+                {l.fitterName === null
+                  ? s(t, 'sheet.labour')
+                  : s(t, 'sheet.labourOf', { fitter: l.fitterName })}
+                {l.amount < 0 && (
+                  <span className="text-paper-muted">{` · ${s(t, 'sheet.labourRefunded')}`}</span>
+                )}
+              </td>
+              {empty(disc ? 4 : 3)}
+              <td className={cn(cell, num, 'font-semibold')}>{money(l.amount)}</td>
+              {withCost && (
+                <>
+                  <td className={cn(cell, costCell, 'border-s border-dashed border-s-paper-hair')} />
+                  <td className={cn(cell, costCell)} />
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex flex-col gap-1.5 self-end">
+          {b.code !== null && (
+            <>
+              {/* The counter's own bars (packages/print, D-146), on screen only: an A4 copy carries no code the cash
+                  desk could scan (D-125, plan question 1). */}
+              <div
+                data-slot="bill-code"
+                aria-hidden="true"
+                className="h-12 w-[212px] print:hidden [&_svg]:size-full"
+                dangerouslySetInnerHTML={{ __html: code128Svg(b.code, SCREEN_BARS) }}
+              />
+              <p className="m-0 font-mono text-xs tracking-[.04em]">{b.code}</p>
+            </>
+          )}
+          <p className="m-0 mt-1.5 max-w-[46ch] text-xs text-paper-muted">
+            {view.sheet.policy ?? s(t, 'sheet.policy')}
+          </p>
+        </div>
+        <dl className="m-0 flex flex-col">
+          <Total label={s(t, 'sheet.subtotal')} value={money(totals.subtotal)} />
+          {totals.returned !== null && (
+            <Total label={s(t, 'sheet.returned')} value={money(totals.returned)} />
+          )}
+          {totals.discount !== null && (
+            <Total label={s(t, 'sheet.discount')} value={money(totals.discount)} />
+          )}
+          {totals.rounding !== null && (
+            <Total label={s(t, 'sheet.rounding')} value={money(totals.rounding)} />
+          )}
+          {totals.tax !== null && <Total label={s(t, 'sheet.tax')} value={money(totals.tax)} />}
+          <Total
+            label={<span className="text-paper-ink">{s(t, 'sheet.total')}</span>}
+            value={money(totals.total)}
+            className="my-1.5 border-y-2 border-paper-rule py-2 text-[19px] font-bold"
+          />
+          {view.payments.map((p, i) => (
+            <Total
+              key={i}
+              label={p.reference ? `${methodLabel(p)} · ${p.reference}` : methodLabel(p)}
+              value={money(p.amount)}
+            />
+          ))}
+          {refund && (
+            <Total
+              label={
+                <span className="font-bold text-paper-ink">
+                  {refund.kind === 'desk'
+                    ? s(t, 'sheet.refundAtDesk', { amount: money(refund.amount) })
+                    : refund.kind === 'account'
+                      ? s(t, 'sheet.creditedToAccount')
+                      : s(t, 'sheet.refundedBy', { method: refund.method })}
+                </span>
+              }
+              value={money(refund.amount)}
+              className="font-bold"
+            />
+          )}
+          {cash && (
+            <>
+              <Total
+                label={s(t, 'sheet.cashReceived')}
+                value={money(cash.received)}
+                className="mt-1.5 border-t border-dashed border-paper-hair pt-2.5"
+              />
+              <Total
+                label={<span className="font-bold text-paper-ink">{s(t, 'sheet.change')}</span>}
+                value={money(cash.change)}
+                className="font-bold"
+              />
+            </>
+          )}
+        </dl>
       </div>
-    </Panel>
+
+      {withCost && view.cost && (
+        <div
+          role="note"
+          className="mt-4.5 flex flex-wrap gap-x-6 gap-y-1.5 rounded-md bg-paper-tint px-3.5 py-2.5 text-[13px] text-paper-muted"
+        >
+          <span>
+            {s(t, 'cost')} <strong className="text-paper-ink tabular-nums">{money(view.cost.cost)}</strong>
+          </span>
+          <span>
+            {s(t, 'profit')}{' '}
+            <strong className="text-paper-ink tabular-nums">
+              {money(view.cost.profit)}
+              {view.cost.marginBp !== null && ` · ${marginText(view.cost.marginBp, view.money.locale)}`}
+            </strong>
+          </span>
+          <span>{s(t, 'sheet.lineProfitNote')}</span>
+        </div>
+      )}
+
+      {b.status === 'voided' && (
+        <div className="pointer-events-none absolute inset-x-0 top-[46%] mx-auto w-fit -translate-y-1/2 -rotate-[18deg] rounded-[10px] border-[5px] border-paper-stamp px-7 py-1.5 font-display text-[92px] leading-none font-bold tracking-[.12em] text-paper-stamp">
+          {s(t, 'sheet.void')}
+        </div>
+      )}
+    </article>
   );
 }
 
-function Related({ view }: { view: BillView }) {
+/** A margin in basis points as the shop writes a percent with one decimal: 4546 → 45.5%. */
+function marginText(bp: number, locale: string): string {
+  return `${(bp / 100).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+/** A label over its value, one line of a side panel. */
+const KeyValue = ({ label, children, big }: { label: string; children: ReactNode; big?: boolean }) => (
+  <div className="flex justify-between gap-3 border-b border-line py-[7px] last:border-b-0 last:pb-0">
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className={cn('m-0 text-end font-medium tabular-nums', big && 'text-lg font-bold')}>{children}</dd>
+  </div>
+);
+
+const SidePanel = ({ label, children }: { label: string; children: ReactNode }) => (
+  <Panel
+    aria-label={label}
+    title={label}
+    className="px-0 pb-3.5 text-sm [&>*:not(h2)]:mx-3.5 print:break-inside-avoid"
+  >
+    {children}
+  </Panel>
+);
+
+function CostPanel({ view }: { view: BillView }) {
   const { t } = useTranslation();
-  const r = view.related;
-  const money = (v: number) => formatMoney(v, view.money);
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const c = view.cost!;
+  const sales = view.lines.reduce((total, l) => total + l.lineTotal, 0);
   return (
-    <Panel
-      aria-label={s(t, 'related')}
-      title={s(t, 'related')}
-      className="flex flex-col gap-2 px-3.5 pb-3.5 text-sm"
-    >
-      {r.returns.map((x) => (
-        <div key={x.number}>
-          {s(t, 'returns')} <BillLink number={x.number} /> · {x.date} · {money(x.total)}
-          {x.status === 'voided' && (
-            <>
-              {' '}
-              <StatusChip tone="bad">{s(t, 'status.voided')}</StatusChip>
-            </>
+    <SidePanel label={s(t, 'costProfit')}>
+      <dl className="m-0 flex flex-col">
+        <KeyValue label={s(t, 'sheet.sales')}>{money(sales)}</KeyValue>
+        <KeyValue label={s(t, 'cost')}>{money(c.cost)}</KeyValue>
+        <KeyValue label={s(t, 'profit')} big>
+          {money(c.profit)}
+          {c.marginBp !== null && (
+            <span className="ms-1.5 inline-flex rounded-full bg-ok-soft px-[7px] text-xs font-semibold text-ok">
+              {marginText(c.marginBp, view.money.locale)}
+            </span>
           )}
-        </div>
-      ))}
-      {r.returnOf && (
-        <div>
-          {s(t, 'returnOf')} <BillLink number={r.returnOf} />
-        </div>
+        </KeyValue>
+      </dl>
+      {c.noCostLines > 0 && (
+        <p className="m-0 mt-2.5 rounded-lg bg-warn-soft px-2.5 py-2 text-[12.5px] text-warn">
+          {s(t, 'noCostNote', { count: c.noCostLines })}
+        </p>
       )}
-      {r.reissueOf && (
-        <div>
-          {s(t, 'reissueOf')} <BillLink number={r.reissueOf} />
-        </div>
+    </SidePanel>
+  );
+}
+
+function HandoverPanel({ view }: { view: BillView }) {
+  const dates = useDates();
+  const { t } = useTranslation();
+  const h = view.handover;
+  return (
+    <SidePanel label={s(t, 'handover')}>
+      {h.status === 'received' || h.status === 'paid_out' ? (
+        <dl className="m-0 flex flex-col">
+          <KeyValue label={s(t, 'sheet.handoverNumber')}>
+            <span className="font-mono">{h.number}</span>
+          </KeyValue>
+          <KeyValue label={s(t, 'sheet.desk')}>
+            {s(t, 'sheet.deskBy', { desk: h.desk ?? '', cashier: h.cashier ?? '' })}
+          </KeyValue>
+          <KeyValue label={s(t, h.status === 'received' ? 'sheet.receivedAt' : 'sheet.paidOutAt')}>
+            {h.at === null ? '' : dates.dateTime(h.at)}
+          </KeyValue>
+        </dl>
+      ) : (
+        <p className="m-0 text-muted-foreground">{s(t, `handoverStates.${h.status}`)}</p>
       )}
-      {r.approvals.length > 0 && (
-        <div>
-          {s(t, 'approvals')}:{' '}
-          {r.approvals
-            .map(
-              (a) =>
-                `${s(t, `approvalKinds.${a.kind}`)}, ${s(t, 'approvedBy', { reason: s(t, `reasons.${a.reason}`, { defaultValue: a.reason }), by: a.approvedBy })}`,
-            )
-            .join('; ')}
-        </div>
-      )}
-      <div className="text-muted-foreground">
-        {r.journal ? s(t, 'journal', { number: r.journal }) : s(t, 'notPosted')}
-      </div>
-    </Panel>
+    </SidePanel>
+  );
+}
+
+/** Each line's approvals and the bill discount's, then the others (credit limit, no-receipt return, void…). */
+function ApprovalsPanel({ view }: { view: BillView }) {
+  const dates = useDates();
+  const { t } = useTranslation();
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const kindOf = (kind: string) => s(t, `approvalKinds.${kind}`, { defaultValue: kind });
+  const items: { what: string; a: BillApprovalView }[] = [
+    ...view.lines.flatMap((l) =>
+      l.approvals.map((a) => ({
+        what: s(t, 'sheet.lineApproval', { no: l.lineNo, kind: kindOf(a.kind) }),
+        a,
+      })),
+    ),
+    ...view.billApprovals.map((a) => ({
+      what: s(t, 'sheet.billDiscountApproval', { amount: money(view.totals.billDiscount) }),
+      a,
+    })),
+    ...view.related.approvals.map((a) => ({ what: kindOf(a.kind), a })),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <SidePanel label={s(t, 'sheet.approvals')}>
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {items.map(({ what, a }, i) => (
+          <li key={i} className="flex flex-col gap-0.5">
+            <strong className="font-semibold">{what}</strong>
+            <span className="text-[12.5px] text-muted-foreground">
+              {s(t, 'sheet.approvalDetail', {
+                reason: s(t, `reasons.${a.reason}`, { defaultValue: a.reason }),
+                by: a.approvedBy,
+                at: dates.dateTime(a.at),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </SidePanel>
+  );
+}
+
+function HistoryPanel({ view }: { view: BillView }) {
+  const dates = useDates();
+  const day = useDay();
+  const { t } = useTranslation();
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const b = view.bill;
+  const h = view.handover;
+  const r = view.related;
+  const v = view.void;
+  const link = 'font-mono text-[13px] font-semibold text-ink';
+  return (
+    <SidePanel label={s(t, 'sheet.history')}>
+      <Timeline>
+        <TimelineEvent
+          tone="ok"
+          title={s(t, 'sheet.events.sold', { device: b.device })}
+          detail={s(t, 'sheet.events.soldDetail', { at: dates.dateTime(b.createdAt), salesman: b.salesman })}
+        />
+        {r.returnOf && (
+          <TimelineEvent
+            title={
+              <>
+                {s(t, 'sheet.events.returnOf')} <BillLink number={r.returnOf} className={link} />
+              </>
+            }
+          />
+        )}
+        {r.reissueOf && (
+          <TimelineEvent
+            title={
+              <>
+                {s(t, 'sheet.events.reissueOf')} <BillLink number={r.reissueOf} className={link} />
+              </>
+            }
+          />
+        )}
+        {(h.status === 'received' || h.status === 'paid_out') && (
+          <TimelineEvent
+            tone="ok"
+            title={s(t, h.status === 'received' ? 'sheet.events.received' : 'sheet.events.paidOut', {
+              desk: h.desk ?? '',
+            })}
+            detail={s(t, 'sheet.events.handoverDetail', {
+              at: h.at === null ? '' : dates.dateTime(h.at),
+              cashier: h.cashier ?? '',
+            })}
+          />
+        )}
+        {h.status === 'pending' && <TimelineEvent title={s(t, 'sheet.events.pending')} />}
+        {r.journal ? (
+          <TimelineEvent
+            title={s(t, 'sheet.events.posted')}
+            detail={s(t, 'sheet.events.postedDetail', { number: r.journal })}
+          />
+        ) : (
+          <TimelineEvent title={s(t, 'sheet.events.notPosted')} />
+        )}
+        {r.returns.map((x) => (
+          <TimelineEvent
+            key={x.number}
+            title={
+              <>
+                {s(t, 'sheet.events.returnedOn')} <BillLink number={x.number} className={link} />
+              </>
+            }
+            detail={
+              <>
+                {s(t, 'sheet.events.returnedDetail', { date: day(x.date), total: money(x.total) })}
+                {x.status === 'voided' && (
+                  <>
+                    {' '}
+                    <StatusChip tone="bad">{s(t, 'status.voided')}</StatusChip>
+                  </>
+                )}
+              </>
+            }
+          />
+        ))}
+        {v && (
+          <TimelineEvent
+            tone="bad"
+            title={s(t, 'sheet.events.voided', { number: v.number ?? '' })}
+            detail={s(t, 'sheet.events.voidedDetail', {
+              at: v.at === null ? '' : dates.dateTime(v.at),
+              reason: v.reason ? s(t, `voidReasons.${v.reason}`) : '',
+              by: v.approvedBy ?? '',
+            })}
+          />
+        )}
+        {v?.reissue && (
+          <TimelineEvent
+            title={
+              <>
+                {s(t, 'sheet.events.reissuedAs')} <BillLink number={v.reissue} className={link} />
+              </>
+            }
+          />
+        )}
+      </Timeline>
+    </SidePanel>
   );
 }

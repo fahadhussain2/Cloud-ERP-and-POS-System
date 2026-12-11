@@ -16,6 +16,8 @@ const ROLES: Partial<Record<PostingRole, string>> = {
   SALES_DISCOUNT: '4120',
   ROUNDING: '4210',
   COGS: '5100',
+  // W2-39 (D-149): 2150 Labour payable (fitters).
+  LABOUR_PAYABLE: '2150',
 };
 const METHODS: Partial<Record<PaymentMethodCode, string | null>> = {
   cash: null,

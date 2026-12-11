@@ -213,6 +213,40 @@ export const STOCK_COLUMNS = {
 export type StockDataset = keyof typeof STOCK_COLUMNS;
 export const STOCK_DATASETS = Object.keys(STOCK_COLUMNS) as StockDataset[];
 
+/**
+ * Labour Charges (W2-39, D-149): the shop's fitters (for the counter's Labour Charges and the desk's fitter payments),
+ * what the shop owes each, and the labour lines of the branch's bills of the last 90 days (a return's refund, and the
+ * desk's figures: a line whose bill's cash is still in the queue is waiting). Never a fitter's phones or notes.
+ * Their own group: a device pulls them once it knows them (parts B and C).
+ */
+export const LABOUR_COLUMNS = {
+  fitters: { id: 'text', code: 'text', name: 'text', status: 'text' },
+  fitter_balances: { party_id: 'text', balance: 'money', updated_at: 'text' },
+  bill_labour: {
+    id: 'text',
+    document_id: 'text',
+    line_no: 'int',
+    fitter_party_id: 'text',
+    amount: 'money',
+    original_labour_line_id: 'text',
+  },
+} as const satisfies Record<string, Record<string, ColumnType>>;
+
+export type LabourDataset = keyof typeof LABOUR_COLUMNS;
+export const LABOUR_DATASETS = Object.keys(LABOUR_COLUMNS) as LabourDataset[];
+
+/**
+ * The labour datasets every device pulls from W2-39 part B: the fitters (the `Alt+B` dropdown) and the bills' labour
+ * lines (a return's refund). Each starts from the beginning on a device's first pull that names it. The balances are
+ * the desk's, from part C.
+ */
+export const COUNTER_LABOUR_DATASETS = ['fitters', 'bill_labour'] as const satisfies readonly LabourDataset[];
+export type CounterLabourDataset = (typeof COUNTER_LABOUR_DATASETS)[number];
+
+/**
+ * What devices pull. A device ignores a dataset it has no table for while its cursor moves on, so it would never get
+ * those rows once it learns them: a dataset joins here only with the device code that stores it.
+ */
 export const PULL_DATASETS = [
   'tenant',
   'branch',
@@ -225,7 +259,18 @@ export const PULL_DATASETS = [
   ...(Object.keys(CASH_DESK_COLUMNS) as CashDeskDataset[]),
   ...(Object.keys(RETURN_COLUMNS) as ReturnDataset[]),
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
+  ...COUNTER_LABOUR_DATASETS,
 ] as const;
+
+/**
+ * What only a cash desk asks for from W2-39 part C: the fitters' balances, for its Fitters to pay panel and the fitter
+ * payment's check. A counter has no use for them.
+ */
+export const DESK_LABOUR_DATASETS = ['fitter_balances'] as const satisfies readonly LabourDataset[];
+export type DeskLabourDataset = (typeof DESK_LABOUR_DATASETS)[number];
+
+/** What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them. */
+export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'
@@ -237,7 +282,8 @@ export type PullDataset =
   | CustomerDataset
   | CashDeskDataset
   | ReturnDataset
-  | StockDataset;
+  | StockDataset
+  | LabourDataset;
 
 export const PULL_LIMIT_DEFAULT = 500;
 export const PULL_LIMIT_MAX = 1000;

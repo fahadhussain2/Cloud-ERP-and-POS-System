@@ -160,3 +160,5 @@ One branch off `staging`, one PR.
 - **A server refusal on Post stays a toast,** even one about a field: the form reloads after a refused Post (as before), and its own check already marks every field problem before anything is sent.
 - **Transfers and adjustments:** each line problem under its own box (the quantity's under the quantity, with the below-zero warning; the rest under the item) and every cell at the top. Their problems still show as typed; the "once left" timing and the bar are only on receipts and returns.
 - **A purchase return's lines** have no bin, as before (the plan didn't add one).
+
+**Since W2-41 (D-151):** a posted receipt or return is drawn as a document, with the supplier's account, the stock moved and the history beside it ([plan](W2-41-documents-and-staff-save.md)). The layout above stays for drafts.

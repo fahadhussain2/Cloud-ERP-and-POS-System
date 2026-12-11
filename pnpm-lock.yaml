@@ -309,6 +309,9 @@ importers:
       '@erp/posting':
         specifier: workspace:*
         version: link:../../packages/posting
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../../packages/print
       '@types/pg':
         specifier: 'catalog:'
         version: 8.23.1

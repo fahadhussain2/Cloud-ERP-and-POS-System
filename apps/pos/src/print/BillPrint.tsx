@@ -47,9 +47,17 @@ function BillPage({ job }: { job: PrintJob }) {
     isReturnedLine(l) || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
   const withDisc = d.lines.some((l) => discountOf(l) !== null);
   const returned = d.version === 2 ? d.lines.filter(isReturnedLine) : [];
+  // Labour Charges (W2-39): after the items, charged inside the subtotal, refunded inside the Returned row.
+  const labour = d.labour ?? [];
+  const labourName = (fitterId: string) => {
+    const fitter = job.fitters?.[fitterId];
+    return fitter === undefined ? t('print.labour') : t('print.labourOf', { fitter });
+  };
+  const charged = sum(labour.filter((l) => l.amount > 0).map((l) => l.amount));
+  const labourRefunded = sum(labour.filter((l) => l.amount < 0).map((l) => l.amount));
   // The subtotal is the sold lines; the refunds are their own row.
-  const linesTotal = sum(amounts.filter((a) => a > 0).map((a) => toMoney(a)));
-  const returnTotal = d.version === 2 ? d.amounts.returnTotal : 0;
+  const linesTotal = sum([...amounts.filter((a) => a > 0).map((a) => toMoney(a)), charged]);
+  const returnTotal = sub(d.version === 2 ? d.amounts.returnTotal : toMoney(0), labourRefunded);
   const cash = d.payments.find((p) => p.changeDue !== null);
   const refund = d.payments.find((p) => p.amount < 0);
   /** The method's name, then the bank's when the cashier chose it (W2-23): "Bank transfer · Meezan 3". */
@@ -173,6 +181,21 @@ function BillPage({ job }: { job: PrintJob }) {
               </tr>
             );
           })}
+          {labour.map((l) => (
+            <tr key={`labour-${l.lineNo}`}>
+              <td>{l.lineNo}</td>
+              <td />
+              <td className="bill-wide">
+                {labourName(l.fitterId)}
+                {l.amount < 0 && <span className="bill-returned">{` · ${t('print.labourRefunded')}`}</span>}
+              </td>
+              <td className="bill-num" />
+              <td className="bill-unit" />
+              <td className="bill-num" />
+              {withDisc && <td className="bill-num" />}
+              <td className="bill-num">{m(l.amount)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
       <div className="bill-foot">
@@ -196,10 +219,10 @@ function BillPage({ job }: { job: PrintJob }) {
             <dt>{t('print.subtotal')}</dt>
             <dd>{m(linesTotal)}</dd>
           </div>
-          {returned.length > 0 && (
+          {(returned.length > 0 || labourRefunded < 0) && (
             <div>
               <dt>{t('print.returned')}</dt>
-              <dd>{m(sub(toMoney(0), toMoney(returnTotal)))}</dd>
+              <dd>{m(sub(toMoney(0), returnTotal))}</dd>
             </div>
           )}
           {d.amounts.billDiscount !== 0 && (

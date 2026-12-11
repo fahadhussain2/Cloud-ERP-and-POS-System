@@ -33,7 +33,7 @@ test('the trial balance balances; Sales opens its ledger and a line opens the bi
   await expect(lines.getByRole('row')).not.toHaveCount(1);
   await lines.getByRole('link').first().click();
   await expect(page).toHaveURL(/#\/sales\/bills\//);
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
 });
 
 test('the profit and loss month by month, and the balance sheet balances', async ({ page }) => {

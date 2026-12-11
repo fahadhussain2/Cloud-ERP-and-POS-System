@@ -5,6 +5,7 @@ import {
   CATALOG_DATASETS,
   CHECKOUT_COLUMNS,
   CUSTOMER_COLUMNS,
+  LABOUR_COLUMNS,
 } from '@erp/contracts';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -386,6 +387,20 @@ describe('migrations', () => {
     expect(db.selectObjects('SELECT id, label, pick_list_printed_at FROM held_bills')).toEqual([
       { id: 'h1', label: 'White Corolla, bay 2', pick_list_printed_at: null },
     ]);
+  });
+
+  it("schema 18 adds the fitters' balances for the desk (W2-39 part C) and keeps unsynced bills", () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 17));
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(18);
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    const columns = db.selectObjects('PRAGMA table_info(fitter_balances)').map((r) => String(r['name']));
+    expect(columns).toEqual([...Object.keys(LABOUR_COLUMNS.fitter_balances), 'row_version', 'deleted_at']);
   });
 
   it('roll back a migration that fails and leave the previous schema', () => {

@@ -25,7 +25,8 @@ import {
   type HandoverRequest,
 } from './desk';
 import { migrate } from './migrate';
-import { applyPull, saveOpenBill, setDevice } from './repo';
+import { ackPush } from './outbox';
+import { applyPull, saveOpenBill, setDevice, setSync } from './repo';
 import { wrapOo1, type SqlDb } from './sql';
 
 // The cash desk's local side (W1-10, cash desk spec, rule 6), on real SQLite: sessions and handovers are documents
@@ -676,5 +677,166 @@ describe('voids and returns by payment at the desk (W1-23, D-111)', () => {
     expect(deskState(db, T0).voidCash.map((v) => [v.number, v.amount])).toEqual([['C03-S000412', 432000]]);
     expect(refused(() => giveBack({ billNumber: 'C03-S000420' }))).toBe('already_given_back');
     expect(refused(() => giveBack({ billNumber: 'C03-S000421' }))).toBe('no_cash_taken');
+  });
+});
+
+describe('Fitters to pay (W2-39 part C, D-149)', () => {
+  const AKRAM = ID('f5');
+  const RAFIQ = ID('f6');
+  const NADEEM = ID('f7');
+  // C03-S000412 is in the queue, its cash still to come; C03-S000420's cash came in; C03-S000421 was on account.
+  const billId = (number: string) =>
+    `019a5000-0000-7000-8000-${number.slice(-12).replace(/\D/g, '0').padStart(12, '0')}`;
+  const bill = (number: string, over: Record<string, unknown> = {}) =>
+    row({
+      id: billId(number),
+      number,
+      device_id: ID('d3'),
+      kind: 'sale',
+      status: 'finalized',
+      business_date: '2026-11-02',
+      created_at_device: '2026-11-02T10:10:00.000Z',
+      customer_party_id: null,
+      walkin_phone: null,
+      total: '500000',
+      return_of_id: null,
+      ...over,
+    });
+  let lineNo = 0;
+  const labour = (number: string, fitter: string, amount: number) => {
+    lineNo += 1;
+    return row({
+      id: ID(`l${lineNo}`),
+      document_id: billId(number),
+      line_no: lineNo,
+      fitter_party_id: fitter,
+      amount: String(amount),
+      original_labour_line_id: null,
+    });
+  };
+  const fitter = (id: string, code: string, name: string, status = 'active') =>
+    row({ id, code, name, status });
+  const balance = (partyId: string, amount: number) =>
+    row({ party_id: partyId, balance: String(amount), updated_at: '2026-11-02T10:12:00Z' });
+
+  beforeEach(() => {
+    lineNo = 0;
+    applyPull(
+      db,
+      {
+        roles: [
+          role(ID('r5'), [
+            'pos.sale.create',
+            'cash.handover.receive',
+            'cash.refund.pay',
+            'cash.movement.create',
+            'cash.session.close',
+          ]),
+        ],
+        fitters: [
+          fitter(AKRAM, 'F01', 'Akram'),
+          fitter(RAFIQ, 'F02', 'Rafiq'),
+          fitter(NADEEM, 'F03', 'Nadeem', 'inactive'),
+          fitter(ID('f8'), 'F04', 'Zubair'),
+        ],
+        fitter_balances: [balance(AKRAM, 350000), balance(RAFIQ, 80000), balance(NADEEM, 50000)],
+        bills: [bill('C03-S000412'), bill('C03-S000420'), bill('C03-S000421')],
+        bill_labour: [
+          labour('C03-S000412', AKRAM, 200000),
+          labour('C03-S000420', AKRAM, 150000),
+          labour('C03-S000421', RAFIQ, 80000),
+        ],
+        cash_queue: [queued('C03-S000420', 432000, { handover_status: 'received' })],
+      },
+      'cursor-f',
+    );
+    setSync(db, 'complete_pull_started_at', '2026-11-02T10:13:00.000Z');
+    open();
+  });
+
+  const pay = (over: Partial<Parameters<typeof recordCashMovement>[1]> = {}) =>
+    recordCashMovement(db, {
+      userId: ALI,
+      kind: 'fitter_payment',
+      amount: money(150000),
+      expenseCategoryId: null,
+      supplierId: null,
+      fitterId: AKRAM,
+      bankAccountId: null,
+      note: null,
+      reference: null,
+      overDrawerConfirmed: false,
+      ...made(),
+      ...over,
+    });
+
+  it("lists each fitter owed or with jobs today: what is waiting for its bill's cash, and what can be paid now", () => {
+    expect(deskState(db, T0).fitters).toEqual([
+      {
+        partyId: AKRAM,
+        code: 'F01',
+        name: 'Akram',
+        owed: 350000,
+        waiting: 200000,
+        payableNow: 150000,
+        jobs: 2,
+        paidToday: 0,
+        lastPaidAt: null,
+      },
+      // On account: no cash to wait for (answer 6).
+      expect.objectContaining({ code: 'F02', owed: 80000, waiting: 0, payableNow: 80000, jobs: 1 }),
+      // Inactive, still owed.
+      expect.objectContaining({ code: 'F03', owed: 50000, payableNow: 50000, jobs: 0 }),
+    ]);
+    expect(deskLookups(db).fitters).toEqual([
+      { partyId: AKRAM, code: 'F01', name: 'Akram', owed: 350000, payableNow: 150000 },
+      { partyId: RAFIQ, code: 'F02', name: 'Rafiq', owed: 80000, payableNow: 80000 },
+      { partyId: NADEEM, code: 'F03', name: 'Nadeem', owed: 50000, payableNow: 50000 },
+    ]);
+  });
+
+  it("frees a bill's Labour Charges once its cash is handed in here", () => {
+    hand();
+    expect(deskState(db, T0).fitters[0]).toMatchObject({ code: 'F01', waiting: 0, payableNow: 350000 });
+  });
+
+  it('keeps a voided bill out: its labour is no job and never waits', () => {
+    applyPull(db, { bills: [bill('C03-S000412', { status: 'voided' })] }, 'cursor-v');
+    expect(deskState(db, T0).fitters[0]).toMatchObject({ code: 'F01', waiting: 0, jobs: 1 });
+  });
+
+  it('pays a fitter as an M document with its outbox row; what he can be paid drops until the server knows', () => {
+    const m = pay();
+    expect(CashMovementV2.safeParse(m).success).toBe(true);
+    expect(m).toMatchObject({
+      version: 2,
+      number: 'D01-M000001',
+      kind: 'fitter_payment',
+      partyId: AKRAM,
+      targetName: 'Akram',
+      amount: 150000,
+    });
+    expect(count("SELECT count(*) FROM outbox WHERE family = 'M'")).toBe(1);
+    expect(deskState(db, T0).fitters[0]).toMatchObject({
+      owed: 200000,
+      waiting: 200000,
+      payableNow: 0,
+      paidToday: 150000,
+      lastPaidAt: m.createdAt,
+    });
+    expect(deskState(db, T0).session).toMatchObject({ cashOut: 150000, expected: 500000 - 150000 });
+    // Synced, and a later complete pull brings the balance with it.
+    ackPush(db, [{ id: m.id, status: 'accepted', exceptions: [], error: null }], '2026-11-02T10:20:00.000Z');
+    expect(deskState(db, T0).fitters[0]).toMatchObject({ owed: 200000 });
+    applyPull(db, { fitter_balances: [balance(AKRAM, 200000)] }, 'cursor-p');
+    setSync(db, 'complete_pull_started_at', '2026-11-02T10:21:00.000Z');
+    expect(deskState(db, T0).fitters[0]).toMatchObject({ owed: 200000, paidToday: 150000 });
+  });
+
+  it('refuses more than he can be paid now, and a payment without its fitter, writing nothing (answer 1)', () => {
+    expect(refused(() => pay({ amount: money(160000) }))).toBe('over_payable');
+    expect(refused(() => pay({ fitterId: null }))).toBe('missing_target');
+    expect(refused(() => pay({ fitterId: ID('f8') }))).toBe('over_payable');
+    expect(count("SELECT count(*) FROM outbox WHERE family = 'M'")).toBe(0);
   });
 });

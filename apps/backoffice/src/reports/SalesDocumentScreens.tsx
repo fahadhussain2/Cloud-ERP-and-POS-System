@@ -29,7 +29,6 @@ import {
   type ListColumn,
   type PeriodValue,
 } from './frame/ReportFrame';
-import { SearchFilter } from './ReportViews';
 import { useDates } from '../ui';
 
 // Bills and Returns (W2-11 plan, D-126): the sales documents as lists on the report frame, under Sales in the menu.
@@ -39,7 +38,8 @@ import { useDates } from '../ui';
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`salesDocuments.${key}`, o ?? {});
 
-const BILLS_QUERY = ['preset', 'from', 'to', 'q', 'salesmanId', 'method', 'status'];
+// Bills has no salesman filter for now (owner, 11 Dec; W2-42): one in a remembered or shared address is not sent.
+const BILLS_QUERY = ['preset', 'from', 'to', 'q', 'method', 'status'];
 const RETURNS_QUERY = ['preset', 'from', 'to', 'q', 'salesmanId', 'kind', 'reason'];
 
 const BillLink = ({ number }: { number: string }) => (
@@ -94,7 +94,7 @@ export function BillsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const f = useListFilters('bills', BILLS_QUERY);
   const url = `/api/sales/bills?${apiQuery(f.query)}`;
-  const { report, error } = useReport<BillListView>(api, url);
+  const { report, load } = useReport<BillListView>(api, url);
   // The shop's methods stay in the filter while the list reloads after a change.
   const [methods, setMethods] = useState<BillListView['methods']>([]);
   if (report && report.methods !== methods && report.methods.length > 0 && methods.length === 0)
@@ -155,12 +155,7 @@ export function BillsScreen({ api }: { api: Api }) {
       filters={
         <>
           <PeriodFilter value={f.period} shown={report} onChange={f.setPeriod} />
-          <SearchFilter label={s(t, 'search')} value={f.filters['q'] ?? ''} onChange={(q) => f.set({ q })} />
-          <SalesmanFilter
-            api={api}
-            value={f.filters['salesmanId'] ?? ''}
-            onChange={(v) => f.set({ salesmanId: v })}
-          />
+          {/* No salesman filter on Bills for now (owner, 11 Dec; W2-42); the API still takes one. */}
           <ChoiceFilter
             label={s(t, 'filter.method')}
             value={f.filters['method'] ?? ''}
@@ -182,15 +177,20 @@ export function BillsScreen({ api }: { api: Api }) {
           />
         </>
       }
+      search={{ label: s(t, 'search'), value: f.filters['q'] ?? '', onChange: (q) => f.set({ q }) }}
       printFilters={[periodWords(report), f.filters['q'] ?? ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: s(t, 'figures.bills'), value: String(report.total.count) },
-              { key: 'total', label: s(t, 'figures.total'), value: moneyText(report.total.amount, m) },
+              {
+                key: 'total',
+                label: s(t, 'figures.total'),
+                value: moneyText(report.total.amount, m),
+                column: 'total',
+              },
             ]
           : []
       }
@@ -216,7 +216,7 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const f = useListFilters('returns', RETURNS_QUERY);
   const url = `/api/sales/returns?${apiQuery(f.query)}`;
-  const { report, error } = useReport<ReturnListView>(api, url);
+  const { report, load } = useReport<ReturnListView>(api, url);
   const m = report?.money;
   const reasonText = (r: ReturnListRow) =>
     r.reason === 'several' ? s(t, 'several') : t(`billDetails.returnReasons.${r.reason}`);
@@ -284,7 +284,6 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
       filters={
         <>
           <PeriodFilter value={f.period} shown={report} onChange={f.setPeriod} />
-          <SearchFilter label={s(t, 'search')} value={f.filters['q'] ?? ''} onChange={(q) => f.set({ q })} />
           <SalesmanFilter
             api={api}
             value={f.filters['salesmanId'] ?? ''}
@@ -311,15 +310,20 @@ export function SalesReturnsScreen({ api }: { api: Api }) {
           />
         </>
       }
+      search={{ label: s(t, 'search'), value: f.filters['q'] ?? '', onChange: (q) => f.set({ q }) }}
       printFilters={[periodWords(report), f.filters['q'] ?? ''].filter(Boolean).join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: s(t, 'figures.returns'), value: String(report.total.count) },
-              { key: 'refunded', label: s(t, 'figures.refunded'), value: moneyText(report.total.amount, m) },
+              {
+                key: 'refunded',
+                label: s(t, 'figures.refunded'),
+                value: moneyText(report.total.amount, m),
+                column: 'refund',
+              },
             ]
           : []
       }

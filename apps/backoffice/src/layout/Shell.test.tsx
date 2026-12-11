@@ -82,6 +82,8 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   categories: { href: href.categories, needs: ['cat.item.edit', 'cat.price.edit'] },
   labels: { href: href.labels, needs: ['cat.label.print'] },
   customers: { href: href.customers, needs: ['cust.edit', 'cust.terms.edit'] },
+  // Fitters (W2-39, D-149): the owner and the manager (answer 3).
+  fitters: { href: href.fitters, needs: ['fitters.edit'] },
   // The sales documents as lists (W2-11, D-126): Sales is Customers, Bills and Returns.
   bills: { href: href.bills, needs: ['reports.view'] },
   returns: { href: href.returns, needs: ['reports.view'] },
@@ -92,6 +94,8 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   adjustments: { href: href.adjustments, needs: ['inv.adjust', 'inv.adjust.approve'] },
   stockCard: { href: href.stockCards, needs: ['inv.transfer', 'inv.adjust', 'cost.view'] },
   transferNeeded: { href: href.transferNeeded, needs: ['inv.transfer', 'inv.transfer.post'] },
+  // Sales settings (W2-39, answer 5): the owner's, like Stock settings.
+  salesSettings: { href: href.salesSettings, needs: ['admin.settings'] },
   stockSettings: { href: href.stockSettings, needs: ['admin.settings'] },
   // The money documents' own pages (W2-21, D-129), for whoever opened Money: customer payments under Sales, supplier
   // payments under Purchasing, the rest under Accounting.
@@ -467,7 +471,8 @@ describe('the search for screens', () => {
     show();
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: en.nav.search }));
     type('settings');
-    expect(options()).toHaveLength(5);
+    // Staff, Counters, Shop and bill, AI connections, Sales settings, Stock settings.
+    expect(options()).toHaveLength(6);
     fireEvent.click(screen.getAllByRole('option')[2]!);
     expect(window.location.hash).toBe(href.shopSettings);
   });

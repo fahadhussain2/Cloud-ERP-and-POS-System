@@ -32,6 +32,8 @@ export const DOCUMENT_TABLES = [
   'cash_movements',
   'cash_sessions',
   'sales_lines',
+  // A bill's Labour Charges (W2-39), refunds and originals together.
+  'sales_labour_lines',
   'sales_documents',
   'sync_inbox',
   'sequence_gaps',
@@ -112,6 +114,8 @@ export const KEPT_TABLES = [
   'parties',
   'customer_accounts',
   'supplier_accounts',
+  // Fitters (W2-39) are parties too.
+  'fitter_accounts',
   'items',
   'item_identifiers',
   'item_compatibility',
@@ -127,6 +131,7 @@ export const WIPED_TABLES = [...DOCUMENT_TABLES, ...BALANCE_TABLES];
 const SYNCED = new Set([
   'sales_documents',
   'sales_lines',
+  'sales_labour_lines',
   'sales_payments',
   'overrides',
   'cash_sessions',

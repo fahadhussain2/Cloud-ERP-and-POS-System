@@ -7,7 +7,7 @@ import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { account, chooseValue, dayFirst, menu, report, signOut } from './backoffice';
+import { account, chooseValue, dayFirst, field, menu, report, signInAsOwner, signOut } from './backoffice';
 import { expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
@@ -874,4 +874,93 @@ test("a split bill's refund waits at the desk until the bill's cash is collected
       [bill],
     ),
   ).toEqual([]);
+});
+
+// W2-39 part C (D-149): a counter sells a part with Labour Charges; the desk can't pay the fitter until the bill's cash
+// is in (owner answer 1), then pays him from the drawer; his page shows both rows and nothing owed.
+test("Labour Charges: the desk pays the fitter once the bill's cash is in; his page ends at zero", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await signInAsOwner(page);
+  await menu(page, bo.nav.fitters);
+  await page.getByRole('button', { name: bo.fitters.add }).click();
+  const add = page.getByRole('dialog');
+  await add.getByLabel(field(bo.fitters.fields.name)).fill('Akram');
+  await add.getByRole('button', { name: bo.fitters.create }).click();
+  // His page opens once he is added.
+  await expect(page.getByText(bo.fitters.ledger.empty)).toBeVisible();
+  const fitterPage = page.url();
+
+  await openCounter(page);
+  const box = page.getByRole('combobox');
+  await box.fill('FNBL002');
+  await expect(
+    page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+  ).toBeVisible();
+  await box.press('Enter');
+  await expect(box).toHaveValue('');
+  // The fitter reaches the counter with its next sync.
+  const labour = page.getByRole('dialog');
+  await expect(async () => {
+    if (await labour.isVisible()) await page.keyboard.press('Escape');
+    await page.keyboard.press('Alt+B');
+    await expect(labour.getByRole('option', { name: /^Akram · F\d+$/ })).toBeAttached({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  const fitterOption = (await labour.getByRole('option', { name: /^Akram · F\d+$/ }).textContent()) ?? '';
+  await labour.getByLabel(pos.labour.fitter).selectOption({ label: fitterOption });
+  await labour.getByLabel(pos.labour.charge).fill('1500');
+  await labour.getByRole('button', { name: pos.labour.add }).click();
+  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option')).toHaveCount(2);
+  await page.keyboard.press('F9');
+  await page.getByRole('dialog').getByLabel(pos.pay.cashReceived).press('Enter');
+  const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
+  await expect(notice).toHaveText(/^Bill C\d+-S\d{6} printed/);
+  const bill = /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
+
+  // On the desk: waiting for the bill's cash, so nothing can be paid yet.
+  const akram = till
+    .getByRole('region', { name: pos.desk.fitters.title })
+    .getByRole('listitem')
+    .filter({ hasText: 'Akram' });
+  await expect(akram).toContainText(/Rs\s?1,500 waiting/, { timeout: 30_000 });
+  await expect(akram.getByRole('button', { name: 'Pay Akram' })).toBeDisabled();
+
+  await queue()
+    .getByRole('row', { name: new RegExp(bill) })
+    .click();
+  await scanField().press('Enter');
+  await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?2,400 for ${bill}`));
+  await expect(akram).toContainText(/Can be paid Rs\s?1,500/, { timeout: 30_000 });
+  const before = await prints();
+  await akram.getByRole('button', { name: 'Pay Akram' }).click();
+  const out = till.getByRole('dialog');
+  await expect(out.getByLabel(pos.desk.cashOut.amount)).toHaveValue('1500');
+  await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
+  await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
+  expect(await prints()).toBe(before + 1);
+
+  // On the server: what the shop owes him is back to nothing, and nothing was flagged.
+  await expect
+    .poll(
+      async () =>
+        (
+          await sql<{ balance: string }>(
+            `SELECT b.balance FROM erp.party_balances b JOIN erp.parties p ON p.id = b.party_id
+             WHERE b.role = 'fitter' AND p.name = 'Akram'`,
+          )
+        )[0]?.balance,
+      { timeout: 30_000 },
+    )
+    .toBe('0');
+  expect(await sql("SELECT 1 FROM erp.exceptions WHERE kind = 'fitter_overpaid'")).toEqual([]);
+
+  await signInAsOwner(page);
+  await page.goto(fitterPage);
+  const ledger = page.getByRole('table', { name: bo.fitters.ledger.title });
+  await expect(ledger.getByRole('row').filter({ hasText: bo.fitters.ledger.sale })).toContainText(/1,500/);
+  await expect(ledger.getByRole('row').filter({ hasText: bo.fitters.ledger.cash_movement })).toContainText(
+    /1,500/,
+  );
+  await expect(page.getByText(/The shop owes Rs\s?0(?![\d,])/)).toBeVisible();
 });

@@ -228,6 +228,7 @@ export function browserCounter(): Counter {
     bill: (id) => db.loadDocument(id),
     findBills: (query) => db.findBills(query),
     returnableBill: (id) => db.returnableBill(id),
+    fitters: () => db.fitters(),
     noReceiptPrice: (itemId) => db.noReceiptPrice(itemId),
     returnPolicy: (itemIds) => db.returnPolicy(itemIds),
     recordReprint: (r) => db.recordReprint(r),

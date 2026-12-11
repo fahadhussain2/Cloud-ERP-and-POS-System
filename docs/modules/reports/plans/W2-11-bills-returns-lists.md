@@ -112,3 +112,5 @@ Checks (2026-11-26, local, Node 24):
 - `pnpm check`: format, lint, typecheck, 2,734 tests in 142 files with coverage, builds: all passed.
 - `pnpm test:integration` (PostgreSQL 17.9): 559 tests in 50 files passed, the four new list cases among them (with an exchange added to the seed).
 - `pnpm e2e` (Edge): 81 passed. The first run failed four: the new step's *To* date matched the search box's label (*Bill number, customer or phone*), fixed with an exact match; sync, till and the partner ledger (which uses till's payment) were the flaky counter flows seen in W2-10 and passed on the rerun with no change.
+
+*Later:* [W2-42](W2-42-list-filter-row.md) (D-152) moved the search into the filter row and the counts and totals into the list's totals row, and took the Salesman filter off Bills for now (owner, 11 Dec); Returns keeps it.

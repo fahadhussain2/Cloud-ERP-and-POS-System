@@ -1085,6 +1085,11 @@ describe('a year of sales', () => {
       await owner.query('COMMIT');
       // As autovacuum does after a load this size (W2-01's lesson).
       await owner.query('ANALYZE erp.items, erp.sales_documents, erp.sales_lines, erp.stock_movements');
+      // W2-43: every movement here moves −1, so a sample can see one quantity alone. Row security keeps the planner
+      // from the column's values for `<>`, leaving it the count of them: one, and "qty_delta <> 0" then reads as no
+      // rows, a nested loop of every movement by every bill (6–11 s on CI, now and then). Fixed at one here, every run.
+      await owner.query('ALTER TABLE erp.stock_movements ALTER COLUMN qty_delta SET (n_distinct = 1)');
+      await owner.query('ANALYZE erp.stock_movements');
     } finally {
       await owner.end();
     }
@@ -1117,6 +1122,11 @@ describe('a year of sales', () => {
     expect(rates.body.sales.length).toBeGreaterThan(0);
     for (const [name, t] of Object.entries({ byCategory, byItem, overTime, rates }))
       expect([name, t.ms < 2000], `${name} took ${Math.round(t.ms)} ms`).toEqual([name, true]);
+    const reset = new pg.Client({ connectionString: db.ownerUrl });
+    await reset.connect();
+    await reset.query('ALTER TABLE erp.stock_movements ALTER COLUMN qty_delta RESET (n_distinct)');
+    await reset.query('ANALYZE erp.stock_movements');
+    await reset.end();
   }, 600_000);
 });
 
@@ -1206,7 +1216,16 @@ describe('bill details (W2-10, D-125)', () => {
     ]);
     for (const l of b.lines) expect(l.lineTotal).toBe(l.amount - l.billShare);
     expect(b.lines.reduce((s, l) => s + l.billShare, 0)).toBe(5000);
-    expect(b.totals).toEqual({ lines: 150000, billDiscount: 5000, rounding: 0, tax: 0, total: 145000 });
+    // No Labour Charges on this bill (W2-39).
+    expect(b.totals).toEqual({
+      lines: 150000,
+      billDiscount: 5000,
+      rounding: 0,
+      tax: 0,
+      labour: 0,
+      total: 145000,
+    });
+    expect(b.labour).toEqual([]);
     expect(b.billApprovals.map((a) => [a.kind, a.reason, a.approvedBy])).toEqual([
       ['below_list', 'regular_customer', 'Tariq'],
     ]);
@@ -1462,5 +1481,140 @@ describe('the Bills and Returns lists (W2-11, D-126)', () => {
       (x) => x.number,
     );
     for (const key of ['b1', 'b2', 'b3', 'b4']) expect(theirs).not.toContain(bills[key]);
+  });
+});
+
+// Last in the file: its bills and settings would change the reports' figures above.
+describe('bill details as the printed sheet (W2-40, D-150)', () => {
+  const bill = (number: string, who = 'fahad') =>
+    view<BillView>(`/api/sales/bills/${encodeURIComponent(number)}`, who);
+  /** A bill of one line by Sara, paid by `payments`, with the counter's cash rounding `increment`. */
+  const oneLine = (
+    l: BillLine,
+    payments: { method: string; amount: number; reference: string | null; bankAccountId?: string }[],
+    increment = 100,
+  ) =>
+    buildSaleDocument({
+      bill: {
+        version: 1,
+        sellerId: sara,
+        tierId: retail,
+        lines: [l],
+        billDiscount: money(0),
+        billApproval: null,
+      },
+      tender: { payments: payments.map((p) => ({ ...p, amount: money(p.amount) })), cashReceived: null },
+      methods: [...METHODS, { code: 'bank_transfer', isCash: false, requiresReference: true }],
+      sellerMaxDiscountBp: 0,
+      customer: { id: null, walkinPhone: null },
+      credit: null,
+      creditApproval: null,
+      reissueOf: null,
+      context: { ...context(counter, 'S'), increment: money(increment) },
+    });
+
+  it("each line's unit; the bill code is the number and the cash due in whole rupees, else none", async () => {
+    const b2 = await bill(bills['b2']!);
+    expect(b2.lines.map((l) => [l.code, l.unit])).toEqual([
+      ['OIL001', 'PCS'],
+      ['BELT001', 'PCS'],
+    ]);
+    expect(b2.bill.code).toBe(`${bills['b2']} ${docs['b2']!.cashDue / 100}`);
+    expect((await bill(bills['b4']!)).lines.map((l) => l.unit)).toEqual(['METER']);
+    // A refund's cash due is below 0 (W1-10).
+    expect((await bill(bills['b5']!)).bill.code).toMatch(new RegExp(`^${bills['b5']} -\\d+$`));
+
+    // Rs 123.45 in cash with no rounding: a code can't carry paisa, so the bill has none (as the counter prints none).
+    const odd = oneLine(
+      line('l1', 'BELT001', 1, 12345),
+      [{ method: 'cash', amount: 12345, reference: null }],
+      1,
+    );
+    await push([odd]);
+    expect((await bill(odd.number)).bill.code).toBeNull();
+  });
+
+  it("a return gives its original's date; one without a receipt, the old bill's number typed", async () => {
+    expect((await bill(bills['b5']!)).bill).toMatchObject({
+      returnOfDate: docs['b2']!.businessDate,
+      noReceiptRef: null,
+    });
+    expect((await bill(bills['b6']!)).bill).toMatchObject({ returnOfDate: null, noReceiptRef: '1' });
+    expect((await bill(bills['b2']!)).bill).toMatchObject({ returnOfDate: null, noReceiptRef: null });
+  });
+
+  it('a payment names its bank only when its method takes money into more than one (W2-23)', async () => {
+    const bank = Object.fromEntries(
+      (await q<{ id: string; code: string }>('SELECT id, code FROM erp.bank_accounts')).map((r) => [
+        r.code,
+        r.id,
+      ]),
+    );
+    const transfer = oneLine(line('l1', 'BELT001', 1, 30000), [
+      { method: 'bank_transfer', amount: 30000, reference: 'TRX 77', bankAccountId: bank['hbl']! },
+    ]);
+    await push([transfer]);
+    expect((await bill(transfer.number)).payments.map((p) => [p.method, p.reference, p.bank])).toEqual([
+      ['bank_transfer', 'TRX 77', null],
+    ]);
+    const [method] = await q<{ id: string }>(
+      "SELECT id FROM erp.payment_methods WHERE code = 'bank_transfer'",
+    );
+    await q(
+      `INSERT INTO erp.payment_method_banks (tenant_id, payment_method_id, bank_account_id, sort)
+       VALUES ($1, $2, $3, 2)`,
+      [tenantId, method!.id, bank['meezan_3']],
+    );
+    expect((await bill(transfer.number)).payments[0]!.bank).toBe('Bank: HBL');
+    expect((await bill(bills['b2']!)).payments.map((p) => p.bank)).toEqual([null]);
+  });
+
+  it("the sheet's head: the shop, the branch's lines, then the counter's print profile's, else the default's", async () => {
+    expect((await bill(bills['b2']!)).sheet).toEqual({
+      shopName: `${SHOP} shop`,
+      headerLines: [],
+      policy: null,
+    });
+
+    const saved = await app().inject({
+      method: 'PUT',
+      url: '/api/settings/shop',
+      headers: { origin: ORIGIN, host: HOST },
+      cookies: { erp_session: await login('fahad') },
+      payload: {
+        name: 'Test Autos',
+        branchId,
+        address: 'Shop 4, Test Road',
+        phone: '021 000 0000',
+        lines: ['Open 10 to 8'],
+        policyText: 'No return on electrical parts.',
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await q(
+      `UPDATE erp.print_profiles SET template_options = template_options || '{"headerLines": ["Default line"]}'
+       WHERE is_tenant_default`,
+    );
+    const header = ['Shop 4, Test Road', '021 000 0000', 'Open 10 to 8'];
+    expect((await bill(bills['b2']!)).sheet).toEqual({
+      shopName: 'Test Autos',
+      headerLines: [...header, 'Default line'],
+      policy: 'No return on electrical parts.',
+    });
+
+    // The counter's own profile, as the counter prints with it: its lines, and its policy (none: the default words).
+    const [own] = await q<{ id: string }>(
+      `INSERT INTO erp.print_profiles (tenant_id, name, paper_format, code_type, copies, template_options)
+       VALUES ($1, 'Counter A4', 'a4', 'barcode', 1, '{"headerLines": ["Counter line"]}') RETURNING id`,
+      [tenantId],
+    );
+    await q('UPDATE erp.devices SET print_profile_id = $1 WHERE id = $2', [own!.id, counter.deviceId]);
+    expect((await bill(bills['b2']!)).sheet).toEqual({
+      shopName: 'Test Autos',
+      headerLines: [...header, 'Counter line'],
+      policy: null,
+    });
+    // Anyone who may open a bill sees its head, though Shop settings is the owner's.
+    expect((await bill(bills['b2']!, 'noor')).sheet.shopName).toBe('Test Autos');
   });
 });

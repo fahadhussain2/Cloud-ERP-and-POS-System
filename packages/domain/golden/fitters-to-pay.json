@@ -1,0 +1,579 @@
+{
+  "description": "What the desk can pay each fitter now (W2-39, D-149, owner answer 1): his balance less the Labour Charges still waiting for their bill's cash, never below 0. The desk panel and the back-office list both show it.",
+  "notes": "balances: the server's balance per fitter (synced bills and payments are in it). labour: today's Labour Charges by bill, with whether the bill's cash is still waiting at the desk. payments: today's fitter payments; one not yet synced isn't in the balance, so it comes off here. Money in paisa.",
+  "cases": [
+    {
+      "name": "three jobs, one still waiting for its cash: Rs 6,500 payable now of Rs 8,000 owed (the mockup F3)",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-akram": 800000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-420",
+            "amount": 250000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-241",
+            "amount": 400000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-203",
+            "amount": 150000,
+            "waiting": true
+          }
+        ],
+        "payments": []
+      },
+      "expected": [
+        {
+          "partyId": "fitter-akram",
+          "code": "F01",
+          "name": "Akram",
+          "owed": 800000,
+          "waiting": 150000,
+          "payableNow": 650000,
+          "jobs": 3,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
+    },
+    {
+      "name": "paid today and synced: nothing owed, the payment shown with its time",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-rafiq": 0
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-rafiq",
+            "documentId": "bill-101",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-rafiq",
+            "documentId": "bill-102",
+            "amount": 80000,
+            "waiting": false
+          }
+        ],
+        "payments": [
+          {
+            "fitterId": "fitter-rafiq",
+            "amount": 180000,
+            "at": "2026-12-10T13:30:00.000Z",
+            "synced": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-rafiq",
+          "code": "F03",
+          "name": "Rafiq",
+          "owed": 0,
+          "waiting": 0,
+          "payableNow": 0,
+          "jobs": 2,
+          "paidToday": 180000,
+          "lastPaidAt": "2026-12-10T13:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a payment not yet synced comes off the balance here, so he is never paid twice",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-sajid": 120000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-sajid",
+            "documentId": "bill-150",
+            "amount": 120000,
+            "waiting": false
+          }
+        ],
+        "payments": [
+          {
+            "fitterId": "fitter-sajid",
+            "amount": 120000,
+            "at": "2026-12-10T12:00:00.000Z",
+            "synced": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-sajid",
+          "code": "F02",
+          "name": "Sajid",
+          "owed": 0,
+          "waiting": 0,
+          "payableNow": 0,
+          "jobs": 1,
+          "paidToday": 120000,
+          "lastPaidAt": "2026-12-10T12:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "payable now is never below 0: more waiting than owed (part already paid)",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-akram": 100000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-203",
+            "amount": 150000,
+            "waiting": true
+          }
+        ],
+        "payments": [
+          {
+            "fitterId": "fitter-akram",
+            "amount": 50000,
+            "at": "2026-12-10T09:00:00.000Z",
+            "synced": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-akram",
+          "code": "F01",
+          "name": "Akram",
+          "owed": 100000,
+          "waiting": 150000,
+          "payableNow": 0,
+          "jobs": 1,
+          "paidToday": 50000,
+          "lastPaidAt": "2026-12-10T09:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a bill on account or by bank has no cash to wait for: payable at once (owner answer 6)",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-sajid": 300000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-sajid",
+            "documentId": "bill-credit",
+            "amount": 300000,
+            "waiting": false
+          }
+        ],
+        "payments": []
+      },
+      "expected": [
+        {
+          "partyId": "fitter-sajid",
+          "code": "F02",
+          "name": "Sajid",
+          "owed": 300000,
+          "waiting": 0,
+          "payableNow": 300000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
+    },
+    {
+      "name": "only fitters with something today or owed, by code; an inactive fitter still owed is listed",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-naveed": 50000,
+          "fitter-imtiaz": 0,
+          "fitter-akram": 250000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-420",
+            "amount": 250000,
+            "waiting": false
+          }
+        ],
+        "payments": []
+      },
+      "expected": [
+        {
+          "partyId": "fitter-akram",
+          "code": "F01",
+          "name": "Akram",
+          "owed": 250000,
+          "waiting": 0,
+          "payableNow": 250000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        },
+        {
+          "partyId": "fitter-naveed",
+          "code": "F04",
+          "name": "Naveed",
+          "owed": 50000,
+          "waiting": 0,
+          "payableNow": 50000,
+          "jobs": 0,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
+    },
+    {
+      "name": "a refunded charge (a return) lowers the balance and is not a job; two charges on one bill are one job",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          },
+          {
+            "partyId": "fitter-rafiq",
+            "code": "F03",
+            "name": "Rafiq",
+            "active": true
+          },
+          {
+            "partyId": "fitter-naveed",
+            "code": "F04",
+            "name": "Naveed",
+            "active": false
+          },
+          {
+            "partyId": "fitter-imtiaz",
+            "code": "F05",
+            "name": "Imtiaz",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-akram": 300000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-500",
+            "amount": 200000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-500",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-501",
+            "amount": -250000,
+            "waiting": false
+          }
+        ],
+        "payments": []
+      },
+      "expected": [
+        {
+          "partyId": "fitter-akram",
+          "code": "F01",
+          "name": "Akram",
+          "owed": 300000,
+          "waiting": 0,
+          "payableNow": 300000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
+    },
+    {
+      "name": "a refund still at the desk is never waiting; the latest payment is the last paid; by code whatever the order",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-b",
+            "code": "F02",
+            "name": "Fitter B",
+            "active": true
+          },
+          {
+            "partyId": "fitter-a",
+            "code": "F01",
+            "name": "Fitter A",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-a": 300000,
+          "fitter-b": 100000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-a",
+            "documentId": "bill-1",
+            "amount": 200000,
+            "waiting": true
+          },
+          {
+            "fitterId": "fitter-a",
+            "documentId": "return-2",
+            "amount": -50000,
+            "waiting": true
+          }
+        ],
+        "payments": [
+          {
+            "fitterId": "fitter-b",
+            "amount": 50000,
+            "at": "2026-12-10T09:00:00.000Z",
+            "synced": true
+          },
+          {
+            "fitterId": "fitter-b",
+            "amount": 20000,
+            "at": "2026-12-10T07:30:00.000Z",
+            "synced": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-a",
+          "code": "F01",
+          "name": "Fitter A",
+          "owed": 300000,
+          "waiting": 200000,
+          "payableNow": 100000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        },
+        {
+          "partyId": "fitter-b",
+          "code": "F02",
+          "name": "Fitter B",
+          "owed": 100000,
+          "waiting": 0,
+          "payableNow": 100000,
+          "jobs": 0,
+          "paidToday": 70000,
+          "lastPaidAt": "2026-12-10T09:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

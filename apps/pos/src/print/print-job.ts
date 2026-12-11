@@ -18,6 +18,8 @@ export interface PrintJob {
    * from before it was kept, and for an item this counter no longer has: its Unit cell prints empty.
    */
   items: Record<string, { code: string; name: string; unit?: string | null }>;
+  /** Fitters' names by id, for the Labour Charges lines (W2-39); one this counter doesn't know prints without a name. */
+  fitters?: Record<string, string>;
   sellerName: string;
   /** The customer's code and name (POS spec §15); null for a walk-in. Never their balance or phone. */
   customer: { code: string; name: string } | null;

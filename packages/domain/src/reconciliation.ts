@@ -142,6 +142,8 @@ const MOVEMENT_KINDS: readonly CashMovementKind[] = [
   'to_safe',
   'from_safe',
   'void_cash',
+  // A fitter's Labour Charges paid from the drawer (W2-39, D-149).
+  'fitter_payment',
 ];
 
 function summarize(s: DaySession): DaySessionSummary {
