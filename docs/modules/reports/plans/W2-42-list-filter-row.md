@@ -95,3 +95,8 @@ Built as planned, with these details settled while building:
 
 Checks (2026-12-11, local, Node 24):
 
+- `pnpm check`: format, lint, typecheck, 3,384 tests in 166 files with coverage, builds: all passed. The frame's 14 new tests failed first (commit cdddf9f), with the page tests moved to the new row.
+- `pnpm e2e` (Edge): 90 passed, 1 skipped. The first run failed four: the sales report step read the bill count from the old card, now from the list's own totals row; till and sync were the flaky counter flows seen before, and the partner ledger needs till's payment. All passed on the rerun.
+- `pnpm test:integration` (PostgreSQL 17.9): 729 of 731 passed; the two *a year of …* tests failed between 00:00 and 05:00 Karachi time, when the shop's date and UTC's differ by a day (their generated year ends a day off), and passed when run again after 05:00. Nothing under `apps/api` or `packages` changed.
+- In the browser (local, the e2e shop, 1366 px): Bills shows the row on one line, *Paid by: Cash* in the accent with its ×, *Clear filters*, the Dates panel with the quick choices beside your own dates, and the totals row (*Bills 33 · Total Rs 69,300*) held at the foot of the window while the list scrolls; the trial balance's totals row says *Balanced* with the closing debit and credit under their columns. The Dates panel first wrapped to the button's width, fixed (`w-max`).
+- `git diff origin/staging -- apps/pos packages/ui`: empty (D-127).
