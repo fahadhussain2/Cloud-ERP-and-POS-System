@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { Ban, CircleAlert, FilePenLine, Plus, Printer, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +20,7 @@ import type { Api } from '../api';
 import { moneyText, moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { href, navigate, takeCarried } from '../router';
 import {
+  ACTIONS_END,
   ActionBar,
   Button,
   buttonClass,
@@ -666,8 +667,9 @@ function ReceiptForm({
 
   return (
     <div ref={form} className="contents">
-      {/* On paper the document alone (W2-41, owner answer 1): the head, its buttons and the note stay off. */}
-      <div className="contents print:hidden">
+      {/* On paper the document alone (W2-41, owner answer 1): the head, its buttons and the note stay off. The buttons
+          stay on the right, also when they wrap under the title (W2-43, owner 2026-12-11). */}
+      <div className={`contents print:hidden ${ACTIONS_END}`}>
         <PageHeader
           eyebrow={back}
           title={
@@ -704,15 +706,6 @@ function ReceiptForm({
                 {t('purchasing.receipts.due', {
                   date: r?.dueDate ? dates.date(`${r.dueDate}T12:00:00Z`) : '',
                 })}
-                {view?.document.postedBy && r?.postedAt && (
-                  <span>
-                    {'· '}
-                    {t('purchasing.doc.postedBy', {
-                      name: view.document.postedBy,
-                      at: dates.dateTime(r.postedAt),
-                    })}
-                  </span>
-                )}
               </span>
             ) : amending ? (
               t('purchasing.amend.editHelp')
@@ -770,10 +763,6 @@ function ReceiptForm({
                     )}
                   </>
                 )}
-                {/* W2-41: the document on A4 (owner answer 1). */}
-                <Button variant="outline" icon={Printer} onClick={() => window.print()}>
-                  {t('purchasing.doc.print')}
-                </Button>
               </span>
             )
           }

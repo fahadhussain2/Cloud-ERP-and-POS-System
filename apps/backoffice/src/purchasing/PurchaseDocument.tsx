@@ -1,13 +1,15 @@
 import type { PurchaseDocumentFacts, PurchasingLookups, ReceiptView, ReturnView } from '@erp/contracts';
 import { money as moneyOf, mulQty, qty as qtyOf } from '@erp/domain';
 import { cn, formatMoney, Panel, StatusChip } from '@erp/ui';
+import { Printer } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { qtyText } from '../catalog/data';
 import { usePrintInfo } from '../reports/frame/ReportFrame';
 import { href } from '../router';
-import { useDates } from '../ui';
+import { Button, useDates } from '../ui';
+import { Timeline, TimelineEvent } from '../ui/Timeline';
 
 // W2-41 (D-151): a posted goods receipt or purchase return drawn as the paper it is — the shop's head, the supplier
 // and receipt boxes, the lines, the totals and signature lines, a stamp on a version no longer current — with the
@@ -223,7 +225,10 @@ function StockPanel({
   );
 }
 
-/** Who saved and posted this version, its journal, and what came after it. */
+/**
+ * Who saved and posted this version, its journal, and what came after it: a timeline, as on Bill details (W2-43, owner
+ * 2026-12-11).
+ */
 function HistoryPanel({
   createdAt,
   createdBy,
@@ -241,50 +246,63 @@ function HistoryPanel({
 }) {
   const { t } = useTranslation();
   const dates = useDates();
-  const item = 'border-b border-line py-[7px] last:border-b-0 last:pb-0';
+  const whenBy = (at: string, name: string | null) =>
+    t('purchasing.doc.history.whenBy', { at: dates.dateTime(at), name: name ?? '—' });
   return (
     <SidePanel label={t('purchasing.doc.history.title')}>
-      <ul className="m-0 flex list-none flex-col p-0">
-        <li className={item}>
-          {t('purchasing.doc.history.saved', { at: dates.dateTime(createdAt), name: createdBy ?? '—' })}
-        </li>
+      <Timeline>
+        <TimelineEvent title={t('purchasing.doc.history.savedTitle')} detail={whenBy(createdAt, createdBy)} />
         {postedAt && (
-          <li className={item}>
-            {t('purchasing.doc.history.posted', {
-              at: dates.dateTime(postedAt),
-              name: facts.postedBy ?? '—',
-            })}
-          </li>
+          <TimelineEvent
+            tone="ok"
+            title={t('purchasing.doc.history.postedTitle')}
+            detail={whenBy(postedAt, facts.postedBy)}
+          />
         )}
         {facts.journal && (
-          <li className={item}>{t('purchasing.doc.history.journal', { number: facts.journal })}</li>
+          <TimelineEvent
+            title={t('purchasing.doc.history.journalTitle')}
+            detail={t('purchasing.doc.history.journalDetail', { number: facts.journal })}
+          />
         )}
         {children}
         {replacedBy && (
-          <li className={item}>
-            {t(
+          <TimelineEvent
+            tone={replacedBy.cancelled ? 'bad' : undefined}
+            title={t(
               replacedBy.cancelled
-                ? 'purchasing.doc.history.cancelledBy'
-                : 'purchasing.doc.history.replacedBy',
-              {
-                number: replacedBy.number,
-                at: dates.dateTime(replacedBy.at),
-              },
+                ? 'purchasing.doc.history.cancelledTitle'
+                : 'purchasing.doc.history.replacedTitle',
+              { number: replacedBy.number },
             )}
-          </li>
+            detail={dates.dateTime(replacedBy.at)}
+          />
         )}
-      </ul>
+      </Timeline>
     </SidePanel>
   );
 }
 
-/** The sheet with its panels beside it; on paper, the sheet alone. */
-const Layout = ({ sheet, side }: { sheet: ReactNode; side: ReactNode }) => (
-  <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] print:block">
-    <div className="min-w-0 overflow-x-auto rounded-md print:overflow-visible">{sheet}</div>
-    <aside className="flex min-w-0 flex-col gap-4 print:hidden">{side}</aside>
-  </div>
-);
+/**
+ * The sheet with its panels beside it, and Print just above it on its right (W2-43: the page's head keeps the actions);
+ * on paper, the sheet alone.
+ */
+function Layout({ sheet, side }: { sheet: ReactNode; side: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] print:block">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex justify-end print:hidden">
+          <Button variant="outline" size="sm" icon={Printer} onClick={() => window.print()}>
+            {t('purchasing.doc.print')}
+          </Button>
+        </div>
+        <div className="min-w-0 overflow-x-auto rounded-md print:overflow-visible">{sheet}</div>
+      </div>
+      <aside className="flex min-w-0 flex-col gap-4 print:hidden">{side}</aside>
+    </div>
+  );
+}
 
 /**
  * What a cancellation took out of (or brought back into) stock, item by item, with the sentence that says what was
@@ -531,26 +549,38 @@ export function ReceiptDocument({
           >
             {!r.cancelled &&
               (facts.returns.length === 0 ? (
-                <li className="border-b border-line py-[7px] text-muted-foreground last:border-b-0 last:pb-0">
-                  {t('purchasing.doc.history.noReturns')}
-                </li>
+                <TimelineEvent title={t('purchasing.doc.history.noReturns')} />
               ) : (
                 facts.returns.map((x) => (
-                  <li
+                  <TimelineEvent
                     key={x.id}
-                    className="flex flex-wrap items-center gap-x-2 border-b border-line py-[7px] last:border-b-0 last:pb-0"
-                  >
-                    {t('purchasing.doc.history.returnWord')}
-                    <a href={href.purchaseReturn(x.id)} className="font-mono underline underline-offset-4">
-                      {x.number}
-                    </a>
-                    <span className="text-muted-foreground">
-                      {t('purchasing.doc.history.returnFacts', { date: day(x.date), amount: show(x.total) })}
-                    </span>
-                    {x.cancelled && (
-                      <StatusChip tone="bad">{t('purchasing.doc.history.returnCancelled')}</StatusChip>
-                    )}
-                  </li>
+                    tone={x.cancelled ? 'bad' : undefined}
+                    title={
+                      <>
+                        {t('purchasing.doc.history.returnWord')}{' '}
+                        <a
+                          href={href.purchaseReturn(x.id)}
+                          className="font-mono underline underline-offset-4"
+                        >
+                          {x.number}
+                        </a>
+                      </>
+                    }
+                    detail={
+                      <>
+                        {t('purchasing.doc.history.returnFacts', {
+                          date: day(x.date),
+                          amount: show(x.total),
+                        })}
+                        {x.cancelled && (
+                          <>
+                            {' '}
+                            <StatusChip tone="bad">{t('purchasing.doc.history.returnCancelled')}</StatusChip>
+                          </>
+                        )}
+                      </>
+                    }
+                  />
                 ))
               ))}
           </HistoryPanel>

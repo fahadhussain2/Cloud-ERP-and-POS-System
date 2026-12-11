@@ -313,7 +313,6 @@ export function ReportPage({
             <Button
               variant="ghost"
               size="sm"
-              icon={X}
               onClick={() => {
                 for (const clear of [...clears.current.values()]) clear();
               }}
@@ -488,10 +487,16 @@ function Foot({
 const SET = 'border-focus bg-glow dark:bg-glow';
 
 /** A set filter's ×, beside it. */
+/** A set filter's ×, inside its pill at the end, where the ↕ was (W2-43, owner: one × per filter, as the mockup). */
 function ClearOne({ name, onClear }: { name: string; onClear: () => void }) {
   const { t } = useTranslation();
   return (
-    <IconButton icon={X} label={t('reports.frame.clearOne', { name })} className="size-7" onClick={onClear} />
+    <IconButton
+      icon={X}
+      label={t('reports.frame.clearOne', { name })}
+      className="absolute end-1 top-1/2 size-7 -translate-y-1/2"
+      onClick={onClear}
+    />
   );
 }
 
@@ -521,10 +526,10 @@ export function ChoiceFilter({
   const set = all !== undefined && value !== '';
   useSetFilter(set, () => onChange(''));
   return (
-    <span data-set={set ? '' : undefined} className="inline-flex max-w-full items-center gap-0.5">
+    <span data-set={set ? '' : undefined} className="relative inline-flex max-w-full items-center">
       {options.length > SEARCHED_PAST ? (
         <ListPicker
-          className={cn('w-64 max-w-full', set && '[&_input]:border-focus [&_input]:bg-glow')}
+          className={cn('w-64 max-w-full', set && '[&_input]:border-focus [&_input]:bg-glow [&_input]:pe-9')}
           label={label}
           hideLabel
           placeholder={t('reports.frame.showing', {
@@ -540,7 +545,8 @@ export function ChoiceFilter({
           aria-label={label}
           prefix={t('reports.frame.prefix', { label })}
           wrapperClassName="w-auto max-w-full"
-          className={cn('w-auto', set && SET)}
+          className={cn('w-auto', set && SET, set && 'pe-9')}
+          arrows={!set}
           value={value === '' ? EMPTY : value}
           onValueChange={(v) => onChange(v === EMPTY ? '' : v)}
           options={options.map((o) => ({

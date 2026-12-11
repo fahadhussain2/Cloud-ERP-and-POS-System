@@ -1085,6 +1085,11 @@ describe('a year of sales', () => {
       await owner.query('COMMIT');
       // As autovacuum does after a load this size (W2-01's lesson).
       await owner.query('ANALYZE erp.items, erp.sales_documents, erp.sales_lines, erp.stock_movements');
+      // W2-43: every movement here moves −1, so a sample can see one quantity alone. Row security keeps the planner
+      // from the column's values for `<>`, leaving it the count of them: one, and "qty_delta <> 0" then reads as no
+      // rows, a nested loop of every movement by every bill (6–11 s on CI, now and then). Fixed at one here, every run.
+      await owner.query('ALTER TABLE erp.stock_movements ALTER COLUMN qty_delta SET (n_distinct = 1)');
+      await owner.query('ANALYZE erp.stock_movements');
     } finally {
       await owner.end();
     }
@@ -1117,6 +1122,11 @@ describe('a year of sales', () => {
     expect(rates.body.sales.length).toBeGreaterThan(0);
     for (const [name, t] of Object.entries({ byCategory, byItem, overTime, rates }))
       expect([name, t.ms < 2000], `${name} took ${Math.round(t.ms)} ms`).toEqual([name, true]);
+    const reset = new pg.Client({ connectionString: db.ownerUrl });
+    await reset.connect();
+    await reset.query('ALTER TABLE erp.stock_movements ALTER COLUMN qty_delta RESET (n_distinct)');
+    await reset.query('ANALYZE erp.stock_movements');
+    await reset.end();
   }, 600_000);
 });
 

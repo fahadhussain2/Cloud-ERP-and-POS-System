@@ -10,6 +10,7 @@ import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
 import { Button, useDates } from '../ui';
+import { Timeline, TimelineEvent } from '../ui/Timeline';
 import { cashOf, discountOf, hasDisc, methodLabel, rateOf, refundOf, sheetTotals } from './bill-sheet';
 import { usePrintInfo } from './frame/ReportFrame';
 
@@ -640,26 +641,6 @@ function ApprovalsPanel({ view }: { view: BillView }) {
   );
 }
 
-/** One step of the bill's story: what happened, then when and who. */
-const Event = ({ tone, title, detail }: { tone?: 'ok' | 'bad'; title: ReactNode; detail?: ReactNode }) => (
-  <li className="relative flex flex-col gap-px ps-5 pb-3 last:pb-0 [&:last-child>[data-line]]:hidden">
-    <span
-      aria-hidden="true"
-      className={cn(
-        'absolute start-[3px] top-1.5 size-[9px] rounded-full border-2',
-        tone === 'ok'
-          ? 'border-ok bg-ok'
-          : tone === 'bad'
-            ? 'border-bad bg-bad'
-            : 'border-muted-foreground bg-surface',
-      )}
-    />
-    <span data-line aria-hidden="true" className="absolute start-[7px] top-[18px] -bottom-1 w-px bg-line" />
-    <strong className="font-semibold">{title}</strong>
-    {detail && <span className="text-[12.5px] text-muted-foreground">{detail}</span>}
-  </li>
-);
-
 function HistoryPanel({ view }: { view: BillView }) {
   const dates = useDates();
   const day = useDay();
@@ -672,14 +653,14 @@ function HistoryPanel({ view }: { view: BillView }) {
   const link = 'font-mono text-[13px] font-semibold text-ink';
   return (
     <SidePanel label={s(t, 'sheet.history')}>
-      <ul className="m-0 flex list-none flex-col p-0">
-        <Event
+      <Timeline>
+        <TimelineEvent
           tone="ok"
           title={s(t, 'sheet.events.sold', { device: b.device })}
           detail={s(t, 'sheet.events.soldDetail', { at: dates.dateTime(b.createdAt), salesman: b.salesman })}
         />
         {r.returnOf && (
-          <Event
+          <TimelineEvent
             title={
               <>
                 {s(t, 'sheet.events.returnOf')} <BillLink number={r.returnOf} className={link} />
@@ -688,7 +669,7 @@ function HistoryPanel({ view }: { view: BillView }) {
           />
         )}
         {r.reissueOf && (
-          <Event
+          <TimelineEvent
             title={
               <>
                 {s(t, 'sheet.events.reissueOf')} <BillLink number={r.reissueOf} className={link} />
@@ -697,7 +678,7 @@ function HistoryPanel({ view }: { view: BillView }) {
           />
         )}
         {(h.status === 'received' || h.status === 'paid_out') && (
-          <Event
+          <TimelineEvent
             tone="ok"
             title={s(t, h.status === 'received' ? 'sheet.events.received' : 'sheet.events.paidOut', {
               desk: h.desk ?? '',
@@ -708,17 +689,17 @@ function HistoryPanel({ view }: { view: BillView }) {
             })}
           />
         )}
-        {h.status === 'pending' && <Event title={s(t, 'sheet.events.pending')} />}
+        {h.status === 'pending' && <TimelineEvent title={s(t, 'sheet.events.pending')} />}
         {r.journal ? (
-          <Event
+          <TimelineEvent
             title={s(t, 'sheet.events.posted')}
             detail={s(t, 'sheet.events.postedDetail', { number: r.journal })}
           />
         ) : (
-          <Event title={s(t, 'sheet.events.notPosted')} />
+          <TimelineEvent title={s(t, 'sheet.events.notPosted')} />
         )}
         {r.returns.map((x) => (
-          <Event
+          <TimelineEvent
             key={x.number}
             title={
               <>
@@ -739,7 +720,7 @@ function HistoryPanel({ view }: { view: BillView }) {
           />
         ))}
         {v && (
-          <Event
+          <TimelineEvent
             tone="bad"
             title={s(t, 'sheet.events.voided', { number: v.number ?? '' })}
             detail={s(t, 'sheet.events.voidedDetail', {
@@ -750,7 +731,7 @@ function HistoryPanel({ view }: { view: BillView }) {
           />
         )}
         {v?.reissue && (
-          <Event
+          <TimelineEvent
             title={
               <>
                 {s(t, 'sheet.events.reissuedAs')} <BillLink number={v.reissue} className={link} />
@@ -758,7 +739,7 @@ function HistoryPanel({ view }: { view: BillView }) {
             }
           />
         )}
-      </ul>
+      </Timeline>
     </SidePanel>
   );
 }
