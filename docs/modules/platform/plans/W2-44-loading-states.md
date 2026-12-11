@@ -241,6 +241,41 @@ On each:
   - The lists' filter hook (`useListFilters`) moves into the report frame, shared with Bills and Returns.
 - **Tests:** `purchase-lists.int.test.ts` (API) and `PurchaseLists.test.tsx` (screens). The two `DocumentList` tests moved into the latter.
 
+## Part C as built
+
+- **Screens:** 32 in all, every back-office screen that still had its own fetch and "Loading…":
+  - Lists: Items, Categories, Customers, Suppliers, Fitters, Staff, Counters, Adjustments, Transfers, Transfer needed, Accounts, Expense categories, Bank accounts, Payment methods, Periods, AI connections.
+  - Records: an item, a customer, a supplier, a fitter, a person, an adjustment, a transfer, the stock card, a money document, a voucher.
+  - Forms: a new item and an item's edit, Sales settings, Stock settings, Shop settings, the Connect page.
+  - The goods receipt and return forms, which load their choices.
+- **The kit** gains:
+  - `loadState(...loads)`: several loads as one wait, one failure and one Try again.
+  - `isMissing(failure)`: a 404, or a 400 (an id that isn't one).
+  - `ListLoad`: a list's area. Grey rows, then the list, dimmed with the bar while it loads again, or the failure.
+  - `RecordWait`: a record before it loads. The title is a grey bar and the labels show with grey values.
+  - `FormWait`: a settings form before it loads. The labels show with grey values and there is no *Save*.
+  - `TableSkeleton` and `LoadError` take `bare` (inside a panel). `FieldsSkeleton` takes `lines`.
+- **Lists:** a plain grey table inside their panel, as this plan said; only the report lists draw their real headings (part B).
+- **Searches and filters** keep the old rows, dimmed, with the bar and *Updating…*. This covers the Customers, Suppliers and Items search, the Transfers filter, the stock card's location and the Accounts date.
+- **Not found** is only a 404 or a 400. Any other failure says *This item could not be loaded.* with Try again. Before, any failure was "not found", and Items said "No items" (bug 1).
+- **The lookup hooks are loads.** The customer, fitter, purchasing, inventory and accounting lookups return a `Load`, so a failed lookup is a failure, not endless loading. The catalog's gives `{ lookups, load, reload }`. Staff gives a `state`.
+- **Sales and Stock settings** start a new form from each saved state, keyed by the saved values. The old form stays while the next is read.
+- **Counters** store when the devices were read with the answer (an `api` wrapper), so a draw stays pure.
+- **A voucher's form** is split from its loader. A posted voucher still opens in the document view.
+- **AI connections:**
+  - The address shows at once.
+  - The switch shows the server's answer to a change at once.
+  - A failed load is the failure with Try again. Before, it was "You can't open AI connections".
+- **Shop settings:** a failed load is the failure with Try again. Saving still says "only the owner" on a refusal.
+- **The Connect page:** grey lines from 250 ms. A request that doesn't check out still says so.
+- **Periods:** the lock dialog's checklist is grey lines while it loads.
+- **Tests:** `screens.loading.test.tsx` checks the 32 screens, 3 checks each:
+  - the title shows at once and turns grey from 250 ms, with no "Loading…" text;
+  - a server error shows one failure, with Try again, which loads again;
+  - a network error shows the failure too.
+
+  The bug 1 test is in `catalog.test.tsx`.
+
 ## Not in this task
 
 - Saving (buttons keep their spinner), *Load more*, and the POS.
