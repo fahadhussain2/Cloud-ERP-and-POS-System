@@ -438,7 +438,8 @@ export function SalesProfitScreen({ api }: { api: Api }) {
       <ListTable
         label={t('nav.salesProfit')}
         columns={columns}
-        rows={report?.rows ?? null}
+        // Another grouping's rows are not this one's: grey under the new headings until they come (W2-44).
+        rows={report && report.group === group ? report.rows : null}
         rowKey={(r) => r.key || '-'}
         text={(r) => `${r.code ?? ''} ${nameOf(r)}`}
         {...(footer ? { footer } : {})}

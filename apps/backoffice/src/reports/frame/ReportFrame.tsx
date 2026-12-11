@@ -129,6 +129,8 @@ interface Frame {
   claim: (id: string) => () => void;
   /** The first answer is out and its grey shows (W2-44, D-153). */
   grey: boolean;
+  /** The next answer is out and the old rows are dimmed. */
+  updating: boolean;
   /** The report failed to load: a list still waiting for it draws nothing. */
   failed: boolean;
   /** A list waiting for its rows draws its own grey rows, so the page draws no grey table; undone when it has them. */
@@ -142,6 +144,7 @@ const FrameContext = createContext<Frame>({
   carrier: null,
   claim: () => () => undefined,
   grey: false,
+  updating: false,
   failed: false,
   wait: () => () => undefined,
 });
@@ -257,8 +260,8 @@ export function ReportPage({
   }, []);
   const failed = failure !== null;
   const frame = useMemo(
-    () => ({ mark, rows, figures, carrier, claim, grey, failed, wait }),
-    [mark, rows, figures, carrier, claim, grey, failed, wait],
+    () => ({ mark, rows, figures, carrier, claim, grey, updating, failed, wait }),
+    [mark, rows, figures, carrier, claim, grey, updating, failed, wait],
   );
 
   // "/" jumps to the search, unless typing in a box.
@@ -1094,7 +1097,7 @@ export function ListTable<R>({
 }) {
   const { t } = useTranslation();
   const [sort, setSort] = useState<{ key: string; up: boolean } | null>(null);
-  const { rows: q, grey, failed, wait } = useContext(FrameContext);
+  const { rows: q, grey, updating, failed, wait } = useContext(FrameContext);
   const carried = useCarried(totals);
   const waiting = rows === null;
   useLayoutEffect(() => (waiting ? wait() : undefined), [wait, waiting]);
@@ -1145,7 +1148,7 @@ export function ListTable<R>({
         </TableHeader>
         {waiting ? (
           <TableBody aria-hidden="true">
-            {grey &&
+            {(grey || updating) &&
               Array.from({ length: 8 }, (_, i) => (
                 <TableRow key={i}>
                   {columns.map((c, j) => (
