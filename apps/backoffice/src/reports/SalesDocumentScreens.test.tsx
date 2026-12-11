@@ -165,29 +165,41 @@ describe('Bills', () => {
     expect(plain(within(table).getByText('C03-S000416').closest('tr')!.textContent)).toContain(
       i18n.t('salesDocuments.walkInPhone', { phone: '03001234567' }),
     );
-    const figures = plain(screen.getByLabelText(en.reports.frame.figures).textContent);
-    expect(figures).toContain('3,600');
+    // The figures sit in the list's totals row (W2-42): the count first, the total under its column.
+    const foot = within(table).getByLabelText(en.reports.frame.figures);
+    expect(plain(within(foot).getAllByRole('cell')[0]!.textContent)).toContain(d.figures.bills);
+    expect(plain(within(foot).getAllByRole('cell').at(-3)!.textContent)).toContain('3,600');
     expect(untranslated()).toEqual([]);
   });
 
-  it('puts the search, the salesman, the method and the status in the address', async () => {
+  it('puts the search, the method and the status in the address; no salesman filter (owner, 11 Dec)', async () => {
     window.location.hash = href.bills;
     const { api } = fakeApi({ 'GET /api/sales/bills': BILLS, ...CHOICES });
     show(<BillsScreen api={api} />);
     await screen.findByRole('table', { name: en.nav.bills });
-    // The salesmen arrive after the list: tried until Sara (u1) is offered.
-    await waitFor(() => chooseValue(d.filter.salesmanId, 'u1'));
+    expect(screen.queryByRole('combobox', { name: d.filter.salesmanId })).toBeNull();
     await chooseValue(d.filter.method, 'jazzcash');
     await chooseValue(d.filter.status, 'voided');
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
       preset: 'today',
-      salesmanId: 'u1',
       method: 'jazzcash',
       status: 'voided',
     });
-    fireEvent.change(screen.getByLabelText(d.search), { target: { value: ' C03-S000415 ' } });
+    // One search box, first in the filter row; the table has none of its own.
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+    fireEvent.change(screen.getByRole('searchbox', { name: d.search }), {
+      target: { value: ' C03-S000415 ' },
+    });
     await new Promise((r) => setTimeout(r, 350));
     expect(queryOf(window.location.hash).get('q')).toBe('C03-S000415');
+    // Clear filters clears the method and the status; the dates and the search stay.
+    fireEvent.click(screen.getByRole('button', { name: en.reports.frame.clear }));
+    await waitFor(() =>
+      expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({
+        preset: 'today',
+        q: 'C03-S000415',
+      }),
+    );
   });
 });
 
@@ -233,6 +245,8 @@ describe('Returns', () => {
     const { api } = fakeApi({ 'GET /api/sales/returns': RETURNS, ...CHOICES });
     show(<SalesReturnsScreen api={api} />);
     await screen.findByRole('table', { name: en.nav.returns });
+    // Returns keeps its salesman filter (only Bills loses it).
+    expect(screen.getByRole('combobox', { name: d.filter.salesmanId })).toBeTruthy();
     await chooseValue(d.filter.kind, 'exchange');
     await chooseValue(d.filter.reason, 'defective');
     expect(Object.fromEntries(queryOf(window.location.hash))).toEqual({

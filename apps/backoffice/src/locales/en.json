@@ -701,6 +701,14 @@
         "custom": "Dates…"
       },
       "search": "Search the list",
+      "clear": "Clear filters",
+      "clearOne": "Clear {{name}}",
+      "quick": "Quick choices",
+      "ownDates": "Your own dates",
+      "showDates": "Show these dates",
+      "range": "{{from}} – {{to}}",
+      "prefix": "{{label}}:",
+      "showing": "{{label}}: {{value}}",
       "account": "Account",
       "document": "Document",
       "truncated": "Only the first 1,000 lines are shown, but every total counts them all. Narrow the dates to see the rest."

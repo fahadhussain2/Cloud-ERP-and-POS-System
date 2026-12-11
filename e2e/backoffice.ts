@@ -66,6 +66,20 @@ export async function chooseValue(scope: Page | Locator, label: string, value: s
 }
 
 /**
+ * Sets a report's own dates (W2-42, D-152): opens the Dates button (named Period), types From and To day first, and
+ * shows them.
+ */
+export async function chooseDates(page: Page, from: string, to: string): Promise<void> {
+  const frame = bo.reports.frame;
+  await page.getByRole('combobox', { name: frame.period, exact: true }).click();
+  const panel = page.getByRole('dialog', { name: frame.period });
+  await panel.getByLabel(frame.from, { exact: true }).fill(from);
+  await panel.getByLabel(frame.to, { exact: true }).fill(to);
+  await panel.getByRole('button', { name: frame.showDates }).click();
+  await expect(panel).toHaveCount(0);
+}
+
+/**
  * Picks from one of the back office's searchable pickers (W2-14, owner answer 3: the supplier on a receipt): types
  * `text` and takes the first hit with Enter, once a hit containing `text` is shown.
  */

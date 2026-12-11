@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | reports (the shared report frame), with accounting (the money lists and the account ledger) and the day-end reports |
-| **Status** | Proposed (2026-12-11), waiting for the owner |
+| **Status** | Accepted by the owner (2026-12-11, in chat, #315), both questions as recommended |
 | **Refs** | D-116 (the report frame), W2-01 (built it), W2-11 (Bills and Returns, D-126), D-127 (the back office's own controls, the POS untouched); CLAUDE.md rule 10; D-152 (proposed here) |
 | **Depends on** | nothing: every page is built and on the frame |
 | **Size** | about 3 days: the frame (filter row, search, foot) 1½; the 40 pages' wiring 1; tests, e2e and docs ½ |
@@ -54,8 +54,8 @@ On every page drawn with `ReportPage`, 40 in all: the 12 sales reports, 7 accoun
 
 ## Questions for the owner
 
-1. **The statement pages' search.** Trial balance, Profit and loss, Balance sheet, Expenses by month, Stock at a date and Stock movement each have a search box on their table today (it finds an account or an item). The mockup drew them without one. *Recommended:* keep it, as the one box at the start of the row, like every other page. *Alternative:* drop it on those six, as drawn.
-2. **Pages whose lists are short summaries.** Sales over time (its trend, top, bottom and discount tables) and Day reconciliation (a day's few cash sessions) have a box on each table today. *Recommended:* no search on these two, as drawn; their tables are a page or less. *Alternative:* one box that searches all of their tables.
+1. **The statement pages' search.** *Answer (owner, 2026-12-11): as recommended.* Trial balance, Profit and loss, Balance sheet, Expenses by month, Stock at a date and Stock movement each have a search box on their table today (it finds an account or an item). The mockup drew them without one. *Recommended:* keep it, as the one box at the start of the row, like every other page. *Alternative:* drop it on those six, as drawn.
+2. **Pages whose lists are short summaries.** *Answer (owner, 2026-12-11): as recommended.* Sales over time (its trend, top, bottom and discount tables) and Day reconciliation (a day's few cash sessions) have a box on each table today. *Recommended:* no search on these two, as drawn; their tables are a page or less. *Alternative:* one box that searches all of their tables.
 
 ## Tests (first, failing)
 
@@ -80,5 +80,23 @@ On every page drawn with `ReportPage`, 40 in all: the 12 sales reports, 7 accoun
 
 ## Docs
 
-- The decision log: **D-152** (proposed here).
+- The decision log: **D-152** (accepted with this plan).
 - The reports README: the frame's layout; the W2-01 and W2-11 plans' results: a pointer to this plan.
+
+## Results
+
+Built as planned, with these details settled while building:
+
+- **The frame** (`apps/backoffice/src/reports/frame/ReportFrame.tsx`): `ReportPage` draws the row (`role="search"`, named *Filters*) with the search first and *Clear filters* last; a small context carries which filters are set, the rows search's text and the figures. `ChoiceFilter`, `DateFilter`, `PeriodFilter` (so `DaysFilter` too) and the new `ToggleFilter` are the row's controls; the back office's `Select` gained a `prefix` (*Paid by:*) for it, and nothing in `packages/ui` or `apps/pos` changed.
+- **A choice is set** only when it has an "all" option and another is chosen; a choice with no "all" (*Group by*, *Show*) is never set. A tick box that only shows the same rows another way (*As a statement*, *With items*, the purchase register's lines) is a toggle that *Clear filters* leaves alone (`clears={false}`).
+- **The figures** go to the first `ListTable` or `StatementTable` drawn. A list's own totals row keeps its cells: a figure whose column already has one there is not drawn twice, and the figures without a column share the first empty cells. The totals row is labelled *Key figures*, so the pages' tests and e2e read it as they read the card. Four pages draw the figures as the bar instead, as their lists are one per account or per kind: the cash book, Statements, Voids and returns, and Day reconciliation; the cash flow has no list, so it gets the bar on its own.
+- **The partner ledger's closing figure** keeps its words (*owes you*) in the first cells, beside the list's own *Closing* cell.
+- **Bills** no longer sends a `salesmanId` that a remembered or shared address still holds. The old `SearchFilter` is gone; its pause-then-search is the frame's.
+
+Checks (2026-12-11, local, Node 24):
+
+- `pnpm check`: format, lint, typecheck, 3,384 tests in 166 files with coverage, builds: all passed. The frame's 14 new tests failed first (commit cdddf9f), with the page tests moved to the new row.
+- `pnpm e2e` (Edge): 90 passed, 1 skipped. The first run failed four: the sales report step read the bill count from the old card, now from the list's own totals row; till and sync were the flaky counter flows seen before, and the partner ledger needs till's payment. All passed on the rerun.
+- `pnpm test:integration` (PostgreSQL 17.9): 729 of 731 passed; the two *a year of …* tests failed between 00:00 and 05:00 Karachi time, when the shop's date and UTC's differ by a day (their generated year ends a day off), and passed when run again after 05:00. Nothing under `apps/api` or `packages` changed.
+- In the browser (local, the e2e shop, 1366 px): Bills shows the row on one line, *Paid by: Cash* in the accent with its ×, *Clear filters*, the Dates panel with the quick choices beside your own dates, and the totals row (*Bills 33 · Total Rs 69,300*) held at the foot of the window while the list scrolls; the trial balance's totals row says *Balanced* with the closing debit and credit under their columns. The Dates panel first wrapped to the button's width, fixed (`w-max`).
+- `git diff origin/staging -- apps/pos packages/ui`: empty (D-127).

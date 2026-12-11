@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, TextBox } from '../ui';
+import { TextBox } from '../ui';
 import type { Badges } from '../layout/Sidebar';
 import { REPORT_SECTIONS, REPORTS, mayOpen } from './catalog';
 import { apiQuery, useFilters } from './frame/filters';
@@ -29,6 +29,7 @@ import {
   moneyText,
   percentText,
   PeriodFilter,
+  ToggleFilter,
   periodOf,
   periodQuery,
   periodWords,
@@ -180,6 +181,7 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.trialBalance')}
       help={t('reports.tb.help')}
       filters={
@@ -194,12 +196,10 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
             ]}
             onChange={(v) => set({ level: v })}
           />
-          <Checkbox
-            className="h-9 items-center"
-            id="tb-empty"
+          <ToggleFilter
             label={t('reports.tb.empty')}
             checked={empty}
-            onCheckedChange={(c) => set({ empty: c ? 'show' : '' })}
+            onChange={(c) => set({ empty: c ? 'show' : '' })}
           />
         </>
       }
@@ -214,11 +214,13 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
                 key: 'debit',
                 label: t('reports.tb.closingDebit'),
                 value: moneyText(report.totals.closing.debit, m),
+                column: 4,
               },
               {
                 key: 'credit',
                 label: t('reports.tb.closingCredit'),
                 value: moneyText(report.totals.closing.credit, m),
+                column: 5,
               },
               {
                 key: 'balanced',
@@ -314,6 +316,7 @@ export function ProfitLossScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.profitLoss')}
       help={t('reports.pl.help')}
       filters={
@@ -501,6 +504,7 @@ export function BalanceSheetScreen({ api }: { api: Api }) {
   const shownCompare = report?.compareAt ?? 'none';
   return (
     <ReportPage
+      search="rows"
       title={t('nav.balanceSheet')}
       help={t('reports.bs.help')}
       filters={
@@ -574,6 +578,7 @@ export function CashBookScreen({ api }: { api: Api }) {
     report?.accounts.reduce((s, a) => s + a[k], 0) ?? 0;
   return (
     <ReportPage
+      search="rows"
       title={t('nav.cashBook')}
       help={t('reports.cash.help')}
       filters={
@@ -608,6 +613,8 @@ export function CashBookScreen({ api }: { api: Api }) {
             ]
           : []
       }
+      // Across every account, so not in one account's list.
+      figuresBar
     >
       {report &&
         m &&
@@ -749,6 +756,7 @@ export function DayBookScreen({ api }: { api: Api }) {
   const m = report?.money;
   return (
     <ReportPage
+      search="rows"
       title={t('nav.dayBook')}
       help={t('reports.dayBook.help')}
       filters={
@@ -892,6 +900,7 @@ export function ExpensesScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.expensesReport')}
       help={t('reports.expenses.help')}
       filters={<PeriodFilter value={period} shown={report} onChange={(p) => setFilters(periodQuery(p))} />}
@@ -906,6 +915,7 @@ export function ExpensesScreen({ api }: { api: Api }) {
                 key: 'total',
                 label: t('reports.pl.totalExpenses'),
                 value: moneyText(report.total.at(-1)!, m),
+                column: report.months.length,
               },
             ]
           : []

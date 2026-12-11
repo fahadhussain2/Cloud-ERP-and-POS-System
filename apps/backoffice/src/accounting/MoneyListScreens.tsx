@@ -22,7 +22,6 @@ import {
   type ListColumn,
   type PeriodValue,
 } from '../reports/frame/ReportFrame';
-import { SearchFilter } from '../reports/ReportViews';
 import { href, navigate } from '../router';
 import { Button, notify } from '../ui';
 import { useAccountingLookups } from './data';
@@ -274,7 +273,6 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <SearchFilter label={s(t, 'search')} value={filters['q'] ?? ''} onChange={(q) => set({ q })} />
           {desk && (
             <ChoiceFilter
               label={s(t, 'source.label')}
@@ -300,6 +298,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
           )}
         </>
       }
+      search={{ label: s(t, 'search'), value: filters['q'] ?? '', onChange: (q) => set({ q }) }}
       printFilters={[periodWords(report), filters['q'] ?? '', sourceLabel(filters['source'] ?? '')]
         .filter(Boolean)
         .join(' · ')}
@@ -310,7 +309,12 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
         report && m
           ? [
               { key: 'count', label: s(t, 'figures.count'), value: String(report.total.count) },
-              { key: 'total', label: s(t, 'figures.total'), value: moneyText(report.total.amount, m) },
+              {
+                key: 'total',
+                label: s(t, 'figures.total'),
+                value: moneyText(report.total.amount, m),
+                column: 'amount',
+              },
             ]
           : []
       }

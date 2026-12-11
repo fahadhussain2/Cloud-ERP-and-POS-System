@@ -220,6 +220,8 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
   return (
     <ReportPage
       title={t('reports.day.title')}
+      // A day's cash sessions, holds and counts: the figures are the day's, not one table's.
+      figuresBar
       help={t('reports.day.help')}
       filters={
         <>
@@ -440,6 +442,7 @@ export function CashVarianceScreen({ api }: { api: Api }) {
   return (
     <ReportPage
       title={t('reports.variance.title')}
+      search="rows"
       help={t('reports.variance.help')}
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}

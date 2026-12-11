@@ -40,7 +40,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, FIELD_LABEL, useDates } from '../ui';
+import { FIELD_LABEL, useDates } from '../ui';
 import { qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, queryOf, withQuery } from '../router';
@@ -53,6 +53,7 @@ import {
   ListTable,
   moneyText,
   PeriodFilter,
+  ToggleFilter,
   periodOf,
   periodQuery,
   periodWords,
@@ -253,6 +254,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={report ? `${report.party.name} (${report.party.code})` : t('nav.partnerLedger')}
       eyebrow={report ? t(statement ? 'nav.statement' : 'nav.partnerLedger') : undefined}
       help={p(t, 'help.partnerLedger')}
@@ -279,13 +281,13 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
           </div>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
           {(['statement', 'items'] as const).map((k) => (
-            <Checkbox
+            <ToggleFilter
               key={k}
-              className="h-9 items-center"
-              id={`ledger-${k}`}
               label={p(t, `ledger.${k}`)}
               checked={k === 'statement' ? statement : withItems}
-              onCheckedChange={(c) => set({ [k]: c ? '1' : '' })}
+              onChange={(c) => set({ [k]: c ? '1' : '' })}
+              // Both show the same lines another way: not filters to clear.
+              clears={false}
             />
           ))}
         </>
@@ -298,9 +300,10 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
         report && m
           ? [
               { key: 'opening', label: p(t, 'opening'), value: moneyText(report.opening, m) },
-              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m) },
-              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m) },
+              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m), column: 'debit' },
+              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m), column: 'credit' },
               {
+                // Not under the balance column: the list's own closing cell is there, and this one says who owes.
                 key: 'closing',
                 label: p(t, 'closing'),
                 value: `${moneyText(report.closing, m)} · ${balanceWords(t, role, report.closing)}`,
@@ -455,17 +458,19 @@ export function StatementsScreen({ api }: { api: Api }) {
     );
   return (
     <ReportPage
+      search="rows"
+      // A page of statements, one per customer: the figures are for them all.
+      figuresBar
       title={t('nav.statements')}
       help={p(t, 'help.statements')}
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <Checkbox
-            className="h-9 items-center"
-            id="statements-items"
+          <ToggleFilter
             label={p(t, 'ledger.items')}
             checked={withItems}
-            onCheckedChange={(c) => set({ items: c ? '1' : '' })}
+            onChange={(c) => set({ items: c ? '1' : '' })}
+            clears={false}
           />
         </>
       }
@@ -544,6 +549,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const chronological = report ? [...report.dates].reverse() : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.balanceTrend')}
       help={p(t, 'help.balanceTrend')}
       filters={
@@ -572,7 +578,12 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
         report && m
           ? [
               { key: 'parties', label: p(t, `rolesMany.${role}`), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: amount(report.totals[0] ?? null) },
+              {
+                key: 'total',
+                label: p(t, 'total'),
+                value: amount(report.totals[0] ?? null),
+                column: POINTS[0],
+              },
               {
                 key: 'month',
                 label: p(t, 'changeMonth'),
@@ -692,6 +703,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overdue')}
       help={p(t, 'help.overdue')}
       filters={
@@ -725,8 +737,14 @@ export function OverdueScreen({ api }: { api: Api }) {
                 label: p(t, 'overdue.total'),
                 value: moneyText(report.totals.overdue, m),
                 tone: 'bad',
+                column: 'overdue',
               },
-              { key: 'balance', label: p(t, 'balance.label'), value: moneyText(report.totals.balance, m) },
+              {
+                key: 'balance',
+                label: p(t, 'balance.label'),
+                value: moneyText(report.totals.balance, m),
+                column: 'balance',
+              },
             ]
           : []
       }
@@ -811,6 +829,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overLimit')}
       help={p(t, 'help.overLimit')}
       filters={
@@ -936,6 +955,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
     : [];
   return (
     <ReportPage
+      search="rows"
       title={p(t, `register.title.${side}`)}
       help={p(t, 'help.collections')}
       filters={
@@ -957,7 +977,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
         report && m
           ? [
               { key: 'count', label: p(t, 'count'), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m) },
+              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m), column: 'amount' },
             ]
           : []
       }
@@ -1050,6 +1070,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.userActivity')}
       help={p(t, 'help.userActivity')}
       filters={
