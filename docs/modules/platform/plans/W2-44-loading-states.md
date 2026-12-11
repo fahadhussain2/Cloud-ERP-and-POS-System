@@ -185,7 +185,7 @@ On each:
 
 ## Part A as built
 
-- **The kit:** `ui/load.ts` (`useLoad`, `useShown`) and `ui/Loading.tsx` (`Skeleton`, `TableSkeleton`, `LoadingNote`, `UpdatingNote`, `BusyBar`, `LoadError`). `TilesSkeleton` and `FieldsSkeleton` come with the screens that use them (parts B and C). `BootSkeleton` is in `layout/`, beside the frame it copies.
+- **The kit:** `ui/load.ts` (`useLoad`, `useShown`) and `ui/Loading.tsx` (`Skeleton`, `TableSkeleton`, `LoadingNote`, `UpdatingNote`, `BusyBar`, `LoadError`). `TilesSkeleton` and `FieldsSkeleton` come with the screens that use them (parts B and C; as built, the dashboard's grey tiles stayed in `DashboardScreen.tsx`). `BootSkeleton` is in `layout/`, beside the frame it copies.
 - **The report frame:** all 36 `ReportPage` uses pass `load`.
   - The six pages whose address waits for the shop's business date (Sales register, Overrides, Voids and returns, Exceptions, Ageing, Cash variance) are grey while it does, as they showed "Loading…" before.
   - *Download CSV* now shows on every report from the start, off until the rows match the filters; before, it appeared only once loaded.
@@ -195,6 +195,33 @@ On each:
   - `reports.failed` stays: the dashboard (until part B) and Trace a bill still use it.
 - **E2E:** `settled(page)` in `e2e/backoffice.ts` waits until nothing in `main` is `aria-busy`; the report filter helpers (`chooseValue`, `chooseDates`) and the phone screens call it.
 - **Until part B:** the dashboard keeps its old figures without dimming when the period changes. On Sales and profit and Sales over time, a "group by" change shows the old rows under the new heading for a moment (dimmed, not clickable).
+
+## Part B as built
+
+- **Opening the back office:** `useHeld` in `ui/load.ts`. The grey frame shows only once the sign-in check has taken 250 ms, and then stays at least 300 ms; before that the page is blank. This fixes the flash the owner saw.
+- **Lists:**
+  - `columnsOf(m, build)` in the report frame builds a list's columns before its report is in.
+  - `ListTable` takes `rows: null`. It draws its real headings at once and grey rows under them from 250 ms, and the frame then draws no plain grey table.
+  - A waiting list is `aria-busy`. It is not drawn when the report fails (the failure stands in its place).
+  - Lists that need something picked first (Customer and supplier ledgers, Stock ledger) draw nothing until it is picked.
+  - Day reconciliation is grey while it finds the branch and the shop's date.
+  - Lists that depend on rows inside the answer stay with the plain grey table: the cash book's accounts, Rates, and Sales over time's top and bottom items.
+- **Sales and profit:** another grouping's rows go while the new grouping loads (grey under the new headings). This closes part A's known gap. On Sales over time, the top items keep their old order, dimmed, while another ranking loads: the rows are the same items.
+- **Dashboard:**
+  - The five tiles, the chart's title and legend and every panel's title show at once, with the figures grey from 250 ms.
+  - Another period dims the old figures, with the bar and *Updating…*.
+  - A failure shows `LoadError` ("The dashboard could not be loaded.").
+  - `dashboard.loading` is gone.
+  - The grey shows the profit tile and the donut panel even for someone without cost.view; the page is the owner's.
+- **Bill details:**
+  - The sheet's six labels and its line headings show at once, the values and the side panels grey.
+  - *Print* is off until the bill is in.
+  - Only a 404 says "No bill … in this shop"; any other failure shows `LoadError` with Try again (bug 2, test-first).
+- **Goods receipt and purchase return:**
+  - `FieldsSkeleton` (new in the kit) shows the form's labels at once with grey values.
+  - The form and its buttons come with the document, so *Return*, *Amend* and *Cancel* are not there rather than off.
+  - Only a 404 says "No such …"; any other failure shows `LoadError` (bug 2).
+- **Tests:** `ui/testing/lists.ts` `findList` waits for a list's rows, since its table now shows before them. The dashboard tests wait until nothing is busy.
 
 ## Not in this task
 
