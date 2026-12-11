@@ -206,7 +206,7 @@ export function SalesProfitScreen({ api }: { api: Api }) {
   const compare = SALES_COMPARES.find((c) => c === filters['compare']) ?? 'previous';
   const query = only({ ...filters, ...periodQuery(period), group, compare }, PROFIT_QUERY);
   const url = `/api/reports/sales-profit?${apiQuery(query)}`;
-  const { report, error } = useReport<SalesProfitView>(api, url);
+  const { report, load } = useReport<SalesProfitView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, PROFIT_QUERY));
@@ -427,8 +427,7 @@ export function SalesProfitScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, PROFIT_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={figures}
     >
       {report && m && (
@@ -492,7 +491,7 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
   const choices = useChoices(api);
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/reports/purchase-register?${apiQuery(only({ ...filters, ...periodQuery(period) }, REGISTER_QUERY))}`;
-  const { report, error } = useReport<PurchaseRegisterView>(api, url);
+  const { report, load } = useReport<PurchaseRegisterView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, REGISTER_QUERY));
@@ -581,8 +580,7 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, ['supplierId'])].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -703,7 +701,7 @@ export function RatesScreen({ api }: { api: Api }) {
   const url = picked
     ? `/api/reports/rates?${apiQuery(only({ ...filters, ...periodQuery(period) }, RATES_QUERY))}`
     : null;
-  const { report, error } = useReport<RatesView>(api, url);
+  const { report, load } = useReport<RatesView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, RATES_QUERY));
@@ -827,8 +825,7 @@ export function RatesScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={url !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -912,7 +909,7 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
       TIME_QUERY.filter((k) => k !== 'measure'),
     ),
   )}`;
-  const { report, error } = useReport<SalesOverTimeView>(api, url);
+  const { report, load } = useReport<SalesOverTimeView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, TIME_QUERY));
@@ -1030,8 +1027,7 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, TIME_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m && total
           ? [

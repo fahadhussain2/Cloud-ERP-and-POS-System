@@ -201,7 +201,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
   const setPeriod = (p: PeriodValue) =>
     setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(p) }, QUERY));
   const url = `/api/accounting/documents?type=${list}&${apiQuery(query)}`;
-  const { report, error } = useReport<MoneyListView>(api, url, version);
+  const { report, load } = useReport<MoneyListView>(api, url, version);
   const page = LIST_PAGE[list];
   const title = t(page.nav);
   const m = report?.money;
@@ -303,8 +303,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
         .filter(Boolean)
         .join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [

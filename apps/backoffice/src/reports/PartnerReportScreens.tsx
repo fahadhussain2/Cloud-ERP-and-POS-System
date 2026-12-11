@@ -207,7 +207,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
   const url = filters['partyId']
     ? `/api/reports/partner-ledger?${apiQuery(only({ ...filters, role, ...periodQuery(period) }, LEDGER_QUERY))}`
     : null;
-  const { report, error } = useReport<PartnerLedgerView>(api, url);
+  const { report, load } = useReport<PartnerLedgerView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, LEDGER_QUERY));
@@ -294,8 +294,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${report.party.name} · ${periodWords(report)}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={url !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -449,7 +448,7 @@ export function StatementsScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'lastMonth');
   const withItems = filters['items'] === '1';
   const url = `/api/reports/statements?${apiQuery(only({ ...filters, ...periodQuery(period) }, STATEMENTS_QUERY))}`;
-  const { report, error } = useReport<StatementsView>(api, url);
+  const { report, load } = useReport<StatementsView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, STATEMENTS_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -476,8 +475,7 @@ export function StatementsScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -513,7 +511,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('balanceTrend');
   const role = roleOf(filters);
   const url = `/api/reports/balance-trend?${apiQuery(only({ ...filters, role }, ['role', 'asOf']))}`;
-  const { report, error } = useReport<BalanceTrendView>(api, url);
+  const { report, load } = useReport<BalanceTrendView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['role', 'asOf']));
   const amount = (v: number | null) => (v === null || !m ? p(t, 'beforeGoLive') : moneyText(v, m));
@@ -572,8 +570,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${p(t, `rolesMany.${role}`)} · ${report.asOf}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -633,7 +630,7 @@ export function OverdueScreen({ api }: { api: Api }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useFilters('overdue');
   const url = `/api/reports/overdue?${apiQuery(only(filters, ['asOf', 'days']))}`;
-  const { report, error } = useReport<OverdueView>(api, url);
+  const { report, load } = useReport<OverdueView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['asOf', 'days']));
   const columns: ListColumn<OverdueRow>[] =
@@ -726,8 +723,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${report.asOf} · ${p(t, 'overdue.more', { count: report.days })}` : ''}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -772,7 +768,7 @@ function monthsBefore(date: string, n: number): string {
 export function OverLimitScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const url = '/api/reports/over-limit';
-  const { report, error } = useReport<OverLimitView>(api, url);
+  const { report, load } = useReport<OverLimitView>(api, url);
   const m = report?.money;
   const columns: ListColumn<OverLimitRow>[] =
     report && m
@@ -837,8 +833,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       }
       printFilters={report ? p(t, 'asOfDate', { date: report.asOf }) : ''}
       csv={report && `${url}?format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -912,7 +907,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
   const side = filters['side'] === 'paid' ? 'paid' : 'received';
   const period = periodOf(filters, 'today');
   const url = `/api/reports/collections?${apiQuery(only({ ...filters, side, ...periodQuery(period) }, REGISTER_QUERY))}`;
-  const { report, error } = useReport<CollectionsView>(api, url);
+  const { report, load } = useReport<CollectionsView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, REGISTER_QUERY));
@@ -971,8 +966,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -1022,7 +1016,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('userActivity');
   const period = periodOf(filters, 'today');
   const url = `/api/reports/user-activity?${apiQuery(only({ ...filters, ...periodQuery(period) }, ACTIVITY_QUERY))}`;
-  const { report, error } = useReport<UserActivityView>(api, url);
+  const { report, load } = useReport<UserActivityView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, ACTIVITY_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -1098,8 +1092,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={report ? [{ key: 'count', label: p(t, 'activity.count'), value: report.count }] : []}
     >
       {report && report.count > report.rows.length && (
@@ -1127,7 +1120,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('cashFlow');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/reports/cash-flow?${apiQuery(only({ ...filters, ...periodQuery(period) }, ['preset', 'from', 'to']))}`;
-  const { report, error } = useReport<CashFlowView>(api, url);
+  const { report, load } = useReport<CashFlowView>(api, url);
   const m = report?.money;
   const setPeriod = (v: PeriodValue) =>
     setFilters(
@@ -1159,8 +1152,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
       filters={<PeriodFilter value={period} shown={report} onChange={setPeriod} />}
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [

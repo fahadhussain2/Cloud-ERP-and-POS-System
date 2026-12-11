@@ -125,7 +125,7 @@ afterEach(cleanup);
 describe('opening the back office', () => {
   it('draws the frame in grey while it asks who is signed in, then the real one in its place', async () => {
     let answer: (r: ApiResponse) => void = () => undefined;
-    const routes = signedIn();
+    const routes: Record<string, Handler> = signedIn();
     const api: Api = (method, path) => {
       if (`${method} ${path}` === 'GET /api/auth/me')
         return new Promise<ApiResponse>((resolve) => {

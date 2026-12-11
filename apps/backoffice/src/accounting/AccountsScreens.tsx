@@ -222,7 +222,7 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
   const [filters, setFilters] = useFilters('ledger');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/accounting/accounts/${encodeURIComponent(id)}/ledger?${apiQuery(periodQuery(period))}`;
-  const { report: ledger, error } = useReport<LedgerView>(api, url);
+  const { report: ledger, load } = useReport<LedgerView>(api, url);
   const lookups = useAccountingLookups(api);
   const m = lookups?.money ?? null;
   const title = ledger ? `${ledger.account.code} ${ledger.account.name}` : t('nav.accountLedger');
@@ -241,8 +241,8 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
       search="rows"
       printFilters={periodWords(ledger)}
       csv={ledger && `${url}&format=csv`}
-      error={error}
-      loading={ledger === null || m === null}
+      load={load}
+      loading={m === null}
       figures={
         ledger && m
           ? [

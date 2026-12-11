@@ -169,6 +169,19 @@ On each:
 - **Pages that work something out from the answer** (Bills keeps the payment methods from its first answer) now see an older answer while loading again. Each such page is checked in part A's review; none changes a figure.
 - **Size**: the 40 report pages and 25 screens. Each part is one PR with its own checks, and the pages keep working between parts (the frame's plain grey table covers them until part B).
 
+## Part A as built
+
+- **The kit:** `ui/load.ts` (`useLoad`, `useShown`) and `ui/Loading.tsx` (`Skeleton`, `TableSkeleton`, `LoadingNote`, `UpdatingNote`, `BusyBar`, `LoadError`). `TilesSkeleton` and `FieldsSkeleton` come with the screens that use them (parts B and C). `BootSkeleton` is in `layout/`, beside the frame it copies.
+- **The report frame:** all 36 `ReportPage` uses pass `load`.
+  - The six pages whose address waits for the shop's business date (Sales register, Overrides, Voids and returns, Exceptions, Ageing, Cash variance) are grey while it does, as they showed "Loading…" before.
+  - *Download CSV* now shows on every report from the start, off until the rows match the filters; before, it appeared only once loaded.
+- **Small departures:**
+  - *Updating…* sits at the end of the filter row, not beside the search, so the filters don't move when it appears.
+  - The body is `aria-busy` from the moment a request is out (screen readers and the e2e flows); the grey still waits 250 ms.
+  - `reports.failed` stays: the dashboard (until part B) and Trace a bill still use it.
+- **E2E:** `settled(page)` in `e2e/backoffice.ts` waits until nothing in `main` is `aria-busy`; the report filter helpers (`chooseValue`, `chooseDates`) and the phone screens call it.
+- **Until part B:** the dashboard keeps its old figures without dimming when the period changes. On Sales and profit and Sales over time, a "group by" change shows the old rows under the new heading for a moment (dimmed, not clickable).
+
 ## Not in this task
 
 - Saving (buttons keep their spinner), *Load more*, and the POS.

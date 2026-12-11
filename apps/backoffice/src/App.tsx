@@ -25,6 +25,7 @@ import { SupplierScreen, SuppliersScreen } from './purchasing/SuppliersScreen';
 import { FitterScreen, FittersScreen } from './fitters/FittersScreen';
 import { SalesSettingsScreen } from './fitters/SalesSettingsScreen';
 import { CustomerScreen, CustomersScreen } from './customers/CustomersScreen';
+import { BootSkeleton } from './layout/BootSkeleton';
 import { allowed, MENU, needsOf, Shell } from './layout/Shell';
 import { navigate, queryOf, useRoute, type Route } from './router';
 import { CountersScreen } from './screens/CountersScreen';
@@ -152,7 +153,8 @@ export function App({ api }: { api: Api }) {
 
   // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
   if (route.screen === 'connect') return <ConnectScreen api={api} params={queryOf(window.location.hash)} />;
-  if (me === undefined) return <p className="p-6 text-muted-foreground">{t('app.loading')}</p>;
+  // Opening: the frame in grey while it asks who is signed in (W2-44, D-153).
+  if (me === undefined) return <BootSkeleton />;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
   // from before signing out; a reload while signed in keeps its place.
   const signedIn = (m: Me) => {
