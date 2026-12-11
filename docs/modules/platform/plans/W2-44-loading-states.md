@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | platform (the back office's frame and kit), with reports (the report frame, the dashboard, Bill details) and every back-office screen that loads data. **Not** `apps/pos` or `packages/ui` (D-127): each PR shows `git diff --stat` with neither in it |
-| **Status** | Proposed, waiting for the owner. The mockup's four questions: as drawn (owner, 2026-12-11, in chat: "Yes, start the plan") |
+| **Status** | Accepted by the owner (2026-12-11: #318 merged, "Start plan A"). The mockup's four questions: as drawn (owner, 2026-12-11, in chat: "Yes, start the plan") |
 | **Refs** | D-153 (proposed here); D-127 (the back office's own controls); D-116 and D-152 (the report frame and its filter row); W2-06 (the dashboard); W2-40 and W2-41 (the documents, D-150 and D-151); W2-17 (the button's spinner, unchanged); PLT-13 (both themes); CLAUDE.md rule 10 |
 | **Depends on** | nothing: W2-42 and W2-43 are merged, so the frame is in its final form |
 | **Size** | about 3 days, in three PRs: A the kit and the report frame (1); B the lists' real headings, the dashboard and the documents (1); C the other screens (1) |
