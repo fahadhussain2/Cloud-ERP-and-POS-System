@@ -1,4 +1,4 @@
-import type { BillNoLookup, DocumentRow, PurchasingLookups, ReceiptView } from '@erp/contracts';
+import type { BillNoLookup, PurchasingLookups, ReceiptView } from '@erp/contracts';
 import { amountLimit, billNoKey, checkReceipt, isEmptyDraft, receiptTotals } from '@erp/domain';
 import {
   formatMoney,
@@ -35,6 +35,10 @@ import {
   TextInput,
   useDates,
   useOneAtATime,
+  FieldsSkeleton,
+  LoadError,
+  useLoad,
+  useShown,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReceiptDocument, ReversedLines } from './PurchaseDocument';
@@ -56,7 +60,7 @@ import {
   type LineNote,
 } from './lineFields';
 
-// Goods receipts (W1-16, PUR-02): the list, and one receipt typed from the supplier's bill. As you type, the screen
+// Goods receipts (W1-16, PUR-02): one receipt typed from the supplier's bill (the list: PurchaseLists.tsx). As you type, the screen
 // checks it with the same rules as the server: the difference from the bill total as printed (posting waits until
 // it is 0), the line problems, and the warnings (a cost more than 10 % off the last one, Retail at or below the new
 // cost). Save keeps a draft; Post makes it final (rule 3). Paid in cash: the cashier pays it at the desk afterwards
@@ -70,110 +74,6 @@ import {
 // supplier's bill is posted once: the bill number says which receipt already has it, or that another draft does.
 // W2-31 (D-143): a posted receipt is amended (a draft copy, posted as GR…-1 with a reason; the books take only the
 // difference) or cancelled; a replaced version says which one replaced it and takes no action.
-
-export function ReceiptsScreen({ api }: { api: Api }) {
-  const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [list, setList] = useState<DocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/purchasing/receipts').then(
-      (r) => live && setList(r.status === 200 ? (r.body as { receipts: DocumentRow[] }).receipts : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  return (
-    <>
-      <PageHeader
-        title={t('purchasing.receipts.title')}
-        help={t('purchasing.receipts.help')}
-        actions={
-          lookups.can.receive && (
-            <a href={href.receipt('new')} className={buttonClass()}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('purchasing.receipts.add')}
-            </a>
-          )
-        }
-      />
-      <DocumentList
-        list={list}
-        lookups={lookups}
-        link={href.receipt}
-        label={t('purchasing.receipts.title')}
-      />
-    </>
-  );
-}
-
-export function DocumentList({
-  list,
-  lookups,
-  link,
-  label,
-}: {
-  list: DocumentRow[] | null;
-  lookups: PurchasingLookups;
-  link: (id: string) => string;
-  label: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Panel className="overflow-x-auto px-1.5 pb-2.5">
-      {list === null ? (
-        <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-      ) : list.length === 0 ? (
-        <p className="p-2 text-muted-foreground">{t('purchasing.receipts.empty')}</p>
-      ) : (
-        <Table aria-label={label}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('purchasing.fields.number')}</TableHead>
-              <TableHead>{t('purchasing.fields.supplier')}</TableHead>
-              <TableHead>{t('purchasing.fields.date')}</TableHead>
-              <TableHead>{t('purchasing.fields.billNo')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.fields.amount')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((d) => (
-              <TableRow key={d.id}>
-                <TableCell>
-                  <a
-                    href={link(d.id)}
-                    className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
-                  >
-                    {d.number ?? t('purchasing.draft')}
-                  </a>
-                  {d.status === 'draft' && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
-                    </span>
-                  )}
-                  {/* W2-33: each receipt once, as it stands now; a cancelled one is marked (its reason is on its page). */}
-                  {d.cancelled && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="bad">{t('purchasing.amend.cancelled')}</StatusChip>
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>{d.supplierName ?? '—'}</TableCell>
-                <TableCell>{d.date}</TableCell>
-                <TableCell>{d.billNo ?? '—'}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {d.amount === null ? '—' : formatMoney(d.amount, lookups.money)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Panel>
-  );
-}
 
 interface LineForm {
   item:
@@ -204,19 +104,15 @@ const blankLine = (): LineForm => ({
 export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
   const lookups = usePurchasingLookups(api);
-  const [view, setView] = useState<ReceiptView | null | undefined>(id === 'new' ? null : undefined);
+  const shownLookups = useShown(lookups === null);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (id === 'new') return;
-    let live = true;
-    void api('GET', `/api/purchasing/receipts/${encodeURIComponent(id)}`).then(
-      (r) => live && setView(r.status === 200 ? (r.body as ReceiptView) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
-  const load = () => {
+  const load = useLoad<ReceiptView>(
+    api,
+    id === 'new' ? null : `/api/purchasing/receipts/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
+  const reload = () => {
     setVersion((v) => v + 1);
     return Promise.resolve();
   };
@@ -229,10 +125,29 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       ← {t('purchasing.receipts.title')}
     </a>
   );
-  if (lookups === null || view === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && id !== 'new')
+  // Loading (W2-44 part B, D-153): only an unknown receipt is "not found"; any other failure says so with Try again;
+  // meanwhile the labels show and the values are grey.
+  if (load.failure?.status === 404)
     return <PageHeader eyebrow={back} title={t('purchasing.receipts.notFound')} />;
+  if (load.failure)
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <LoadError what={t('purchasing.receipts.what')} onRetry={load.retry} />
+      </>
+    );
+  if (lookups === null || (id !== 'new' && view === null))
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <FieldsSkeleton
+          grey={load.shown || shownLookups}
+          labels={['supplier', 'billNo', 'billDate', 'receivedOn', 'location', 'paid'].map((f) =>
+            t(`purchasing.fields.${f}`),
+          )}
+        />
+      </>
+    );
   return (
     <ReceiptForm
       key={view?.receipt.rowVersion ?? 'new'}
@@ -240,7 +155,7 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       lookups={lookups}
       view={view}
       back={back}
-      onSaved={load}
+      onSaved={reload}
     />
   );
 }

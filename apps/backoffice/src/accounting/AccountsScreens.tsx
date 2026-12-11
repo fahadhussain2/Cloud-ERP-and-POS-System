@@ -27,6 +27,7 @@ import {
   periodWords,
   ReportPage,
   useReport,
+  columnsOf,
 } from '../reports/frame/ReportFrame';
 import { href } from '../router';
 import { Button, Checkbox, DateInput, FormDialog, IconButton, notify, TextInput } from '../ui';
@@ -257,59 +258,63 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
           : []
       }
     >
+      <ListTable<Line>
+        label={t('accounting.ledger.lines')}
+        rows={ledger ? lines : null}
+        rowKey={(l) => String(l.i)}
+        text={(l) => `${l.journalNumber} ${l.number ?? ''} ${l.memo ?? ''} ${l.partyName ?? ''}`}
+        columns={columnsOf(m, (m) => [
+          {
+            key: 'date',
+            label: t('accounting.fields.date'),
+            sort: (l) => `${l.date} ${l.i}`,
+            cell: (l) => l.date,
+          },
+          {
+            key: 'journal',
+            label: t('accounting.ledger.journal'),
+            cell: (l) => {
+              const link = documentHref(l.sourceType, l.sourceId, l.number);
+              return link ? (
+                <a href={link} className="font-mono underline-offset-4 hover:underline">
+                  {l.journalNumber}
+                </a>
+              ) : (
+                <span className="font-mono">{l.journalNumber}</span>
+              );
+            },
+          },
+          { key: 'memo', label: t('accounting.ledger.memo'), cell: (l) => l.memo ?? '' },
+          { key: 'party', label: t('accounting.fields.party'), cell: (l) => l.partyName ?? '' },
+          {
+            key: 'debit',
+            label: t('accounting.fields.debit'),
+            end: true,
+            sort: (l) => l.debit,
+            cell: (l) => moneyText(l.debit, m, true),
+          },
+          {
+            key: 'credit',
+            label: t('accounting.fields.credit'),
+            end: true,
+            sort: (l) => l.credit,
+            cell: (l) => moneyText(l.credit, m, true),
+          },
+          {
+            key: 'balance',
+            label: t('accounting.accounts.balance'),
+            end: true,
+            cell: (l) => moneyText(l.balance, m),
+          },
+        ])}
+        footer={
+          ledger && m
+            ? [t('accounting.ledger.closing'), '', '', '', '', '', moneyText(ledger.closing, m)]
+            : undefined
+        }
+      />
       {ledger && m && (
         <>
-          <ListTable<Line>
-            label={t('accounting.ledger.lines')}
-            rows={lines}
-            rowKey={(l) => String(l.i)}
-            text={(l) => `${l.journalNumber} ${l.number ?? ''} ${l.memo ?? ''} ${l.partyName ?? ''}`}
-            columns={[
-              {
-                key: 'date',
-                label: t('accounting.fields.date'),
-                sort: (l) => `${l.date} ${l.i}`,
-                cell: (l) => l.date,
-              },
-              {
-                key: 'journal',
-                label: t('accounting.ledger.journal'),
-                cell: (l) => {
-                  const link = documentHref(l.sourceType, l.sourceId, l.number);
-                  return link ? (
-                    <a href={link} className="font-mono underline-offset-4 hover:underline">
-                      {l.journalNumber}
-                    </a>
-                  ) : (
-                    <span className="font-mono">{l.journalNumber}</span>
-                  );
-                },
-              },
-              { key: 'memo', label: t('accounting.ledger.memo'), cell: (l) => l.memo ?? '' },
-              { key: 'party', label: t('accounting.fields.party'), cell: (l) => l.partyName ?? '' },
-              {
-                key: 'debit',
-                label: t('accounting.fields.debit'),
-                end: true,
-                sort: (l) => l.debit,
-                cell: (l) => moneyText(l.debit, m, true),
-              },
-              {
-                key: 'credit',
-                label: t('accounting.fields.credit'),
-                end: true,
-                sort: (l) => l.credit,
-                cell: (l) => moneyText(l.credit, m, true),
-              },
-              {
-                key: 'balance',
-                label: t('accounting.accounts.balance'),
-                end: true,
-                cell: (l) => moneyText(l.balance, m),
-              },
-            ]}
-            footer={[t('accounting.ledger.closing'), '', '', '', '', '', moneyText(ledger.closing, m)]}
-          />
           {ledger.truncated && (
             <p className="m-0 px-2 text-sm text-warn">{t('accounting.ledger.truncated')}</p>
           )}

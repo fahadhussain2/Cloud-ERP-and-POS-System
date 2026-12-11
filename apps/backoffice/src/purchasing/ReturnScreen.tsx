@@ -1,4 +1,4 @@
-import type { DocumentRow, PurchasingLookups, ReceiptView, ReturnView } from '@erp/contracts';
+import type { PurchasingLookups, ReceiptView, ReturnView } from '@erp/contracts';
 import {
   amountLimit,
   checkReturn,
@@ -42,10 +42,14 @@ import {
   TextInput,
   useDates,
   useOneAtATime,
+  FieldsSkeleton,
+  LoadError,
+  useLoad,
+  useShown,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReturnDocument, ReversedLines } from './PurchaseDocument';
-import { ChangesList, DocumentList, VersionLink } from './ReceiptScreen';
+import { ChangesList, VersionLink } from './ReceiptScreen';
 import {
   dateProblem,
   problemText,
@@ -75,44 +79,6 @@ import {
 // or a manager (pur.return.amend, owner answer 1), as a receipt is (W2-31); a replaced version says which one replaced
 // it and takes no action, and a cancellation reads as one.
 
-export function ReturnsScreen({ api }: { api: Api }) {
-  const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [list, setList] = useState<DocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/purchasing/returns').then(
-      (r) => live && setList(r.status === 200 ? (r.body as { returns: DocumentRow[] }).returns : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  return (
-    <>
-      <PageHeader
-        title={t('purchasing.returns.title')}
-        help={t('purchasing.returns.help')}
-        actions={
-          lookups.can.receive && (
-            <a href={href.purchaseReturn('new')} className={buttonClass()}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('purchasing.returns.add')}
-            </a>
-          )
-        }
-      />
-      <DocumentList
-        list={list}
-        lookups={lookups}
-        link={href.purchaseReturn}
-        label={t('purchasing.returns.title')}
-      />
-    </>
-  );
-}
-
 interface Line {
   item: PickedItem | { id: string | null; code: string | null; name: string | null; allowsFraction: boolean };
   receiptLineId: string | null;
@@ -127,15 +93,18 @@ export function ReturnScreen({ api, id }: { api: Api; id: string }) {
   const lookups = usePurchasingLookups(api);
   const fromReceipt = id.startsWith('new-') ? id.slice(4) : null;
   const isNew = id === 'new' || fromReceipt !== null;
-  const [view, setView] = useState<ReturnView | null | undefined>(isNew ? null : undefined);
   const [receipt, setReceipt] = useState<ReceiptView | null | undefined>(fromReceipt ? undefined : null);
   const [version, setVersion] = useState(0);
+  const load = useLoad<ReturnView>(
+    api,
+    isNew ? null : `/api/purchasing/returns/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
+  const waiting = lookups === null || (!isNew && view === null) || receipt === undefined;
+  const shownWait = useShown(waiting);
   useEffect(() => {
     let live = true;
-    if (!isNew)
-      void api('GET', `/api/purchasing/returns/${encodeURIComponent(id)}`).then(
-        (r) => live && setView(r.status === 200 ? (r.body as ReturnView) : null),
-      );
     if (fromReceipt)
       void api('GET', `/api/purchasing/receipts/${encodeURIComponent(fromReceipt)}`).then(
         (r) => live && setReceipt(r.status === 200 ? (r.body as ReceiptView) : null),
@@ -143,7 +112,7 @@ export function ReturnScreen({ api, id }: { api: Api; id: string }) {
     return () => {
       live = false;
     };
-  }, [api, id, isNew, fromReceipt, version]);
+  }, [api, fromReceipt, version]);
 
   const back = (
     <a
@@ -153,9 +122,27 @@ export function ReturnScreen({ api, id }: { api: Api; id: string }) {
       ← {t('purchasing.returns.title')}
     </a>
   );
-  if (lookups === null || view === undefined || receipt === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && !isNew) return <PageHeader eyebrow={back} title={t('purchasing.returns.notFound')} />;
+  // Loading (W2-44 part B, D-153): only an unknown return is "not found"; any other failure says so with Try again;
+  // meanwhile the labels show and the values are grey.
+  if (load.failure?.status === 404)
+    return <PageHeader eyebrow={back} title={t('purchasing.returns.notFound')} />;
+  if (load.failure)
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.returns.one')} />
+        <LoadError what={t('purchasing.returns.what')} onRetry={load.retry} />
+      </>
+    );
+  if (lookups === null || waiting)
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.returns.one')} />
+        <FieldsSkeleton
+          grey={shownWait}
+          labels={['supplier', 'returnedOn', 'reason', 'note'].map((f) => t(`purchasing.fields.${f}`))}
+        />
+      </>
+    );
   return (
     <ReturnForm
       key={view?.purchaseReturn.rowVersion ?? 'new'}

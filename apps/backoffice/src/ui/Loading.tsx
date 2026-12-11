@@ -1,4 +1,4 @@
-import { cn } from '@erp/ui';
+import { cn, Panel } from '@erp/ui';
 import { CloudOff, LoaderCircle, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -79,6 +79,27 @@ export function UpdatingNote({ className }: { className?: string | undefined }) 
 /** The thin orange bar along the top of what is loading again; its parent is `relative`. */
 export function BusyBar() {
   return <div aria-hidden="true" data-slot="busy-bar" className="busy-bar" />;
+}
+
+/**
+ * A form or a document before its answer (W2-44 part B, D-153): its labels at once, their values grey from 250 ms, and
+ * grey lines under them.
+ */
+export function FieldsSkeleton({ labels, grey }: { labels: string[]; grey: boolean }) {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      {grey && <LoadingNote />}
+      <Panel className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        {labels.map((label) => (
+          <div key={label} className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-sm font-medium text-muted-foreground">{label}</span>
+            <span className="flex h-9 items-center">{grey && <Skeleton className="w-2/3" />}</span>
+          </div>
+        ))}
+      </Panel>
+      {grey && <TableSkeleton rows={5} />}
+    </div>
+  );
 }
 
 /** A load that failed, in the data's place: what could not be loaded, what to do, and Try again. */

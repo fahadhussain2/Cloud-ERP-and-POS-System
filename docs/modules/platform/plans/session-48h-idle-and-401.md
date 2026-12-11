@@ -63,11 +63,11 @@
 1. Failing tests, committed.
 2. `session.ts`, the lookup and touch in `routes.ts`, the cookie on login and on touch.
 3. The `api` wrapper in `App.tsx`, the message, returning to the screen.
-4. Decision-log entry **D-154** amending D-081's session limits; `docs/03-DATA-MODEL.md` (sessions line: `expires_at` slides, 48 h idle); the platform README's status.
+4. Decision-log entry **D-155** amending D-081's session limits; `docs/03-DATA-MODEL.md` (sessions line: `expires_at` slides, 48 h idle); the platform README's status.
 
 ## Risks
 
-- **Longer exposure on a shared shop PC:** someone walking up to a PC left signed in now has up to 48 hours instead of 2, within the 7 days. The person signs out, or the owner relies on Windows' screen lock. Said in D-154.
+- **Longer exposure on a shared shop PC:** someone walking up to a PC left signed in now has up to 48 hours instead of 2, within the 7 days. The person signs out, or the owner relies on Windows' screen lock. Said in D-155.
 - **Unsaved work on a form** is lost when the session has ended; the message at least says why. Keeping a draft is out of scope.
 
 ## Out of scope

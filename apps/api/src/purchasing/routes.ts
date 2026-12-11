@@ -11,9 +11,10 @@ import {
   SupplierPaymentRequest,
   UpdateSupplierRequest,
   type BillNoLookup,
-  type DocumentRow,
   type PurchaseDocumentFacts,
+  type PurchaseReturnListView,
   type PurchasingLookups,
+  type ReceiptListView,
   type ReceiptView,
   type ReturnView,
   type SupplierDetail,
@@ -48,7 +49,9 @@ import type pg from 'pg';
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { dateRefusal, lockedOn, shopDay } from '../lock';
 import { SUPPLIER_DELETABLE } from '../parties';
-import { moneyOf } from '../reports/routes';
+import { BadRequest } from '../reports/financial';
+import { moneyOf, sendCsv } from '../reports/routes';
+import { listCsv, receiptList, returnList } from './lists';
 
 // Purchasing in the back office (W1-16 plan; PUR-01, PUR-02, PUR-03, PUR-09; owner answers 1–4). Suppliers, goods
 // receipts and purchase returns need pur.receive; a payment by bank acc.payment.create (owner answer 2). A receipt or
@@ -369,6 +372,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       return out instanceof Created ? reply.code(201).send(out.body) : out;
     } catch (err) {
       if (err instanceof Refusal) return reply.code(err.status).send(err.body);
+      if (err instanceof BadRequest) return reply.code(400).send({ error: err.error });
       const e = err as { code?: string; constraint?: string };
       if (e.code === '23505' && e.constraint === 'parties_tenant_id_code_key')
         return reply.code(409).send({ error: 'code_taken' });
@@ -1033,32 +1037,17 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     b.notes,
   ];
 
+  // The list (W2-44 part D, D-154): a period, a search, the supplier and the status; drafts first; CSV (lists.ts).
   scope.get('/purchasing/receipts', { preHandler: read }, async (req, reply) => {
     const qs = req.query as Record<string, string | undefined>;
     return run(req, reply, async (c) => {
-      const { rows } = await c.query<Row>(
-        `SELECT g.id, g.number, g.status, p.name AS supplier_name, g.business_date::text AS date, g.supplier_bill_no,
-           coalesce(g.total, g.bill_total) AS amount, coalesce(n.cancelled, false) AS cancelled
-         FROM erp.goods_receipts g LEFT JOIN erp.parties p ON p.id = g.supplier_party_id
-         LEFT JOIN erp.goods_receipts n ON n.replaces_id = g.id AND n.status = 'posted'
-         WHERE ($1::text IS NULL OR g.status = $1) AND ($2::uuid IS NULL OR g.supplier_party_id = $2)
-           -- W2-33: each receipt once, as it stands now: not a version a posted amendment replaced, nor a
-           -- cancellation (the receipt it cancelled is listed, marked cancelled).
-           AND NOT g.cancelled AND (n.id IS NULL OR n.cancelled)
-         ORDER BY g.status = 'draft' DESC, g.business_date DESC, g.number DESC NULLS FIRST LIMIT 200`,
-        [qs['status'] || null, qs['supplier'] || null],
-      );
-      const out: DocumentRow[] = rows.map((r) => ({
-        id: r['id'] as string,
-        number: (r['number'] as string | null) ?? null,
-        status: r['status'] as 'draft' | 'posted',
-        supplierName: (r['supplier_name'] as string | null) ?? null,
-        date: r['date'] as string,
-        billNo: (r['supplier_bill_no'] as string | null) ?? null,
-        amount: num(r['amount']),
-        cancelled: r['cancelled'] === true,
-      }));
-      return { receipts: out };
+      const { view, list } = await receiptList(c, qs, now());
+      if (qs['format'] === 'csv') {
+        const file = listCsv('receipts', view, list);
+        return sendCsv(reply, file.name, file.body);
+      }
+      const out: ReceiptListView = { ...view, receipts: list };
+      return out;
     });
   });
 
@@ -1549,31 +1538,18 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     return { id: returnId, rowVersion: rv };
   };
 
-  scope.get('/purchasing/returns', { preHandler: read }, async (req, reply) =>
-    run(req, reply, async (c) => {
-      const { rows } = await c.query<Row>(
-        `SELECT r.id, r.number, r.status, p.name AS supplier_name, r.business_date::text AS date, r.total AS amount,
-           coalesce(n.cancelled, false) AS cancelled
-         FROM erp.purchase_returns r LEFT JOIN erp.parties p ON p.id = r.supplier_party_id
-         LEFT JOIN erp.purchase_returns n ON n.replaces_id = r.id AND n.status = 'posted'
-         -- W2-34, as receipts (W2-33): each return once, as it stands now: not a version a posted amendment replaced,
-         -- nor a cancellation (the return it cancelled is listed, marked cancelled).
-         WHERE NOT r.cancelled AND (n.id IS NULL OR n.cancelled)
-         ORDER BY r.status = 'draft' DESC, r.business_date DESC, r.number DESC NULLS FIRST LIMIT 200`,
-      );
-      const out: DocumentRow[] = rows.map((r) => ({
-        id: r['id'] as string,
-        number: (r['number'] as string | null) ?? null,
-        status: r['status'] as 'draft' | 'posted',
-        supplierName: (r['supplier_name'] as string | null) ?? null,
-        date: r['date'] as string,
-        billNo: null,
-        amount: num(r['amount']),
-        cancelled: r['cancelled'] === true,
-      }));
-      return { returns: out };
-    }),
-  );
+  scope.get('/purchasing/returns', { preHandler: read }, async (req, reply) => {
+    const qs = req.query as Record<string, string | undefined>;
+    return run(req, reply, async (c) => {
+      const { view, list } = await returnList(c, qs, now());
+      if (qs['format'] === 'csv') {
+        const file = listCsv('returns', view, list);
+        return sendCsv(reply, file.name, file.body);
+      }
+      const out: PurchaseReturnListView = { ...view, returns: list };
+      return out;
+    });
+  });
 
   scope.get('/purchasing/returns/:id', { preHandler: read }, async (req, reply) => {
     const { id } = req.params as { id: string };

@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
-import { Button, useDates } from '../ui';
+import { Button, LoadError, LoadingNote, Skeleton, useDates, useLoad } from '../ui';
 import { Timeline, TimelineEvent } from '../ui/Timeline';
 import { cashOf, discountOf, hasDisc, methodLabel, rateOf, refundOf, sheetTotals } from './bill-sheet';
 import { usePrintInfo } from './frame/ReportFrame';
@@ -27,30 +27,6 @@ const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`billDet
 /** The bars on screen: sized by the box, not in millimetres as the counter prints them (BILL_BARS). */
 const SCREEN_BARS = { module: 1, height: 40, quiet: 10 };
 
-function useBill(api: Api, number: string) {
-  const url: string | null = `/api/sales/bills/${encodeURIComponent(number)}`;
-  const [state, setState] = useState<{ url: string | null; bill: BillView | null; missing: boolean }>({
-    url: null,
-    bill: null,
-    missing: false,
-  });
-  useEffect(() => {
-    if (url === null) return;
-    let live = true;
-    void api('GET', url).then((r) => {
-      if (live)
-        setState({ url, bill: r.status === 200 ? (r.body as BillView) : null, missing: r.status !== 200 });
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, url]);
-  return {
-    bill: state.url === url ? state.bill : null,
-    missing: state.url === url && state.missing,
-  };
-}
-
 const BillLink = ({ number, className }: { number: string; className?: string }) => (
   <a href={href.bill(number)} className={cn('font-mono underline-offset-4 hover:underline', className)}>
     {number}
@@ -67,7 +43,11 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
   const dates = useDates();
   const { t } = useTranslation();
   const who = usePrintInfo();
-  const { bill, missing } = useBill(api, number);
+  const load = useLoad<BillView>(api, `/api/sales/bills/${encodeURIComponent(number)}`);
+  // Loading (W2-44 part B, D-153): another bill's answer is not this one's, so the grey stays until this one comes;
+  // only an unknown number is "not found", any other failure says so with Try again.
+  const bill = load.stale ? null : load.data;
+  const missing = load.failure?.status === 404;
   const [printedAt, setPrintedAt] = useState(() => new Date());
   useEffect(() => {
     const stamp = () => setPrintedAt(new Date());
@@ -125,32 +105,116 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
             )
           }
           actions={
-            bill && (
-              <>
-                {bill.canTrace && (
-                  <Button asChild variant="outline">
-                    <a href={href.trace(bill.bill.number)}>
-                      <Activity aria-hidden="true" className="size-4" />
-                      {s(t, 'trace')}
-                    </a>
-                  </Button>
-                )}
-                <Button onClick={() => window.print()}>
-                  <Printer aria-hidden="true" className="size-4" />
-                  {s(t, 'print')}
+            <>
+              {bill?.canTrace && (
+                <Button asChild variant="outline">
+                  <a href={href.trace(bill.bill.number)}>
+                    <Activity aria-hidden="true" className="size-4" />
+                    {s(t, 'trace')}
+                  </a>
                 </Button>
-              </>
-            )
+              )}
+              <Button onClick={() => window.print()} disabled={bill === null}>
+                <Printer aria-hidden="true" className="size-4" />
+                {s(t, 'print')}
+              </Button>
+            </>
           }
         />
       </div>
-      {missing && (
+      {missing ? (
         <Alert variant="destructive">
           <AlertDescription>{s(t, 'notFound', { number })}</AlertDescription>
         </Alert>
+      ) : load.failure ? (
+        <LoadError what={s(t, 'what', { number })} onRetry={load.retry} />
+      ) : bill ? (
+        <Bill view={bill} />
+      ) : (
+        <BillGrey grey={load.shown} />
       )}
-      {bill && <Bill view={bill} />}
     </>
+  );
+}
+
+/** The bill before its answer (W2-44 part B, D-153): the sheet's labels and line headings at once, the values grey. */
+function BillGrey({ grey }: { grey: boolean }) {
+  const { t } = useTranslation();
+  const head = 'px-2 py-2.5 text-[11.5px] font-bold tracking-[.06em] whitespace-nowrap uppercase';
+  const columns: [string, boolean][] = [
+    ['no', false],
+    ['code', false],
+    ['description', false],
+    ['qty', true],
+    ['unit', false],
+    ['rate', true],
+    ['amount', true],
+  ];
+  const facts = ['number', 'date', 'counter', 'customer', 'salesman', 'businessDate'];
+  return (
+    <div
+      aria-busy="true"
+      className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]"
+    >
+      {grey && <LoadingNote />}
+      <div className="overflow-x-auto rounded-md">
+        <div className="bill-sheet relative min-w-[720px] overflow-hidden rounded-md border border-line bg-paper px-10 pt-9 pb-8 text-paper-ink shadow-panel">
+          <div className="flex h-[92px] flex-col items-center justify-center gap-3 border-b-2 border-paper-rule pb-4">
+            {grey && (
+              <>
+                <Skeleton className="h-8 w-1/2" />
+                <Skeleton soft className="w-1/3" />
+              </>
+            )}
+          </div>
+          <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-2.5 border-b border-paper-rule py-3.5 sm:grid-cols-3">
+            {facts.map((f) => (
+              <div key={f} className="flex min-w-0 flex-col gap-px">
+                <dt className="text-[11.5px] font-semibold tracking-[.06em] text-paper-muted uppercase">
+                  {s(t, `sheet.facts.${f}`)}
+                </dt>
+                <dd className="m-0 flex h-5 items-center">{grey && <Skeleton className="w-2/3" />}</dd>
+              </div>
+            ))}
+          </dl>
+          <table aria-label={s(t, 'sheet.lines')} className="mt-1.5 w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-paper-rule">
+                {columns.map(([c, end]) => (
+                  <th key={c} className={cn(head, end ? 'text-end' : 'text-start')}>
+                    {s(t, `sheet.head.${c}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody aria-hidden="true">
+              {grey &&
+                Array.from({ length: 5 }, (_, i) => (
+                  <tr key={i}>
+                    {columns.map(([c, end], j) => (
+                      <td key={c} className="border-b border-paper-hair px-2 py-3">
+                        <Skeleton
+                          className={cn(j === 2 ? (i % 2 ? 'w-2/3' : 'w-5/6') : 'w-3/4', end && 'ms-auto')}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <aside className="flex min-w-0 flex-col gap-4">
+        {grey &&
+          [0, 1, 2].map((i) => (
+            <Panel key={i} className="flex flex-col gap-3 p-4">
+              <Skeleton className="w-1/3" />
+              <Skeleton soft className="w-5/6" />
+              <Skeleton soft className="w-2/3" />
+            </Panel>
+          ))}
+      </aside>
+    </div>
   );
 }
 

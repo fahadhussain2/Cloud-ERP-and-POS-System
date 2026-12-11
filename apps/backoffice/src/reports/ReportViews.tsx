@@ -49,6 +49,7 @@ import {
   useDays,
   useReport,
   type ListColumn,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The W1-20 reports and support screens (RPT-01, RPT-03, RPT-04, RPT-05, RPT-06, RPT-10, PLT-12, D-110), the reports
@@ -138,79 +139,77 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
   const url = days.dates ? `/api/reports/sales-register?${apiQuery(days.dates)}` : null;
   const { report, load } = useReport<SalesRegisterView>(api, url);
   const m = report?.money;
-  const columns: ListColumn<RegisterRow>[] = m
-    ? [
-        {
-          key: 'number',
-          label: t('reports.col.number'),
-          sort: (b) => b.number,
-          cell: (b) => {
-            const voided = b.status === 'voided';
-            return (
-              <span className="font-mono">
-                <span className={voided ? 'line-through' : undefined}>
-                  <BillNumber number={b.number} />
-                </span>
-                {b.kind !== 'sale' && (
-                  <span className="ms-2 inline-block">
-                    <StatusChip tone="neutral">{t(`reports.kind.${b.kind}`)}</StatusChip>
-                  </span>
-                )}
-                {voided && (
-                  <span className="ms-2 inline-block">
-                    <StatusChip tone="bad">
-                      {t('reports.register.voidedAs', {
-                        number: b.voidNumber ?? '',
-                      })}
-                    </StatusChip>
-                  </span>
-                )}
-              </span>
-            );
-          },
-        },
-        {
-          key: 'time',
-          label: t('reports.col.time'),
-          sort: (b) => b.createdAt,
-          cell: (b) => `${b.businessDate} ${time(b.createdAt)}`,
-        },
-        {
-          key: 'counter',
-          label: t('reports.col.counter'),
-          sort: (b) => b.deviceCode,
-          cell: (b) => b.deviceCode,
-        },
-        {
-          key: 'salesman',
-          label: t('reports.col.salesman'),
-          sort: (b) => b.salespersonName,
-          cell: (b) => b.salespersonName,
-        },
-        {
-          key: 'customer',
-          label: t('reports.col.customer'),
-          sort: (b) => b.customerName ?? '',
-          cell: (b) => b.customerName ?? '—',
-        },
-        {
-          key: 'tenders',
-          label: t('reports.col.tenders'),
-          cell: (b) => b.payments.map((p) => `${p.methodName} ${formatMoney(p.amount, m)}`).join(' · '),
-        },
-        {
-          key: 'total',
-          label: t('reports.col.total'),
-          end: true,
-          sort: (b) => b.total,
-          cell: (b) => (
-            <span className={b.status === 'voided' ? 'text-muted-foreground line-through' : undefined}>
-              {formatMoney(b.total, m)}
+  const columns: ListColumn<RegisterRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'number',
+      label: t('reports.col.number'),
+      sort: (b) => b.number,
+      cell: (b) => {
+        const voided = b.status === 'voided';
+        return (
+          <span className="font-mono">
+            <span className={voided ? 'line-through' : undefined}>
+              <BillNumber number={b.number} />
             </span>
-          ),
-        },
-      ]
-    : [];
+            {b.kind !== 'sale' && (
+              <span className="ms-2 inline-block">
+                <StatusChip tone="neutral">{t(`reports.kind.${b.kind}`)}</StatusChip>
+              </span>
+            )}
+            {voided && (
+              <span className="ms-2 inline-block">
+                <StatusChip tone="bad">
+                  {t('reports.register.voidedAs', {
+                    number: b.voidNumber ?? '',
+                  })}
+                </StatusChip>
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'time',
+      label: t('reports.col.time'),
+      sort: (b) => b.createdAt,
+      cell: (b) => `${b.businessDate} ${time(b.createdAt)}`,
+    },
+    {
+      key: 'counter',
+      label: t('reports.col.counter'),
+      sort: (b) => b.deviceCode,
+      cell: (b) => b.deviceCode,
+    },
+    {
+      key: 'salesman',
+      label: t('reports.col.salesman'),
+      sort: (b) => b.salespersonName,
+      cell: (b) => b.salespersonName,
+    },
+    {
+      key: 'customer',
+      label: t('reports.col.customer'),
+      sort: (b) => b.customerName ?? '',
+      cell: (b) => b.customerName ?? '—',
+    },
+    {
+      key: 'tenders',
+      label: t('reports.col.tenders'),
+      cell: (b) => b.payments.map((p) => `${p.methodName} ${formatMoney(p.amount, m)}`).join(' · '),
+    },
+    {
+      key: 'total',
+      label: t('reports.col.total'),
+      end: true,
+      sort: (b) => b.total,
+      cell: (b) => (
+        <span className={b.status === 'voided' ? 'text-muted-foreground line-through' : undefined}>
+          {formatMoney(b.total, m)}
+        </span>
+      ),
+    },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -245,24 +244,24 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
           : []
       }
     >
+      <ListTable
+        label={t('reports.register.list')}
+        columns={columns}
+        rows={report?.bills ?? null}
+        rowKey={(b) => b.id}
+        text={(b) =>
+          [
+            b.number,
+            b.voidNumber ?? '',
+            b.deviceCode,
+            b.salespersonName,
+            b.customerName ?? '',
+            ...b.payments.map((p) => p.methodName),
+          ].join(' ')
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={t('reports.register.list')}
-            columns={columns}
-            rows={report.bills}
-            rowKey={(b) => b.id}
-            text={(b) =>
-              [
-                b.number,
-                b.voidNumber ?? '',
-                b.deviceCode,
-                b.salespersonName,
-                b.customerName ?? '',
-                ...b.payments.map((p) => p.methodName),
-              ].join(' ')
-            }
-          />
           <div className="flex flex-wrap gap-3">
             <Totals
               columns={[t('reports.register.bills'), t('reports.col.total')]}
@@ -307,77 +306,75 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
   const url = days.dates ? `/api/reports/overrides?${apiQuery(days.dates)}` : null;
   const { report, load } = useReport<OverridesView>(api, url);
   const m = report?.money;
-  const columns: ListColumn<OverrideRow>[] = m
-    ? [
-        {
-          key: 'time',
-          label: t('reports.col.time'),
-          sort: (o) => o.at,
-          cell: (o) => `${o.businessDate} ${time(o.at)}`,
-        },
-        {
-          key: 'kind',
-          label: t('reports.col.kind'),
-          sort: (o) => kindName(t, o.kind),
-          cell: (o) => kindName(t, o.kind),
-        },
-        {
-          key: 'number',
-          label: t('reports.col.number'),
-          sort: (o) => o.billNumber,
-          cell: (o) => (
-            <span className="font-mono">
-              <BillNumber number={o.billNumber} />
-            </span>
-          ),
-        },
-        {
-          key: 'item',
-          label: t('reports.col.item'),
-          sort: (o) => o.itemCode ?? '',
-          cell: (o) => (o.itemCode ? `${o.itemCode} ${o.itemName ?? ''}` : '—'),
-        },
-        {
-          key: 'askedBy',
-          label: t('reports.ovr.askedBy'),
-          sort: (o) => o.requestedByName,
-          cell: (o) => o.requestedByName,
-        },
-        {
-          key: 'approvedBy',
-          label: t('reports.ovr.approvedBy'),
-          sort: (o) => o.approvedByName,
-          cell: (o) => o.approvedByName,
-        },
-        {
-          key: 'reason',
-          label: t('reports.col.reason'),
-          sort: (o) => o.reasonCode,
-          cell: (o) => (o.note ? `${o.reasonCode}: ${o.note}` : o.reasonCode),
-        },
-        {
-          key: 'list',
-          label: t('reports.ovr.list_'),
-          end: true,
-          sort: (o) => o.listPrice ?? -Infinity,
-          cell: (o) => money(o.listPrice, m),
-        },
-        {
-          key: 'price',
-          label: t('reports.ovr.price'),
-          end: true,
-          sort: (o) => o.unitPrice ?? -Infinity,
-          cell: (o) => money(o.unitPrice, m),
-        },
-        {
-          key: 'floor',
-          label: t('reports.ovr.floor'),
-          end: true,
-          sort: (o) => o.floorPrice ?? -Infinity,
-          cell: (o) => money(o.floorPrice, m),
-        },
-      ]
-    : [];
+  const columns: ListColumn<OverrideRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'time',
+      label: t('reports.col.time'),
+      sort: (o) => o.at,
+      cell: (o) => `${o.businessDate} ${time(o.at)}`,
+    },
+    {
+      key: 'kind',
+      label: t('reports.col.kind'),
+      sort: (o) => kindName(t, o.kind),
+      cell: (o) => kindName(t, o.kind),
+    },
+    {
+      key: 'number',
+      label: t('reports.col.number'),
+      sort: (o) => o.billNumber,
+      cell: (o) => (
+        <span className="font-mono">
+          <BillNumber number={o.billNumber} />
+        </span>
+      ),
+    },
+    {
+      key: 'item',
+      label: t('reports.col.item'),
+      sort: (o) => o.itemCode ?? '',
+      cell: (o) => (o.itemCode ? `${o.itemCode} ${o.itemName ?? ''}` : '—'),
+    },
+    {
+      key: 'askedBy',
+      label: t('reports.ovr.askedBy'),
+      sort: (o) => o.requestedByName,
+      cell: (o) => o.requestedByName,
+    },
+    {
+      key: 'approvedBy',
+      label: t('reports.ovr.approvedBy'),
+      sort: (o) => o.approvedByName,
+      cell: (o) => o.approvedByName,
+    },
+    {
+      key: 'reason',
+      label: t('reports.col.reason'),
+      sort: (o) => o.reasonCode,
+      cell: (o) => (o.note ? `${o.reasonCode}: ${o.note}` : o.reasonCode),
+    },
+    {
+      key: 'list',
+      label: t('reports.ovr.list_'),
+      end: true,
+      sort: (o) => o.listPrice ?? -Infinity,
+      cell: (o) => money(o.listPrice, m),
+    },
+    {
+      key: 'price',
+      label: t('reports.ovr.price'),
+      end: true,
+      sort: (o) => o.unitPrice ?? -Infinity,
+      cell: (o) => money(o.unitPrice, m),
+    },
+    {
+      key: 'floor',
+      label: t('reports.ovr.floor'),
+      end: true,
+      sort: (o) => o.floorPrice ?? -Infinity,
+      cell: (o) => money(o.floorPrice, m),
+    },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -391,26 +388,26 @@ export function OverridesScreen({ api }: { api: Api; permissions?: readonly stri
       loading={url === null}
       figures={report ? [{ key: 'count', label: t('reports.ovr.list'), value: report.overrides.length }] : []}
     >
+      <ListTable
+        label={t('reports.ovr.list')}
+        columns={columns}
+        rows={report?.overrides ?? null}
+        rowKey={(o) => o.id}
+        text={(o) =>
+          [
+            o.billNumber,
+            kindName(t, o.kind),
+            o.itemCode ?? '',
+            o.itemName ?? '',
+            o.requestedByName,
+            o.approvedByName,
+            o.reasonCode,
+            o.note ?? '',
+          ].join(' ')
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={t('reports.ovr.list')}
-            columns={columns}
-            rows={report.overrides}
-            rowKey={(o) => o.id}
-            text={(o) =>
-              [
-                o.billNumber,
-                kindName(t, o.kind),
-                o.itemCode ?? '',
-                o.itemName ?? '',
-                o.requestedByName,
-                o.approvedByName,
-                o.reasonCode,
-                o.note ?? '',
-              ].join(' ')
-            }
-          />
           <div className="flex flex-wrap gap-3">
             <Totals
               columns={[t('reports.ovr.list')]}
@@ -450,114 +447,110 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
       <BillNumber number={number} />
     </span>
   );
-  const voidColumns: ListColumn<VoidRow>[] = m
-    ? [
-        {
-          key: 'time',
-          label: t('reports.col.time'),
-          sort: (v) => v.at,
-          cell: (v) => `${v.businessDate} ${time(v.at)}`,
-        },
-        { key: 'number', label: t('reports.col.number'), sort: (v) => v.number, cell: (v) => bill(v.number) },
-        {
-          key: 'bill',
-          label: t('reports.vr.bill'),
-          sort: (v) => v.saleNumber,
-          cell: (v) => bill(v.saleNumber),
-        },
-        {
-          key: 'reason',
-          label: t('reports.col.reason'),
-          sort: (v) => v.reasonCode,
-          cell: (v) => (v.note ? `${v.reasonCode}: ${v.note}` : v.reasonCode),
-        },
-        {
-          key: 'voidedBy',
-          label: t('reports.vr.voidedBy'),
-          sort: (v) => v.voidedByName,
-          cell: (v) => v.voidedByName,
-        },
-        {
-          key: 'approvedBy',
-          label: t('reports.ovr.approvedBy'),
-          sort: (v) => v.approvedByName,
-          cell: (v) => v.approvedByName,
-        },
-        {
-          key: 'reissue',
-          label: t('reports.vr.reissue'),
-          sort: (v) => v.reissueNumber ?? '',
-          cell: (v) => (v.reissueNumber ? bill(v.reissueNumber) : '—'),
-        },
-        {
-          key: 'total',
-          label: t('reports.col.total'),
-          end: true,
-          sort: (v) => v.saleTotal ?? -Infinity,
-          cell: (v) => money(v.saleTotal, m),
-        },
-      ]
-    : [];
-  const returnColumns: ListColumn<ReturnLineRow & { n: number }>[] = m
-    ? [
-        {
-          key: 'date',
-          label: t('reports.col.date'),
-          sort: (x) => x.businessDate,
-          cell: (x) => x.businessDate,
-        },
-        {
-          key: 'number',
-          label: t('reports.col.number'),
-          sort: (x) => x.billNumber,
-          cell: (x) => bill(x.billNumber),
-        },
-        {
-          key: 'salesman',
-          label: t('reports.col.salesman'),
-          sort: (x) => x.salespersonName,
-          cell: (x) => x.salespersonName,
-        },
-        {
-          key: 'item',
-          label: t('reports.col.item'),
-          sort: (x) => x.itemCode,
-          cell: (x) => `${x.itemCode} ${x.itemName}`,
-        },
-        {
-          key: 'qty',
-          label: t('reports.col.qty'),
-          end: true,
-          sort: (x) => x.qty,
-          cell: (x) => qtyText(x.qty),
-        },
-        {
-          key: 'reason',
-          label: t('reports.col.reason'),
-          sort: (x) => x.reasonCode,
-          cell: (x) => x.reasonCode,
-        },
-        {
-          key: 'condition',
-          label: t('reports.vr.conditionTitle'),
-          sort: (x) => x.condition,
-          cell: (x) => t(`reports.vr.condition.${x.condition}`),
-        },
-        {
-          key: 'original',
-          label: t('reports.vr.original'),
-          sort: (x) => x.originalBillNumber ?? '',
-          cell: (x) => (x.originalBillNumber ? bill(x.originalBillNumber) : t('reports.vr.noReceipt')),
-        },
-        {
-          key: 'amount',
-          label: t('reports.col.amount'),
-          end: true,
-          sort: (x) => x.amount,
-          cell: (x) => formatMoney(x.amount, m),
-        },
-      ]
-    : [];
+  const voidColumns: ListColumn<VoidRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'time',
+      label: t('reports.col.time'),
+      sort: (v) => v.at,
+      cell: (v) => `${v.businessDate} ${time(v.at)}`,
+    },
+    { key: 'number', label: t('reports.col.number'), sort: (v) => v.number, cell: (v) => bill(v.number) },
+    {
+      key: 'bill',
+      label: t('reports.vr.bill'),
+      sort: (v) => v.saleNumber,
+      cell: (v) => bill(v.saleNumber),
+    },
+    {
+      key: 'reason',
+      label: t('reports.col.reason'),
+      sort: (v) => v.reasonCode,
+      cell: (v) => (v.note ? `${v.reasonCode}: ${v.note}` : v.reasonCode),
+    },
+    {
+      key: 'voidedBy',
+      label: t('reports.vr.voidedBy'),
+      sort: (v) => v.voidedByName,
+      cell: (v) => v.voidedByName,
+    },
+    {
+      key: 'approvedBy',
+      label: t('reports.ovr.approvedBy'),
+      sort: (v) => v.approvedByName,
+      cell: (v) => v.approvedByName,
+    },
+    {
+      key: 'reissue',
+      label: t('reports.vr.reissue'),
+      sort: (v) => v.reissueNumber ?? '',
+      cell: (v) => (v.reissueNumber ? bill(v.reissueNumber) : '—'),
+    },
+    {
+      key: 'total',
+      label: t('reports.col.total'),
+      end: true,
+      sort: (v) => v.saleTotal ?? -Infinity,
+      cell: (v) => money(v.saleTotal, m),
+    },
+  ]);
+  const returnColumns: ListColumn<ReturnLineRow & { n: number }>[] = columnsOf(m, (m) => [
+    {
+      key: 'date',
+      label: t('reports.col.date'),
+      sort: (x) => x.businessDate,
+      cell: (x) => x.businessDate,
+    },
+    {
+      key: 'number',
+      label: t('reports.col.number'),
+      sort: (x) => x.billNumber,
+      cell: (x) => bill(x.billNumber),
+    },
+    {
+      key: 'salesman',
+      label: t('reports.col.salesman'),
+      sort: (x) => x.salespersonName,
+      cell: (x) => x.salespersonName,
+    },
+    {
+      key: 'item',
+      label: t('reports.col.item'),
+      sort: (x) => x.itemCode,
+      cell: (x) => `${x.itemCode} ${x.itemName}`,
+    },
+    {
+      key: 'qty',
+      label: t('reports.col.qty'),
+      end: true,
+      sort: (x) => x.qty,
+      cell: (x) => qtyText(x.qty),
+    },
+    {
+      key: 'reason',
+      label: t('reports.col.reason'),
+      sort: (x) => x.reasonCode,
+      cell: (x) => x.reasonCode,
+    },
+    {
+      key: 'condition',
+      label: t('reports.vr.conditionTitle'),
+      sort: (x) => x.condition,
+      cell: (x) => t(`reports.vr.condition.${x.condition}`),
+    },
+    {
+      key: 'original',
+      label: t('reports.vr.original'),
+      sort: (x) => x.originalBillNumber ?? '',
+      cell: (x) => (x.originalBillNumber ? bill(x.originalBillNumber) : t('reports.vr.noReceipt')),
+    },
+    {
+      key: 'amount',
+      label: t('reports.col.amount'),
+      end: true,
+      sort: (x) => x.amount,
+      cell: (x) => formatMoney(x.amount, m),
+    },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -607,44 +600,44 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
               }))}
             />
           </div>
-          <h2 className="m-0 text-base font-semibold">{t('reports.vr.voids')}</h2>
-          <ListTable
-            label={t('reports.vr.voids')}
-            columns={voidColumns}
-            rows={report.voids}
-            rowKey={(v) => v.number}
-            text={(v) =>
-              [
-                v.number,
-                v.saleNumber,
-                v.reissueNumber ?? '',
-                v.reasonCode,
-                v.note ?? '',
-                v.voidedByName,
-                v.approvedByName,
-              ].join(' ')
-            }
-          />
-          <h2 className="m-0 text-base font-semibold">{t('reports.vr.returns')}</h2>
-          <ListTable
-            label={t('reports.vr.returns')}
-            columns={returnColumns}
-            // A bill can return the same item twice: each line keeps its place.
-            rows={report.returns.map((x, n) => ({ ...x, n }))}
-            rowKey={(x) => String(x.n)}
-            text={(x) =>
-              [
-                x.billNumber,
-                x.originalBillNumber ?? '',
-                x.salespersonName,
-                x.itemCode,
-                x.itemName,
-                x.reasonCode,
-              ].join(' ')
-            }
-          />
         </>
       )}
+      {load.failure === null && <h2 className="m-0 text-base font-semibold">{t('reports.vr.voids')}</h2>}
+      <ListTable
+        label={t('reports.vr.voids')}
+        columns={voidColumns}
+        rows={report?.voids ?? null}
+        rowKey={(v) => v.number}
+        text={(v) =>
+          [
+            v.number,
+            v.saleNumber,
+            v.reissueNumber ?? '',
+            v.reasonCode,
+            v.note ?? '',
+            v.voidedByName,
+            v.approvedByName,
+          ].join(' ')
+        }
+      />
+      {load.failure === null && <h2 className="m-0 text-base font-semibold">{t('reports.vr.returns')}</h2>}
+      <ListTable
+        label={t('reports.vr.returns')}
+        columns={returnColumns}
+        // A bill can return the same item twice: each line keeps its place.
+        rows={report ? report.returns.map((x, n) => ({ ...x, n })) : null}
+        rowKey={(x) => String(x.n)}
+        text={(x) =>
+          [
+            x.billNumber,
+            x.originalBillNumber ?? '',
+            x.salespersonName,
+            x.itemCode,
+            x.itemName,
+            x.reasonCode,
+          ].join(' ')
+        }
+      />
     </ReportPage>
   );
 }
@@ -661,58 +654,56 @@ export function StockReportScreen({ api }: { api: Api }) {
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['q', 'below']));
   const values = report?.values === true;
-  const columns: ListColumn<StockRow>[] = m
-    ? [
-        {
-          key: 'item',
-          label: t('reports.col.item'),
-          sort: (x) => x.itemCode,
-          cell: (x) => (
-            <a href={href.stockCard(x.itemId)} className="underline-offset-4 hover:underline">
-              <span className="font-mono">{x.itemCode}</span> {x.itemName}
-            </a>
-          ),
-        },
-        {
-          key: 'category',
-          label: t('reports.stock.category'),
-          sort: (x) => x.categoryName ?? '',
-          cell: (x) => x.categoryName ?? '—',
-        },
-        {
-          key: 'location',
-          label: t('reports.stock.location'),
-          sort: (x) => x.locationCode,
-          cell: (x) => x.locationCode,
-        },
-        {
-          key: 'qty',
-          label: t('reports.col.qty'),
-          end: true,
-          sort: (x) => x.qty,
-          cell: (x) => <span className={x.qty < 0 ? 'text-bad' : undefined}>{qtyText(x.qty)}</span>,
-        },
-        ...(values
-          ? [
-              {
-                key: 'avgCost',
-                label: t('reports.stock.avgCost'),
-                end: true,
-                sort: (x: StockRow) => x.avgCost ?? -Infinity,
-                cell: (x: StockRow) =>
-                  x.avgCost === null ? t('reports.stock.noCostShort') : money(x.avgCost, m),
-              },
-              {
-                key: 'value',
-                label: t('reports.stock.value'),
-                end: true,
-                sort: (x: StockRow) => x.value ?? -Infinity,
-                cell: (x: StockRow) => money(x.value, m),
-              },
-            ]
-          : []),
-      ]
-    : [];
+  const columns: ListColumn<StockRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'item',
+      label: t('reports.col.item'),
+      sort: (x) => x.itemCode,
+      cell: (x) => (
+        <a href={href.stockCard(x.itemId)} className="underline-offset-4 hover:underline">
+          <span className="font-mono">{x.itemCode}</span> {x.itemName}
+        </a>
+      ),
+    },
+    {
+      key: 'category',
+      label: t('reports.stock.category'),
+      sort: (x) => x.categoryName ?? '',
+      cell: (x) => x.categoryName ?? '—',
+    },
+    {
+      key: 'location',
+      label: t('reports.stock.location'),
+      sort: (x) => x.locationCode,
+      cell: (x) => x.locationCode,
+    },
+    {
+      key: 'qty',
+      label: t('reports.col.qty'),
+      end: true,
+      sort: (x) => x.qty,
+      cell: (x) => <span className={x.qty < 0 ? 'text-bad' : undefined}>{qtyText(x.qty)}</span>,
+    },
+    ...(values
+      ? [
+          {
+            key: 'avgCost',
+            label: t('reports.stock.avgCost'),
+            end: true,
+            sort: (x: StockRow) => x.avgCost ?? -Infinity,
+            cell: (x: StockRow) =>
+              x.avgCost === null ? t('reports.stock.noCostShort') : money(x.avgCost, m),
+          },
+          {
+            key: 'value',
+            label: t('reports.stock.value'),
+            end: true,
+            sort: (x: StockRow) => x.value ?? -Infinity,
+            cell: (x: StockRow) => money(x.value, m),
+          },
+        ]
+      : []),
+  ]);
   const breakdown = (rows: { key: string; label: string; qty: number; value: number | null }[]) =>
     rows.map((x) => ({
       key: x.key,
@@ -768,13 +759,17 @@ export function StockReportScreen({ api }: { api: Api }) {
           {report.truncated && (
             <p className="m-0 text-sm text-muted-foreground">{t('reports.stock.truncated')}</p>
           )}
-          <ListTable
-            label={t('reports.stock.list')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(x) => `${x.itemId}-${x.locationCode}`}
-            text={(x) => `${x.itemCode} ${x.itemName} ${x.categoryName ?? ''} ${x.locationCode}`}
-          />
+        </>
+      )}
+      <ListTable
+        label={t('reports.stock.list')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(x) => `${x.itemId}-${x.locationCode}`}
+        text={(x) => `${x.itemCode} ${x.itemName} ${x.categoryName ?? ''} ${x.locationCode}`}
+      />
+      {report && m && (
+        <>
           <div className="flex flex-wrap gap-3">
             <Totals
               title={t('reports.stock.byLocation')}
@@ -810,45 +805,43 @@ export function AgeingScreen({ api }: { api: Api }) {
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['side', 'asOf']));
   const matches = report !== null && report.controlBalance === report.totals.balance;
-  const columns: ListColumn<AgeingPartyRow>[] = m
-    ? [
-        {
-          key: 'party',
-          label: t('reports.ageing.party'),
-          sort: (x) => x.name,
-          cell: (x) => (
-            <>
-              <span className="font-mono">{x.code}</span> {x.name}
-            </>
-          ),
-        },
-        {
-          key: 'terms',
-          label: t('reports.ageing.terms'),
-          end: true,
-          sort: (x) => x.termsDays ?? -1,
-          cell: (x) => (x.termsDays === null ? '—' : t('reports.ageing.days', { count: x.termsDays })),
-        },
-        ...BUCKETS.map((b) => ({
-          key: b,
-          label: t(`reports.ageing.buckets.${b}`),
-          end: true,
-          sort: (x: AgeingPartyRow) => x[b],
-          cell: (x: AgeingPartyRow) => (
-            <span className={b === 'over90' && x[b] > 0 ? 'text-bad' : undefined}>
-              {x[b] === 0 ? '' : formatMoney(x[b], m)}
-            </span>
-          ),
-        })),
-        {
-          key: 'balance',
-          label: t('reports.ageing.balance'),
-          end: true,
-          sort: (x) => x.balance,
-          cell: (x) => <span className="font-semibold">{formatMoney(x.balance, m)}</span>,
-        },
-      ]
-    : [];
+  const columns: ListColumn<AgeingPartyRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'party',
+      label: t('reports.ageing.party'),
+      sort: (x) => x.name,
+      cell: (x) => (
+        <>
+          <span className="font-mono">{x.code}</span> {x.name}
+        </>
+      ),
+    },
+    {
+      key: 'terms',
+      label: t('reports.ageing.terms'),
+      end: true,
+      sort: (x) => x.termsDays ?? -1,
+      cell: (x) => (x.termsDays === null ? '—' : t('reports.ageing.days', { count: x.termsDays })),
+    },
+    ...BUCKETS.map((b) => ({
+      key: b,
+      label: t(`reports.ageing.buckets.${b}`),
+      end: true,
+      sort: (x: AgeingPartyRow) => x[b],
+      cell: (x: AgeingPartyRow) => (
+        <span className={b === 'over90' && x[b] > 0 ? 'text-bad' : undefined}>
+          {x[b] === 0 ? '' : formatMoney(x[b], m)}
+        </span>
+      ),
+    })),
+    {
+      key: 'balance',
+      label: t('reports.ageing.balance'),
+      end: true,
+      sort: (x) => x.balance,
+      cell: (x) => <span className="font-semibold">{formatMoney(x.balance, m)}</span>,
+    },
+  ]);
   return (
     <ReportPage
       search="rows"
@@ -896,21 +889,25 @@ export function AgeingScreen({ api }: { api: Api }) {
           : []
       }
     >
+      <ListTable
+        label={t(`reports.ageing.${report?.side ?? side}`)}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(x) => x.partyId}
+        text={(x) => `${x.code} ${x.name}`}
+        footer={
+          report && m
+            ? [
+                t('reports.ageing.total'),
+                '',
+                ...BUCKETS.map((b) => formatMoney(report.totals[b], m)),
+                formatMoney(report.totals.balance, m),
+              ]
+            : undefined
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={t(`reports.ageing.${report.side}`)}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(x) => x.partyId}
-            text={(x) => `${x.code} ${x.name}`}
-            footer={[
-              t('reports.ageing.total'),
-              '',
-              ...BUCKETS.map((b) => formatMoney(report.totals[b], m)),
-              formatMoney(report.totals.balance, m),
-            ]}
-          />
           <p className={`m-0 text-sm ${matches ? 'text-muted-foreground' : 'text-bad'}`}>
             {t(matches ? 'reports.ageing.matches' : 'reports.ageing.differs', {
               account: t(`reports.ageing.control.${report.side}`),
@@ -1024,24 +1021,22 @@ export function ExceptionsScreen({ api, permissions }: { api: Api; permissions: 
         report ? [{ key: 'count', label: t('reports.exc.list'), value: report.exceptions.length }] : []
       }
     >
-      {report && (
-        <ListTable
-          label={t('reports.exc.list')}
-          columns={columns}
-          rows={report.exceptions}
-          rowKey={(e) => e.id}
-          text={(e) =>
-            [
-              kindOf(e),
-              e.deviceCode ?? '',
-              e.documentNumber ?? '',
-              e.reviewedByName ?? '',
-              e.reviewNote ?? '',
-            ].join(' ')
-          }
-          empty={t('reports.exc.none')}
-        />
-      )}
+      <ListTable
+        label={t('reports.exc.list')}
+        columns={columns}
+        rows={report?.exceptions ?? null}
+        rowKey={(e) => e.id}
+        text={(e) =>
+          [
+            kindOf(e),
+            e.deviceCode ?? '',
+            e.documentNumber ?? '',
+            e.reviewedByName ?? '',
+            e.reviewNote ?? '',
+          ].join(' ')
+        }
+        empty={t('reports.exc.none')}
+      />
       {reviewing && (
         <ReviewDialog
           api={api}

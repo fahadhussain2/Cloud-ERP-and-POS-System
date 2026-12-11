@@ -1872,10 +1872,11 @@
     },
     "receipts": {
       "title": "Goods receipts",
+      "one": "Goods receipt",
+      "what": "This goods receipt",
       "help": "Supplier bills as they are printed: stock in, and what the shop owes.",
       "add": "New goods receipt",
       "new": "New goods receipt",
-      "empty": "Nothing here yet.",
       "notFound": "No such goods receipt.",
       "bill": "The supplier's bill",
       "lines": "Lines",
@@ -1890,6 +1891,8 @@
     },
     "returns": {
       "title": "Purchase returns",
+      "one": "Purchase return",
+      "what": "This purchase return",
       "help": "Goods sent back to a supplier: stock out, and what the shop owes goes down.",
       "add": "New purchase return",
       "new": "New purchase return",
@@ -1901,6 +1904,15 @@
       "saved": "Draft saved.",
       "upTo": "Up to {{qty}}",
       "inStock": "In stock: {{qty}}"
+    },
+    "list": {
+      "any": "Any",
+      "status": "Status",
+      "searchReceipts": "Search by number, supplier's bill no. or supplier",
+      "searchReturns": "Search by number or supplier",
+      "countReceipts": "Receipts posted",
+      "countReturns": "Returns posted",
+      "total": "Total"
     },
     "line": {
       "item": "Item",
@@ -2777,7 +2789,7 @@
   },
   "dashboard": {
     "title": "Dashboard",
-    "loading": "Loading the figures…",
+    "what": "The dashboard",
     "openSince": "business day open since {{time}}",
     "updated": "updated {{time}}",
     "period": "Period",
@@ -2930,6 +2942,7 @@
   },
   "billDetails": {
     "title": "Bill details",
+    "what": "Bill {{number}}",
     "notFound": "No bill {{number}} in this shop.",
     "trace": "Trace this bill",
     "print": "Print",

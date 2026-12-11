@@ -48,6 +48,7 @@ import {
   type Figure,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The sales and purchase reports (W2-03 plan; RPT-07, RPT-09, RPT-15; owner answers 1–6; D-116), each on the report
@@ -216,98 +217,96 @@ export function SalesProfitScreen({ api }: { api: Api }) {
   const compared = report?.before !== null && report?.before !== undefined;
   const nameOf = (r: SalesRow) =>
     r.name === '' ? s(t, `none.${group}`) : r.date && group === 'bill' ? `${r.name} · ${r.date}` : r.name;
-  const columns: ListColumn<SalesRow>[] = m
-    ? [
-        {
-          key: 'name',
-          label: s(t, `group.${group}`),
-          sort: (r) => (group === 'bill' ? (r.date ?? '') + (r.code ?? '') : r.name),
-          cell: (r) => {
-            const to = drillOf(group, r, query);
-            const text = (
-              <>
-                {r.code && group !== 'bill' && (
-                  <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
-                )}
-                {nameOf(r)}
-              </>
-            );
-            return to ? <a href={to}>{text}</a> : text;
+  const columns: ListColumn<SalesRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'name',
+      label: s(t, `group.${group}`),
+      sort: (r) => (group === 'bill' ? (r.date ?? '') + (r.code ?? '') : r.name),
+      cell: (r) => {
+        const to = drillOf(group, r, query);
+        const text = (
+          <>
+            {r.code && group !== 'bill' && (
+              <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
+            )}
+            {nameOf(r)}
+          </>
+        );
+        return to ? <a href={to}>{text}</a> : text;
+      },
+    },
+    {
+      key: 'bills',
+      label: s(t, 'bills'),
+      end: true,
+      sort: (r) => r.cells.bills,
+      cell: (r) => r.cells.bills,
+    },
+    {
+      key: 'qty',
+      label: s(t, 'qty'),
+      end: true,
+      sort: (r) => r.cells.qty,
+      cell: (r) => qtyText(r.cells.qty),
+    },
+    {
+      key: 'sales',
+      label: s(t, 'sales'),
+      end: true,
+      sort: (r) => r.cells.sales,
+      cell: (r) => moneyText(r.cells.sales, m),
+    },
+    {
+      key: 'discount',
+      label: s(t, 'discount'),
+      end: true,
+      sort: (r) => r.cells.discount,
+      cell: (r) => moneyText(r.cells.discount, m),
+    },
+    ...(values
+      ? [
+          {
+            key: 'cost',
+            label: s(t, 'cost'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.cost ?? 0,
+            cell: (r: SalesRow) => moneyText(r.cells.cost, m),
           },
-        },
-        {
-          key: 'bills',
-          label: s(t, 'bills'),
-          end: true,
-          sort: (r) => r.cells.bills,
-          cell: (r) => r.cells.bills,
-        },
-        {
-          key: 'qty',
-          label: s(t, 'qty'),
-          end: true,
-          sort: (r) => r.cells.qty,
-          cell: (r) => qtyText(r.cells.qty),
-        },
-        {
-          key: 'sales',
-          label: s(t, 'sales'),
-          end: true,
-          sort: (r) => r.cells.sales,
-          cell: (r) => moneyText(r.cells.sales, m),
-        },
-        {
-          key: 'discount',
-          label: s(t, 'discount'),
-          end: true,
-          sort: (r) => r.cells.discount,
-          cell: (r) => moneyText(r.cells.discount, m),
-        },
-        ...(values
-          ? [
-              {
-                key: 'cost',
-                label: s(t, 'cost'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.cost ?? 0,
-                cell: (r: SalesRow) => moneyText(r.cells.cost, m),
-              },
-              {
-                key: 'profit',
-                label: s(t, 'profit'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.profit ?? 0,
-                cell: (r: SalesRow) => moneyText(r.cells.profit, m),
-              },
-              {
-                key: 'margin',
-                label: s(t, 'margin'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.marginBp ?? -Infinity,
-                cell: (r: SalesRow) => percentText(r.cells.marginBp, m.locale),
-              },
-            ]
-          : []),
-        ...(compared
-          ? [
-              {
-                key: 'beforeSales',
-                label: s(t, 'beforeSales'),
-                end: true,
-                sort: (r: SalesRow) => r.before?.sales ?? 0,
-                cell: (r: SalesRow) => moneyText(r.before?.sales ?? null, m),
-              },
-              {
-                key: 'change',
-                label: s(t, 'change'),
-                end: true,
-                sort: (r: SalesRow) => r.before?.salesChange.bp ?? -Infinity,
-                cell: (r: SalesRow) => percentText(r.before?.salesChange.bp ?? null, m.locale),
-              },
-            ]
-          : []),
-      ]
-    : [];
+          {
+            key: 'profit',
+            label: s(t, 'profit'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.profit ?? 0,
+            cell: (r: SalesRow) => moneyText(r.cells.profit, m),
+          },
+          {
+            key: 'margin',
+            label: s(t, 'margin'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.marginBp ?? -Infinity,
+            cell: (r: SalesRow) => percentText(r.cells.marginBp, m.locale),
+          },
+        ]
+      : []),
+    ...(compared
+      ? [
+          {
+            key: 'beforeSales',
+            label: s(t, 'beforeSales'),
+            end: true,
+            sort: (r: SalesRow) => r.before?.sales ?? 0,
+            cell: (r: SalesRow) => moneyText(r.before?.sales ?? null, m),
+          },
+          {
+            key: 'change',
+            label: s(t, 'change'),
+            end: true,
+            sort: (r: SalesRow) => r.before?.salesChange.bp ?? -Infinity,
+            cell: (r: SalesRow) => percentText(r.before?.salesChange.bp ?? null, m.locale),
+          },
+        ]
+      : []),
+  ]);
   const total = report?.total;
   const footer =
     total && m
@@ -434,14 +433,19 @@ export function SalesProfitScreen({ api }: { api: Api }) {
         <>
           <BeforeNote report={report} />
           {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={t('nav.salesProfit')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.key || '-'}
-            text={(r) => `${r.code ?? ''} ${nameOf(r)}`}
-            {...(footer ? { footer } : {})}
-          />
+        </>
+      )}
+      <ListTable
+        label={t('nav.salesProfit')}
+        columns={columns}
+        // Another grouping's rows are not this one's: grey under the new headings until they come (W2-44).
+        rows={report && report.group === group ? report.rows : null}
+        rowKey={(r) => r.key || '-'}
+        text={(r) => `${r.code ?? ''} ${nameOf(r)}`}
+        {...(footer ? { footer } : {})}
+      />
+      {report && m && (
+        <>
           {report.corrections && report.corrections.items.length > 0 && (
             <Corrections corrections={report.corrections} m={m} />
           )}
@@ -609,30 +613,30 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
           : []
       }
     >
+      <ListTable
+        label={t('nav.purchaseRegister')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.id}
+        text={(r) => `${r.number ?? ''} ${r.supplier ?? ''} ${r.supplierBillNo ?? ''}`}
+        details={(r) =>
+          (r.lines ?? []).map((l, i) => (
+            <TableRow key={`${r.id}:${i}`} className="text-muted-foreground">
+              <TableCell />
+              <TableCell colSpan={columns.length - 3}>
+                <span className="me-2 font-mono">{l.code}</span>
+                {l.name}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{qtyText(l.qty)}</TableCell>
+              <TableCell className="text-end tabular-nums">
+                {values && m ? `${moneyText(l.rate, m)} → ${moneyText(l.value, m)}` : ''}
+              </TableCell>
+            </TableRow>
+          ))
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={t('nav.purchaseRegister')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.id}
-            text={(r) => `${r.number ?? ''} ${r.supplier ?? ''} ${r.supplierBillNo ?? ''}`}
-            details={(r) =>
-              (r.lines ?? []).map((l, i) => (
-                <TableRow key={`${r.id}:${i}`} className="text-muted-foreground">
-                  <TableCell />
-                  <TableCell colSpan={columns.length - 3}>
-                    <span className="me-2 font-mono">{l.code}</span>
-                    {l.name}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{qtyText(l.qty)}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {values ? `${moneyText(l.rate, m)} → ${moneyText(l.value, m)}` : ''}
-                  </TableCell>
-                </TableRow>
-              ))
-            }
-          />
           <ListTable
             label={s(t, 'register.bySupplier')}
             columns={[
@@ -922,40 +926,38 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
     profit: values ? report.trend.reduce((a, x) => a + (x.profit ?? 0), 0) : null,
   };
   const pointLabel = (p: { from: string; to: string }) => (p.from === p.to ? p.from : `${p.from} – ${p.to}`);
-  const topColumns: ListColumn<TopItemView>[] = m
-    ? [
-        {
-          key: 'item',
-          label: s(t, 'group.item'),
-          sort: (r) => r.code,
-          cell: (r) => (
-            <a href={withQuery(href.rates, { itemId: r.itemId })}>
-              <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
-              {r.name}
-            </a>
-          ),
-        },
-        { key: 'qty', label: s(t, 'qty'), end: true, sort: (r) => r.qty, cell: (r) => qtyText(r.qty) },
-        {
-          key: 'sales',
-          label: s(t, 'sales'),
-          end: true,
-          sort: (r) => r.sales,
-          cell: (r) => moneyText(r.sales, m),
-        },
-        ...(values
-          ? [
-              {
-                key: 'profit',
-                label: s(t, 'profit'),
-                end: true,
-                sort: (r: TopItemView) => r.profit ?? 0,
-                cell: (r: TopItemView) => moneyText(r.profit, m),
-              },
-            ]
-          : []),
-      ]
-    : [];
+  const topColumns: ListColumn<TopItemView>[] = columnsOf(m, (m) => [
+    {
+      key: 'item',
+      label: s(t, 'group.item'),
+      sort: (r) => r.code,
+      cell: (r) => (
+        <a href={withQuery(href.rates, { itemId: r.itemId })}>
+          <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
+          {r.name}
+        </a>
+      ),
+    },
+    { key: 'qty', label: s(t, 'qty'), end: true, sort: (r) => r.qty, cell: (r) => qtyText(r.qty) },
+    {
+      key: 'sales',
+      label: s(t, 'sales'),
+      end: true,
+      sort: (r) => r.sales,
+      cell: (r) => moneyText(r.sales, m),
+    },
+    ...(values
+      ? [
+          {
+            key: 'profit',
+            label: s(t, 'profit'),
+            end: true,
+            sort: (r: TopItemView) => r.profit ?? 0,
+            cell: (r: TopItemView) => moneyText(r.profit, m),
+          },
+        ]
+      : []),
+  ]);
   const discountColumns = (first: string): ListColumn<DiscountRowView>[] =>
     m
       ? [

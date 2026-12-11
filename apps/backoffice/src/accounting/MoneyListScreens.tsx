@@ -21,6 +21,7 @@ import {
   useReport,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from '../reports/frame/ReportFrame';
 import { href, navigate } from '../router';
 import { Button, notify } from '../ui';
@@ -209,57 +210,55 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
 
   const sourceLabel = (v: string) =>
     v === 'office' ? s(t, 'source.office') : v === 'desk' ? s(t, 'source.desk') : '';
-  const columns: ListColumn<MoneyListRow>[] = m
-    ? [
-        {
-          key: 'number',
-          label: s(t, 'col.number'),
-          sort: (r) => r.number ?? '',
-          cell: (r) => (
-            <a href={rowHref(r, list)} className="font-mono font-semibold underline-offset-4 hover:underline">
-              {r.number ?? t('accounting.voucher.draft')}
-            </a>
-          ),
-        },
-        { key: 'date', label: s(t, 'col.date'), sort: (r) => r.date, cell: (r) => r.date },
-        ...middleColumns(t, list),
-        {
-          key: 'amount',
-          label: s(t, 'col.amount'),
-          end: true,
-          sort: (r) => r.amount,
-          cell: (r) => moneyText(r.amount, m),
-        },
-        ...(desk
-          ? [
-              {
-                key: 'source',
-                label: s(t, 'col.source'),
-                sort: (r: MoneyListRow) => sourceText(t, r),
-                cell: (r: MoneyListRow): ReactNode => <Wrapped>{sourceText(t, r)}</Wrapped>,
-              },
-            ]
-          : [
-              {
-                key: 'reverses',
-                label: s(t, 'col.reverses'),
-                sort: (r: MoneyListRow) => r.reverses?.number ?? '',
-                cell: (r: MoneyListRow): ReactNode =>
-                  r.reverses ? (
-                    <a
-                      href={href.accountingDocument(r.reverses.type, r.reverses.id)}
-                      className="font-mono underline-offset-4 hover:underline"
-                    >
-                      {r.reverses.number}
-                    </a>
-                  ) : (
-                    '—'
-                  ),
-              },
-            ]),
-        { key: 'status', label: s(t, 'col.status'), sort: statusSort, cell: (r) => <StatusCell r={r} /> },
-      ]
-    : [];
+  const columns: ListColumn<MoneyListRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'number',
+      label: s(t, 'col.number'),
+      sort: (r) => r.number ?? '',
+      cell: (r) => (
+        <a href={rowHref(r, list)} className="font-mono font-semibold underline-offset-4 hover:underline">
+          {r.number ?? t('accounting.voucher.draft')}
+        </a>
+      ),
+    },
+    { key: 'date', label: s(t, 'col.date'), sort: (r) => r.date, cell: (r) => r.date },
+    ...middleColumns(t, list),
+    {
+      key: 'amount',
+      label: s(t, 'col.amount'),
+      end: true,
+      sort: (r) => r.amount,
+      cell: (r) => moneyText(r.amount, m),
+    },
+    ...(desk
+      ? [
+          {
+            key: 'source',
+            label: s(t, 'col.source'),
+            sort: (r: MoneyListRow) => sourceText(t, r),
+            cell: (r: MoneyListRow): ReactNode => <Wrapped>{sourceText(t, r)}</Wrapped>,
+          },
+        ]
+      : [
+          {
+            key: 'reverses',
+            label: s(t, 'col.reverses'),
+            sort: (r: MoneyListRow) => r.reverses?.number ?? '',
+            cell: (r: MoneyListRow): ReactNode =>
+              r.reverses ? (
+                <a
+                  href={href.accountingDocument(r.reverses.type, r.reverses.id)}
+                  className="font-mono underline-offset-4 hover:underline"
+                >
+                  {r.reverses.number}
+                </a>
+              ) : (
+                '—'
+              ),
+          },
+        ]),
+    { key: 'status', label: s(t, 'col.status'), sort: statusSort, cell: (r) => <StatusCell r={r} /> },
+  ]);
 
   return (
     <ReportPage
@@ -319,21 +318,19 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
       }
     >
       {report && m && (
-        <>
-          {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={title}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => `${r.kind}-${r.id}`}
-            text={(r) =>
-              [r.number, r.party, r.category, r.from, r.to, r.reference, r.note, sourceText(t, r)]
-                .filter(Boolean)
-                .join(' ')
-            }
-          />
-        </>
+        <>{report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}</>
       )}
+      <ListTable
+        label={title}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.kind}-${r.id}`}
+        text={(r) =>
+          [r.number, r.party, r.category, r.from, r.to, r.reference, r.note, sourceText(t, r)]
+            .filter(Boolean)
+            .join(' ')
+        }
+      />
     </ReportPage>
   );
 }

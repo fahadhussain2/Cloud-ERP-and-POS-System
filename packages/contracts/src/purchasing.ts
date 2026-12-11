@@ -334,6 +334,24 @@ export interface DocumentRow {
   cancelled?: boolean;
 }
 
+/**
+ * The goods receipts or purchase returns list (W2-44 part D, D-154): the drafts first, whatever their dates (unfinished
+ * work), then the period's documents, newest first; the period is This month unless asked, at most 92 days.
+ */
+export interface PurchaseListView {
+  money: { locale: string; currency: string; minorUnits: number };
+  from: string;
+  to: string;
+  /** The posted ones that stand: a draft isn't final, and a cancelled one is undone. */
+  total: { count: number; amount: number };
+}
+export interface ReceiptListView extends PurchaseListView {
+  receipts: DocumentRow[];
+}
+export interface PurchaseReturnListView extends PurchaseListView {
+  returns: DocumentRow[];
+}
+
 export interface PurchasingLookups {
   locations: { id: string; code: string; name: string }[];
   bankAccounts: { id: string; code: string; name: string }[];

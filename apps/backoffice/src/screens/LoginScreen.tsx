@@ -17,7 +17,7 @@ const remembered = () => {
   }
 };
 
-/** Back-office sign-in (PLT-04, D-081). The shop code is remembered on this PC. `notice`: why it is shown (D-154). */
+/** Back-office sign-in (PLT-04, D-081). The shop code is remembered on this PC. `notice`: why it is shown (D-155). */
 export function LoginScreen({
   api,
   onSignedIn,

@@ -130,3 +130,38 @@ export function useShown(flag: boolean): boolean {
   }, [flag]);
   return flag && held;
 }
+
+/**
+ * Grey for a wait that isn't a `useLoad` and whose screen can wait for it (opening the back office): on once `flag`
+ * has held 250 ms, and then on for at least 300 ms, also after `flag` drops; the caller draws the grey, or nothing,
+ * until it is off.
+ */
+export function useHeld(flag: boolean): boolean {
+  const [on, setOn] = useState(false);
+  // The grey has shown its 300 ms: it goes as soon as the wait is over.
+  const [done, setDone] = useState(false);
+  const [was, setWas] = useState(flag);
+  // When the grey began: the 300 ms count from there, not from when the screen next draws.
+  const since = useRef(0);
+  if (flag !== was) {
+    setWas(flag);
+    if (flag) {
+      setOn(false);
+      setDone(false);
+    }
+  }
+  useEffect(() => {
+    if (!flag || on) return;
+    const timer = setTimeout(() => {
+      since.current = Date.now();
+      setOn(true);
+    }, LOAD_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [flag, on]);
+  useEffect(() => {
+    if (!on || done) return;
+    const timer = setTimeout(() => setDone(true), Math.max(0, LOAD_MIN_MS - (Date.now() - since.current)));
+    return () => clearTimeout(timer);
+  }, [on, done]);
+  return on && (flag || !done);
+}

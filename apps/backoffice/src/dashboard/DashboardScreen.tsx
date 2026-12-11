@@ -36,6 +36,7 @@ import {
   type SeriesTone,
 } from '../reports/frame/Charts';
 import { moneyText, percentText, useReport } from '../reports/frame/ReportFrame';
+import { BusyBar, LoadError, LoadingNote, Skeleton, UpdatingNote } from '../ui';
 
 // The owner's dashboard (W2-06 plan; RPT-18; D-118): the day, the money and what needs the owner, on one screen. Every
 // figure is its report's (GET /api/dashboard reads the same queries) and every card opens that report with the same
@@ -308,11 +309,146 @@ function DonutCard({ d, m, t }: { d: NonNullable<DashboardView['donut']>; m: Mon
   );
 }
 
+/** A key figure before its answer (W2-44 part B, D-153): its name and icon at once, the figure grey from 250 ms. */
+function GreyTile({
+  label,
+  icon,
+  tone,
+  grey,
+}: {
+  label: string;
+  icon: ReactNode;
+  tone: 1 | 2;
+  grey: boolean;
+}) {
+  return (
+    <div className="relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border border-line bg-surface py-3.5 ps-[21px] pe-4">
+      <span
+        aria-hidden="true"
+        className={cn('absolute inset-y-0 start-0 w-1', tone === 1 ? 'bg-chart-1' : 'bg-chart-2')}
+      />
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-muted-foreground">{label}</span>
+        <span aria-hidden="true" className="flex flex-none text-muted-foreground">
+          {icon}
+        </span>
+      </span>
+      <span className="flex h-8 items-center">{grey && <Skeleton className="h-6 w-2/3" />}</span>
+      <span className="flex h-5 items-center">{grey && <Skeleton soft className="w-1/3" />}</span>
+    </div>
+  );
+}
+
+const GREY_LINES = ['w-5/6', 'w-2/3', 'w-3/4', 'w-1/2', 'w-3/5'];
+
+/** A panel before its answer: its title at once, grey lines from 250 ms. */
+function GreyCard({
+  id,
+  title,
+  grey,
+  lines = 4,
+}: {
+  id: string;
+  title: string;
+  grey: boolean;
+  lines?: number;
+}) {
+  return (
+    <Card id={id} title={title}>
+      <div className="flex min-h-28 flex-col gap-3.5 py-1">
+        {grey && Array.from({ length: lines }, (_, i) => <Skeleton key={i} className={GREY_LINES[i % 5]} />)}
+      </div>
+    </Card>
+  );
+}
+
+/** The dashboard before its first answer: the same tiles and panels by name, so nothing moves when the figures come. */
+function DashboardGrey({ period, grey }: { period: DashboardPeriodView; grey: boolean }) {
+  const { t } = useTranslation();
+  const trendLabel = period === 'today' ? t('dashboard.trend.byHour') : t('dashboard.trend.byDay');
+  const tiles = [
+    {
+      key: 'sales',
+      label: t(period === 'today' ? 'dashboard.kpi.salesSoFar' : 'dashboard.kpi.sales'),
+      icon: <Receipt className="size-[18px]" />,
+      tone: 1 as const,
+    },
+    {
+      key: 'profit',
+      label: t('dashboard.kpi.profit'),
+      icon: <TrendingUp className="size-[18px]" />,
+      tone: 1 as const,
+    },
+    {
+      key: 'cash',
+      label: t('dashboard.kpi.cash'),
+      icon: <Banknote className="size-[18px]" />,
+      tone: 2 as const,
+    },
+    {
+      key: 'bank',
+      label: t('dashboard.kpi.bank'),
+      icon: <Landmark className="size-[18px]" />,
+      tone: 2 as const,
+    },
+    {
+      key: 'owed',
+      label: t('dashboard.kpi.owed'),
+      icon: <Users className="size-[18px]" />,
+      tone: 2 as const,
+    },
+  ];
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      {grey && <LoadingNote />}
+      <section
+        aria-label={t('dashboard.keyFigures')}
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5"
+      >
+        {tiles.map(({ key, ...k }) => (
+          <GreyTile key={key} {...k} grey={grey} />
+        ))}
+      </section>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <ChartPanel
+          title={trendLabel}
+          legend={[
+            { label: t(`dashboard.trend.now.${period}`), tone: 1 },
+            { label: t(`dashboard.trend.before.${period}`), tone: 2, dashed: true },
+          ]}
+        >
+          <div className="aspect-[720/220] w-full">
+            {grey && <Skeleton soft className="size-full rounded-lg" />}
+          </div>
+        </ChartPanel>
+        <GreyCard id="dash-attention" title={t('dashboard.attention.title')} grey={grey} lines={5} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <GreyCard id="dash-busy" title={t('dashboard.busy.title')} grey={grey} />
+        <GreyCard id="dash-cats" title={t('dashboard.categories.title')} grey={grey} />
+        <GreyCard id="dash-leak" title={t('dashboard.leak.title')} grey={grey} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <GreyCard id="dash-donut" title={t('dashboard.donut.title')} grey={grey} />
+        <GreyCard id="dash-owe" title={t('dashboard.owe.title')} grey={grey} />
+        <GreyCard id="dash-suppliers" title={t('dashboard.suppliers.title')} grey={grey} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <GreyCard id="dash-stock" title={t('dashboard.stock.title')} grey={grey} />
+        <GreyCard id="dash-items" title={t('dashboard.items.title')} grey={grey} />
+        <GreyCard id="dash-salesmen" title={t('dashboard.salesmen.title')} grey={grey} />
+      </div>
+    </div>
+  );
+}
+
 export function DashboardScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [period, setPeriod] = useState<DashboardPeriodView>('today');
   const version = useRefresh();
-  const { report: d, error } = useReport<DashboardView>(api, `/api/dashboard?period=${period}`, version);
+  const { report: d, load } = useReport<DashboardView>(api, `/api/dashboard?period=${period}`, version);
+  // Loading (W2-44 part B, D-153): grey before the first answer, the old figures dimmed while another period loads.
+  const updating = load.shown && d !== null;
 
   const header = (
     <PageHeader
@@ -330,6 +466,7 @@ export function DashboardScreen({ api }: { api: Api }) {
       }
       actions={
         <div className="flex flex-wrap items-center gap-3">
+          {updating && <UpdatingNote />}
           {d && (
             <span className="text-xs text-muted-foreground">
               {d.beforeGoLive ? t('dashboard.beforeGoLive') : t(`dashboard.compared.${period}`)}
@@ -362,18 +499,18 @@ export function DashboardScreen({ api }: { api: Api }) {
     />
   );
 
-  if (error)
+  if (load.failure)
     return (
       <>
         {header}
-        <p role="alert">{error}</p>
+        <LoadError what={t('dashboard.what')} onRetry={load.retry} />
       </>
     );
   if (!d)
     return (
       <>
         {header}
-        <p className="text-muted-foreground">{t('dashboard.loading')}</p>
+        <DashboardGrey period={period} grey={load.shown} />
       </>
     );
 
@@ -471,7 +608,12 @@ export function DashboardScreen({ api }: { api: Api }) {
   return (
     <>
       {header}
-      <div className="flex flex-col gap-4">
+      <div
+        aria-busy={load.loading || undefined}
+        data-load={updating ? 'stale' : undefined}
+        className="relative flex flex-col gap-4"
+      >
+        {updating && <BusyBar />}
         <section
           aria-label={t('dashboard.keyFigures')}
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5"

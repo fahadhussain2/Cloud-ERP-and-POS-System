@@ -1626,7 +1626,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the page keeps its shape, so nothing jumps; a quick answer just appears; an update is visible without losing what was there; and a failure is never mistaken for "nothing found".
 - **Status:** Accepted (owner, 2026-12-11; plan #318). The mockup's four questions (the 250 ms wait, the pulse, dimming on a filter change, the frame at opening) as drawn, owner in chat. [Plan](modules/platform/plans/W2-44-loading-states.md).
 
-### D-154 Back-office sessions last 48 hours unused and 7 days at most; an ended session goes back to sign-in (2026-12-08, numbered after the merge with staging)
+### D-154 The goods receipts and purchase returns lists move onto the report frame (2026-12-11)
+- **Context:** the owner, 11 Dec: *Goods receipts* and *Purchase returns* have no search or filters. They are not on the report frame, so D-152 didn't reach them, and they show only the latest 200 documents, so older ones can't be found from the list.
+- **Decision:** both lists are drawn with the report frame, as Bills is: one Dates button (from *This month*, up to 92 days), *Supplier* and *Status* (Any, Draft, Posted, Cancelled), one server search (the document number, the supplier's bill number, the supplier's name), the count and total at the foot, CSV and Print. Drafts are listed first whatever the dates. The 200 cap goes.
+- **Alternatives:** a search box on today's lists (still capped at 200, and unlike every other list); a Supplier filter alone.
+- **Why:** every list in the back office works the same way, and any document can be found again.
+- **Status:** Accepted (owner, 2026-12-11, in chat: "Yes, go ahead", the choices as proposed). [Plan](modules/platform/plans/W2-44-loading-states.md#part-d-the-goods-receipts-and-purchase-returns-lists-on-the-report-frame-owner-2026-12-11), part D.
+
+### D-155 Back-office sessions last 48 hours unused and 7 days at most; an ended session goes back to sign-in (2026-12-08, numbered after the merge with staging)
 - **Context:** D-081 ends a back-office session after 2 hours without a request and 12 hours after sign-in, so people sign in at least daily. And the back office only asked who was signed in when the page loaded: a session that ended under an open screen made every call fail with `401` while the screen still looked signed in.
 - **Decision:**
   - **A session ends 48 hours after its last request, and 7 days after sign-in at most.** `expires_at` is that sliding end, moved with `last_seen_at` (at most every 5 minutes); the lookup keeps one condition, `expires_at > now`.

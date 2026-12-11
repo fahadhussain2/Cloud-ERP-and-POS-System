@@ -19,8 +19,9 @@ import { LabelsScreen } from './catalog/LabelsScreen';
 import { AdjustmentScreen, AdjustmentsScreen } from './inventory/AdjustmentScreen';
 import { StockCardScreen, StockSettingsScreen, TransferNeededScreen } from './inventory/StockScreens';
 import { TransferScreen, TransfersScreen } from './inventory/TransferScreen';
-import { ReceiptScreen, ReceiptsScreen } from './purchasing/ReceiptScreen';
-import { ReturnScreen, ReturnsScreen } from './purchasing/ReturnScreen';
+import { ReceiptsScreen, ReturnsScreen } from './purchasing/PurchaseLists';
+import { ReceiptScreen } from './purchasing/ReceiptScreen';
+import { ReturnScreen } from './purchasing/ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './purchasing/SuppliersScreen';
 import { FitterScreen, FittersScreen } from './fitters/FittersScreen';
 import { SalesSettingsScreen } from './fitters/SalesSettingsScreen';
@@ -83,7 +84,7 @@ import { CashVarianceScreen, DayReconciliationScreen } from './screens/ReportsSc
 import { PersonScreen } from './staff/PersonScreen';
 import { StaffScreen } from './staff/StaffScreen';
 import { applyTheme, type Theme } from './theme';
-import { notify, ScreenGuard, ShopDatesProvider } from './ui';
+import { notify, ScreenGuard, ShopDatesProvider, useHeld } from './ui';
 
 // The back office: sign in, the forced password change (W1-02), then the layout with its menu and the screen named by
 // the address (W1-04 plan).
@@ -117,7 +118,7 @@ export function App({ api: rawApi }: { api: Api }) {
   const [sessionEnded, setSessionEnded] = useState(false);
   const route = useRoute();
 
-  // Signed in, a call refused as `unauthenticated` means the session ended (48 h unused, 7 days, or revoked; D-154):
+  // Signed in, a call refused as `unauthenticated` means the session ended (48 h unused, 7 days, or revoked; D-155):
   // back to sign-in, keeping the address. Keyed on the error, not the status: a wrong current password is a 401 too.
   const api = useMemo<Api>(
     () => async (method, path, body) => {
@@ -152,7 +153,7 @@ export function App({ api: rawApi }: { api: Api }) {
   useEffect(() => {
     if (!seesReports) return;
     let live = true;
-    // The raw API: the screen's own calls notice an ended session (D-154).
+    // The raw API: the screen's own calls notice an ended session (D-155).
     void rawApi('GET', '/api/reports/exceptions/open-count').then((r) => {
       if (live && r.status === 200) setOpenHigh((r.body as { high: number }).high);
     });
@@ -167,12 +168,14 @@ export function App({ api: rawApi }: { api: Api }) {
     if (theme) applyTheme(theme);
   }, [theme]);
   const [themeNotSaved, setThemeNotSaved] = useState(false);
+  // Opening (W2-44, D-153): the frame in grey once the sign-in check has taken 250 ms, then for at least 300 ms.
+  const booting = useHeld(me === undefined);
 
   // An AI app's sign-in (D-133): its own page, whether or not someone is signed in to the back office here.
   if (route.screen === 'connect')
     return <ConnectScreen api={rawApi} params={queryOf(window.location.hash)} />;
-  // Opening: the frame in grey while it asks who is signed in (W2-44, D-153).
-  if (me === undefined) return <BootSkeleton />;
+  if (booting) return <BootSkeleton />;
+  if (me === undefined) return null;
   // A sign-in opens the person's first screen (the owner's Dashboard, D-118), not the screen the address still names
   // from before signing out; a reload while signed in keeps its place, and so does signing in after a session ended.
   const signedIn = (m: Me) => {

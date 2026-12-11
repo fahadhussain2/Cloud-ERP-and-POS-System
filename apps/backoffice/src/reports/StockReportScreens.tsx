@@ -492,17 +492,15 @@ export function StockLedgerScreen({ api }: { api: Api }) {
       }
     >
       {itemId === null && <p className="text-muted-foreground">{s(t, 'ledger.pick')}</p>}
-      {report && m && (
-        <>
-          <Truncated shown={report.truncated} />
-          <ListTable
-            label={s(t, 'ledger.lines')}
-            columns={columns}
-            rows={report.lines}
-            rowKey={(l) => `${l.seq}:${l.locationCode}:${l.qty}:${l.balance}`}
-            text={(l) => `${l.number ?? ''} ${s(t, `kinds.${l.kind}`)} ${l.locationCode}`}
-          />
-        </>
+      {report && <Truncated shown={report.truncated} />}
+      {itemId !== null && (
+        <ListTable
+          label={s(t, 'ledger.lines')}
+          columns={columns}
+          rows={report?.lines ?? null}
+          rowKey={(l) => `${l.seq}:${l.locationCode}:${l.qty}:${l.balance}`}
+          text={(l) => `${l.number ?? ''} ${s(t, `kinds.${l.kind}`)} ${l.locationCode}`}
+        />
       )}
     </ReportPage>
   );
@@ -645,15 +643,15 @@ export function ReorderScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.reorder')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.supplier ?? ''} ${r.category ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.reorder')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.supplier ?? ''} ${r.category ?? ''}`}
+      />
     </ReportPage>
   );
 }
@@ -795,15 +793,15 @@ export function DeadStockScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.deadStock')}
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.category ?? ''} ${r.make ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.deadStock')}
+        columns={columns}
+        rows={report ? rows : null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.category ?? ''} ${r.make ?? ''}`}
+      />
     </ReportPage>
   );
 }
@@ -960,15 +958,15 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.inventoryAnalysis')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.category ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.inventoryAnalysis')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.category ?? ''}`}
+      />
     </ReportPage>
   );
 }

@@ -1,8 +1,8 @@
 import type { BillListView, ReturnListView } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
@@ -254,5 +254,33 @@ describe('Returns', () => {
       kind: 'exchange',
       reason: 'defective',
     });
+  });
+});
+
+// While the list loads (W2-44 part B, D-153): the Bills list's own headings at once, grey rows under them.
+describe('Bills while it loads', () => {
+  it('shows its column headings before the answer, and grey rows from 250 ms', async () => {
+    vi.useFakeTimers();
+    try {
+      const api: Api = (_method, path) =>
+        path.startsWith('/api/reports/sales-choices')
+          ? Promise.resolve({ status: 200, body: CHOICES['GET /api/reports/sales-choices'] })
+          : new Promise(() => undefined);
+      show(<BillsScreen api={api} />);
+      const table = screen.getByRole('table', { name: en.nav.bills });
+      const heads = within(table)
+        .getAllByRole('columnheader')
+        .map((h) => plain(h.textContent));
+      expect(heads).toEqual(
+        expect.arrayContaining([d.col.number, d.col.customer, d.col.total, d.col.status]),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      expect(table.querySelectorAll('tbody [data-skeleton]').length).toBeGreaterThan(0);
+      expect(document.querySelector('[data-skeleton="table"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
