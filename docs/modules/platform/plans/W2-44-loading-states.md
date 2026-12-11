@@ -120,6 +120,20 @@ While the back office checks who is signed in (`App.tsx`), it draws **its own fr
   - *Print*, *Return*, *Void*, *Amend* and *Cancel* are off until the document is there.
   - A server failure shows `LoadError`, and only a 404 says *not found* (bug 2).
 
+- **Added (owner, 2026-12-11, after part A on staging):** the grey frame at opening waits 250 ms like everything else. Part A drew it at once, so a quick sign-in check flashed it before the screen's own "Loading…" (a bug; fixed test-first).
+
+### Part D: the goods receipts and purchase returns lists on the report frame (owner, 2026-12-11)
+
+The owner found no search or filters on *Goods receipts* and *Purchase returns*. Neither list is on the report frame, so W2-42 (D-152) didn't reach them, and both show only the latest 200 documents: older ones can't be found from the list. Both move onto the report frame as Bills is (D-154), in their own PR after part B:
+
+- **Dates:** one Dates button, from *This month*; lists up to 92 days, as the other lists.
+- **Filters:** *Supplier*, and *Status*: Any, Draft, Posted, Cancelled.
+- **One search, the server's:** the GR or PR number, the supplier's bill number (receipts), or the supplier's name.
+- **Drafts first, whatever the dates:** unfinished work, which a date range would otherwise hide.
+- **At the foot:** the number of documents and their total.
+- *Download CSV*, *Print*, and the loading states of part A.
+- **API:** `GET /purchasing/receipts` and `GET /purchasing/returns` take `from`, `to`, `q`, `status` and `supplier`, and `format=csv`; the 200 cap goes, as the dates bound the list.
+
 ### Part C: every other screen
 
 These 25 screens move from their own `useEffect` and "Loading…" to `useLoad` and the pieces:
