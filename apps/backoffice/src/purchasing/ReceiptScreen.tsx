@@ -35,6 +35,10 @@ import {
   TextInput,
   useDates,
   useOneAtATime,
+  FieldsSkeleton,
+  LoadError,
+  useLoad,
+  useShown,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReceiptDocument, ReversedLines } from './PurchaseDocument';
@@ -204,19 +208,15 @@ const blankLine = (): LineForm => ({
 export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
   const lookups = usePurchasingLookups(api);
-  const [view, setView] = useState<ReceiptView | null | undefined>(id === 'new' ? null : undefined);
+  const shownLookups = useShown(lookups === null);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (id === 'new') return;
-    let live = true;
-    void api('GET', `/api/purchasing/receipts/${encodeURIComponent(id)}`).then(
-      (r) => live && setView(r.status === 200 ? (r.body as ReceiptView) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
-  const load = () => {
+  const load = useLoad<ReceiptView>(
+    api,
+    id === 'new' ? null : `/api/purchasing/receipts/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
+  const reload = () => {
     setVersion((v) => v + 1);
     return Promise.resolve();
   };
@@ -229,10 +229,29 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       ← {t('purchasing.receipts.title')}
     </a>
   );
-  if (lookups === null || view === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && id !== 'new')
+  // Loading (W2-44 part B, D-153): only an unknown receipt is "not found"; any other failure says so with Try again;
+  // meanwhile the labels show and the values are grey.
+  if (load.failure?.status === 404)
     return <PageHeader eyebrow={back} title={t('purchasing.receipts.notFound')} />;
+  if (load.failure)
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <LoadError what={t('purchasing.receipts.what')} onRetry={load.retry} />
+      </>
+    );
+  if (lookups === null || (id !== 'new' && view === null))
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <FieldsSkeleton
+          grey={load.shown || shownLookups}
+          labels={['supplier', 'billNo', 'billDate', 'receivedOn', 'location', 'paid'].map((f) =>
+            t(`purchasing.fields.${f}`),
+          )}
+        />
+      </>
+    );
   return (
     <ReceiptForm
       key={view?.receipt.rowVersion ?? 'new'}
@@ -240,7 +259,7 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       lookups={lookups}
       view={view}
       back={back}
-      onSaved={load}
+      onSaved={reload}
     />
   );
 }
