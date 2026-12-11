@@ -1,25 +1,16 @@
 import type { FitterLookups } from '@erp/contracts';
 import { formatMoney } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useEffect, useState } from 'react';
 
 import type { Api } from '../api';
+import { useLoad, type Load } from '../ui/load';
 
 // What the fitter screens and Sales settings share (W2-39, D-149): the shop's money format and business date, and the
 // words for a refusal from the fitters API.
 
-export function useFitterLookups(api: Api): FitterLookups | null {
-  const [lookups, setLookups] = useState<FitterLookups | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/fitters/lookups').then(
-      (r) => live && setLookups(r.status === 200 ? (r.body as FitterLookups) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  return lookups;
+/** The lookups, as a load (W2-44 part C): a failure says so, never endless loading. */
+export function useFitterLookups(api: Api): Load<FitterLookups> {
+  return useLoad<FitterLookups>(api, '/api/fitters/lookups');
 }
 
 /** The words for a refusal from the fitters API; `money` formats an open balance. */

@@ -1,12 +1,12 @@
 import type { FitterLookups, SalesSettings } from '@erp/contracts';
 import { PageHeader, Panel } from '@erp/ui';
 import { Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyText, moneyValue } from '../catalog/data';
-import { Button, notify, TextInput } from '../ui';
+import { Button, FormWait, loadState, notify, TextInput, useLoad } from '../ui';
 import { fitterRefusal, useFitterLookups } from './data';
 
 // Settings › Sales settings (W2-39, D-149, answer 5; mockup F9), built like Stock settings: the most Labour Charges one
@@ -15,23 +15,24 @@ import { fitterRefusal, useFitterLookups } from './data';
 
 export function SalesSettingsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useFitterLookups(api);
-  const [settings, setSettings] = useState<SalesSettings | null>(null);
+  const lookupsLoad = useFitterLookups(api);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/settings/sales').then(
-      (r) => live && r.status === 200 && setSettings(r.body as SalesSettings),
+  const load = useLoad<SalesSettings>(api, '/api/settings/sales', version);
+  const lookups = lookupsLoad.data;
+  const settings = load.data;
+  // Loading (W2-44 part C, D-153): the title at once, the form's label with a grey value, or a failure with Try again.
+  const state = loadState(lookupsLoad, load);
+  if (state.failure || lookups === null || settings === null)
+    return (
+      <>
+        <PageHeader title={t('salesSettings.title')} help={t('salesSettings.help')} />
+        <FormWait state={state} what={t('salesSettings.title')} labels={[t('salesSettings.labourLimit')]} />
+      </>
     );
-    return () => {
-      live = false;
-    };
-  }, [api, version]);
-  if (lookups === null || settings === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
   return (
     <SettingsForm
-      key={version}
+      // A new form for each saved value: the last one stays while the next is read.
+      key={settings.labourApprovalLimit}
       api={api}
       money={lookups.money}
       settings={settings}

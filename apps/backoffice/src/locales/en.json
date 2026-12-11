@@ -1747,7 +1747,9 @@
       "not_found": "Customer not found.",
       "invalid_request": "Check the fields and try again.",
       "no_default_tier": "The shop has no default price tier."
-    }
+    },
+    "one": "Customer",
+    "what": "This customer"
   },
   "purchasing": {
     "cancel": "Cancel",
@@ -1839,7 +1841,9 @@
       "saved": "{{name}} saved.",
       "added": "{{name}} added.",
       "count_one": "{{count}} supplier",
-      "count_other": "{{count}} suppliers"
+      "count_other": "{{count}} suppliers",
+      "one": "Supplier",
+      "what": "This supplier"
     },
     "ledger": {
       "title": "Ledger",
@@ -3279,7 +3283,9 @@
       "sales_void": "Void",
       "cash_movement": "Paid at the desk",
       "other": "Entry"
-    }
+    },
+    "one": "Fitter",
+    "what": "This fitter"
   },
   "salesSettings": {
     "title": "Sales settings",

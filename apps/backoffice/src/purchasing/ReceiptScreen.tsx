@@ -38,7 +38,6 @@ import {
   FieldsSkeleton,
   LoadError,
   useLoad,
-  useShown,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReceiptDocument, ReversedLines } from './PurchaseDocument';
@@ -103,8 +102,8 @@ const blankLine = (): LineForm => ({
 
 export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const shownLookups = useShown(lookups === null);
+  const lookupsLoad = usePurchasingLookups(api);
+  const lookups = lookupsLoad.data;
   const [version, setVersion] = useState(0);
   const load = useLoad<ReceiptView>(
     api,
@@ -129,11 +128,19 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   // meanwhile the labels show and the values are grey.
   if (load.failure?.status === 404)
     return <PageHeader eyebrow={back} title={t('purchasing.receipts.notFound')} />;
-  if (load.failure)
+  // The receipt and its choices (part C: the choices failing too says so, not endless grey).
+  const failure = load.failure ?? lookupsLoad.failure;
+  if (failure)
     return (
       <>
         <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
-        <LoadError what={t('purchasing.receipts.what')} onRetry={load.retry} />
+        <LoadError
+          what={t('purchasing.receipts.what')}
+          onRetry={() => {
+            if (load.failure) load.retry();
+            if (lookupsLoad.failure) lookupsLoad.retry();
+          }}
+        />
       </>
     );
   if (lookups === null || (id !== 'new' && view === null))
@@ -141,7 +148,7 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       <>
         <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
         <FieldsSkeleton
-          grey={load.shown || shownLookups}
+          grey={load.shown || lookupsLoad.shown}
           labels={['supplier', 'billNo', 'billDate', 'receivedOn', 'location', 'paid'].map((f) =>
             t(`purchasing.fields.${f}`),
           )}

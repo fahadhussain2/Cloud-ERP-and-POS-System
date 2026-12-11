@@ -23,9 +23,15 @@ import {
   FIELD_LABEL,
   FormDialog,
   IconButton,
+  isMissing,
+  ListLoad,
   ListToolbar,
+  loadState,
   notify,
+  RecordWait,
   TextInput,
+  UpdatingNote,
+  useLoad,
 } from '../ui';
 import { useDates } from '../ui/dates';
 import { fitterRefusal, useFitterLookups } from './data';
@@ -38,25 +44,18 @@ import { fitterRefusal, useFitterLookups } from './data';
 
 export function FittersScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useFitterLookups(api);
+  const lookupsLoad = useFitterLookups(api);
+  const lookups = lookupsLoad.data;
   const [text, setText] = useState('');
-  const [list, setList] = useState<FitterRow[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/fitters').then(
-      (r) => live && setList(r.status === 200 ? (r.body as { fitters: FitterRow[] }).fitters : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, version]);
+  // Loading (W2-44 part C, D-153): the header and the toolbar at once, grey rows until the list is in, the list dimmed
+  // while it loads again (after a change), and a failure with Try again, never an empty list.
+  const listLoad = useLoad<{ fitters: FitterRow[] }>(api, '/api/fitters', version);
+  const list = listLoad.data?.fitters ?? null;
+  const state = loadState(lookupsLoad, listLoad);
   const reload = () => setVersion((v) => v + 1);
 
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const m = lookups.money;
   // Search by code or name, every word somewhere in either.
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown =
@@ -85,69 +84,77 @@ export function FittersScreen({ api }: { api: Api }) {
       <Panel className="overflow-hidden p-0">
         <ListToolbar
           search={{ label: t('fitters.search'), value: text, onChange: setText }}
-          {...(shown === null ? {} : { count: t('fitters.count', { count: shown.length }) })}
+          count={
+            state.updating ? (
+              <UpdatingNote />
+            ) : shown === null ? undefined : (
+              t('fitters.count', { count: shown.length })
+            )
+          }
         />
-        {shown === null ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('app.loading')}</p>
-        ) : shown.length === 0 ? (
-          <p className="m-0 p-4 text-muted-foreground">
-            {t(words.length ? 'fitters.noMatch' : 'fitters.empty')}
-          </p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-1.5">
-            <Table aria-label={t('fitters.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('fitters.fields.code')}</TableHead>
-                  <TableHead>{t('fitters.fields.name')}</TableHead>
-                  <TableHead>{t('fitters.fields.phones')}</TableHead>
-                  <TableHead className="text-end">{t('fitters.jobs')}</TableHead>
-                  <TableHead className="text-end">{t('fitters.paidToday')}</TableHead>
-                  <TableHead className="text-end">{t('fitters.owed')}</TableHead>
-                  <TableHead>
-                    <span className="sr-only">{t('fitters.actions')}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.map((f) => (
-                  <TableRow key={f.id}>
-                    <TableCell className="font-mono">{f.code}</TableCell>
-                    <TableCell className="min-w-44">
-                      <a
-                        href={href.fitter(f.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {f.name}
-                      </a>
-                      {f.status === 'inactive' && (
-                        <span className="ms-2 inline-block">
-                          <StatusChip tone="neutral">{t('fitters.inactive')}</StatusChip>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>{f.phones.join(', ') || '—'}</TableCell>
-                    <TableCell className="text-end tabular-nums">{f.jobs}</TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {f.paidToday === 0 ? '—' : formatMoney(f.paidToday, m)}
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {formatMoney(f.owed, m)}
-                      {f.waiting > 0 && (
-                        <span className="block text-xs text-muted-foreground">
-                          {t('fitters.waiting', { amount: formatMoney(f.waiting, m) })}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="w-0 text-end">
-                      <FitterActions api={api} row={f} money={m} onDone={reload} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+        <ListLoad state={state} what={t('fitters.title')} columns={7}>
+          {shown &&
+            lookups &&
+            (shown.length === 0 ? (
+              <p className="m-0 p-4 text-muted-foreground">
+                {t(words.length ? 'fitters.noMatch' : 'fitters.empty')}
+              </p>
+            ) : (
+              <div className="overflow-x-auto px-1.5 pb-1.5">
+                <Table aria-label={t('fitters.title')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('fitters.fields.code')}</TableHead>
+                      <TableHead>{t('fitters.fields.name')}</TableHead>
+                      <TableHead>{t('fitters.fields.phones')}</TableHead>
+                      <TableHead className="text-end">{t('fitters.jobs')}</TableHead>
+                      <TableHead className="text-end">{t('fitters.paidToday')}</TableHead>
+                      <TableHead className="text-end">{t('fitters.owed')}</TableHead>
+                      <TableHead>
+                        <span className="sr-only">{t('fitters.actions')}</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map((f) => (
+                      <TableRow key={f.id}>
+                        <TableCell className="font-mono">{f.code}</TableCell>
+                        <TableCell className="min-w-44">
+                          <a
+                            href={href.fitter(f.id)}
+                            className="font-semibold text-ink underline-offset-4 hover:underline"
+                          >
+                            {f.name}
+                          </a>
+                          {f.status === 'inactive' && (
+                            <span className="ms-2 inline-block">
+                              <StatusChip tone="neutral">{t('fitters.inactive')}</StatusChip>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>{f.phones.join(', ') || '—'}</TableCell>
+                        <TableCell className="text-end tabular-nums">{f.jobs}</TableCell>
+                        <TableCell className="text-end tabular-nums">
+                          {f.paidToday === 0 ? '—' : formatMoney(f.paidToday, lookups.money)}
+                        </TableCell>
+                        <TableCell className="text-end tabular-nums">
+                          {formatMoney(f.owed, lookups.money)}
+                          {f.waiting > 0 && (
+                            <span className="block text-xs text-muted-foreground">
+                              {t('fitters.waiting', { amount: formatMoney(f.waiting, lookups.money) })}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="w-0 text-end">
+                          <FitterActions api={api} row={f} money={lookups.money} onDone={reload} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+        </ListLoad>
       </Panel>
     </>
   );
@@ -371,19 +378,12 @@ const KIND_KEYS: Record<string, string> = {
 export function FitterScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
   const { date } = useDates();
-  const lookups = useFitterLookups(api);
-  const [detail, setDetail] = useState<FitterDetail | null | undefined>(undefined);
+  const lookupsLoad = useFitterLookups(api);
+  const lookups = lookupsLoad.data;
   const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/fitters/${encodeURIComponent(id)}`).then(
-      (r) => live && setDetail(r.status === 200 ? (r.body as FitterDetail) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
+  const load = useLoad<FitterDetail>(api, `/api/fitters/${encodeURIComponent(id)}`, version);
+  const detail = load.data;
 
   const back = (
     <a
@@ -393,9 +393,25 @@ export function FitterScreen({ api, id }: { api: Api; id: string }) {
       ← {t('fitters.title')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('fitters.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown fitter is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('fitters.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('fitters.one')}
+        what={t('fitters.what')}
+        labels={[
+          t('fitters.fields.code'),
+          t('fitters.fields.phones'),
+          t('fitters.payableNow'),
+          t('fitters.waitingLabel'),
+        ]}
+      />
+    );
   const m = lookups.money;
   const f = detail.fitter;
   return (

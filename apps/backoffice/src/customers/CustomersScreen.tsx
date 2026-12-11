@@ -26,11 +26,17 @@ import {
   FIELD_LABEL,
   FormDialog,
   IconButton,
+  isMissing,
+  ListLoad,
   ListPicker,
   ListToolbar,
+  loadState,
   notify,
+  RecordWait,
   Select,
   TextInput,
+  UpdatingNote,
+  useLoad,
 } from '../ui';
 import { customerRefusal, phoneToCheck, useCustomerLookups } from './data';
 
@@ -45,30 +51,29 @@ type Status = '' | 'active' | 'inactive';
 
 export function CustomersScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useCustomerLookups(api);
+  const lookupsLoad = useCustomerLookups(api);
+  const lookups = lookupsLoad.data;
   const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
   const [status, setStatus] = useState<Status>('active');
-  const [list, setList] = useState<CustomerRow[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [version, setVersion] = useState(0);
-
+  // Search as you type, a moment after the last key.
   useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void api('GET', `/api/customers?q=${encodeURIComponent(text)}&status=${status}`).then(
-        (r) => live && setList(r.status === 200 ? (r.body as { customers: CustomerRow[] }).customers : []),
-      );
-    }, 200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [api, text, status, version]);
+    const timer = setTimeout(() => setQuery(text), 200);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // Loading (W2-44 part C, D-153): the header and the toolbar at once, grey rows until the list is in, the list dimmed
+  // while it loads again, and a failure with Try again, never an empty list.
+  const listLoad = useLoad<{ customers: CustomerRow[] }>(
+    api,
+    `/api/customers?q=${encodeURIComponent(query)}&status=${status}`,
+    version,
+  );
+  const list = listLoad.data?.customers ?? null;
+  const state = loadState(lookupsLoad, listLoad);
   const reload = () => setVersion((v) => v + 1);
-
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const m = lookups.money;
-  const canEdit = lookups.can.edit;
+  const canEdit = lookups?.can.edit ?? false;
   return (
     <>
       <PageHeader
@@ -82,21 +87,29 @@ export function CustomersScreen({ api }: { api: Api }) {
           )
         }
       />
-      <CustomerDialog
-        api={api}
-        lookups={lookups}
-        open={adding}
-        onOpenChange={setAdding}
-        onDone={(id, name) => {
-          setAdding(false);
-          notify.done(t('customers.added', { name }));
-          if (id) navigate(href.customer(id));
-        }}
-      />
+      {lookups && (
+        <CustomerDialog
+          api={api}
+          lookups={lookups}
+          open={adding}
+          onOpenChange={setAdding}
+          onDone={(id, name) => {
+            setAdding(false);
+            notify.done(t('customers.added', { name }));
+            if (id) navigate(href.customer(id));
+          }}
+        />
+      )}
       <Panel className="overflow-hidden p-0">
         <ListToolbar
           search={{ label: t('customers.search'), value: text, onChange: setText }}
-          {...(list === null ? {} : { count: t('customers.count', { count: list.length }) })}
+          count={
+            state.updating ? (
+              <UpdatingNote />
+            ) : list === null ? undefined : (
+              t('customers.count', { count: list.length })
+            )
+          }
         >
           <Select
             aria-label={t('customers.show')}
@@ -110,65 +123,69 @@ export function CustomersScreen({ api }: { api: Api }) {
             ]}
           />
         </ListToolbar>
-        {list === null ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.length === 0 ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('customers.empty')}</p>
-        ) : (
-          // Wide tables scroll sideways inside their panel, never the whole page.
-          <div className="overflow-x-auto px-1.5 pb-1.5">
-            <Table aria-label={t('customers.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('customers.fields.code')}</TableHead>
-                  <TableHead>{t('customers.fields.name')}</TableHead>
-                  <TableHead>{t('customers.fields.city')}</TableHead>
-                  <TableHead>{t('customers.fields.phone')}</TableHead>
-                  <TableHead>{t('customers.fields.tier')}</TableHead>
-                  <TableHead>{t('customers.fields.credit')}</TableHead>
-                  <TableHead className="text-end">{t('customers.owed')}</TableHead>
-                  {canEdit && (
-                    <TableHead>
-                      <span className="sr-only">{t('customers.actions')}</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-mono">{c.code}</TableCell>
-                    <TableCell className="min-w-44">
-                      <a
-                        href={href.customer(c.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {c.name}
-                      </a>
-                      {c.status === 'inactive' && (
-                        <span className="ms-2 inline-block">
-                          <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
-                        </span>
+        <ListLoad state={state} what={t('customers.title')} columns={canEdit ? 8 : 7}>
+          {list &&
+            lookups &&
+            (list.length === 0 ? (
+              <p className="m-0 p-4 text-muted-foreground">{t('customers.empty')}</p>
+            ) : (
+              // Wide tables scroll sideways inside their panel, never the whole page.
+              <div className="overflow-x-auto px-1.5 pb-1.5">
+                <Table aria-label={t('customers.title')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('customers.fields.code')}</TableHead>
+                      <TableHead>{t('customers.fields.name')}</TableHead>
+                      <TableHead>{t('customers.fields.city')}</TableHead>
+                      <TableHead>{t('customers.fields.phone')}</TableHead>
+                      <TableHead>{t('customers.fields.tier')}</TableHead>
+                      <TableHead>{t('customers.fields.credit')}</TableHead>
+                      <TableHead className="text-end">{t('customers.owed')}</TableHead>
+                      {canEdit && (
+                        <TableHead>
+                          <span className="sr-only">{t('customers.actions')}</span>
+                        </TableHead>
                       )}
-                    </TableCell>
-                    <TableCell>{c.city ?? '—'}</TableCell>
-                    <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
-                    <TableCell>{c.tierName}</TableCell>
-                    <TableCell>
-                      <CreditText row={c} money={m} />
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(c.balance, m)}</TableCell>
-                    {canEdit && (
-                      <TableCell className="w-0 text-end">
-                        <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell className="font-mono">{c.code}</TableCell>
+                        <TableCell className="min-w-44">
+                          <a
+                            href={href.customer(c.id)}
+                            className="font-semibold text-ink underline-offset-4 hover:underline"
+                          >
+                            {c.name}
+                          </a>
+                          {c.status === 'inactive' && (
+                            <span className="ms-2 inline-block">
+                              <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>{c.city ?? '—'}</TableCell>
+                        <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
+                        <TableCell>{c.tierName}</TableCell>
+                        <TableCell>
+                          <CreditText row={c} money={lookups.money} />
+                        </TableCell>
+                        <TableCell className="text-end tabular-nums">
+                          {formatMoney(c.balance, lookups.money)}
+                        </TableCell>
+                        {canEdit && (
+                          <TableCell className="w-0 text-end">
+                            <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+        </ListLoad>
       </Panel>
     </>
   );
@@ -650,19 +667,12 @@ const LEDGER_KINDS = new Set([
 /** `reports`: whether this person may open the reports (reports.view): the ledger then links to the full one (W2-04). */
 export function CustomerScreen({ api, id, reports = false }: { api: Api; id: string; reports?: boolean }) {
   const { t } = useTranslation();
-  const lookups = useCustomerLookups(api);
-  const [detail, setDetail] = useState<CustomerDetail | null | undefined>(undefined);
+  const lookupsLoad = useCustomerLookups(api);
+  const lookups = lookupsLoad.data;
   const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/customers/${encodeURIComponent(id)}`).then(
-      (r) => live && setDetail(r.status === 200 ? (r.body as CustomerDetail) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
+  const load = useLoad<CustomerDetail>(api, `/api/customers/${encodeURIComponent(id)}`, version);
+  const detail = load.data;
 
   const back = (
     <a
@@ -672,9 +682,20 @@ export function CustomerScreen({ api, id, reports = false }: { api: Api; id: str
       ← {t('customers.title')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('customers.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown customer is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('customers.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('customers.one')}
+        what={t('customers.what')}
+        labels={['code', 'status', 'phones', 'city', 'tier', 'credit'].map((f) => t(`customers.fields.${f}`))}
+      />
+    );
   const m = lookups.money;
   const c = detail.customer;
   return (
