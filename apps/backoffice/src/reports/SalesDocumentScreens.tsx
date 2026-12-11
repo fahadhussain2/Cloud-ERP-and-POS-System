@@ -15,20 +15,18 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
-import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
+import { apiQuery } from './frame/filters';
 import {
   ChoiceFilter,
   ListTable,
   moneyText,
   PeriodFilter,
-  periodOf,
-  periodQuery,
   periodWords,
   ReportPage,
   useReport,
   type ListColumn,
-  type PeriodValue,
   columnsOf,
+  useListFilters,
 } from './frame/ReportFrame';
 import { useDates } from '../ui';
 
@@ -52,18 +50,6 @@ const BillLink = ({ number }: { number: string }) => (
 function customerText(t: TFunction, c: SalesDocumentCustomer | null, phone: string | null) {
   if (c) return `${c.name} (${c.code})`;
   return phone ? s(t, 'walkInPhone', { phone }) : s(t, 'walkIn');
-}
-
-/** The filters and their address, shared by both lists. */
-function useListFilters(name: string, keys: string[]) {
-  const [filters, setFilters] = useFilters(name);
-  const period = periodOf(filters, 'today');
-  const query = only({ ...filters, ...periodQuery(period) }, keys);
-  const set = (next: Filters) =>
-    setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keys));
-  const setPeriod = (p: PeriodValue) =>
-    setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(p) }, keys));
-  return { filters, period, query, set, setPeriod };
 }
 
 function SalesmanFilter({
@@ -93,7 +79,7 @@ function SalesmanFilter({
 export function BillsScreen({ api }: { api: Api }) {
   const { dateTime: when } = useDates();
   const { t } = useTranslation();
-  const f = useListFilters('bills', BILLS_QUERY);
+  const f = useListFilters('bills', BILLS_QUERY, 'today');
   const url = `/api/sales/bills?${apiQuery(f.query)}`;
   const { report, load } = useReport<BillListView>(api, url);
   // The shop's methods stay in the filter while the list reloads after a change.
@@ -209,7 +195,7 @@ export function BillsScreen({ api }: { api: Api }) {
 export function SalesReturnsScreen({ api }: { api: Api }) {
   const { dateTime: when } = useDates();
   const { t } = useTranslation();
-  const f = useListFilters('returns', RETURNS_QUERY);
+  const f = useListFilters('returns', RETURNS_QUERY, 'today');
   const url = `/api/sales/returns?${apiQuery(f.query)}`;
   const { report, load } = useReport<ReturnListView>(api, url);
   const m = report?.money;

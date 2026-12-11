@@ -1,11 +1,4 @@
-import type {
-  DocumentRow,
-  PurchasingLookups,
-  ReceiptView,
-  ReturnView,
-  SupplierDetail,
-  SupplierRow,
-} from '@erp/contracts';
+import type { PurchasingLookups, ReceiptView, ReturnView, SupplierDetail, SupplierRow } from '@erp/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -16,7 +9,7 @@ import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, navigate } from '../router';
 import { formatDateTime, notify, Toaster } from '../ui';
-import { DocumentList, ReceiptScreen } from './ReceiptScreen';
+import { ReceiptScreen } from './ReceiptScreen';
 import { ReturnScreen } from './ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './SuppliersScreen';
 
@@ -1388,32 +1381,6 @@ describe('a cancellation reads as one, not as an empty receipt (W2-32)', () => {
     ],
     check: { problems: [], warnings: [], total: 0, difference: null },
   };
-  const row = (over: Partial<DocumentRow>): DocumentRow => ({
-    id: 'r',
-    number: null,
-    status: 'posted',
-    supplierName: 'Naveed Glass',
-    date: '2026-11-06',
-    billNo: 'INV-4471',
-    amount: 1340100,
-    cancelled: false,
-    ...over,
-  });
-
-  it('the list marks a cancelled receipt Cancelled, without its reason, and a current one with nothing (W2-33)', () => {
-    const list = [
-      row({ id: 'r2', number: 'GR000006-1', amount: 270200, cancelled: true }),
-      row({ id: 'r1', number: 'GR000002-1' }),
-    ];
-    show(<DocumentList list={list} lookups={lookups()} link={href.receipt} label="Receipts" />);
-    const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
-    const cancelled = rowOf('GR000006-1');
-    expect(within(cancelled).getByText(en.purchasing.amend.cancelled)).toBeDefined();
-    expect(cancelled.textContent).not.toContain('Reason');
-    expect(cancelled.textContent).toMatch(/Rs\s?2,702/);
-    expect(rowOf('GR000002-1').textContent).not.toMatch(/Cancel|Replaced/);
-  });
-
   it('a cancellation shows who cancelled it and what went out of stock, not an empty receipt', async () => {
     const f = fakeApi(lookups(), { 'GET /api/purchasing/receipts/r2': { status: 200, body: CANCELLATION } });
     show(<ReceiptScreen api={f.api} id="r2" />);
@@ -1759,35 +1726,6 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     expect(rows[1]).toMatch(/^ABEA001ADJUSTER BEARING SALOON3Rs\s?3,750$/);
     expect(rows[2]).toMatch(/^TotalRs\s?3,750$/);
     expect(screen.queryByRole('table', { name: en.purchasing.returns.lines })).toBeNull();
-  });
-
-  it('the returns list marks a cancelled return Cancelled', () => {
-    const list: DocumentRow[] = [
-      {
-        id: 'p1',
-        number: 'PR000001',
-        status: 'posted',
-        supplierName: 'Naveed Glass',
-        date: '2026-11-07',
-        billNo: null,
-        amount: 375000,
-        cancelled: true,
-      },
-      {
-        id: 'p3',
-        number: 'PR000002-1',
-        status: 'posted',
-        supplierName: 'Naveed Glass',
-        date: '2026-11-07',
-        billNo: null,
-        amount: 125000,
-        cancelled: false,
-      },
-    ];
-    show(<DocumentList list={list} lookups={lookups()} link={href.purchaseReturn} label="Returns" />);
-    const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
-    expect(within(rowOf('PR000001')).getByText(en.purchasing.amend.cancelled)).toBeDefined();
-    expect(rowOf('PR000002-1').textContent).not.toMatch(/Cancel/);
   });
 });
 

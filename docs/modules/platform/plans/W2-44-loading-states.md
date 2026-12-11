@@ -223,6 +223,24 @@ On each:
   - Only a 404 says "No such …"; any other failure shows `LoadError` (bug 2).
 - **Tests:** `ui/testing/lists.ts` `findList` waits for a list's rows, since its table now shows before them. The dashboard tests wait until nothing is busy.
 
+## Part D as built
+
+- **API** (`apps/api/src/purchasing/lists.ts`):
+  - `GET /purchasing/receipts` and `GET /purchasing/returns` take `preset` or `from`/`to` (*This month* by default, up to 92 days: more is 400 `range_too_long`), `q` (up to 80 characters; `%` and `_` are themselves), `status` (`draft`, `posted`, `cancelled`) and `supplier` (an id). A bad status or supplier is 400.
+  - The answer keeps its `receipts` or `returns` and adds `money`, `from`, `to` and `total`. The 200 cap is gone.
+  - *Posted* means posted and still standing. *Cancelled* means a cancellation replaced it. Each document is listed once, as it stands now (W2-33, W2-34), as before.
+  - `format=csv` gives every listed row. Amounts are written from the integers, never through a float (rule 1).
+- **The totals row** counts and totals the posted documents that stand. A draft isn't final, and a cancelled one is undone, so neither is in the total, though both are listed.
+- **Screens** (`purchasing/PurchaseLists.tsx`):
+  - One list serves both screens, on the report frame as Bills is.
+  - *New goods receipt* and *New purchase return* are in the page's actions, as before.
+  - The supplier choices come from the purchasing lookups. Without them, the list still works.
+  - Dates are in the shop's format, day first (W2-29); before, they were the plain ISO date.
+  - A failed load shows `LoadError` with Try again. Before, it showed an empty list.
+  - `DocumentList` is gone.
+  - The lists' filter hook (`useListFilters`) moves into the report frame, shared with Bills and Returns.
+- **Tests:** `purchase-lists.int.test.ts` (API) and `PurchaseLists.test.tsx` (screens). The two `DocumentList` tests moved into the latter.
+
 ## Not in this task
 
 - Saving (buttons keep their spinner), *Load more*, and the POS.
