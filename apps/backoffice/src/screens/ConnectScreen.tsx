@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, TextInput } from '../ui';
+import { Button, LoadingNote, Skeleton, TextInput, useShown } from '../ui';
 import { CardScreen } from './CardScreen';
 
 // The AI connector's connect page (AIC-1 plan §2, D-133): an AI app (ChatGPT, Claude) sent the person here from our
@@ -33,6 +33,7 @@ export function ConnectScreen({ api, params }: { api: Api; params: URLSearchPara
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const query = params.toString();
+  const grey = useShown(client === undefined);
 
   useEffect(() => {
     let live = true;
@@ -90,7 +91,22 @@ export function ConnectScreen({ api, params }: { api: Api; params: URLSearchPara
     void send('allow');
   };
 
-  if (client === undefined) return <CardScreen title={t('connect.title')}>{t('app.loading')}</CardScreen>;
+  // Loading (W2-44 part C, D-153): grey lines from 250 ms while the request is checked, never a "Loading…" text.
+  if (client === undefined)
+    return (
+      <CardScreen title={t('connect.title')}>
+        <div aria-busy="true" className="flex flex-col gap-3">
+          {grey && (
+            <>
+              <LoadingNote />
+              <Skeleton className="w-3/4" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+            </>
+          )}
+        </div>
+      </CardScreen>
+    );
   if (client === null)
     return (
       <CardScreen title={t('connect.title')}>

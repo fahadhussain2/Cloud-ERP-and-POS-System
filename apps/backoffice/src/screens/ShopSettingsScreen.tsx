@@ -5,13 +5,13 @@ import {
   type ShopSettingsView,
 } from '@erp/contracts';
 import { billHeaderLines } from '@erp/print';
-import { Alert, AlertDescription, PageHeader, Panel } from '@erp/ui';
+import { PageHeader, Panel } from '@erp/ui';
 import { Save } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, notify, TextInput } from '../ui';
+import { Button, FormWait, loadState, notify, TextInput, useLoad } from '../ui';
 
 // The shop's name and bill header (W1-25 plan; PLT-01, POS-09, D-112), the owner's: the name, the branch's address,
 // phone and extra lines, and the policy line, with a preview in the bill's own order (`billHeaderLines`). Counters
@@ -19,26 +19,20 @@ import { Button, notify, TextInput } from '../ui';
 
 export function ShopSettingsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const [shop, setShop] = useState<ShopSettingsView | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/settings/shop').then((res) => {
-      if (!live) return;
-      if (res.status === 200) setShop(res.body as ShopSettingsView);
-      else setFailed(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (failed)
+  const load = useLoad<ShopSettingsView>(api, '/api/settings/shop');
+  const shop = load.data;
+  // Loading (W2-44 part C, D-153): the title at once, the labels with grey values, or a failure with Try again.
+  if (shop === null)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{t('shop.refused')}</AlertDescription>
-      </Alert>
+      <>
+        <PageHeader title={t('shop.title')} help={t('shop.help')} />
+        <FormWait
+          state={loadState(load)}
+          what={t('shop.title')}
+          labels={['name', 'address', 'phone', 'policy'].map((f) => t(`shop.fields.${f}`))}
+        />
+      </>
     );
-  if (shop === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
   return <ShopForm api={api} shop={shop} />;
 }
 
