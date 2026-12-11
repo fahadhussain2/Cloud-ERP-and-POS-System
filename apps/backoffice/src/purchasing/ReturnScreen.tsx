@@ -1,4 +1,4 @@
-import type { DocumentRow, PurchasingLookups, ReceiptView, ReturnView } from '@erp/contracts';
+import type { PurchasingLookups, ReceiptView, ReturnView } from '@erp/contracts';
 import {
   amountLimit,
   checkReturn,
@@ -49,7 +49,7 @@ import {
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReturnDocument, ReversedLines } from './PurchaseDocument';
-import { ChangesList, DocumentList, VersionLink } from './ReceiptScreen';
+import { ChangesList, VersionLink } from './ReceiptScreen';
 import {
   dateProblem,
   problemText,
@@ -78,44 +78,6 @@ import {
 // amended (a draft copy, posted as PR…-1 with a reason; the books take only the difference) or cancelled, by the owner
 // or a manager (pur.return.amend, owner answer 1), as a receipt is (W2-31); a replaced version says which one replaced
 // it and takes no action, and a cancellation reads as one.
-
-export function ReturnsScreen({ api }: { api: Api }) {
-  const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [list, setList] = useState<DocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/purchasing/returns').then(
-      (r) => live && setList(r.status === 200 ? (r.body as { returns: DocumentRow[] }).returns : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  return (
-    <>
-      <PageHeader
-        title={t('purchasing.returns.title')}
-        help={t('purchasing.returns.help')}
-        actions={
-          lookups.can.receive && (
-            <a href={href.purchaseReturn('new')} className={buttonClass()}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('purchasing.returns.add')}
-            </a>
-          )
-        }
-      />
-      <DocumentList
-        list={list}
-        lookups={lookups}
-        link={href.purchaseReturn}
-        label={t('purchasing.returns.title')}
-      />
-    </>
-  );
-}
 
 interface Line {
   item: PickedItem | { id: string | null; code: string | null; name: string | null; allowsFraction: boolean };

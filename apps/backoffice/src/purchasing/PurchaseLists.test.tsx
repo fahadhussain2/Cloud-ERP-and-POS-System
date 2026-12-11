@@ -129,7 +129,7 @@ describe('Goods receipts', () => {
     expect(plain(foot.textContent)).toContain(p.list.countReceipts);
     expect(plain(within(foot).getAllByRole('cell').at(-1)!.textContent)).toMatch(/Rs\s?13,401/);
     expect(screen.getByRole('link', { name: p.receipts.add }).getAttribute('href')).toBe(href.receipt('new'));
-    expect(screen.getByRole('link', { name: en.reports.frame.csv }).getAttribute('href')).toContain(
+    expect(screen.getByRole('link', { name: en.reports.csv }).getAttribute('href')).toContain(
       '/api/purchasing/receipts?preset=thisMonth&format=csv',
     );
     expect(untranslated()).toEqual([]);
@@ -168,7 +168,7 @@ describe('Goods receipts', () => {
       within(list)
         .getAllByRole('option')
         .map((o) => plain(o.textContent)),
-    ).toEqual([p.list.any, p.draft, p.list.posted, p.amend.cancelled]);
+    ).toEqual([p.list.any, p.draft, p.posted, p.amend.cancelled]);
   });
 
   it('a failed load says so, with Try again, not "Nothing here yet"', async () => {
@@ -176,7 +176,7 @@ describe('Goods receipts', () => {
     show(<ReceiptsScreen api={fakeApi({ 'GET /api/purchasing/lookups': LOOKUPS }).api} />);
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByRole('button', { name: en.app.tryAgain })).toBeTruthy();
-    expect(screen.queryByText(p.receipts.empty)).toBeNull();
+    expect(screen.queryByText(en.reports.none)).toBeNull();
   });
 });
 

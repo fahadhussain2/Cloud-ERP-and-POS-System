@@ -679,6 +679,21 @@ export const periodQuery = (p: PeriodValue): Record<string, string> =>
   'preset' in p ? { preset: p.preset } : { from: p.from, to: p.to };
 
 /**
+ * A document list's filters and their address (W2-11; the purchasing lists too, W2-44 part D): the period from
+ * `fallback` (a preset), and only `keys` sent or remembered. A new period keeps the other filters.
+ */
+export function useListFilters(name: string, keys: readonly string[], fallback: string) {
+  const [filters, setFilters] = useFilters(name);
+  const period = periodOf(filters, fallback);
+  const query = only({ ...filters, ...periodQuery(period) }, keys);
+  const set = (next: Filters) =>
+    setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keys));
+  const setPeriod = (p: PeriodValue) =>
+    setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(p) }, keys));
+  return { filters, period, query, set, setPeriod };
+}
+
+/**
  * The period, as one *Dates* button (W2-42, D-152): its preset and its dates (*This month · 01-Dec-2026 – 11-Dec-2026*).
  * It opens the quick choices (today, this month, last quarter…, on the shop's fiscal year, worked out by the API) on
  * one side and your own From and To on the other, shown with *Show these dates*. `shown` is the period the report
