@@ -2354,7 +2354,9 @@
       "needsReceiving": "This route needs receiving: posting sends the goods, and they reach the other side when someone receives them.",
       "postedBy": "Posted by {{name}}",
       "receivedBy": "Received by {{name}} on {{date}}",
-      "shortfall": "Short on arrival:"
+      "shortfall": "Short on arrival:",
+      "one": "Transfer",
+      "what": "This transfer"
     },
     "adjustments": {
       "title": "Adjustments",
@@ -2374,7 +2376,9 @@
       "rejectNote": "Why it goes back",
       "rejected": "Sent back by {{name}}",
       "approvedBy": "Approved by {{name}}",
-      "ofTransfer": "Short on arrival of {{number}}"
+      "ofTransfer": "Short on arrival of {{number}}",
+      "one": "Stock adjustment",
+      "what": "This adjustment"
     },
     "card": {
       "title": "Stock card",
@@ -2398,7 +2402,8 @@
         "sales_void": "Void",
         "opening": "Opening"
       },
-      "ledger": "Stock ledger"
+      "ledger": "Stock ledger",
+      "what": "This stock card"
     },
     "needed": {
       "title": "Transfer needed",
