@@ -203,9 +203,14 @@ describe('the filter row', () => {
     expect(screen.queryByRole('dialog', { name: f.period })).toBeNull();
   });
 
+  /** A pill's ↕ (lucide's ChevronsUpDown). */
+  const ARROWS = 'svg.lucide-chevrons-up-down';
+
   it('marks a set filter with an × that clears it; Clear filters clears every one but the dates', async () => {
     show(<Probe />);
     expect(screen.queryByRole('button', { name: f.clear })).toBeNull();
+    // Not set: the pill shows its arrows (↕).
+    expect(screen.getByRole('combobox', { name: 'Paid by' }).querySelector(ARROWS)).not.toBeNull();
     expect(
       screen.queryByRole('button', { name: i18n.t('reports.frame.clearOne', { name: 'Paid by' }) }),
     ).toBeNull();
@@ -214,7 +219,16 @@ describe('the filter row', () => {
     await chooseValue(f.period, 'lastMonth');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Below reorder level' }));
     expect(state()).toMatchObject({ method: 'cash', status: 'finalized', below: true });
-    expect(screen.getByRole('combobox', { name: 'Paid by' }).closest('[data-set]')).not.toBeNull();
+    const paid = screen.getByRole('combobox', { name: 'Paid by' });
+    expect(paid.closest('[data-set]')).not.toBeNull();
+    // W2-43 (owner): one × per set filter, inside its pill in place of the arrows, as the mockup drew it; Clear
+    // filters is words alone, with no third ×.
+    expect(paid.querySelector(ARROWS)).toBeNull();
+    const clearPaid = screen.getByRole('button', {
+      name: i18n.t('reports.frame.clearOne', { name: 'Paid by' }),
+    });
+    expect(clearPaid.closest('[data-set]')).toBe(paid.closest('[data-set]'));
+    expect(screen.getByRole('button', { name: f.clear }).querySelector('svg')).toBeNull();
     // A choice without an "all" (Group by) is never set.
     await chooseValue('Group by', 'brand');
     expect(
