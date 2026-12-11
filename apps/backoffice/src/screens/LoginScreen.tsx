@@ -17,8 +17,16 @@ const remembered = () => {
   }
 };
 
-/** Back-office sign-in (PLT-04, D-081). The shop code is remembered on this PC. */
-export function LoginScreen({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me) => void }) {
+/** Back-office sign-in (PLT-04, D-081). The shop code is remembered on this PC. `notice`: why it is shown (D-155). */
+export function LoginScreen({
+  api,
+  onSignedIn,
+  notice,
+}: {
+  api: Api;
+  onSignedIn: (me: Me) => void;
+  notice?: string | undefined;
+}) {
   const { t } = useTranslation();
   const [tenantCode, setTenantCode] = useState(remembered);
   const [username, setUsername] = useState('');
@@ -47,6 +55,11 @@ export function LoginScreen({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me
   return (
     <CardScreen title={t('login.title')}>
       <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
+        {notice && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
+          </p>
+        )}
         <TextInput
           label={t('login.shopCode')}
           value={tenantCode}

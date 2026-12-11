@@ -3,10 +3,24 @@ import { createHash, randomBytes } from 'node:crypto';
 // Back-office sessions (D-081). The cookie is `<tenant id>.<token>`; only the token's SHA-256 is stored.
 
 export const SESSION_COOKIE = 'erp_session';
-export const SESSION_ABSOLUTE_MS = 12 * 3600_000;
-export const SESSION_IDLE_MS = 2 * 3600_000;
-/** last_seen_at is written at most this often, not on every request. */
+/** A session ends this long after sign-in, however much it is used (D-155). */
+export const SESSION_ABSOLUTE_MS = 7 * 24 * 3600_000;
+/** A session ends this long after its last request (D-155): `expires_at` slides forward on use. */
+export const SESSION_IDLE_MS = 48 * 3600_000;
+/** last_seen_at (and with it expires_at and the cookie) is moved at most this often, not on every request. */
 export const SESSION_TOUCH_MS = 5 * 60_000;
+
+/** Where a session used at `at` now ends: 48 hours on, never past 7 days from sign-in (D-155). */
+export const slidEnd = (createdAt: Date, at: Date): Date =>
+  new Date(Math.min(at.getTime() + SESSION_IDLE_MS, createdAt.getTime() + SESSION_ABSOLUTE_MS));
+
+export const cookieOptions = (expiresAt: Date, at: Date) => ({
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict' as const,
+  path: '/api',
+  maxAge: Math.max(0, Math.floor((expiresAt.getTime() - at.getTime()) / 1000)),
+});
 export const LOCK_AFTER_FAILURES = 5;
 export const LOCK_MS = 15 * 60_000;
 

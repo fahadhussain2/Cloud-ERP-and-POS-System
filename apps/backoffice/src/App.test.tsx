@@ -290,6 +290,52 @@ describe('signing in', () => {
   });
 });
 
+describe('an ended session (D-155)', () => {
+  it('goes back to sign-in with a message, then returns to the screen it was on', async () => {
+    let me: unknown = OWNER;
+    let ended = false;
+    const { api } = fakeApi({
+      ...signedIn(),
+      'GET /api/auth/me': () => (me ? { status: 200, body: me } : { status: 401, body: {} }),
+      'GET /api/users': () => {
+        if (!ended) return { status: 200, body: [ASIF, LEFT, BOSS] };
+        me = null;
+        return { status: 401, body: { error: 'unauthenticated' } };
+      },
+      'POST /api/auth/login': () => ((me = OWNER), (ended = false), { status: 200, body: OWNER }),
+    });
+    show(api);
+    await screen.findByText('Asif Khan');
+    ended = true;
+    goTo('#/counters');
+    goTo('#/staff');
+    await screen.findByRole('heading', { name: en.login.title });
+    expect(screen.getByText(en.login.sessionEnded)).toBeDefined();
+    type(en.login.shopCode, 'delux');
+    type(en.login.username, 'fahad');
+    type(en.login.password, 'a password');
+    fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
+    await screen.findByText('Asif Khan');
+    expect(window.location.hash).toBe('#/staff');
+  });
+
+  it('stays on the password screen when the current password is wrong', async () => {
+    const { api } = fakeApi({
+      ...signedIn({ ...OWNER, mustChangePassword: true }),
+      'PUT /api/users/me/password': () => ({ status: 401, body: { error: 'wrong_password' } }),
+    });
+    show(api);
+    await screen.findByRole('heading', { name: en.password.title });
+    type(en.password.current, 'not it at all');
+    type(en.password.new, 'a much longer one');
+    type(en.password.repeat, 'a much longer one');
+    fireEvent.click(screen.getByRole('button', { name: en.password.submit }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: en.login.title })).toBeNull());
+    expect(screen.getByRole('heading', { name: en.password.title })).toBeDefined();
+    expect(screen.queryByText(en.login.sessionEnded)).toBeNull();
+  });
+});
+
 describe('layout and menu', () => {
   it('an owner sees Staff and Counters under Settings, and who is signed in', async () => {
     show(fakeApi(signedIn()).api);
