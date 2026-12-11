@@ -63,6 +63,10 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   // The bill: 10 × Rs 5,000 less Rs 1,000 on the whole bill = Rs 49,000.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   await page.getByLabel(bo.purchasing.fields.billNo).fill('INV-4471');
   // W2-13 (owner, 2026-11-26): ↓ moves through the results and Enter takes the highlighted one, not the first.
@@ -187,6 +191,10 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   // and goes back to it (W2-18). Nothing is saved, so the numbers below are unchanged.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   const again = page.getByLabel(bo.purchasing.fields.billNo);
   await again.fill('inv-4471');
@@ -250,6 +258,10 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   const newReceipt = async (billNo: string) => {
     await menu(page, bo.nav.receipts);
     await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+    // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+    await expect(
+      page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+    ).toBeVisible();
     await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
     await page.getByLabel(bo.purchasing.fields.billNo).fill(billNo);
   };
@@ -377,6 +389,10 @@ test('the owner amends one wrong line of a posted return, cancels it, then cance
   // The bill: 10 m of hose at Rs 100 and 2 brake pads at Rs 2,500 = Rs 6,000.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   await page.getByLabel(bo.purchasing.fields.billNo).fill('INV-5003');
   await item(1, 'HOSE001');

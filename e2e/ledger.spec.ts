@@ -150,6 +150,10 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   await expect(page.getByRole('heading', { name: 'Late Bill Traders' })).toBeVisible();
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Late Bill Traders');
   await page.getByLabel(bo.purchasing.fields.billNo).fill('LATE-1');
   // The shop's business date, the form's default (W2-05): not this machine's calendar, which is a day ahead after
