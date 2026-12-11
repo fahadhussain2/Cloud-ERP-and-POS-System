@@ -6,7 +6,7 @@ import type {
   SupplierDetail,
   SupplierRow,
 } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1788,5 +1788,71 @@ describe('amending or cancelling a posted purchase return (W2-34)', () => {
     const rowOf = (n: string) => screen.getByRole('link', { name: n }).closest('tr')!;
     expect(within(rowOf('PR000001')).getByText(en.purchasing.amend.cancelled)).toBeDefined();
     expect(rowOf('PR000002-1').textContent).not.toMatch(/Cancel/);
+  });
+});
+
+// Loading (W2-44 part B, D-153): a goods receipt's or a purchase return's labels at once, its values grey; a server
+// error is a failure with Try again, and only an unknown one says "No such …".
+describe('a purchase document while it loads', () => {
+  const lookupsOnly = (rest: () => Promise<{ status: number; body: unknown }>): Api =>
+    ((_method: string, path: string) =>
+      path === '/api/purchasing/lookups' ? Promise.resolve({ status: 200, body: lookups() }) : rest()) as Api;
+
+  it('a goods receipt: its labels before the answer, the values grey', async () => {
+    vi.useFakeTimers();
+    try {
+      show(<ReceiptScreen api={lookupsOnly(() => new Promise(() => undefined))} id="r1" />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      for (const label of [
+        en.purchasing.fields.supplier,
+        en.purchasing.fields.billNo,
+        en.purchasing.fields.billDate,
+      ])
+        expect(screen.getByText(label)).toBeTruthy();
+      expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0);
+      expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+      expect(screen.queryByText(en.app.loading, { selector: 'p' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a goods receipt the server fails to send: could not be loaded, with Try again; unknown says so', async () => {
+    let tries = 0;
+    show(
+      <ReceiptScreen
+        api={lookupsOnly(() => {
+          tries += 1;
+          return Promise.resolve({ status: 500, body: null });
+        })}
+        id="r1"
+      />,
+    );
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert).getByRole('heading', { name: 'This goods receipt could not be loaded.' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(en.purchasing.receipts.notFound)).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(tries).toBe(2));
+    cleanup();
+    show(
+      <ReceiptScreen
+        api={lookupsOnly(() => Promise.resolve({ status: 404, body: { error: 'not_found' } }))}
+        id="r9"
+      />,
+    );
+    expect(await screen.findByText(en.purchasing.receipts.notFound)).toBeTruthy();
+  });
+
+  it('a purchase return the server fails to send: could not be loaded, with Try again', async () => {
+    show(<ReturnScreen api={lookupsOnly(() => Promise.resolve({ status: 503, body: null }))} id="p1" />);
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert).getByRole('heading', { name: 'This purchase return could not be loaded.' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(en.purchasing.returns.notFound)).toBeNull();
   });
 });

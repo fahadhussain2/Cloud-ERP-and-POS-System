@@ -1,8 +1,8 @@
 import type { DashboardView } from '@erp/contracts';
 import { TooltipProvider } from '@erp/ui';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
@@ -259,5 +259,74 @@ describe("the owner's dashboard", () => {
     expect(screen.queryByText(d.kpi.profit)).toBeNull();
     expect(screen.queryByRole('region', { name: d.donut.title })).toBeNull();
     expect(screen.queryByText(d.stock.value)).toBeNull();
+  });
+});
+
+// Loading (W2-44 part B, D-153): the tile names, chart titles and legends at once, the figures grey; a period change
+// dims the old figures with the bar; a failure says so with Try again.
+describe('the dashboard while it loads', () => {
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('draws the key figures by name with grey values, the chart and the list titles; no "Loading" words', async () => {
+    show((() => new Promise(() => undefined)) as Api);
+    await wait(250);
+    const figures = screen.getByRole('region', { name: d.keyFigures });
+    for (const name of [d.kpi.salesSoFar, d.kpi.cash, d.kpi.bank, d.kpi.owed])
+      expect(within(figures).getByText(name)).toBeTruthy();
+    expect(figures.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: d.trend.byHour })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: d.attention.title })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    expect(document.body.textContent).not.toContain('Loading the figures');
+  });
+
+  it('a failed load says so, with Try again', async () => {
+    let tries = 0;
+    const api: Api = () => {
+      tries += 1;
+      return Promise.resolve({ status: 500, body: null });
+    };
+    show(api);
+    await wait(0);
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'The dashboard could not be loaded.' })).toBeTruthy();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await wait(0);
+    expect(tries).toBe(2);
+  });
+
+  it('another period: the old figures stay, dimmed, with the bar and Updating…', async () => {
+    let answerWeek: (r: { status: number; body: unknown }) => void = () => undefined;
+    const api: Api = (_method, path) =>
+      path.includes('period=today')
+        ? Promise.resolve({ status: 200, body: VIEW })
+        : new Promise((resolve) => {
+            answerWeek = resolve;
+          });
+    show(api);
+    await wait(0);
+    expect(screen.getByRole('region', { name: d.keyFigures })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: d.periods['7d'] }));
+    await wait(250);
+    const body = document.querySelector('[data-load="stale"]');
+    expect(body?.getAttribute('aria-busy')).toBe('true');
+    expect(body?.querySelector('[data-slot="busy-bar"]')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Updating…');
+    expect(screen.getByRole('region', { name: d.keyFigures })).toBeTruthy();
+    await wait(300);
+    await act(async () => {
+      answerWeek({ status: 200, body: VIEW });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(document.querySelector('[data-load="stale"]')).toBeNull();
   });
 });

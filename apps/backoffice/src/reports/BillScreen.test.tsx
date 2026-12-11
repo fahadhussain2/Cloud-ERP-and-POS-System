@@ -1,8 +1,8 @@
 import type { BillView } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
@@ -532,3 +532,45 @@ describe('bill details', () => {
 function back(name: string) {
   return screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
 }
+
+// Loading (W2-44 part B, D-153): the sheet's labels and line headings at once, the values grey, Print off; a server
+// error is a failure with Try again, and only an unknown number says "No bill … in this shop".
+describe('Bill details while it loads', () => {
+  it('shows the labels and the line headings before the answer, with Print off', async () => {
+    vi.useFakeTimers();
+    try {
+      show(<BillScreen api={(() => new Promise(() => undefined)) as Api} number="C01-S000007" />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      for (const label of [sh.facts.number, sh.facts.date, sh.facts.customer, sh.facts.salesman])
+        expect(screen.getByText(label)).toBeTruthy();
+      for (const head of [sh.head.description, sh.head.qty, sh.head.amount])
+        expect(screen.getByRole('columnheader', { name: head })).toBeTruthy();
+      expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: b.print }).disabled).toBe(true);
+      expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a server error says the bill could not be loaded, with Try again, not that it is unknown', async () => {
+    let tries = 0;
+    const api: Api = () => {
+      tries += 1;
+      return Promise.resolve({ status: 500, body: null });
+    };
+    show(<BillScreen api={api} number="C01-S000007" />);
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert).getByRole('heading', { name: 'Bill C01-S000007 could not be loaded.' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(i18n.t('billDetails.notFound', { number: 'C01-S000007' }))).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tries).toBe(2);
+  });
+});
