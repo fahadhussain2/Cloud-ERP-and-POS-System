@@ -83,8 +83,7 @@ test('every screen fits a phone with no sideways scroll; the side menu stays put
     // Measured once the screen has its data (nothing busy loading, W2-44), and a frame later (a phone widens its
     // page after layout).
     await settled(page);
-    for (const loading of [bo.app.loading, bo.dashboard.loading])
-      await expect(page.locator('main')).not.toContainText(loading);
+    await expect(page.locator('main')).not.toContainText(bo.app.loading);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const shots = process.env['E2E_SHOTS'];
     if (shots) {

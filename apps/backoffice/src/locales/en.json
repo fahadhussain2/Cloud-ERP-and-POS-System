@@ -2776,7 +2776,7 @@
   },
   "dashboard": {
     "title": "Dashboard",
-    "loading": "Loading the figures…",
+    "what": "The dashboard",
     "openSince": "business day open since {{time}}",
     "updated": "updated {{time}}",
     "period": "Period",
