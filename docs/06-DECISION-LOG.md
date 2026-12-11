@@ -1612,3 +1612,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** change the Bills page alone (the other pages would differ from it); keep the figures card and only compact the filters.
 - **Why:** the list gets the space, every page works the same way, and the figures sit where a total is read: under the column it adds up.
 - **Status:** Accepted (owner, 2026-12-11, in chat; plan #315): the six statement pages keep their search, as the one box in the row; Sales over time and Day reconciliation have none. [Plan](modules/reports/plans/W2-42-list-filter-row.md).
+
+### D-153 The back office shows grey placeholders the shape of the page while loading, dims old rows while updating, and says when a load fails (2026-12-11)
+- **Context:** the owner, 11 Dec: the loading UI "does not seem perfect". About 40 screens show "Loading…" in place of the page (which then jumps), a fast answer flashes it, a report blanks out on every filter change while the other lists keep stale rows with no sign, the back office opens on a blank "Loading…" page, and three screens get failures wrong (Items says "No items" on a server error, Bill details says "not found", and a dropped connection loads forever).
+- **Decision:**
+  - **First load:** what doesn't need the data (title, filters, search, column headings, labels) draws at once; only the data waits, as soft grey shapes where it will go, pulsing gently (still under *reduce motion*). CSV, Print and a document's actions are off until it is there.
+  - **Loading again:** the old rows stay, dimmed and not clickable, with a thin orange bar and *Updating…*.
+  - **Timing:** nothing grey for the first 250 ms; once shown, at least 300 ms. Only the newest request counts.
+  - **A failed load** says "*Page* could not be loaded" with **Try again**, keeps the filters, and never shows as an empty list. A dropped connection is a failure.
+  - **Opening the back office** draws its own frame in grey.
+  - One hook (`useLoad`) and a few pieces in the back office's kit do it for every screen; no data-fetching library. The POS doesn't change (D-127).
+- **Alternatives:** a spinner or "Loading…" text, as today; a sweeping shimmer in place of the pulse; grey rows on every filter change in place of dimming; a centred logo when the back office opens; a data-fetching library (TanStack Query) with caching between visits, more than one shop's back office needs now and a change to every screen's code.
+- **Why:** the page keeps its shape, so nothing jumps; a quick answer just appears; an update is visible without losing what was there; and a failure is never mistaken for "nothing found".
+- **Status:** Proposed (2026-12-11). The mockup's four questions (the 250 ms wait, the pulse, dimming on a filter change, the frame at opening) as drawn, owner in chat. [Plan](modules/platform/plans/W2-44-loading-states.md).
