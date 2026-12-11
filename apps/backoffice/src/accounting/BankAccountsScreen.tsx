@@ -12,11 +12,21 @@ import {
   TableRow,
 } from '@erp/ui';
 import { Archive, ArchiveRestore, Pencil, Plus, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { FormDialog, IconButton, notify, Select, TextInput, Button } from '../ui';
+import {
+  FormDialog,
+  IconButton,
+  ListLoad,
+  loadState,
+  notify,
+  Select,
+  TextInput,
+  Button,
+  useLoad,
+} from '../ui';
 import { accountingRefusal, useAccountingLookups } from './data';
 
 // Bank accounts (W2-23 part A, D-131): the shop's banks, wallets and card clearing, each with its ledger account under
@@ -28,20 +38,14 @@ const KINDS = ['bank', 'wallet', 'card_clearing'] as const;
 export function BankAccountsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
-  const [rows, setRows] = useState<BankAccountRow[] | null>(null);
+  const lookupsLoad = useAccountingLookups(api, version);
+  const lookups = lookupsLoad.data;
   const [editing, setEditing] = useState<BankAccountRow | 'new' | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/accounting/bank-accounts').then(
-      (r) => live && setRows(r.status === 200 ? (r.body as BankAccountRow[]) : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, version]);
-  if (lookups === null || rows === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const chart = lookups.can.chart;
+  // Loading (W2-44 part C, D-153): grey rows until the banks are in, dimmed while they load again after a change, and
+  // a failure with Try again.
+  const rowsLoad = useLoad<BankAccountRow[]>(api, '/api/accounting/bank-accounts', version);
+  const rows = rowsLoad.data;
+  const chart = lookups?.can.chart ?? false;
   const toggle = async (row: BankAccountRow) => {
     const res = await api('PATCH', `/api/accounting/bank-accounts/${encodeURIComponent(row.id)}`, {
       active: !row.active,
@@ -53,7 +57,7 @@ export function BankAccountsScreen({ api }: { api: Api }) {
       );
       return setVersion((v) => v + 1);
     }
-    notify.problem(bankRefusal(t, lookups, res.body));
+    if (lookups) notify.problem(bankRefusal(t, lookups, res.body));
   };
   return (
     <>
@@ -69,48 +73,58 @@ export function BankAccountsScreen({ api }: { api: Api }) {
         }
       />
       <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <Table aria-label={t('accounting.banks.title')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('accounting.banks.name')}</TableHead>
-              <TableHead>{t('accounting.banks.kind')}</TableHead>
-              <TableHead>{t('accounting.banks.account')}</TableHead>
-              <TableHead>{t('accounting.banks.methods')}</TableHead>
-              <TableHead className="text-end">{t('accounting.accounts.balance')}</TableHead>
-              {chart && <TableHead />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  {r.name}{' '}
-                  {!r.active && <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>}
-                </TableCell>
-                <TableCell>{t(`accounting.banks.kinds.${r.kind}`)}</TableCell>
-                <TableCell className="font-mono">{r.accountCode}</TableCell>
-                <TableCell>{r.methods.length > 0 ? r.methods.join(', ') : '—'}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {formatMoney(r.balance, lookups.money)}
-                </TableCell>
-                {chart && (
-                  <TableCell className="w-0 whitespace-nowrap text-end">
-                    <IconButton
-                      icon={Pencil}
-                      label={`${t('accounting.banks.rename')} ${r.name}`}
-                      onClick={() => setEditing(r)}
-                    />
-                    <IconButton
-                      icon={r.active ? Archive : ArchiveRestore}
-                      label={`${r.active ? t('accounting.banks.deactivate') : t('accounting.banks.activate')} ${r.name}`}
-                      onClick={() => void toggle(r)}
-                    />
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <ListLoad
+          state={loadState(lookupsLoad, rowsLoad)}
+          what={t('accounting.banks.title')}
+          columns={chart ? 6 : 5}
+        >
+          {rows && lookups && (
+            <Table aria-label={t('accounting.banks.title')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('accounting.banks.name')}</TableHead>
+                  <TableHead>{t('accounting.banks.kind')}</TableHead>
+                  <TableHead>{t('accounting.banks.account')}</TableHead>
+                  <TableHead>{t('accounting.banks.methods')}</TableHead>
+                  <TableHead className="text-end">{t('accounting.accounts.balance')}</TableHead>
+                  {chart && <TableHead />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      {r.name}{' '}
+                      {!r.active && (
+                        <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>
+                      )}
+                    </TableCell>
+                    <TableCell>{t(`accounting.banks.kinds.${r.kind}`)}</TableCell>
+                    <TableCell className="font-mono">{r.accountCode}</TableCell>
+                    <TableCell>{r.methods.length > 0 ? r.methods.join(', ') : '—'}</TableCell>
+                    <TableCell className="text-end tabular-nums">
+                      {formatMoney(r.balance, lookups.money)}
+                    </TableCell>
+                    {chart && (
+                      <TableCell className="w-0 whitespace-nowrap text-end">
+                        <IconButton
+                          icon={Pencil}
+                          label={`${t('accounting.banks.rename')} ${r.name}`}
+                          onClick={() => setEditing(r)}
+                        />
+                        <IconButton
+                          icon={r.active ? Archive : ArchiveRestore}
+                          label={`${r.active ? t('accounting.banks.deactivate') : t('accounting.banks.activate')} ${r.name}`}
+                          onClick={() => void toggle(r)}
+                        />
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListLoad>
       </Panel>
       {editing !== null && (
         <BankDialog

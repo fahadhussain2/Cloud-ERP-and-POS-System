@@ -115,6 +115,40 @@ export function useLoad<T>(api: Api, url: string | null, version = 0): Load<T> {
   };
 }
 
+/** What a screen's loads come to together (W2-44 part C, D-153): its lookups and its list, say. */
+export interface LoadState {
+  /** One of them has no answer yet. */
+  waiting: boolean;
+  /** Waiting with nothing failed, and the grey shows: from 250 ms, for at least 300 ms. */
+  grey: boolean;
+  /** All are in and one loads again: the last answers stay, dimmed under the bar. */
+  updating: boolean;
+  /** The first failure (a 404: not found), if any. */
+  failure: LoadFailure | null;
+  /** Asks again for each that failed. */
+  retry: () => void;
+}
+
+/** A record's load that found nothing: no such record (404), or an address that can't name one (400). */
+export const isMissing = (failure: LoadFailure | null): boolean =>
+  failure !== null && (failure.status === 404 || failure.status === 400);
+
+/** The loads of one screen as one state; pass only loads that have an address. */
+export function loadState(...loads: Load<unknown>[]): LoadState {
+  const failed = loads.filter((l) => l.failure !== null);
+  const waiting = loads.some((l) => l.data === null);
+  const shown = loads.some((l) => l.shown);
+  return {
+    waiting,
+    grey: waiting && shown && failed.length === 0,
+    updating: !waiting && shown,
+    failure: failed[0]?.failure ?? null,
+    retry: () => {
+      for (const l of failed) l.retry();
+    },
+  };
+}
+
 /** A flag that turns on only once it has held 250 ms, and off at once: for a wait that isn't a `useLoad`. */
 export function useShown(flag: boolean): boolean {
   const [held, setHeld] = useState(false);

@@ -18,7 +18,7 @@ import type { DiagnosticsRow } from '@erp/contracts';
 
 import type { Api } from '../api';
 import { ConfirmDialog } from '../staff/dialogs';
-import { Button, IconButton, notify, Select, TextInput, useDates } from '../ui';
+import { Button, IconButton, ListLoad, loadState, notify, Select, TextInput, useDates, useLoad } from '../ui';
 
 interface Branch {
   id: string;
@@ -76,8 +76,6 @@ export function healthTones(h: DeviceHealth, nowMs: number) {
 export function CountersScreen({ api }: { api: Api }) {
   const { dateTime } = useDates();
   const { t } = useTranslation();
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [devices, setDevices] = useState<Device[] | null>(null);
   const [branchId, setBranchId] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('counter');
   const [name, setName] = useState('');
@@ -85,37 +83,32 @@ export function CountersScreen({ api }: { api: Api }) {
   const [revoking, setRevoking] = useState<Device | null>(null);
   const [reenabling, setReenabling] = useState<Device | null>(null);
   const [looking, setLooking] = useState<Device | null>(null);
-  const [loadedAt, setLoadedAt] = useState(0);
-
-  const fetchLists = useCallback(async () => {
-    const [b, d] = await Promise.all([api('GET', '/api/branches'), api('GET', '/api/devices')]);
-    return {
-      branches: b.status === 200 ? (b.body as Branch[]) : [],
-      devices: d.status === 200 ? (d.body as Device[]) : [],
-    };
-  }, [api]);
-  const show = useCallback((lists: { branches: Branch[]; devices: Device[] }) => {
-    setBranches(lists.branches);
-    setBranchId((id) => id || (lists.branches[0]?.id ?? ''));
-    setDevices(lists.devices);
-    setLoadedAt(Date.now());
-  }, []);
-  const load = async () => show(await fetchLists());
-
-  useEffect(() => {
-    let live = true;
-    void fetchLists().then((lists) => live && show(lists));
-    return () => {
-      live = false;
-    };
-  }, [fetchLists, show]);
+  const [version, setVersion] = useState(0);
+  // The devices with when they were read: a counter's health counts from then.
+  const stamped: Api = useCallback(
+    async (method, path, body) => {
+      const r = await api(method, path, body);
+      return r.status === 200 ? { ...r, body: { devices: r.body as Device[], at: Date.now() } } : r;
+    },
+    [api],
+  );
+  // Loading (W2-44 part C, D-153): the form and the list's panel at once, grey rows until the counters are in, dimmed
+  // while they load again after a change, and a failure with Try again.
+  const branchesLoad = useLoad<Branch[]>(api, '/api/branches');
+  const devicesLoad = useLoad<{ devices: Device[]; at: number }>(stamped, '/api/devices', version);
+  const state = loadState(branchesLoad, devicesLoad);
+  const branches = branchesLoad.data ?? [];
+  const chosen = branchId || (branches[0]?.id ?? '');
+  const devices = devicesLoad.data?.devices ?? null;
+  const loadedAt = devicesLoad.data?.at ?? 0;
+  const load = () => setVersion((v) => v + 1);
 
   const time = (iso: string) => dateTime(iso);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
     const r = await api('POST', '/api/devices/enrollment-codes', {
-      branchId,
+      branchId: chosen,
       kind,
       ...(name.trim() ? { name: name.trim() } : {}),
     });
@@ -131,7 +124,7 @@ export function CountersScreen({ api }: { api: Api }) {
           <Select
             label={t('counters.branch')}
             wrapperClassName="w-full sm:w-56"
-            value={branchId}
+            value={chosen}
             onValueChange={setBranchId}
             options={branches.map((b) => ({ value: b.id, label: b.name }))}
           />
@@ -149,7 +142,7 @@ export function CountersScreen({ api }: { api: Api }) {
             maxLength={64}
             wrapperClassName="w-full sm:w-56"
           />
-          <Button type="submit" icon={KeyRound} disabled={!branchId}>
+          <Button type="submit" icon={KeyRound} disabled={!chosen}>
             {t('counters.create')}
           </Button>
         </form>
@@ -161,70 +154,70 @@ export function CountersScreen({ api }: { api: Api }) {
         )}
       </Panel>
       <Panel title={t('counters.list')}>
-        {devices === null ? (
-          <p className="px-3.5 pb-3.5 text-muted-foreground">{t('app.loading')}</p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-2.5">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('counters.code')}</TableHead>
-                  <TableHead>{t('counters.kind')}</TableHead>
-                  <TableHead>{t('counters.enrolled')}</TableHead>
-                  <TableHead>{t('counters.status')}</TableHead>
-                  <TableHead>{t('counters.lastSeen')}</TableHead>
-                  <TableHead>{t('counters.waiting')}</TableHead>
-                  <TableHead>{t('counters.app')}</TableHead>
-                  <TableHead>{t('counters.clock')}</TableHead>
-                  <TableHead>{t('counters.storage')}</TableHead>
-                  <TableHead>{t('counters.gaps')}</TableHead>
-                  <TableHead>
-                    <span className="sr-only">{t('staff.actions')}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {devices.map((d) => (
-                  <TableRow key={d.id}>
-                    <TableCell className="font-mono font-semibold">{d.code}</TableCell>
-                    <TableCell>{t(`counters.kinds.${d.kind}`)}</TableCell>
-                    <TableCell>{time(d.enrolledAt)}</TableCell>
-                    <TableCell>
-                      <StatusChip tone={d.status === 'active' ? 'ok' : 'bad'}>
-                        {t(`counters.statuses.${d.status}`)}
-                      </StatusChip>
-                    </TableCell>
-                    <HealthCells health={d.health ?? null} time={time} nowMs={loadedAt} />
-                    <TableCell className="w-0">
-                      <span className="flex justify-end gap-0.5">
-                        <IconButton
-                          icon={Stethoscope}
-                          label={`${t('counters.diagnostics.show')} ${d.code}`}
-                          aria-pressed={looking?.id === d.id}
-                          onClick={() => setLooking(looking?.id === d.id ? null : d)}
-                        />
-                        {d.status === 'active' ? (
-                          <IconButton
-                            icon={Ban}
-                            tone="danger"
-                            label={`${t('counters.revoke')} ${d.code}`}
-                            onClick={() => setRevoking(d)}
-                          />
-                        ) : (
-                          <IconButton
-                            icon={RotateCcw}
-                            label={`${t('counters.reenable')} ${d.code}`}
-                            onClick={() => setReenabling(d)}
-                          />
-                        )}
-                      </span>
-                    </TableCell>
+        <ListLoad state={state} what={t('counters.title')} columns={8}>
+          {devices && (
+            <div className="overflow-x-auto px-1.5 pb-2.5">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('counters.code')}</TableHead>
+                    <TableHead>{t('counters.kind')}</TableHead>
+                    <TableHead>{t('counters.enrolled')}</TableHead>
+                    <TableHead>{t('counters.status')}</TableHead>
+                    <TableHead>{t('counters.lastSeen')}</TableHead>
+                    <TableHead>{t('counters.waiting')}</TableHead>
+                    <TableHead>{t('counters.app')}</TableHead>
+                    <TableHead>{t('counters.clock')}</TableHead>
+                    <TableHead>{t('counters.storage')}</TableHead>
+                    <TableHead>{t('counters.gaps')}</TableHead>
+                    <TableHead>
+                      <span className="sr-only">{t('staff.actions')}</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                </TableHeader>
+                <TableBody>
+                  {devices.map((d) => (
+                    <TableRow key={d.id}>
+                      <TableCell className="font-mono font-semibold">{d.code}</TableCell>
+                      <TableCell>{t(`counters.kinds.${d.kind}`)}</TableCell>
+                      <TableCell>{time(d.enrolledAt)}</TableCell>
+                      <TableCell>
+                        <StatusChip tone={d.status === 'active' ? 'ok' : 'bad'}>
+                          {t(`counters.statuses.${d.status}`)}
+                        </StatusChip>
+                      </TableCell>
+                      <HealthCells health={d.health ?? null} time={time} nowMs={loadedAt} />
+                      <TableCell className="w-0">
+                        <span className="flex justify-end gap-0.5">
+                          <IconButton
+                            icon={Stethoscope}
+                            label={`${t('counters.diagnostics.show')} ${d.code}`}
+                            aria-pressed={looking?.id === d.id}
+                            onClick={() => setLooking(looking?.id === d.id ? null : d)}
+                          />
+                          {d.status === 'active' ? (
+                            <IconButton
+                              icon={Ban}
+                              tone="danger"
+                              label={`${t('counters.revoke')} ${d.code}`}
+                              onClick={() => setRevoking(d)}
+                            />
+                          ) : (
+                            <IconButton
+                              icon={RotateCcw}
+                              label={`${t('counters.reenable')} ${d.code}`}
+                              onClick={() => setReenabling(d)}
+                            />
+                          )}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </ListLoad>
       </Panel>
       {looking && <DiagnosticsPanel key={looking.id} api={api} device={looking} time={time} />}
       {revoking && (
@@ -240,7 +233,7 @@ export function CountersScreen({ api }: { api: Api }) {
           onDone={() => {
             notify.done(t('counters.revoked', { code: revoking.code }));
             setRevoking(null);
-            void load();
+            load();
           }}
         />
       )}
@@ -256,7 +249,7 @@ export function CountersScreen({ api }: { api: Api }) {
           onDone={() => {
             notify.done(t('counters.reenabled', { code: reenabling.code }));
             setReenabling(null);
-            void load();
+            load();
           }}
         />
       )}

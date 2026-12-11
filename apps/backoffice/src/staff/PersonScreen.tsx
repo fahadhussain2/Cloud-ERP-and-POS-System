@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { href, useLeaveGuard } from '../router';
-import { ActionBar, ConfirmDialog as AskDialog, Button, notify, TextInput } from '../ui';
+import { ActionBar, ConfirmDialog as AskDialog, Button, notify, RecordWait, TextInput } from '../ui';
 import { refusalText, useStaffData } from './data';
 import { ConfirmDialog, PasswordDialog, RolePicker, TemporaryPinDialog } from './dialogs';
 import { accessChip, pinChip } from './StaffScreen';
@@ -29,7 +29,7 @@ export function PersonScreen({
 }) {
   const { t } = useTranslation();
   const canAdmin = permissions.includes('admin.users');
-  const { users, roles, branches, reload } = useStaffData(api, canAdmin);
+  const { users, roles, branches, state, reload } = useStaffData(api, canAdmin);
   const person = users?.find((u) => u.id === id) ?? null;
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -41,13 +41,23 @@ export function PersonScreen({
       ← {t('staff.back')}
     </a>
   );
-  if (users === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  // Loading (W2-44 part C, D-153): the labels with grey values until the people are in; a failure with Try again.
+  if (state.failure || users === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('staff.one')}
+        what={t('staff.what')}
+        labels={[t('staff.name'), t('staff.shortCode'), t('staff.roles'), t('staff.pinState')]}
+      />
+    );
   if (!person) return <PageHeader eyebrow={back} title={t('staff.notFound')} />;
 
   const done = (text: string) => {
     setDialog(null);
     notify.done(text);
-    void reload();
+    reload();
   };
   const name = person.fullName;
   const active = person.status === 'active';

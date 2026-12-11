@@ -40,7 +40,7 @@ function PurchaseList({ api, kind }: { api: Api; kind: Kind }) {
   const { t } = useTranslation();
   const day = useDay();
   const receipts = kind === 'receipts';
-  const lookups = usePurchasingLookups(api);
+  const lookups = usePurchasingLookups(api).data;
   const f = useListFilters(receipts ? 'goodsReceipts' : 'purchaseReturns', QUERY, 'thisMonth');
   const url = `/api/purchasing/${kind}?${apiQuery(f.query)}`;
   const { report, load } = useReport<ReceiptListView | PurchaseReturnListView>(api, url);

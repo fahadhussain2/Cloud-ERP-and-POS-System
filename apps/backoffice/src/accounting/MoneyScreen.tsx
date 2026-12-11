@@ -13,13 +13,26 @@ import {
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Save, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyValue } from '../catalog/data';
 import { href } from '../router';
-import { Button, DateInput, FIELD_LABEL, FormDialog, notify, Select, TextInput, useDates } from '../ui';
+import {
+  Button,
+  DateInput,
+  FIELD_LABEL,
+  FormDialog,
+  isMissing,
+  loadState,
+  notify,
+  RecordWait,
+  Select,
+  TextInput,
+  useDates,
+  useLoad,
+} from '../ui';
 import {
   accountingRefusal,
   LineEffectHint,
@@ -282,22 +295,29 @@ export function MoneyDialog({
 export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: string }) {
   const dates = useDates();
   const { t } = useTranslation();
-  const lookups = useAccountingLookups(api);
+  const lookupsLoad = useAccountingLookups(api);
+  const lookups = lookupsLoad.data;
   const [version, setVersion] = useState(0);
-  const [doc, setDoc] = useState<AccountingDocumentView | null | undefined>(undefined);
   const [reversing, setReversing] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/accounting/documents/${encodeURIComponent(type)}/${encodeURIComponent(id)}`).then(
-      (r) => live && setDoc(r.status === 200 ? (r.body as AccountingDocumentView) : null),
+  const load = useLoad<AccountingDocumentView>(
+    api,
+    `/api/accounting/documents/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+    version,
+  );
+  const doc = load.data;
+  // Loading (W2-44 part C, D-153): only an unknown document is "not found"; meanwhile the labels show with grey values,
+  // and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader title={t('accounting.document.notFound')} />;
+  const state = loadState(lookupsLoad, load);
+  if (state.failure || lookups === null || doc === null)
+    return (
+      <RecordWait
+        state={state}
+        kind={t(`accounting.types.${type}`, { defaultValue: t('accounting.document.one') })}
+        what={t('accounting.document.what')}
+        labels={['number', 'date', 'amount', 'description'].map((f) => t(`accounting.fields.${f}`))}
+      />
     );
-    return () => {
-      live = false;
-    };
-  }, [api, type, id, version]);
-  if (lookups === null || doc === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (doc === null) return <PageHeader title={t('accounting.document.notFound')} />;
   const m = lookups.money;
   const page = LIST_PAGE[doc.list];
   const kind = doc.desk ? t(`accounting.deskKinds.${doc.desk.kind}`) : t(`accounting.types.${doc.type}`);

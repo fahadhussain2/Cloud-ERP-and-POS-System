@@ -172,7 +172,7 @@ function NewButton({
 /** The supplier's Pay form (PUR-09), its supplier picked first. */
 function SupplierPayment({ api, onClose, onDone }: { api: Api; onClose: () => void; onDone: () => void }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
+  const lookups = usePurchasingLookups(api).data;
   if (lookups === null) return null;
   return (
     <PayDialog
@@ -193,7 +193,7 @@ function SupplierPayment({ api, onClose, onDone }: { api: Api; onClose: () => vo
 export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocumentType }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
+  const lookups = useAccountingLookups(api, version).data;
   const [filters, setFilters] = useFilters(`money-${list}`);
   const period = periodOf(filters, 'thisMonth');
   const query = only({ ...filters, ...periodQuery(period) }, QUERY);

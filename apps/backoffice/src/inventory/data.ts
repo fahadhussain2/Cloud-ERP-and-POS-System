@@ -1,27 +1,16 @@
 import type { InventoryLookups } from '@erp/contracts';
 import { checkDocumentDate } from '@erp/domain';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
 
 import type { Api } from '../api';
+import { useLoad, type Load } from '../ui/load';
 
 // What the stock screens share (W1-18): the lookups (locations, routes that need receiving, the approval limit, the
 // shop's money format, what this person may do) and the words for a problem or a refusal.
 
-export function useInventoryLookups(api: Api, version = 0): InventoryLookups | null {
-  const [lookups, setLookups] = useState<InventoryLookups | null>(null);
-  const fetchIt = useCallback(async () => {
-    const r = await api('GET', '/api/inventory/lookups');
-    return r.status === 200 ? (r.body as InventoryLookups) : null;
-  }, [api]);
-  useEffect(() => {
-    let live = true;
-    void fetchIt().then((l) => live && setLookups(l));
-    return () => {
-      live = false;
-    };
-  }, [fetchIt, version]);
-  return lookups;
+/** The lookups, as a load (W2-44 part C): a failure says so, never endless loading. */
+export function useInventoryLookups(api: Api, version = 0): Load<InventoryLookups> {
+  return useLoad<InventoryLookups>(api, '/api/inventory/lookups', version);
 }
 
 /** A location's name, or the code given when it isn't one of the lookups (In transit). */

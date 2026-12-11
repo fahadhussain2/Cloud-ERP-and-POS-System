@@ -90,7 +90,8 @@ interface Line {
 /** `id` is a return's id, `new`, or `new-<receipt id>` for a return from that receipt. */
 export function ReturnScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
+  const lookupsLoad = usePurchasingLookups(api);
+  const lookups = lookupsLoad.data;
   const fromReceipt = id.startsWith('new-') ? id.slice(4) : null;
   const isNew = id === 'new' || fromReceipt !== null;
   const [receipt, setReceipt] = useState<ReceiptView | null | undefined>(fromReceipt ? undefined : null);
@@ -126,11 +127,19 @@ export function ReturnScreen({ api, id }: { api: Api; id: string }) {
   // meanwhile the labels show and the values are grey.
   if (load.failure?.status === 404)
     return <PageHeader eyebrow={back} title={t('purchasing.returns.notFound')} />;
-  if (load.failure)
+  // The return and its choices (part C: the choices failing too says so, not endless grey).
+  const failure = load.failure ?? lookupsLoad.failure;
+  if (failure)
     return (
       <>
         <PageHeader eyebrow={back} title={t('purchasing.returns.one')} />
-        <LoadError what={t('purchasing.returns.what')} onRetry={load.retry} />
+        <LoadError
+          what={t('purchasing.returns.what')}
+          onRetry={() => {
+            if (load.failure) load.retry();
+            if (lookupsLoad.failure) lookupsLoad.retry();
+          }}
+        />
       </>
     );
   if (lookups === null || waiting)

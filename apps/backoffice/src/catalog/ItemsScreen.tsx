@@ -18,7 +18,18 @@ import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { href } from '../router';
-import { Button, buttonClass, Checkbox, ListPicker, ListToolbar, Select } from '../ui';
+import {
+  Button,
+  buttonClass,
+  Checkbox,
+  ListLoad,
+  ListPicker,
+  ListToolbar,
+  loadState,
+  Select,
+  UpdatingNote,
+  useLoad,
+} from '../ui';
 import { NONE, qtyText, useLookups } from './data';
 
 // Items (W1-15, CAT-01, CAT-02): one search over code, name, brand and every barcode or OEM number, as on the counter,
@@ -50,7 +61,7 @@ const BY_CODE: Sort = { key: 'code', dir: 'asc' };
 
 export function ItemsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
+  const { lookups, load: lookupsLoad } = useLookups(api);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(NONE);
@@ -58,7 +69,6 @@ export function ItemsScreen({ api }: { api: Api }) {
   const [level, setLevel] = useState(NONE);
   const [sort, setSort] = useState<Sort>(BY_CODE);
   const [page, setPage] = useState(1);
-  const [list, setList] = useState<ItemList | null>(null);
   // Items picked for a relabel (W1-17), kept across pages and searches, in the order picked.
   const [picked, setPicked] = useState<string[]>([]);
   const pick = (id: string, on: boolean) =>
@@ -73,24 +83,19 @@ export function ItemsScreen({ api }: { api: Api }) {
     return () => clearTimeout(timer);
   }, [text]);
 
-  useEffect(() => {
-    let live = true;
-    const qs = new URLSearchParams({ q: query, page: String(page), pageSize: String(PAGE) });
-    if (category) qs.set('category', category);
-    if (status) qs.set('status', status);
-    if (level) qs.set('level', level);
-    if (sort !== BY_CODE) {
-      qs.set('sort', sort.key);
-      qs.set('dir', sort.dir);
-    }
-    void api('GET', `/api/catalog/items?${qs.toString()}`).then(
-      (r) =>
-        live && setList(r.status === 200 ? (r.body as ItemList) : { items: [], total: 0, locations: [] }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, query, category, status, level, sort, page]);
+  // Loading (W2-44 part C, D-153): grey rows until the first page is in; another page, search or filter dims this one
+  // under the bar; a failure says so with Try again, never "No items" (bug 1).
+  const qs = new URLSearchParams({ q: query, page: String(page), pageSize: String(PAGE) });
+  if (category) qs.set('category', category);
+  if (status) qs.set('status', status);
+  if (level) qs.set('level', level);
+  if (sort !== BY_CODE) {
+    qs.set('sort', sort.key);
+    qs.set('dir', sort.dir);
+  }
+  const listLoad = useLoad<ItemList>(api, `/api/catalog/items?${qs.toString()}`);
+  const list = listLoad.data;
+  const state = loadState(lookupsLoad, listLoad);
 
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE)) : 1;
   const costs = list?.totalValue !== undefined;
@@ -138,6 +143,7 @@ export function ItemsScreen({ api }: { api: Api }) {
             value: text,
             onChange: setText,
           }}
+          count={state.updating ? <UpdatingNote /> : undefined}
         >
           <ListPicker
             hideLabel
@@ -181,118 +187,125 @@ export function ItemsScreen({ api }: { api: Api }) {
             ]}
           />
         </ListToolbar>
-        {list === null || lookups === null ? (
-          <p className="p-3.5 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.items.length === 0 ? (
-          <p className="p-3.5 text-muted-foreground">{t('catalog.items.empty')}</p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-2.5">
-            <Table aria-label={t('catalog.items.title')}>
-              <TableHeader>
-                <TableRow>
-                  {lookups.can.printLabels && <TableHead className="w-10" />}
-                  <TableHead>{t('catalog.fields.code')}</TableHead>
-                  <TableHead>{t('catalog.items.item')}</TableHead>
-                  <TableHead>{t('catalog.fields.brand')}</TableHead>
-                  <TableHead>{t('catalog.items.unit')}</TableHead>
-                  {costs && <TableHead className="text-end">{t('catalog.items.cost')}</TableHead>}
-                  <TableHead className="text-end">{t('catalog.items.salePrice')}</TableHead>
-                  {list.locations.map((l) => (
-                    <SortHead key={l.id} label={l.name} sorted={sorted(l.id)} onSort={() => sortBy(l.id)} />
-                  ))}
-                  {costs && (
-                    <SortHead
-                      label={t('catalog.items.value')}
-                      sorted={sorted('value')}
-                      onSort={() => sortBy('value')}
-                    />
-                  )}
-                  <TableHead>{t('catalog.items.level')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.items.map((i) => (
-                  <TableRow key={i.id}>
-                    {lookups.can.printLabels && (
-                      <TableCell>
-                        <Checkbox
-                          hideLabel
-                          label={t('labels.pick', { code: i.code })}
-                          checked={picked.includes(i.id)}
-                          onCheckedChange={(v) => pick(i.id, v)}
+        <ListLoad state={state} what={t('catalog.items.title')} columns={9}>
+          {list &&
+            lookups &&
+            (list.items.length === 0 ? (
+              <p className="p-3.5 text-muted-foreground">{t('catalog.items.empty')}</p>
+            ) : (
+              <div className="overflow-x-auto px-1.5 pb-2.5">
+                <Table aria-label={t('catalog.items.title')}>
+                  <TableHeader>
+                    <TableRow>
+                      {lookups.can.printLabels && <TableHead className="w-10" />}
+                      <TableHead>{t('catalog.fields.code')}</TableHead>
+                      <TableHead>{t('catalog.items.item')}</TableHead>
+                      <TableHead>{t('catalog.fields.brand')}</TableHead>
+                      <TableHead>{t('catalog.items.unit')}</TableHead>
+                      {costs && <TableHead className="text-end">{t('catalog.items.cost')}</TableHead>}
+                      <TableHead className="text-end">{t('catalog.items.salePrice')}</TableHead>
+                      {list.locations.map((l) => (
+                        <SortHead
+                          key={l.id}
+                          label={l.name}
+                          sorted={sorted(l.id)}
+                          onSort={() => sortBy(l.id)}
                         />
-                      </TableCell>
-                    )}
-                    <TableCell className="font-mono">
-                      <a
-                        href={href.item(i.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {i.code}
-                      </a>
-                    </TableCell>
-                    <TableCell>
-                      {i.name}
-                      {i.status !== 'active' && (
-                        <span className="ms-2">
-                          <StatusChip tone={statusTone[i.status] ?? 'neutral'}>
-                            {t(`catalog.status.${i.status}`)}
-                          </StatusChip>
-                        </span>
+                      ))}
+                      {costs && (
+                        <SortHead
+                          label={t('catalog.items.value')}
+                          sorted={sorted('value')}
+                          onSort={() => sortBy('value')}
+                        />
                       )}
-                    </TableCell>
-                    <TableCell>{i.brand ?? '—'}</TableCell>
-                    <TableCell>{i.unit}</TableCell>
-                    {costs && (
-                      <TableCell className="text-end tabular-nums">
-                        {i.avgCost === null || i.avgCost === undefined ? (
-                          <span className="text-muted-foreground">{t('catalog.items.noCost')}</span>
-                        ) : (
-                          money(i.avgCost)
+                      <TableHead>{t('catalog.items.level')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.items.map((i) => (
+                      <TableRow key={i.id}>
+                        {lookups.can.printLabels && (
+                          <TableCell>
+                            <Checkbox
+                              hideLabel
+                              label={t('labels.pick', { code: i.code })}
+                              checked={picked.includes(i.id)}
+                              onCheckedChange={(v) => pick(i.id, v)}
+                            />
+                          </TableCell>
                         )}
-                      </TableCell>
-                    )}
-                    <TableCell className="text-end tabular-nums">
-                      {i.retail === null ? '—' : money(i.retail)}
-                    </TableCell>
-                    {list.locations.map((l) => (
-                      <TableCell key={l.id} className="text-end tabular-nums">
-                        <Quantity item={i} qty={i.stock[l.id] ?? 0} link={lookups.can.stockCard} />
-                      </TableCell>
+                        <TableCell className="font-mono">
+                          <a
+                            href={href.item(i.id)}
+                            className="font-semibold text-ink underline-offset-4 hover:underline"
+                          >
+                            {i.code}
+                          </a>
+                        </TableCell>
+                        <TableCell>
+                          {i.name}
+                          {i.status !== 'active' && (
+                            <span className="ms-2">
+                              <StatusChip tone={statusTone[i.status] ?? 'neutral'}>
+                                {t(`catalog.status.${i.status}`)}
+                              </StatusChip>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>{i.brand ?? '—'}</TableCell>
+                        <TableCell>{i.unit}</TableCell>
+                        {costs && (
+                          <TableCell className="text-end tabular-nums">
+                            {i.avgCost === null || i.avgCost === undefined ? (
+                              <span className="text-muted-foreground">{t('catalog.items.noCost')}</span>
+                            ) : (
+                              money(i.avgCost)
+                            )}
+                          </TableCell>
+                        )}
+                        <TableCell className="text-end tabular-nums">
+                          {i.retail === null ? '—' : money(i.retail)}
+                        </TableCell>
+                        {list.locations.map((l) => (
+                          <TableCell key={l.id} className="text-end tabular-nums">
+                            <Quantity item={i} qty={i.stock[l.id] ?? 0} link={lookups.can.stockCard} />
+                          </TableCell>
+                        ))}
+                        {costs && (
+                          <TableCell
+                            className={`text-end tabular-nums ${(i.value ?? 0) < 0 ? 'text-destructive' : ''}`}
+                          >
+                            {money(i.value ?? 0)}
+                          </TableCell>
+                        )}
+                        <TableCell>
+                          <StatusChip tone={levelTone[i.level]}>
+                            {t(`catalog.items.levels.${i.level}`)}
+                          </StatusChip>
+                        </TableCell>
+                      </TableRow>
                     ))}
                     {costs && (
-                      <TableCell
-                        className={`text-end tabular-nums ${(i.value ?? 0) < 0 ? 'text-destructive' : ''}`}
-                      >
-                        {money(i.value ?? 0)}
-                      </TableCell>
+                      <TableRow>
+                        <TableCell
+                          colSpan={(lookups.can.printLabels ? 1 : 0) + 6 + list.locations.length}
+                          className="font-semibold"
+                        >
+                          {t('catalog.items.totalValue')}
+                        </TableCell>
+                        <TableCell className="text-end font-semibold tabular-nums">
+                          {money(list.totalValue ?? 0)}
+                        </TableCell>
+                        <TableCell />
+                      </TableRow>
                     )}
-                    <TableCell>
-                      <StatusChip tone={levelTone[i.level]}>
-                        {t(`catalog.items.levels.${i.level}`)}
-                      </StatusChip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {costs && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={(lookups.can.printLabels ? 1 : 0) + 6 + list.locations.length}
-                      className="font-semibold"
-                    >
-                      {t('catalog.items.totalValue')}
-                    </TableCell>
-                    <TableCell className="text-end font-semibold tabular-nums">
-                      {money(list.totalValue ?? 0)}
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-        {list && list.total > 0 && (
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+        </ListLoad>
+        {!state.failure && list && list.total > 0 && (
           <div className="flex items-center gap-2 px-3.5 pb-3">
             <span className="me-auto text-sm text-muted-foreground" role="status">
               {t('catalog.items.count', { count: list.total, page, pages })}

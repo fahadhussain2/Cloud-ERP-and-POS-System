@@ -26,10 +26,16 @@ import {
   FIELD_LABEL,
   FormDialog,
   IconButton,
+  isMissing,
+  ListLoad,
   ListToolbar,
+  loadState,
   notify,
+  RecordWait,
   Select,
   TextInput,
+  UpdatingNote,
+  useLoad,
 } from '../ui';
 import { dateProblem, purchasingRefusal, usePurchasingLookups } from './data';
 
@@ -42,28 +48,28 @@ import { dateProblem, purchasingRefusal, usePurchasingLookups } from './data';
 
 export function SuppliersScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
+  const lookupsLoad = usePurchasingLookups(api);
+  const lookups = lookupsLoad.data;
   const [text, setText] = useState('');
-  const [list, setList] = useState<SupplierRow[] | null>(null);
+  const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [version, setVersion] = useState(0);
-
+  // Search as you type, a moment after the last key.
   useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void api('GET', `/api/purchasing/suppliers?q=${encodeURIComponent(text)}`).then(
-        (r) => live && setList(r.status === 200 ? (r.body as { suppliers: SupplierRow[] }).suppliers : []),
-      );
-    }, 200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [api, text, version]);
+    const timer = setTimeout(() => setQuery(text), 200);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // Loading (W2-44 part C, D-153): the header and the toolbar at once, grey rows until the list is in, the list dimmed
+  // while it loads again, and a failure with Try again, never an empty list.
+  const listLoad = useLoad<{ suppliers: SupplierRow[] }>(
+    api,
+    `/api/purchasing/suppliers?q=${encodeURIComponent(query)}`,
+    version,
+  );
+  const list = listLoad.data?.suppliers ?? null;
+  const state = loadState(lookupsLoad, listLoad);
   const reload = () => setVersion((v) => v + 1);
-
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const canAct = lookups.can.receive;
+  const canAct = lookups?.can.receive ?? false;
   return (
     <>
       <PageHeader
@@ -90,64 +96,74 @@ export function SuppliersScreen({ api }: { api: Api }) {
       <Panel className="overflow-hidden p-0">
         <ListToolbar
           search={{ label: t('purchasing.suppliers.search'), value: text, onChange: setText }}
-          {...(list === null ? {} : { count: t('purchasing.suppliers.count', { count: list.length }) })}
+          count={
+            state.updating ? (
+              <UpdatingNote />
+            ) : list === null ? undefined : (
+              t('purchasing.suppliers.count', { count: list.length })
+            )
+          }
         />
-        {list === null ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.length === 0 ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('purchasing.suppliers.empty')}</p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-1.5">
-            <Table aria-label={t('purchasing.suppliers.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('purchasing.fields.code')}</TableHead>
-                  <TableHead>{t('purchasing.fields.name')}</TableHead>
-                  <TableHead>{t('purchasing.fields.terms')}</TableHead>
-                  <TableHead>{t('purchasing.fields.labelAbbr')}</TableHead>
-                  <TableHead className="text-end">{t('purchasing.suppliers.owed')}</TableHead>
-                  {canAct && (
-                    <TableHead>
-                      <span className="sr-only">{t('purchasing.suppliers.actions')}</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-mono">{s.code}</TableCell>
-                    <TableCell className="min-w-44">
-                      <a
-                        href={href.supplier(s.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {s.name}
-                      </a>
-                      {s.status === 'inactive' && (
-                        <span className="ms-2 inline-block">
-                          <StatusChip tone="neutral">{t('purchasing.suppliers.inactive')}</StatusChip>
-                        </span>
+        <ListLoad state={state} what={t('purchasing.suppliers.title')} columns={canAct ? 6 : 5}>
+          {list &&
+            lookups &&
+            (list.length === 0 ? (
+              <p className="m-0 p-4 text-muted-foreground">{t('purchasing.suppliers.empty')}</p>
+            ) : (
+              <div className="overflow-x-auto px-1.5 pb-1.5">
+                <Table aria-label={t('purchasing.suppliers.title')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('purchasing.fields.code')}</TableHead>
+                      <TableHead>{t('purchasing.fields.name')}</TableHead>
+                      <TableHead>{t('purchasing.fields.terms')}</TableHead>
+                      <TableHead>{t('purchasing.fields.labelAbbr')}</TableHead>
+                      <TableHead className="text-end">{t('purchasing.suppliers.owed')}</TableHead>
+                      {canAct && (
+                        <TableHead>
+                          <span className="sr-only">{t('purchasing.suppliers.actions')}</span>
+                        </TableHead>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      {s.termsDays === null ? '—' : t('purchasing.suppliers.days', { count: s.termsDays })}
-                    </TableCell>
-                    <TableCell className="font-mono">{s.labelAbbr ?? '—'}</TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {formatMoney(s.balance, lookups.money)}
-                    </TableCell>
-                    {canAct && (
-                      <TableCell className="w-0 text-end">
-                        <SupplierActions api={api} row={s} money={lookups.money} onDone={reload} />
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell className="font-mono">{s.code}</TableCell>
+                        <TableCell className="min-w-44">
+                          <a
+                            href={href.supplier(s.id)}
+                            className="font-semibold text-ink underline-offset-4 hover:underline"
+                          >
+                            {s.name}
+                          </a>
+                          {s.status === 'inactive' && (
+                            <span className="ms-2 inline-block">
+                              <StatusChip tone="neutral">{t('purchasing.suppliers.inactive')}</StatusChip>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {s.termsDays === null
+                            ? '—'
+                            : t('purchasing.suppliers.days', { count: s.termsDays })}
+                        </TableCell>
+                        <TableCell className="font-mono">{s.labelAbbr ?? '—'}</TableCell>
+                        <TableCell className="text-end tabular-nums">
+                          {formatMoney(s.balance, lookups.money)}
+                        </TableCell>
+                        {canAct && (
+                          <TableCell className="w-0 text-end">
+                            <SupplierActions api={api} row={s} money={lookups.money} onDone={reload} />
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+        </ListLoad>
       </Panel>
     </>
   );
@@ -455,20 +471,17 @@ const KIND_KEYS: Record<string, string> = {
 /** `reports`: whether this person may open the supplier ledger report (reports.view and cost.view, W2-04). */
 export function SupplierScreen({ api, id, reports = false }: { api: Api; id: string; reports?: boolean }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [detail, setDetail] = useState<SupplierDetail | null | undefined>(undefined);
+  const lookupsLoad = usePurchasingLookups(api);
+  const lookups = lookupsLoad.data;
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/purchasing/suppliers/${encodeURIComponent(id)}`).then(
-      (r) => live && setDetail(r.status === 200 ? (r.body as SupplierDetail) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
+  const detailLoad = useLoad<SupplierDetail>(
+    api,
+    `/api/purchasing/suppliers/${encodeURIComponent(id)}`,
+    version,
+  );
+  const detail = detailLoad.data;
   const load = () => setVersion((v) => v + 1);
 
   const back = (
@@ -479,9 +492,21 @@ export function SupplierScreen({ api, id, reports = false }: { api: Api; id: str
       ← {t('purchasing.suppliers.title')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('purchasing.suppliers.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown supplier is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(detailLoad.failure))
+    return <PageHeader eyebrow={back} title={t('purchasing.suppliers.notFound')} />;
+  const state = loadState(detailLoad, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('purchasing.suppliers.one')}
+        what={t('purchasing.suppliers.what')}
+        labels={['code', 'terms', 'labelAbbr', 'phones'].map((f) => t(`purchasing.fields.${f}`))}
+      />
+    );
   const m = lookups.money;
   const s = detail.supplier;
   return (

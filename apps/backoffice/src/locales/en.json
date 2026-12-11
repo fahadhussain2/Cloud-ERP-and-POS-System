@@ -269,7 +269,9 @@
       "salesman": "Sells at the counter, with discounts down to the floor price.",
       "purchaser": "Suppliers, goods receipts and purchase returns.",
       "accountant": "The books, payments and reports."
-    }
+    },
+    "one": "Person",
+    "what": "This person"
   },
   "counters": {
     "title": "Counters",
@@ -1472,7 +1474,9 @@
       "note": "Note",
       "history": "Price history",
       "noHistory": "No price changes yet.",
-      "stockCard": "Stock card"
+      "stockCard": "Stock card",
+      "one": "Item",
+      "what": "This item"
     },
     "cost": {
       "average": "Average cost",
@@ -1628,7 +1632,8 @@
         "origins": "Add origin \"{{name}}\"",
         "makes": "Add make \"{{name}}\"",
         "sizes": "Add size \"{{name}}\""
-      }
+      },
+      "what": "The item form"
     },
     "deactivate": {
       "title": "Deactivate {{code}}?",
@@ -1748,7 +1753,9 @@
       "not_found": "Customer not found.",
       "invalid_request": "Check the fields and try again.",
       "no_default_tier": "The shop has no default price tier."
-    }
+    },
+    "one": "Customer",
+    "what": "This customer"
   },
   "purchasing": {
     "cancel": "Cancel",
@@ -1840,7 +1847,9 @@
       "saved": "{{name}} saved.",
       "added": "{{name}} added.",
       "count_one": "{{count}} supplier",
-      "count_other": "{{count}} suppliers"
+      "count_other": "{{count}} suppliers",
+      "one": "Supplier",
+      "what": "This supplier"
     },
     "ledger": {
       "title": "Ledger",
@@ -2346,7 +2355,9 @@
       "needsReceiving": "This route needs receiving: posting sends the goods, and they reach the other side when someone receives them.",
       "postedBy": "Posted by {{name}}",
       "receivedBy": "Received by {{name}} on {{date}}",
-      "shortfall": "Short on arrival:"
+      "shortfall": "Short on arrival:",
+      "one": "Transfer",
+      "what": "This transfer"
     },
     "adjustments": {
       "title": "Adjustments",
@@ -2366,7 +2377,9 @@
       "rejectNote": "Why it goes back",
       "rejected": "Sent back by {{name}}",
       "approvedBy": "Approved by {{name}}",
-      "ofTransfer": "Short on arrival of {{number}}"
+      "ofTransfer": "Short on arrival of {{number}}",
+      "one": "Stock adjustment",
+      "what": "This adjustment"
     },
     "card": {
       "title": "Stock card",
@@ -2390,7 +2403,8 @@
         "sales_void": "Void",
         "opening": "Opening"
       },
-      "ledger": "Stock ledger"
+      "ledger": "Stock ledger",
+      "what": "This stock card"
     },
     "needed": {
       "title": "Transfer needed",
@@ -2489,7 +2503,9 @@
       "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
       "notPostedYet": "The server holds it and will post it shortly.",
-      "reversed": "{{number}} is reversed by {{by}}."
+      "reversed": "{{number}} is reversed by {{by}}.",
+      "one": "Document",
+      "what": "This document"
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2514,7 +2530,8 @@
       "problems": "What stops it posting",
       "saved": "Draft saved.",
       "posted": "{{number}} is posted.",
-      "deleted": "Draft deleted."
+      "deleted": "Draft deleted.",
+      "what": "This voucher"
     },
     "periods": {
       "title": "Periods",
@@ -3280,7 +3297,9 @@
       "sales_void": "Void",
       "cash_movement": "Paid at the desk",
       "other": "Entry"
-    }
+    },
+    "one": "Fitter",
+    "what": "This fitter"
   },
   "salesSettings": {
     "title": "Sales settings",

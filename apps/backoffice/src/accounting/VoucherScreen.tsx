@@ -18,7 +18,18 @@ import { useTranslation } from 'react-i18next';
 import type { Api } from '../api';
 import { moneyText, moneyValue } from '../catalog/data';
 import { href, navigate } from '../router';
-import { Button, DateInput, IconButton, notify, TextBox, TextInput } from '../ui';
+import {
+  Button,
+  DateInput,
+  IconButton,
+  isMissing,
+  loadState,
+  notify,
+  RecordWait,
+  TextBox,
+  TextInput,
+  useLoad,
+} from '../ui';
 import {
   accountingRefusal,
   AccountSelect,
@@ -43,53 +54,74 @@ interface Line {
 
 const blank = (): Line => ({ accountId: null, party: null, debit: '', credit: '', memo: '' });
 
+/** A saved voucher's lines as the form edits them. */
+const linesOf = (v: VoucherView, units: number): Line[] =>
+  v.lines.map((l) => ({
+    accountId: l.accountId,
+    party: l.partyId ? { id: l.partyId, name: l.partyName ?? '' } : null,
+    debit: l.debit ? moneyText(l.debit, units) : '',
+    credit: l.credit ? moneyText(l.credit, units) : '',
+    memo: l.memo ?? '',
+  }));
+
 export function VoucherScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = useAccountingLookups(api);
-  const [view, setView] = useState<VoucherView | null | undefined>(id === 'new' ? null : undefined);
+  const lookupsLoad = useAccountingLookups(api);
+  const lookups = lookupsLoad.data;
+  const isNew = id === 'new';
+  const load = useLoad<VoucherView>(api, isNew ? null : `/api/accounting/vouchers/${encodeURIComponent(id)}`);
+  const saved = load.data;
+  // A posted voucher opens in the document view, where it can be reversed.
+  const posted = saved?.status === 'posted' ? saved.id : null;
+  useEffect(() => {
+    if (posted !== null) navigate(href.accountingDocument('journal_voucher', posted));
+  }, [posted]);
+  // Loading (W2-44 part C, D-153): only an unknown voucher is "not found"; meanwhile the labels show with grey values,
+  // and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader title={t('accounting.document.notFound')} />;
+  const state = isNew ? loadState(lookupsLoad) : loadState(lookupsLoad, load);
+  if (state.failure || lookups === null || (!isNew && saved === null) || posted !== null)
+    return (
+      <RecordWait
+        state={state}
+        kind={t('accounting.types.journal_voucher')}
+        what={t('accounting.voucher.what')}
+        labels={[
+          t('accounting.fields.date'),
+          t('accounting.voucher.narration'),
+          t('accounting.voucher.lines'),
+        ]}
+      />
+    );
+  return <VoucherForm api={api} lookups={lookups} saved={isNew ? null : saved} />;
+}
+
+function VoucherForm({
+  api,
+  lookups,
+  saved,
+}: {
+  api: Api;
+  lookups: AccountingLookups;
+  saved: VoucherView | null;
+}) {
+  const { t } = useTranslation();
+  const units = lookups.money.minorUnits;
+  const [view, setView] = useState<VoucherView | null>(saved);
   // Null until the date is set: a new voucher starts on the shop's business date. Emptied, it stays empty and Save asks
   // for it (W2-29, D-141, owner 2026-12-05): a document's date is never filled in silently.
-  const [date, setDate] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(saved?.date ?? null);
   const dateId = useId();
-  const [narration, setNarration] = useState('');
-  const [lines, setLines] = useState<Line[]>([blank(), blank()]);
+  const [narration, setNarration] = useState(saved?.narration ?? '');
+  const [lines, setLines] = useState<Line[]>(saved ? linesOf(saved, units) : [blank(), blank()]);
   const [busy, setBusy] = useState(false);
 
   const show = (v: VoucherView) => {
     setView(v);
     setDate(v.date);
     setNarration(v.narration ?? '');
-    setLines(
-      v.lines.map((l) => ({
-        accountId: l.accountId,
-        party: l.partyId ? { id: l.partyId, name: l.partyName ?? '' } : null,
-        debit: l.debit ? moneyText(l.debit, lookups?.money.minorUnits ?? 2) : '',
-        credit: l.credit ? moneyText(l.credit, lookups?.money.minorUnits ?? 2) : '',
-        memo: l.memo ?? '',
-      })),
-    );
+    setLines(linesOf(v, units));
   };
-  useEffect(() => {
-    if (id === 'new' || lookups === null) return;
-    let live = true;
-    void api('GET', `/api/accounting/vouchers/${encodeURIComponent(id)}`).then((r) => {
-      if (!live) return;
-      if (r.status !== 200) return setView(null);
-      const v = r.body as VoucherView;
-      if (v.status === 'posted') return navigate(href.accountingDocument('journal_voucher', v.id));
-      show(v);
-    });
-    return () => {
-      live = false;
-    };
-    // `show` reads the lookups only for the money format.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, id, lookups]);
-
-  if (lookups === null || view === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (id !== 'new' && view === null) return <PageHeader title={t('accounting.document.notFound')} />;
-  const units = lookups.money.minorUnits;
   const day = date ?? lookups.today;
   const accounts = voucherAccounts(lookups.accounts);
   const role = (accountId: string | null) => lookups.accounts.find((a) => a.id === accountId)?.role ?? null;

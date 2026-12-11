@@ -1,8 +1,9 @@
 import type { RoleAssignment, RoleSummary, UserSummary } from '@erp/contracts';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { Api } from '../api';
+import { loadState, useLoad, type LoadState } from '../ui/load';
 
 // What the Staff screens read (W1-04): people for everyone with the screen; roles and branches only for those who
 // may change people (admin.users), so a manager never asks for them.
@@ -17,43 +18,25 @@ export interface StaffData {
   users: UserSummary[] | null;
   roles: RoleSummary[];
   branches: Branch[];
-  reload: () => Promise<void>;
+  /** People, and for an admin roles and branches, as one load (W2-44 part C): a failure says so. */
+  state: LoadState;
+  /** Reads them again; the last ones stay, dimmed, until the answers come. */
+  reload: () => void;
 }
 
 export function useStaffData(api: Api, canAdmin: boolean): StaffData {
-  const [users, setUsers] = useState<UserSummary[] | null>(null);
-  const [roles, setRoles] = useState<RoleSummary[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-
-  const fetchAll = useCallback(async () => {
-    const [u, r, b] = await Promise.all([
-      api('GET', '/api/users'),
-      canAdmin ? api('GET', '/api/roles') : null,
-      canAdmin ? api('GET', '/api/branches') : null,
-    ]);
-    return {
-      users: u.status === 200 ? (u.body as UserSummary[]) : [],
-      roles: r?.status === 200 ? (r.body as RoleSummary[]) : [],
-      branches: b?.status === 200 ? (b.body as Branch[]) : [],
-    };
-  }, [api, canAdmin]);
-
-  const show = useCallback((d: Awaited<ReturnType<typeof fetchAll>>) => {
-    setUsers(d.users);
-    setRoles(d.roles);
-    setBranches(d.branches);
-  }, []);
-
-  useEffect(() => {
-    let live = true;
-    void fetchAll().then((d) => live && show(d));
-    return () => {
-      live = false;
-    };
-  }, [fetchAll, show]);
-
-  const reload = useCallback(async () => show(await fetchAll()), [fetchAll, show]);
-  return { users, roles, branches, reload };
+  const [version, setVersion] = useState(0);
+  const users = useLoad<UserSummary[]>(api, '/api/users', version);
+  const roles = useLoad<RoleSummary[]>(api, canAdmin ? '/api/roles' : null, version);
+  const branches = useLoad<Branch[]>(api, canAdmin ? '/api/branches' : null, version);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return {
+    users: users.data,
+    roles: roles.data ?? [],
+    branches: branches.data ?? [],
+    state: canAdmin ? loadState(users, roles, branches) : loadState(users),
+    reload,
+  };
 }
 
 /** The words for a refusal from the user-admin API, or the generic error. */

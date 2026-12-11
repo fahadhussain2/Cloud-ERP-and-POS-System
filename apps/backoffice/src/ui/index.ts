@@ -11,13 +11,27 @@ export { ListToolbar } from './ListToolbar';
 export {
   BusyBar,
   FieldsSkeleton,
+  FormWait,
+  ListLoad,
   LoadError,
   LoadingNote,
+  RecordWait,
   Skeleton,
   TableSkeleton,
   UpdatingNote,
 } from './Loading';
-export { LOAD_MIN_MS, LOAD_WAIT_MS, useHeld, useLoad, useShown, type Load, type LoadFailure } from './load';
+export {
+  LOAD_MIN_MS,
+  LOAD_WAIT_MS,
+  isMissing,
+  loadState,
+  useHeld,
+  useLoad,
+  useShown,
+  type Load,
+  type LoadFailure,
+  type LoadState,
+} from './load';
 export { ListPicker, type ListPickerAdd, type ListPickerOption } from './ListPicker';
 export { DateBox, DateInput, parseDay, showDay, type DateBoxProps } from './DateInput';
 export { formatDate, formatDateTime, formatTime, ShopDatesProvider, useDates, type ShopDates } from './dates';

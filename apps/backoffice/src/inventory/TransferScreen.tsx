@@ -28,7 +28,22 @@ import type { Api } from '../api';
 import { qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, takeCarried } from '../router';
-import { Button, buttonClass, DateInput, notify, Select, TextBox, TextInput, useOneAtATime } from '../ui';
+import {
+  Button,
+  buttonClass,
+  DateInput,
+  isMissing,
+  ListLoad,
+  loadState,
+  notify,
+  RecordWait,
+  Select,
+  TextBox,
+  TextInput,
+  UpdatingNote,
+  useLoad,
+  useOneAtATime,
+} from '../ui';
 import { LineBox } from '../purchasing/lineFields';
 import { dateProblem, inventoryRefusal, locationName, problemText, useInventoryLookups } from './data';
 
@@ -54,26 +69,24 @@ export function StatusOf({ status }: { status: string }) {
 
 export function TransfersScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
   const [filter, setFilter] = useState<'' | 'in_transit' | 'draft'>('');
-  const [list, setList] = useState<StockDocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/inventory/transfers${filter ? `?status=${filter}` : ''}`).then(
-      (r) => live && setList(r.status === 200 ? (r.body as { transfers: StockDocumentRow[] }).transfers : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, filter]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  // Loading (W2-44 part C, D-153): grey rows until the list is in, the list dimmed while another filter loads, and a
+  // failure with Try again, never an empty list.
+  const listLoad = useLoad<{ transfers: StockDocumentRow[] }>(
+    api,
+    `/api/inventory/transfers${filter ? `?status=${filter}` : ''}`,
+  );
+  const list = listLoad.data?.transfers ?? null;
+  const state = loadState(lookupsLoad, listLoad);
   return (
     <>
       <PageHeader
         title={t('inventory.transfers.title')}
         help={t('inventory.transfers.help')}
         actions={
-          lookups.can.transfer && (
+          lookups?.can.transfer && (
             <a href={href.transfer('new')} className={buttonClass()}>
               <Plus aria-hidden="true" className="size-4" />
               {t('inventory.transfers.add')}
@@ -92,44 +105,47 @@ export function TransfersScreen({ api }: { api: Api }) {
             {t(`inventory.transfers.filter.${f || 'all'}`)}
           </Button>
         ))}
+        {state.updating && <UpdatingNote className="ms-1" />}
       </div>
       <Panel className="px-1.5 pb-2.5">
-        {list === null ? (
-          <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('inventory.transfers.empty')}</p>
-        ) : (
-          <Table aria-label={t('inventory.transfers.title')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('inventory.fields.number')}</TableHead>
-                <TableHead>{t('inventory.fields.date')}</TableHead>
-                <TableHead>{t('inventory.fields.from')}</TableHead>
-                <TableHead>{t('inventory.fields.to')}</TableHead>
-                <TableHead className="text-end">{t('inventory.fields.lines')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <a
-                      href={href.transfer(d.id)}
-                      className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
-                    >
-                      {d.number ?? t('inventory.unnumbered')}
-                    </a>{' '}
-                    <StatusOf status={d.status} />
-                  </TableCell>
-                  <TableCell>{d.date}</TableCell>
-                  <TableCell>{locationName(lookups, d.fromLocationId, t)}</TableCell>
-                  <TableCell>{locationName(lookups, d.toLocationId, t)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{d.lines}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <ListLoad state={state} what={t('inventory.transfers.title')} columns={5}>
+          {list &&
+            lookups &&
+            (list.length === 0 ? (
+              <p className="p-2 text-muted-foreground">{t('inventory.transfers.empty')}</p>
+            ) : (
+              <Table aria-label={t('inventory.transfers.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('inventory.fields.number')}</TableHead>
+                    <TableHead>{t('inventory.fields.date')}</TableHead>
+                    <TableHead>{t('inventory.fields.from')}</TableHead>
+                    <TableHead>{t('inventory.fields.to')}</TableHead>
+                    <TableHead className="text-end">{t('inventory.fields.lines')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.map((d) => (
+                    <TableRow key={d.id}>
+                      <TableCell>
+                        <a
+                          href={href.transfer(d.id)}
+                          className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {d.number ?? t('inventory.unnumbered')}
+                        </a>{' '}
+                        <StatusOf status={d.status} />
+                      </TableCell>
+                      <TableCell>{d.date}</TableCell>
+                      <TableCell>{locationName(lookups, d.fromLocationId, t)}</TableCell>
+                      <TableCell>{locationName(lookups, d.toLocationId, t)}</TableCell>
+                      <TableCell className="text-end tabular-nums">{d.lines}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ))}
+        </ListLoad>
       </Panel>
     </>
   );
@@ -151,27 +167,21 @@ const blank = (): Line => ({
 /** `id` is a transfer's id, `new`, or `needed` for a new Godown → Shop transfer of everything Transfer needed lists. */
 export function TransferScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
   const isNew = id === 'new' || id === 'needed';
-  const [view, setView] = useState<TransferView | null | undefined>(isNew ? null : undefined);
-  const [needed, setNeeded] = useState<TransferNeededRow[] | null | undefined>(
-    id === 'needed' ? undefined : null,
-  );
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    if (!isNew)
-      void api('GET', `/api/inventory/transfers/${encodeURIComponent(id)}`).then(
-        (r) => live && setView(r.status === 200 ? (r.body as TransferView) : null),
-      );
-    if (id === 'needed')
-      void api('GET', '/api/inventory/transfer-needed').then(
-        (r) => live && setNeeded(r.status === 200 ? (r.body as { rows: TransferNeededRow[] }).rows : []),
-      );
-    return () => {
-      live = false;
-    };
-  }, [api, id, isNew, version]);
+  const load = useLoad<TransferView>(
+    api,
+    isNew ? null : `/api/inventory/transfers/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
+  const neededLoad = useLoad<{ rows: TransferNeededRow[] }>(
+    api,
+    id === 'needed' ? '/api/inventory/transfer-needed' : null,
+  );
+  const needed = id === 'needed' ? (neededLoad.data?.rows ?? null) : null;
 
   const back = (
     <a
@@ -181,9 +191,20 @@ export function TransferScreen({ api, id }: { api: Api; id: string }) {
       ← {t('inventory.transfers.title')}
     </a>
   );
-  if (lookups === null || view === undefined || needed === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && !isNew) return <PageHeader eyebrow={back} title={t('inventory.transfers.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown transfer is "not found"; meanwhile the labels show with grey values,
+  // and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('inventory.transfers.notFound')} />;
+  const state = loadState(lookupsLoad, ...(isNew ? [] : [load]), ...(id === 'needed' ? [neededLoad] : []));
+  if (state.failure || state.waiting || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('inventory.transfers.one')}
+        what={t('inventory.transfers.what')}
+        labels={['from', 'to', 'movedOn', 'note'].map((f) => t(`inventory.fields.${f}`))}
+      />
+    );
   return (
     <TransferForm
       key={view?.transfer.rowVersion ?? 'new'}

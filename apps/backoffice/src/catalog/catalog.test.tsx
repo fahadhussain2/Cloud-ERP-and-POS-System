@@ -223,6 +223,14 @@ describe('the item list', () => {
     const ready = screen.getByRole('link', { name: `${en.labels.makeLabels} (1)` });
     expect(ready.getAttribute('href')).toBe('#/catalog/labels/items/i1');
   });
+
+  it('a server error is not "No items": it says the list could not be loaded, with Try again (W2-44 bug 1)', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/catalog/items': { status: 500, body: { error: 'internal' } } });
+    show(<ItemsScreen api={f.api} />);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'Items could not be loaded.' })).toBeDefined();
+    expect(screen.queryByText(en.catalog.items.empty)).toBeNull();
+  });
 });
 
 describe('the item list with its stock (W1-26)', () => {

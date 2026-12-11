@@ -22,7 +22,20 @@ import type { Api } from '../api';
 import { qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, takeCarried } from '../router';
-import { Button, buttonClass, DateInput, notify, Select, TextInput, useOneAtATime } from '../ui';
+import {
+  Button,
+  buttonClass,
+  DateInput,
+  isMissing,
+  ListLoad,
+  loadState,
+  notify,
+  RecordWait,
+  Select,
+  TextInput,
+  useLoad,
+  useOneAtATime,
+} from '../ui';
 import { LineBox } from '../purchasing/lineFields';
 import { dateProblem, inventoryRefusal, locationName, problemText, useInventoryLookups } from './data';
 import { StatusOf } from './TransferScreen';
@@ -37,26 +50,18 @@ const QTY_PROBLEMS = new Set(['qty_positive', 'qty_fraction', 'qty_zero', 'write
 
 export function AdjustmentsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
-  const [list, setList] = useState<StockDocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/inventory/adjustments').then(
-      (r) =>
-        live && setList(r.status === 200 ? (r.body as { adjustments: StockDocumentRow[] }).adjustments : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
+  // Loading (W2-44 part C, D-153): grey rows until the list is in, and a failure with Try again, never an empty list.
+  const listLoad = useLoad<{ adjustments: StockDocumentRow[] }>(api, '/api/inventory/adjustments');
+  const list = listLoad.data?.adjustments ?? null;
   return (
     <>
       <PageHeader
         title={t('inventory.adjustments.title')}
         help={t('inventory.adjustments.help')}
         actions={
-          lookups.can.adjust && (
+          lookups?.can.adjust && (
             <a href={href.adjustment('new')} className={buttonClass()}>
               <Plus aria-hidden="true" className="size-4" />
               {t('inventory.adjustments.add')}
@@ -65,44 +70,50 @@ export function AdjustmentsScreen({ api }: { api: Api }) {
         }
       />
       <Panel className="px-1.5 pb-2.5">
-        {list === null ? (
-          <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('inventory.adjustments.empty')}</p>
-        ) : (
-          <Table aria-label={t('inventory.adjustments.title')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('inventory.fields.number')}</TableHead>
-                <TableHead>{t('inventory.fields.date')}</TableHead>
-                <TableHead>{t('inventory.fields.location')}</TableHead>
-                <TableHead>{t('inventory.fields.reason')}</TableHead>
-                <TableHead className="text-end">{t('inventory.fields.loss')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <a
-                      href={href.adjustment(d.id)}
-                      className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
-                    >
-                      {d.number ?? t('inventory.unnumbered')}
-                    </a>{' '}
-                    <StatusOf status={d.status} />
-                  </TableCell>
-                  <TableCell>{d.date}</TableCell>
-                  <TableCell>{locationName(lookups, d.locationId, t)}</TableCell>
-                  <TableCell>{d.reason ? t(`inventory.reasons.${d.reason}`) : '—'}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {d.lossValue === null ? '—' : formatMoney(d.lossValue, lookups.money)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <ListLoad
+          state={loadState(lookupsLoad, listLoad)}
+          what={t('inventory.adjustments.title')}
+          columns={5}
+        >
+          {list &&
+            lookups &&
+            (list.length === 0 ? (
+              <p className="p-2 text-muted-foreground">{t('inventory.adjustments.empty')}</p>
+            ) : (
+              <Table aria-label={t('inventory.adjustments.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('inventory.fields.number')}</TableHead>
+                    <TableHead>{t('inventory.fields.date')}</TableHead>
+                    <TableHead>{t('inventory.fields.location')}</TableHead>
+                    <TableHead>{t('inventory.fields.reason')}</TableHead>
+                    <TableHead className="text-end">{t('inventory.fields.loss')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.map((d) => (
+                    <TableRow key={d.id}>
+                      <TableCell>
+                        <a
+                          href={href.adjustment(d.id)}
+                          className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {d.number ?? t('inventory.unnumbered')}
+                        </a>{' '}
+                        <StatusOf status={d.status} />
+                      </TableCell>
+                      <TableCell>{d.date}</TableCell>
+                      <TableCell>{locationName(lookups, d.locationId, t)}</TableCell>
+                      <TableCell>{d.reason ? t(`inventory.reasons.${d.reason}`) : '—'}</TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {d.lossValue === null ? '—' : formatMoney(d.lossValue, lookups.money)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ))}
+        </ListLoad>
       </Panel>
     </>
   );
@@ -124,20 +135,16 @@ const blank = (): Line => ({
 
 export function AdjustmentScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
   const isNew = id === 'new';
-  const [view, setView] = useState<AdjustmentView | null | undefined>(isNew ? null : undefined);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    if (!isNew)
-      void api('GET', `/api/inventory/adjustments/${encodeURIComponent(id)}`).then(
-        (r) => live && setView(r.status === 200 ? (r.body as AdjustmentView) : null),
-      );
-    return () => {
-      live = false;
-    };
-  }, [api, id, isNew, version]);
+  const load = useLoad<AdjustmentView>(
+    api,
+    isNew ? null : `/api/inventory/adjustments/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
   const back = (
     <a
       href={href.adjustments}
@@ -146,10 +153,21 @@ export function AdjustmentScreen({ api, id }: { api: Api; id: string }) {
       ← {t('inventory.adjustments.title')}
     </a>
   );
-  if (lookups === null || view === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && !isNew)
+  // Loading (W2-44 part C, D-153): only an unknown adjustment is "not found"; meanwhile the labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure))
     return <PageHeader eyebrow={back} title={t('inventory.adjustments.notFound')} />;
+  const state = isNew ? loadState(lookupsLoad) : loadState(load, lookupsLoad);
+  if (state.failure || lookups === null || (!isNew && view === null))
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('inventory.adjustments.one')}
+        what={t('inventory.adjustments.what')}
+        labels={['location', 'adjustedOn', 'reason', 'note'].map((f) => t(`inventory.fields.${f}`))}
+      />
+    );
   return (
     <AdjustmentForm
       key={view?.adjustment.rowVersion ?? 'new'}

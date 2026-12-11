@@ -13,12 +13,22 @@ import {
   type ChipTone,
 } from '@erp/ui';
 import { CircleOff, Pencil, Printer, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { href } from '../router';
-import { Button, buttonClass, FIELD_LABEL, FormDialog, notify } from '../ui';
+import {
+  Button,
+  buttonClass,
+  FIELD_LABEL,
+  FormDialog,
+  isMissing,
+  loadState,
+  notify,
+  RecordWait,
+  useLoad,
+} from '../ui';
 import { catalogRefusal, qtyText, useLookups } from './data';
 import { Fact } from './ItemForm';
 import { statusTone } from './ItemsScreen';
@@ -32,19 +42,10 @@ const LEVEL_TONE: Record<string, ChipTone> = { out: 'bad', low: 'warn', ok: 'ok'
 
 export function ItemPage({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
-  const [detail, setDetail] = useState<ItemDetail | null | undefined>(undefined);
-  const fetchDetail = useCallback(async () => {
-    const r = await api('GET', `/api/catalog/items/${encodeURIComponent(id)}`);
-    return r.status === 200 ? (r.body as ItemDetail) : null;
-  }, [api, id]);
-  useEffect(() => {
-    let live = true;
-    void fetchDetail().then((d) => live && setDetail(d));
-    return () => {
-      live = false;
-    };
-  }, [fetchDetail]);
+  const { lookups, load: lookupsLoad } = useLookups(api);
+  const [version, setVersion] = useState(0);
+  const load = useLoad<ItemDetail>(api, `/api/catalog/items/${encodeURIComponent(id)}`, version);
+  const detail = load.data;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -56,9 +57,20 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
       ← {t('catalog.item.back')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('catalog.item.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown item is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('catalog.item.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('catalog.item.one')}
+        what={t('catalog.item.what')}
+        labels={['code', 'category', 'brand', 'unit', 'status', 'bin'].map((f) => t(`catalog.fields.${f}`))}
+      />
+    );
 
   const i = detail.item;
   const m = lookups.money;
@@ -88,7 +100,7 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
         ? t('catalog.page.activated', { code: i.code })
         : t('catalog.page.deactivated', { code: i.code, status: status(to).toLowerCase() }),
     );
-    setDetail(await fetchDetail());
+    setVersion((v) => v + 1);
   };
   const activate = (
     <Button variant="outline" icon={RotateCcw} disabled={busy} onClick={() => void setStatus('active')}>
