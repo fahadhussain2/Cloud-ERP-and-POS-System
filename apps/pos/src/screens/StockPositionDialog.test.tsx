@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { toQty, type Money } from '@erp/domain';
+import { qty as toQty, type Money } from '@erp/domain';
 
 import type { CostPrice } from '../db/cost-prices';
 import { i18n } from '../i18n';
@@ -16,9 +16,10 @@ import { StockPositionDialog } from './StockPositionDialog';
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const BOUGHT = '2026-11-28T10:15:00.000Z';
+/** Whole units in, thousandths stored, as the worker gives them. */
 const stock = (shop: number, godown = 0): StockQty[] => [
-  { locationId: 'l-shop', name: 'Shop', kind: 'shop', qty: toQty(shop) },
-  { locationId: 'l-godown', name: 'Godown', kind: 'storage', qty: toQty(godown) },
+  { locationId: 'l-shop', name: 'Shop', kind: 'shop', qty: toQty(Math.round(shop * 1000)) },
+  { locationId: 'l-godown', name: 'Godown', kind: 'storage', qty: toQty(Math.round(godown * 1000)) },
 ];
 const result = (code: string, over: Partial<SearchResult> = {}): SearchResult => ({
   id: `id-${code}`,
@@ -148,9 +149,13 @@ describe('StockPositionDialog', () => {
     key('c');
     expect(plain(cell(rows()[0]!, 'cost').textContent)).toBe('Rs 3,850');
     expect(plain(cell(rows()[3]!, 'cost').textContent)).toBe('Rs 90');
-    act(() => vi.advanceTimersByTime(9_999));
+    act(() => {
+      vi.advanceTimersByTime(9_999);
+    });
     expect(plain(cell(rows()[0]!, 'cost').textContent)).toBe('Rs 3,850');
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(cell(rows()[0]!, 'cost').textContent).toBe('•••');
   });
 
@@ -176,7 +181,7 @@ describe('StockPositionDialog', () => {
   it('says when the selected item was last bought, and nothing else of its cost', async () => {
     open();
     await screen.findAllByRole('option');
-    expect(await screen.findByText(en.position.lastBought.replace('{{date}}', '28 Nov 2026'))).toBeDefined();
+    expect(await screen.findByText(en.position.lastBought.replace('{{date}}', '28-Nov-2026'))).toBeDefined();
     key('ArrowDown');
     expect(await screen.findByText(en.position.neverBought)).toBeDefined();
     // A cost price with no date (an opening's): no line.

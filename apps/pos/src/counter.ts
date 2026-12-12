@@ -15,6 +15,7 @@ import type {
 
 import type { OpenBill } from './bill/open-bill';
 import type { CheckoutSettings, DocumentSummary, FinalizeRequest, Finalized, Reprint } from './db/checkout';
+import type { CostPrice } from './db/cost-prices';
 import type { CounterCustomer } from './db/customers';
 import type {
   CashMovementRequest,
@@ -103,6 +104,8 @@ export interface Counter {
   sendDiagnostics(sentByUserId: string): Promise<DiagnosticsResult>;
   /** Omni-search over the local catalog (POS spec §9). */
   search(text: string, opts?: SearchOptions): Promise<SearchResult[]>;
+  /** The cost prices (last purchase price and date) of these items, for the Stock position (W2-48, D-157). */
+  costPrices(itemIds: string[]): Promise<Record<string, CostPrice>>;
   /** How much of the catalog is on this counter, and whether its first load has finished. */
   catalog(): Promise<{ items: number; ready: boolean }>;
   /** The price tiers, in order (POS spec §10). */

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with sync (one new dataset), posting (keeps it), `packages/domain` (one permission), `packages/db` (migration 0034), the API (the sync source). **Not** the back office's screens, and the cash desk's own screen doesn't change |
-| **Status** | Accepted by the owner (2026-12-12: #331 merged, "start implementation"), the three questions as recommended. Chosen on the mockup (2026-12-12, in chat): the screen, its columns and the answers under *What the owner agreed*. Part A in build |
+| **Status** | Accepted by the owner (2026-12-12: #331 merged, "start implementation"), the three questions as recommended. Chosen on the mockup (2026-12-12, in chat): the screen, its columns and the answers under *What the owner agreed*. Part A merged (#332); part B in review |
 | **Refs** | POS-02 (search), POS-03 (keyboard first); D-157 (proposed here); W1-27 and its owner answer of 2026-11-15 (*"no cost and no floor on the counter"*), which D-157 changes for the cost price; W1-15 (the back office's `cost.view`, unchanged); D-017 (the average cost), D-092 and W1-14 (`item_floors`, the pattern this follows), D-096 (additive contract fields), D-127 (the POS keeps its own big controls); CLAUDE.md rules 4, 5, 8, 9, 10 |
 | **Depends on** | nothing |
 | **Size** | about 2 days, in two PRs: **A** the server (the permission, the table kept by posting, the dataset: 1); **B** the counter (the local table, the screen, the e2e run: 1) |
@@ -35,7 +35,7 @@ The owner now wants the legacy screen back, with the cost price, for every sales
   - **Stock in hand** is the number the counter's search shows for the Shop today (the pulled balance less this counter's own bills not yet in it, W1-27). **0 is grey, below zero red.** Fractions only for units that allow them.
   - **Sale price** is the price in the shop's **default tier** (Retail at Delux). *No price* when the item has none.
   - **Cost price** shows `•••` until **`C`** is pressed in the table (after `↑ ↓`; in the search box `C` is a letter). `C` shows the whole column; it **hides again after 10 seconds**, on `C` again, or when the screen closes. An item never bought shows **—**.
-- **Under the table, for the selected item only:** *Last bought 28-11-2026* (question 2). The average cost and the supplier stay in the back office.
+- **Under the table, for the selected item only:** *Last bought 28-Nov-2026*, in the shop's date format (W2-29), or *Not bought yet* (question 2). The average cost and the supplier stay in the back office.
 - **Keys:** `↑ ↓` select · `Enter` adds the selected item to the bill (at the bill's tier, as from the counter's search) and closes · `C` show or hide the cost price · `F2` back to the search box · `Esc` closes. The key bar shows them.
 - **A person without the permission** (a custom role it is taken from later) sees no Cost price column, and `C` does nothing.
 - **Offline, everything works:** stock, prices and the cost price all come from the counter's own copy.
@@ -94,7 +94,7 @@ The owner now wants the legacy screen back, with the cost price, for every sales
     - without the permission there is no column and `C` does nothing;
     - — for an item never bought;
     - `Enter` adds the item at the bill's tier and closes; `Esc` closes.
-  - **e2e** (`e2e/counter.spec.ts`): a salesman presses `Alt+I`, searches, presses `C` and reads the cost price of an item received in an earlier flow, then `Enter` adds it to the bill.
+  - **e2e** (`e2e/sync.spec.ts`, the first counter flow after `purchasing.spec`'s receipts): a salesman presses `Alt+I`, presses `C` and reads the cost price of an item received in an earlier flow, then `Enter` adds it to the bill.
 
 ## Verify
 

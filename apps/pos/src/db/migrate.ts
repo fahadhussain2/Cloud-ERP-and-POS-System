@@ -358,6 +358,18 @@ export const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    // The cost price on the counter (W2-48, D-157): each item's last purchase price and when it was bought, for the
+    // Stock position (`Alt+I`), one row per item. A new table only (rule 9); the dataset starts from the beginning on
+    // the next pull, and until then the screen shows no cost prices.
+    version: 19,
+    statements: [
+      `CREATE TABLE item_cost_prices (
+        item_id TEXT PRIMARY KEY, cost_price INTEGER NOT NULL, bought_at TEXT, row_version TEXT NOT NULL,
+        deleted_at TEXT
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

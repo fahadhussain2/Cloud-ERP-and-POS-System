@@ -32,7 +32,7 @@ The PRD asks for it from Wave 1 (POS-02), and POS spec §9 says *"Stock (Shop ·
 | **Whole numbers,** decimals only for units that allow fractions (*METER*, *FOOT*, *LITRE*), as in the back office | Readable at a glance |
 | **Colours:** Shop **0 in amber** when the Godown has some (*"send someone to the godown"*); **below zero in red**; **0 everywhere in grey** | The three cases a salesman acts on differently |
 | **The column's heading uses the locations' own names** (*Shop · Godown*), from the back office | Another shop's locations show their own names |
-| **No cost and no floor on the counter** (owner, 2026-11-15) | Unchanged: the floor stays hidden (POS spec §10), and cost never leaves the server |
+| **No cost and no floor on the counter** (owner, 2026-11-15) | Unchanged: the floor stays hidden (POS spec §10), and cost never leaves the server. *Changed on 2026-12-12 by D-157 (W2-48): the last purchase price is on the counter's Stock position, behind `C`, for every role; the average still never leaves the server.* |
 | **It never blocks or warns on a sale** (INV-03): no check when a line is added beyond the shelf quantity | A sale is never refused; the number is information only |
 
 **Where the numbers come from:**

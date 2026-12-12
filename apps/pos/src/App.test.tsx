@@ -1215,9 +1215,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       await screen.findAllByRole('option');
       fireEvent.keyDown(window, { key: 'i', altKey: true });
       const dialog = await position();
-      expect(
-        (within(dialog).getByRole('combobox', { name: en.position.search }) as HTMLInputElement).value,
-      ).toBe('brpd');
+      expect(within(dialog).getByRole<HTMLInputElement>('combobox', { name: en.position.search }).value).toBe(
+        'brpd',
+      );
       const [row] = await within(dialog).findAllByRole('option');
       // Owner answer 4: the sale price is always Retail, whatever the bill's tier.
       expect(plain(within(row!).getByTestId('sale').textContent)).toBe('Rs 4,500');
@@ -1242,9 +1242,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('ArrowUp');
       fireEvent.keyDown(window, { key: 'i', altKey: true });
       const dialog = await position();
-      expect(
-        (within(dialog).getByRole('combobox', { name: en.position.search }) as HTMLInputElement).value,
-      ).toBe('BRPD001');
+      expect(within(dialog).getByRole<HTMLInputElement>('combobox', { name: en.position.search }).value).toBe(
+        'BRPD001',
+      );
       const [row] = await within(dialog).findAllByRole('option');
       expect(row!.getAttribute('aria-selected')).toBe('true');
       expect(row!.textContent).toContain('BRPD001');

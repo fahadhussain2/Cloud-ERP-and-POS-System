@@ -204,7 +204,7 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('c');
   await expect(row.getByTestId('cost')).toHaveText(rupees(server!.cost));
-  await expect(dialog).toContainText(/Last bought \d{1,2} \w{3} \d{4}/);
+  await expect(dialog).toContainText(/Last bought \d{1,2}-\w{3}-\d{4}/);
 
   // Enter adds it to the bill and closes; the bill is cleared again, so ENOL001 stays unsold.
   await page.keyboard.press('Enter');
