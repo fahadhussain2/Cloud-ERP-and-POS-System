@@ -1644,3 +1644,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** a back office opened every day or two stays signed in, while revocation stays immediate and a session still ends within a week.
 - **Trade-off:** a shop PC left signed in stays usable by anyone for up to 48 hours instead of 2; people sign out, or the PC locks its screen.
 - **Status:** Accepted (owner, 2026-12-08, in chat). Amends D-081's session limits. [Plan](modules/platform/plans/session-48h-idle-and-401.md).
+
+### D-156 Back-office tables have a tinted heading row and lines to the edges; CSV and Print are icons at the end of the filter row; the page is white (2026-12-12)
+- **Context:** the owner, 12 Dec, on the table view: the heading row is white like the rows, the row lines stop 6 px short of the table's box, Download CSV and Print are word buttons at the top of the page, and the page behind everything is grey. The owner chose from a mockup, then asked for the plan with the recommended answers.
+- **Decision:**
+  - **Every back-office table** (the 40 report-frame pages and the 25 other screens with tables) has a **heading row with a light grey fill** (`--head-tint`), semibold names and a stronger line under it. The fill is for the screen only.
+  - **The heading's fill and the row lines run to the box's edges**; the text stays where it is (14 px in).
+  - **Download CSV and Print are outline icon buttons at the right end of the search and filters row**, named by a tooltip and for screen readers. The search and the filters stay where they are. A page with no such row keeps them at the top right of the page head.
+  - **The back office's page is white** (in dark, the panel colour). Boxes keep their borders. The sign-in and connect pages stay as they are.
+  - The back office's own table pieces and box (`apps/backoffice/src/ui`) do it, with a lint rule against `packages/ui`'s; the POS doesn't change (D-127).
+  - **Lists keep scrolling, with no pages** (W2-11).
+- **Alternatives:** keeping the grey page with the other changes; a blue or warm heading fill; moving the filters to the right with the icons; the icons in the page head; pages or *Show more* under a list; changing the report pages only.
+- **Why:** the heading reads as a heading, the table reads as one block from edge to edge, the list's actions sit beside the list they act on, and every table in the back office looks the same.
+- **Status:** Proposed (2026-12-12). [Plan](modules/platform/plans/W2-45-table-view.md).
