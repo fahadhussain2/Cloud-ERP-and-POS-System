@@ -181,3 +181,28 @@ test('Customers as Bills: the search above the box, the count at the bottom, row
   expect(await style(group, 'border-inline-start-width')).toBe('0px');
   expect(await style(group, 'padding-inline-start')).toBe('10px');
 });
+
+// W2-47 (the owner, on staging): loading again, Customers shows its thin bar just above the box, as Bills does; W2-46's
+// move of the search left it outside the box's edge, where the box cut it off. Its next answer is held back so the bar
+// stays; the point at the bar's middle must be the bar itself.
+test('Customers loading again shows its bar above the box, not cut off', async ({ page }) => {
+  await signInAsOwner(page);
+  await menu(page, bo.nav.customers);
+  await settled(page);
+  const table = page.getByRole('table', { name: bo.customers.title });
+  await expect(table).toBeVisible();
+  await page.route(/\/api\/customers\?q=/, () => {}); // never answered
+  await page.getByRole('searchbox', { name: bo.customers.search }).fill('zz');
+  const bar = page.locator('[data-slot="busy-bar"]');
+  await expect(bar).toHaveCount(1);
+  const box = (await table.locator('xpath=ancestor::*[@data-slot="table-box"][1]').boundingBox())!;
+  const b = (await bar.boundingBox())!;
+  expect(b.width).toBeGreaterThan(100);
+  expect(b.y + b.height).toBeLessThanOrEqual(box.y);
+  const seen = await bar.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === e || e.contains(hit);
+  });
+  expect(seen).toBe(true);
+});
