@@ -1,20 +1,5 @@
 import { periodOf as presetDates, PERIOD_PRESETS, type PeriodPreset } from '@erp/domain';
-import {
-  Alert,
-  AlertDescription,
-  cn,
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type MoneyFormat,
-} from '@erp/ui';
+import { Alert, AlertDescription, cn, formatMoney, PageHeader, type MoneyFormat } from '@erp/ui';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronsUpDown, Download, Printer, Search, X } from 'lucide-react';
 import {
   createContext,
@@ -36,7 +21,6 @@ import { addDays, useShopToday } from '../../shopDay';
 import {
   BusyBar,
   Button,
-  buttonClass,
   DateBox,
   DateInput,
   FIELD_BOX,
@@ -47,6 +31,14 @@ import {
   LoadingNote,
   Select,
   Skeleton,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
   TableSkeleton,
   TextBox,
   UpdatingNote,
@@ -283,6 +275,25 @@ export function ReportPage({
   }, [searched]);
 
   const bar = figures.length > 0 && carrier === null;
+  // Download CSV and Print as icons (W2-45, D-156), named by their words and showing them on hover: at the end of the
+  // search and filters row, which stays as it was, or at the top right of a page with no such row (owner answer E).
+  const filterRow = searched || Boolean(filters);
+  const own = (
+    <>
+      {csv && ready ? (
+        <IconButton variant="outline" icon={Download} label={t('reports.csv')} href={csv} />
+      ) : (
+        load && <IconButton variant="outline" icon={Download} label={t('reports.csv')} disabled />
+      )}
+      <IconButton
+        variant="outline"
+        icon={Printer}
+        label={t('reports.frame.print')}
+        disabled={!ready}
+        onClick={() => window.print()}
+      />
+    </>
+  );
 
   return (
     <FrameContext.Provider value={frame}>
@@ -303,28 +314,18 @@ export function ReportPage({
           title={title}
           help={help}
           actions={
-            <>
-              {actions}
-              {csv && ready ? (
-                <a href={csv} className={buttonClass('outline')}>
-                  <Download aria-hidden="true" className="size-4" />
-                  {t('reports.csv')}
-                </a>
-              ) : (
-                load && (
-                  <Button variant="outline" icon={Download} disabled>
-                    {t('reports.csv')}
-                  </Button>
-                )
-              )}
-              <Button variant="outline" icon={Printer} disabled={!ready} onClick={() => window.print()}>
-                {t('reports.frame.print')}
-              </Button>
-            </>
+            filterRow ? (
+              actions
+            ) : (
+              <>
+                {actions}
+                {own}
+              </>
+            )
           }
         />
       </div>
-      {(searched || filters) && (
+      {filterRow && (
         <div
           ref={row}
           role="search"
@@ -352,7 +353,10 @@ export function ReportPage({
               {t('reports.frame.clear')}
             </Button>
           )}
-          {updating && <UpdatingNote className="ms-auto" />}
+          <div className="ms-auto flex items-center gap-2">
+            {updating && <UpdatingNote />}
+            {own}
+          </div>
         </div>
       )}
       {error && (
@@ -993,7 +997,7 @@ export function StatementTable({
             `${l.code ?? ''} ${l.name}`.toLocaleLowerCase().includes(q),
         );
   return (
-    <Panel className="px-1.5 py-1.5 lg:[&_[data-slot=table-container]]:overflow-visible">
+    <TableBox className="lg:[&_[data-slot=table-container]]:overflow-visible">
       <Table aria-label={label}>
         <TableHeader className="sticky top-0 bg-surface print:static">
           <TableRow>
@@ -1017,7 +1021,8 @@ export function StatementTable({
                 l.kind === 'total' && 'border-t-2 border-line',
               )}
             >
-              <TableCell style={{ paddingInlineStart: `${0.75 + l.depth * 1.25}rem` }}>
+              {/* Its text where it was (W2-45): the box's old 6 px gap is now inside the cell. */}
+              <TableCell style={{ paddingInlineStart: `calc(${0.75 + l.depth * 1.25}rem + 6px)` }}>
                 {l.code && <span className="me-2 font-mono text-muted-foreground">{l.code}</span>}
                 {l.href ? (
                   <a href={l.href} className="underline-offset-4 hover:underline">
@@ -1051,7 +1056,7 @@ export function StatementTable({
           figures={carried}
         />
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -1130,7 +1135,7 @@ export function ListTable<R>({
   // A report that failed to load: its message stands in the list's place.
   if (waiting && failed) return null;
   return (
-    <Panel className="px-1.5 py-1.5 lg:[&_[data-slot=table-container]]:overflow-visible">
+    <TableBox className="lg:[&_[data-slot=table-container]]:overflow-visible">
       <Table aria-label={label} aria-busy={waiting || undefined}>
         <TableHeader className="sticky top-0 bg-surface print:static">
           <TableRow>
@@ -1194,7 +1199,7 @@ export function ListTable<R>({
           <Foot own={footer} columns={columns.map((c) => ({ key: c.key, end: c.end }))} figures={carried} />
         )}
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 

@@ -673,7 +673,13 @@ describe('the table view', () => {
     expect(table.closest('[data-slot="table-box"]')).not.toBeNull();
     for (const h of within(table).getAllByRole('columnheader')) expect(h.className).toContain('bg-head-tint');
     const first = (name: string) => within(table).getByText(name).closest('td')!;
-    expect(first('Income').style.paddingInlineStart).toBe('calc(0.75rem + 6px)');
-    expect(first('Sales').style.paddingInlineStart).toBe('calc(2rem + 6px)');
+    // The terms in either order (the DOM may write them back sorted).
+    const inset = (name: string) =>
+      first(name)
+        .style.paddingInlineStart.replace(/^calc\((.*)\)$/, '$1')
+        .split(' + ')
+        .sort();
+    expect(inset('Income')).toEqual(['0.75rem', '6px']);
+    expect(inset('Sales')).toEqual(['2rem', '6px']);
   });
 });

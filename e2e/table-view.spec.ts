@@ -38,6 +38,9 @@ async function expectTableView(page: Page, table: Locator, colours: { tint: stri
   // Inside the box's 1 px border, to the pixel.
   expect(Math.abs(first.x - (b.x + 1))).toBeLessThanOrEqual(1);
   expect(Math.abs(last.x + last.width - (b.x + b.width - 1))).toBeLessThanOrEqual(1);
+  // At the top of its box, the heading's end cells take its rounded corners.
+  expect(await style(heads.first(), 'clip-path')).toMatch(/round 9px/);
+  expect(await style(heads.last(), 'clip-path')).toMatch(/round 0(px)? 9px/);
   // The page behind the boxes: main's frame, under the menu and the top bar.
   expect(await style(page.locator('main').locator('xpath=../..'), 'background-color')).toBe(colours.page);
 }

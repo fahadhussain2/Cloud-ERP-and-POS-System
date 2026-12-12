@@ -10,7 +10,7 @@ import { readMenuState } from './menu';
 export function BootSkeleton() {
   const folded = readMenuState().collapsed;
   return (
-    <div data-skeleton="boot" aria-busy="true" className="flex min-h-svh bg-bg">
+    <div data-skeleton="boot" aria-busy="true" className="flex min-h-svh bg-surface">
       <LoadingNote />
       <aside
         aria-hidden="true"

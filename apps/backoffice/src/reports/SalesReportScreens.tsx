@@ -19,9 +19,9 @@ import {
   type StockChoicesView,
   type TopItemView,
 } from '@erp/contracts';
-import { TableCell, TableRow, type MoneyFormat } from '@erp/ui';
+import type { MoneyFormat } from '@erp/ui';
 
-import { Button, FIELD_LABEL } from '../ui';
+import { Button, FIELD_LABEL, TableCell, TableRow } from '../ui';
 import type { TFunction } from 'i18next';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';

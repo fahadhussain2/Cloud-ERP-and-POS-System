@@ -47,7 +47,7 @@ export function Shell({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex min-h-svh bg-bg text-ink">
+      <div className="flex min-h-svh bg-surface text-ink">
         <Sidebar
           fullName={fullName}
           username={username}

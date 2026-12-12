@@ -40,12 +40,13 @@ export function TableSkeleton({
 }) {
   const cells = Array.from({ length: columns }, (_, c) => c);
   return (
+    // As the table that replaces it (W2-45, D-156): no gap inside its box, a filled heading row to the edges.
     <div
       aria-hidden="true"
       data-skeleton="table"
-      className={cn('px-1.5 py-1.5', !bare && 'rounded-[10px] border border-line bg-surface')}
+      className={cn(!bare && 'overflow-hidden rounded-[10px] border border-line bg-surface')}
     >
-      <div className="flex gap-6 border-b border-line px-2.5 py-3">
+      <div className="flex gap-6 border-b border-head-line bg-head-tint px-4 py-3">
         {cells.map((c) => (
           <span key={c} className={cn('flex flex-1', c >= columns - 2 && c > 0 && 'justify-end')}>
             <Skeleton soft className="h-2.5 w-1/2" />
