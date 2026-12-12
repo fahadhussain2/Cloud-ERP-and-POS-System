@@ -273,6 +273,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
               api={api}
               url={role === 'customer' ? '/api/reports/customers' : '/api/reports/suppliers'}
               label={p(t, `roles.${role}`)}
+              placeholder={p(t, `pickRole.${role}`)}
               picked={report?.party ?? null}
               onPick={(x) => set({ partyId: x.id })}
             />

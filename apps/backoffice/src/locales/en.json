@@ -1051,6 +1051,7 @@
       "rates": {
         "item": "Item",
         "party": "Supplier or customer",
+        "pickParty": "Pick a supplier or customer",
         "clear": {
           "item": "Any item",
           "party": "Any supplier or customer"
@@ -1120,6 +1121,10 @@
       "roles": {
         "customer": "Customer",
         "supplier": "Supplier"
+      },
+      "pickRole": {
+        "customer": "Pick a customer",
+        "supplier": "Pick a supplier"
       },
       "rolesMany": {
         "customer": "Customers",
