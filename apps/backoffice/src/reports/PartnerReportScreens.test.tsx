@@ -211,6 +211,16 @@ describe('the partner ledger and the statement', () => {
   });
 });
 
+// W2-47 (the owner, on staging): the customer or supplier field said "Pick an item".
+describe('the partner ledger, its party field (W2-47)', () => {
+  it('asks for a customer', async () => {
+    const { api } = fakeApi({});
+    show(<PartnerLedgerScreen api={api} />);
+    const party = await screen.findByRole('button', { name: r.roles.customer });
+    expect(party.textContent).toBe('Pick a customer');
+  });
+});
+
 describe('statements for every customer', () => {
   it('prints one statement a page, each with its heading and ageing', async () => {
     const report: StatementsView = {

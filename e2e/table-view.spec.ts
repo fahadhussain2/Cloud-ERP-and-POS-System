@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
-import { menu, settled, signInAsOwner } from './backoffice';
+import { menu, report, settled, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
 
 // W2-45 plan (D-156): the table view. The heading row has a light fill and semibold names, and with the row lines it
@@ -205,4 +205,16 @@ test('Customers loading again shows its bar above the box, not cut off', async (
     return hit === e || e.contains(hit);
   });
   expect(seen).toBe(true);
+});
+
+// W2-47 (the owner, on staging): on Stock ledger the item field, with its name above it, sat lower than the search and
+// the dates beside it. Its box and the search box end on one line.
+test("a report's filter fields line up, the named item field too", async ({ page }) => {
+  await signInAsOwner(page);
+  await report(page, bo.nav.stockLedger);
+  const row = page.getByRole('search', { name: bo.reports.frame.filters });
+  await expect(row).toBeVisible();
+  const search = (await row.getByRole('searchbox').first().boundingBox())!;
+  const item = (await row.getByRole('button', { name: bo.reports.stockReports.item }).boundingBox())!;
+  expect(Math.abs(search.y + search.height - (item.y + item.height))).toBeLessThanOrEqual(1);
 });
