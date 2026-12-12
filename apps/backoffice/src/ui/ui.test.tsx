@@ -18,6 +18,8 @@ import {
   ListToolbar,
   LoadError,
   LoadingNote,
+  pageList,
+  Pagination,
   Skeleton,
   TableSkeleton,
   notify,
@@ -26,8 +28,11 @@ import {
   Select,
   Table,
   TableBody,
+  TableActions,
   TableBox,
   TableCell,
+  TableCount,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -418,19 +423,22 @@ describe('ConfirmDialog', () => {
 });
 
 describe('ListToolbar', () => {
-  it('holds the search, the filters and the count', () => {
+  // W2-46: a row of its own above the table's box, as on Bills (the owner, on staging); "Updating…" at its end.
+  it('holds the search, the filters and what goes at its end, outside any box', () => {
     const onSearch = vi.fn();
     show(
-      <ListToolbar search={{ label: 'Search customers', value: '', onChange: onSearch }} count="6 customers">
+      <ListToolbar search={{ label: 'Search customers', value: '', onChange: onSearch }} end="Updating…">
         <span>filters</span>
       </ListToolbar>,
     );
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search customers' }), {
-      target: { value: 'khan' },
-    });
+    const search = screen.getByRole('searchbox', { name: 'Search customers' });
+    fireEvent.change(search, { target: { value: 'khan' } });
     expect(onSearch).toHaveBeenCalledWith('khan');
     expect(screen.getByText('filters')).toBeTruthy();
-    expect(screen.getByText('6 customers')).toBeTruthy();
+    expect(screen.getByText('Updating…').className).toContain('ms-auto');
+    const row = search.closest('[data-slot="list-toolbar"]')!;
+    expect(row.getAttribute('data-slot')).not.toBe('box-top');
+    expect(row.className).not.toMatch(/\bborder/);
   });
 });
 
@@ -672,14 +680,11 @@ describe('tables', () => {
 
   // Part B: a table under a title or a search bar keeps square heading corners; the corners come from CSS that looks
   // for what sits above the table (a box top), measured in e2e/table-view.spec.ts.
-  it('marks what sits above the table: a title, a help line, a list toolbar', () => {
+  it('marks what sits above the table: a title, a help line', () => {
     show(
       <>
         <TableBox aria-label="titled" title="Lines" help="What came in.">
           <p>table</p>
-        </TableBox>
-        <TableBox aria-label="toolbar">
-          <ListToolbar search={{ label: 'Search', value: '', onChange: () => undefined }} />
         </TableBox>
         <TableBox aria-label="bare">
           <p>table</p>
@@ -688,7 +693,6 @@ describe('tables', () => {
     );
     const top = (name: string) => screen.getByRole('region', { name }).querySelector('[data-slot="box-top"]');
     expect(top('titled')?.textContent).toBe('LinesWhat came in.');
-    expect(top('toolbar')).not.toBeNull();
     expect(top('bare')).toBeNull();
   });
 
@@ -699,6 +703,113 @@ describe('tables', () => {
     expect(box!.className).toMatch(/\bborder\b/);
     expect(box!.className).not.toMatch(/(^|\s)(p|px|py|pb|pt)-/);
     expect(within(box as HTMLElement).getByText('Bills')).toBeDefined();
+  });
+});
+
+describe('tables, W2-46', () => {
+  // The owner, on staging: the box's border vanished at the corners. A row's own background isn't cut by its rounded
+  // cells (checked in the browser), so no row paints one: only cells, and the corner cells round with the box.
+  it('paints no background on a row, not even under the pointer: its cells take it', () => {
+    show(
+      <Table aria-label="Bills">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Bill</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>C03-S000436</TableCell>
+          </TableRow>
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableCell>Total</TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>,
+    );
+    for (const row of screen.getAllByRole('row')) {
+      expect(row.className).toContain('hover:bg-transparent');
+      expect(row.className).toContain('[tbody>&:hover>td]:bg-muted/50');
+    }
+    const table = screen.getByRole('table', { name: 'Bills' });
+    expect(table.querySelector('tfoot')!.className).toContain('bg-transparent');
+    // The last row's end cells round with the box's bottom corners, whichever side the line starts.
+    expect(table.className).toContain('[&>:last-child>tr:last-child>td:first-child]:rounded-es-[9px]');
+    expect(table.className).toContain('[&>:last-child>tr:last-child>td:last-child]:rounded-ee-[9px]');
+  });
+
+  it('a row of icons keeps a row as tall as a line of text', () => {
+    show(
+      <Table aria-label="Customers">
+        <TableBody>
+          <TableRow>
+            <TableActions>
+              <IconButton icon={Save} label="Edit" />
+            </TableActions>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const cell = screen.getByRole('cell');
+    expect(cell.className).toContain('py-0.5');
+    expect(cell.className).toContain('w-0');
+    expect(cell.className).toContain('text-end');
+  });
+
+  it("counts the list at the bottom, as Bills' totals row: a small label, then the number", () => {
+    show(
+      <Table aria-label="Customers">
+        <TableBody>
+          <TableRow>
+            <TableCell>Khan Motors</TableCell>
+            <TableCell>Rs 0</TableCell>
+          </TableRow>
+        </TableBody>
+        <TableCount columns={2} label="Customers" count="127" />
+      </Table>,
+    );
+    const foot = screen.getByRole('table', { name: 'Customers' }).querySelector('tfoot')!;
+    const cell = within(foot).getByRole('cell');
+    expect(cell.getAttribute('colspan')).toBe('2');
+    expect(cell.textContent).toBe('Customers127');
+    expect(within(cell).getByText('Customers').className).toContain('text-muted-foreground');
+    expect(within(cell).getByText('127').className).toContain('tabular-nums');
+  });
+});
+
+describe('page numbers (W2-46)', () => {
+  it('lists the first and last pages, the ones either side of this one, and a gap for the rest', () => {
+    expect(pageList(1, 1)).toEqual([1]);
+    expect(pageList(1, 3)).toEqual([1, 2, 3]);
+    expect(pageList(1, 392)).toEqual([1, 2, 'gap', 392]);
+    expect(pageList(2, 392)).toEqual([1, 2, 3, 'gap', 392]);
+    expect(pageList(5, 392)).toEqual([1, 'gap', 4, 5, 6, 'gap', 392]);
+    expect(pageList(392, 392)).toEqual([1, 'gap', 391, 392]);
+    // A gap of one page shows that page instead.
+    expect(pageList(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('marks this page, opens another, and turns Previous and Next off at the ends', () => {
+    const onPage = vi.fn();
+    const { rerender } = show(<Pagination page={1} pages={392} onPage={onPage} />);
+    const nav = screen.getByRole('navigation', { name: en.app.pages.label });
+    const here = within(nav).getByRole('button', { name: en.app.pages.page.replace('{{page}}', '1') });
+    expect(here.getAttribute('aria-current')).toBe('page');
+    expect(here.className).toContain('border');
+    expect(within(nav).getByRole('button', { name: en.app.pages.previous })).toHaveProperty('disabled', true);
+    fireEvent.click(within(nav).getByRole('button', { name: en.app.pages.page.replace('{{page}}', '392') }));
+    expect(onPage).toHaveBeenLastCalledWith(392);
+    fireEvent.click(within(nav).getByRole('button', { name: en.app.pages.next }));
+    expect(onPage).toHaveBeenLastCalledWith(2);
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <Pagination page={392} pages={392} onPage={onPage} />
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole('button', { name: en.app.pages.next })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: en.app.pages.previous })).toHaveProperty('disabled', false);
   });
 });
 

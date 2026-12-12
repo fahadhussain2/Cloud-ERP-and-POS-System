@@ -31,10 +31,43 @@ const CORNERS = cn(
   'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:rtl:last:[clip-path:inset(0_round_9px_0_0_0)]',
 );
 
-export const Table = SharedTable;
 export const TableBody = SharedBody;
-export const TableFooter = SharedFooter;
-export const TableRow = SharedRow;
+
+/**
+ * W2-46 (the owner, on staging: the box's border vanished at the corners). A row's or a row group's own background
+ * isn't cut by its rounded cells, so it paints a square over the box's curved border (checked in the browser). So no
+ * row paints one, only cells; and the last row's end cells round with the box's bottom corners (a cell's rounded
+ * corner cuts its background, never what's in it; logical corners, so a right-to-left page rounds the right ones).
+ */
+export function Table({ className, ...props }: ComponentProps<typeof SharedTable>) {
+  return (
+    <SharedTable
+      className={cn(
+        '[&>:last-child>tr:last-child>td:first-child]:rounded-es-[9px] [&>:last-child>tr:last-child>td:last-child]:rounded-ee-[9px]',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** A row: grey under the pointer (the list's rows, not the totals) or while a list of its is open, on its cells. */
+export function TableRow({ className, ...props }: ComponentProps<typeof SharedRow>) {
+  return (
+    <SharedRow
+      className={cn(
+        'hover:bg-transparent has-aria-expanded:bg-transparent [tbody>&:hover>td]:bg-muted/50 [&:has([aria-expanded=true])>td]:bg-muted/50',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** The rows under the list (totals, a count), their background on their cells. */
+export function TableFooter({ className, ...props }: ComponentProps<typeof SharedFooter>) {
+  return <SharedFooter className={cn('bg-transparent [&>tr>td]:bg-muted/50', className)} {...props} />;
+}
 
 /** The heading rows, over a stronger line than the rows'. */
 export function TableHeader({ className, ...props }: ComponentProps<typeof SharedHeader>) {
@@ -48,6 +81,30 @@ export function TableHead({ className, ...props }: ComponentProps<typeof SharedH
 
 export function TableCell({ className, ...props }: ComponentProps<typeof SharedCell>) {
   return <SharedCell className={cn(ENDS, className)} {...props} />;
+}
+
+/** The cell of a row's icons (Edit, Deactivate, Delete): they keep the row as tall as a line of text (W2-46). */
+export function TableActions({ className, ...props }: ComponentProps<typeof SharedCell>) {
+  return <TableCell className={cn('w-0 py-0.5 text-end', className)} {...props} />;
+}
+
+/**
+ * A list's count at the bottom, as the totals row on Bills (W2-46): its label small and grey, then the number.
+ * Spans every column.
+ */
+export function TableCount({ columns, label, count }: { columns: number; label: string; count: ReactNode }) {
+  return (
+    <TableFooter className="[&>tr>td]:bg-surface">
+      <TableRow className="font-semibold">
+        <TableCell colSpan={columns}>
+          <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-xs font-normal text-muted-foreground">{label}</span>
+            <span className="tabular-nums">{count}</span>
+          </span>
+        </TableCell>
+      </TableRow>
+    </TableFooter>
+  );
 }
 
 /** What sits above the table in its box (a title, a help line, a search bar): 14 px in, as the columns' text. */

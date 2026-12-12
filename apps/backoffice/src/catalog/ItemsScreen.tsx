@@ -1,6 +1,6 @@
 import { ITEM_LEVEL_FILTERS, type ItemList, type ItemRow, type StockLevel } from '@erp/contracts';
 import { formatMoney, PageHeader, StatusChip, type ChipTone } from '@erp/ui';
-import { ChevronLeft, ChevronRight, Plus, Tag } from 'lucide-react';
+import { Plus, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,11 +14,13 @@ import {
   ListPicker,
   ListToolbar,
   loadState,
+  Pagination,
   Select,
   Table,
   TableBody,
   TableBox,
   TableCell,
+  TableCount,
   TableHead,
   TableHeader,
   TableRow,
@@ -30,9 +32,10 @@ import { NONE, qtyText, useLookups } from './data';
 // Items (W1-15, CAT-01, CAT-02): one search over code, name, brand and every barcode or OEM number, as on the counter,
 // with category and status filters; 50 a page, from the server (19,552 items). W1-26: one line per item with its unit,
 // average cost, Retail, the quantity in each shop- and storage-kind location (Shop, Godown), the stock value and a
-// level from its minimum; a level filter, sorting by stock and value, and the value of every match. Cost and value
-// only with cost.view; a quantity links to the stock card for those who can open it. W2-14 (D-127): the back office's
-// own controls, the search and filters in the table's toolbar; the category is searched (owner answer 3).
+// level from its minimum; a level filter and sorting by stock and value. Cost and value only with cost.view; a
+// quantity links to the stock card for those who can open it. W2-14 (D-127): the back office's own controls; the
+// category is searched (owner answer 3). W2-46 (the owner): the search and filters above the box as on Bills, the count
+// in the totals row, page numbers under the list, and no line for the value of every match.
 
 const PAGE = 50;
 /** A filter's "All", as an option (a dropdown's option can't be empty). */
@@ -130,58 +133,58 @@ export function ItemsScreen({ api }: { api: Api }) {
           </span>
         }
       />
-      <TableBox className="overflow-hidden">
-        <ListToolbar
-          search={{
-            label: t('catalog.items.search'),
-            placeholder: t('catalog.items.searchHint'),
-            value: text,
-            onChange: setText,
+      <ListToolbar
+        search={{
+          label: t('catalog.items.search'),
+          placeholder: t('catalog.items.searchHint'),
+          value: text,
+          onChange: setText,
+        }}
+        end={state.updating && <UpdatingNote />}
+      >
+        <ListPicker
+          hideLabel
+          className="w-56"
+          label={t('catalog.fields.category')}
+          placeholder={t('catalog.items.allCategories')}
+          options={lookups?.categories ?? []}
+          value={category}
+          onChange={(v) => {
+            setCategory(v);
+            setPage(1);
           }}
-          count={state.updating ? <UpdatingNote /> : undefined}
-        >
-          <ListPicker
-            hideLabel
-            className="w-56"
-            label={t('catalog.fields.category')}
-            placeholder={t('catalog.items.allCategories')}
-            options={lookups?.categories ?? []}
-            value={category}
-            onChange={(v) => {
-              setCategory(v);
-              setPage(1);
-            }}
-          />
-          <Select
-            aria-label={t('catalog.fields.status')}
-            wrapperClassName="w-40"
-            value={status || ALL}
-            onValueChange={(v) => {
-              setStatus(v === ALL ? NONE : v);
-              setPage(1);
-            }}
-            options={[
-              { value: ALL, label: t('catalog.items.allStatuses') },
-              ...(['active', 'dormant', 'discontinued'] as const).map((s) => ({
-                value: s,
-                label: t(`catalog.status.${s}`),
-              })),
-            ]}
-          />
-          <Select
-            aria-label={t('catalog.items.level')}
-            wrapperClassName="w-44"
-            value={level || ALL}
-            onValueChange={(v) => {
-              setLevel(v === ALL ? NONE : v);
-              setPage(1);
-            }}
-            options={[
-              { value: ALL, label: t('catalog.items.allLevels') },
-              ...ITEM_LEVEL_FILTERS.map((l) => ({ value: l, label: t(`catalog.items.levelFilters.${l}`) })),
-            ]}
-          />
-        </ListToolbar>
+        />
+        <Select
+          aria-label={t('catalog.fields.status')}
+          wrapperClassName="w-40"
+          value={status || ALL}
+          onValueChange={(v) => {
+            setStatus(v === ALL ? NONE : v);
+            setPage(1);
+          }}
+          options={[
+            { value: ALL, label: t('catalog.items.allStatuses') },
+            ...(['active', 'dormant', 'discontinued'] as const).map((s) => ({
+              value: s,
+              label: t(`catalog.status.${s}`),
+            })),
+          ]}
+        />
+        <Select
+          aria-label={t('catalog.items.level')}
+          wrapperClassName="w-44"
+          value={level || ALL}
+          onValueChange={(v) => {
+            setLevel(v === ALL ? NONE : v);
+            setPage(1);
+          }}
+          options={[
+            { value: ALL, label: t('catalog.items.allLevels') },
+            ...ITEM_LEVEL_FILTERS.map((l) => ({ value: l, label: t(`catalog.items.levelFilters.${l}`) })),
+          ]}
+        />
+      </ListToolbar>
+      <TableBox className="overflow-hidden">
         <ListLoad state={state} what={t('catalog.items.title')} columns={9}>
           {list &&
             lookups &&
@@ -275,45 +278,17 @@ export function ItemsScreen({ api }: { api: Api }) {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {costs && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={(lookups.can.printLabels ? 1 : 0) + 6 + list.locations.length}
-                        className="font-semibold"
-                      >
-                        {t('catalog.items.totalValue')}
-                      </TableCell>
-                      <TableCell className="text-end font-semibold tabular-nums">
-                        {money(list.totalValue ?? 0)}
-                      </TableCell>
-                      <TableCell />
-                    </TableRow>
-                  )}
                 </TableBody>
+                <TableCount
+                  columns={(lookups.can.printLabels ? 1 : 0) + (costs ? 8 : 6) + list.locations.length}
+                  label={t('catalog.items.title')}
+                  count={list.total.toLocaleString(lookups.money.locale)}
+                />
               </Table>
             ))}
         </ListLoad>
-        {!state.failure && list && list.total > 0 && (
-          <div className="flex items-center gap-2 px-3.5 pb-3">
-            <span className="me-auto text-sm text-muted-foreground" role="status">
-              {t('catalog.items.count', { count: list.total, page, pages })}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              icon={ChevronLeft}
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              {t('catalog.items.previous')}
-            </Button>
-            <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('catalog.items.next')}
-              <ChevronRight aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
-        )}
       </TableBox>
+      {!state.failure && list && pages > 1 && <Pagination page={page} pages={pages} onPage={setPage} />}
     </>
   );
 }

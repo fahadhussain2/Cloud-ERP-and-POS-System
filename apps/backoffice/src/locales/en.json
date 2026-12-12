@@ -27,6 +27,12 @@
       "calendar": "Open the calendar",
       "previous": "Previous month",
       "next": "Next month"
+    },
+    "pages": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{page}}"
     }
   },
   "login": {
@@ -1408,10 +1414,6 @@
         "out": "Out",
         "below": "Below zero"
       },
-      "totalValue": "Stock value of all matches (Shop and Godown)",
-      "count": "{{count}} items · page {{page}} of {{pages}}",
-      "previous": "Previous",
-      "next": "Next",
       "allCategories": "All categories",
       "allStatuses": "Any status",
       "allLevels": "Any stock level"
@@ -1654,8 +1656,6 @@
     "save": "Save",
     "cancel": "Cancel",
     "edit": "Edit",
-    "count_one": "{{count}} customer",
-    "count_other": "{{count}} customers",
     "search": "Search by code, name, phone or city",
     "show": "Show",
     "all": "All",
@@ -1846,8 +1846,6 @@
       "deleted": "{{name}} is deleted.",
       "saved": "{{name}} saved.",
       "added": "{{name}} added.",
-      "count_one": "{{count}} supplier",
-      "count_other": "{{count}} suppliers",
       "one": "Supplier",
       "what": "This supplier"
     },
@@ -3263,8 +3261,6 @@
     "reactivated": "{{name}} is active again.",
     "saved": "{{name}} saved.",
     "added": "{{name}} added.",
-    "count_one": "{{count}} fitter",
-    "count_other": "{{count}} fitters",
     "fields": {
       "code": "Code",
       "name": "Name",

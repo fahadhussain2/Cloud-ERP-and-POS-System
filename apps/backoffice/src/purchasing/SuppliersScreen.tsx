@@ -23,10 +23,12 @@ import {
   RecordWait,
   Select,
   Table,
+  TableActions,
   TableBody,
   TableBox,
   TableBoxTop,
   TableCell,
+  TableCount,
   TableHead,
   TableHeader,
   TableRow,
@@ -90,17 +92,11 @@ export function SuppliersScreen({ api }: { api: Api }) {
           if (id) navigate(href.supplier(id));
         }}
       />
+      <ListToolbar
+        search={{ label: t('purchasing.suppliers.search'), value: text, onChange: setText }}
+        end={state.updating && <UpdatingNote />}
+      />
       <TableBox className="overflow-hidden">
-        <ListToolbar
-          search={{ label: t('purchasing.suppliers.search'), value: text, onChange: setText }}
-          count={
-            state.updating ? (
-              <UpdatingNote />
-            ) : list === null ? undefined : (
-              t('purchasing.suppliers.count', { count: list.length })
-            )
-          }
-        />
         <ListLoad state={state} what={t('purchasing.suppliers.title')} columns={canAct ? 6 : 5}>
           {list &&
             lookups &&
@@ -147,13 +143,18 @@ export function SuppliersScreen({ api }: { api: Api }) {
                         {formatMoney(s.balance, lookups.money)}
                       </TableCell>
                       {canAct && (
-                        <TableCell className="w-0 text-end">
+                        <TableActions>
                           <SupplierActions api={api} row={s} money={lookups.money} onDone={reload} />
-                        </TableCell>
+                        </TableActions>
                       )}
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableCount
+                  columns={canAct ? 6 : 5}
+                  label={t('purchasing.suppliers.title')}
+                  count={list.length}
+                />
               </Table>
             ))}
         </ListLoad>

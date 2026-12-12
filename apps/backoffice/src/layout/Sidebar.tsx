@@ -347,7 +347,7 @@ function Group({
         <div className="min-h-0 overflow-hidden">
           <ul
             id={listId}
-            className="m-0 ms-[1.1875rem] mt-0.5 mb-1.5 flex list-none flex-col gap-px border-s border-line p-0 ps-2.5"
+            className="m-0 ms-[1.1875rem] mt-0.5 mb-1.5 flex list-none flex-col gap-px p-0 ps-2.5"
           >
             {group.items.map((item) => (
               <li key={item.key}>
