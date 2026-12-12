@@ -114,8 +114,8 @@ export function CustomersScreen({ api }: { api: Api }) {
           ]}
         />
       </ListToolbar>
-      <TableBox className="overflow-hidden">
-        <ListLoad state={state} what={t('customers.title')} columns={canEdit ? 8 : 7}>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('customers.title')} columns={canEdit ? 8 : 7}>
           {list &&
             lookups &&
             (list.length === 0 ? (

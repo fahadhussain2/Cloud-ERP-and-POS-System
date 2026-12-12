@@ -84,8 +84,8 @@ export function FittersScreen({ api }: { api: Api }) {
         search={{ label: t('fitters.search'), value: text, onChange: setText }}
         end={state.updating && <UpdatingNote />}
       />
-      <TableBox className="overflow-hidden">
-        <ListLoad state={state} what={t('fitters.title')} columns={7}>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('fitters.title')} columns={7}>
           {shown &&
             lookups &&
             (shown.length === 0 ? (

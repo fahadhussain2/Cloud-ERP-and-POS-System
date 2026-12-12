@@ -1,4 +1,4 @@
-# W2-47: the loading bar shows again on Customers, Fitters, Suppliers and Items
+# W2-47: the loading bar shows again on Customers, Fitters, Suppliers and Items; Items' page numbers on the right
 
 | | |
 |---|---|
@@ -20,19 +20,26 @@ outside its top edge. These four boxes cut off whatever lies outside them (`over
 cut off completely. On Bills it shows, because there it sits in the gap between the filters and the box, with nothing to
 cut it off. The unit tests checked only that the bar was on the page, not that it could be seen.
 
+## Also asked (the owner, while this was built)
+
+The page numbers under Items sit at the end of their line (the right; the left in a right-to-left language), not in
+the middle.
+
 ## Change
 
 - `TableBox` takes `busy`: when given, the box sits in a holder that draws the bar just above the box, in the gap under
   the filters, as on Bills. The box keeps cutting off what is outside it.
 - `ListLoad` takes `bar={false}` when its box draws the bar, so it is drawn once.
 - Customers, Fitters, Suppliers and Items pass `busy={state.updating}` to their box and `bar={false}` to their list.
+- `Pagination` lines up at the end (`justify-end`) instead of the middle.
 
 ## Tests (first, failing)
 
-- Unit: on each of the four screens, while the list loads again, the bar is on the page once and is not inside the
-  table's box.
+- Unit: a box with `busy` draws the bar outside itself, just above; a list with `bar={false}` draws none and still
+  dims its rows; Customers loading again shows the bar once, outside its box (the other three pass the same props).
 - e2e (`table-view.spec`): Customers loading again (its next answer held back) shows the bar, and the point at the bar's
   middle is the bar itself (not cut off, nothing over it), above the box's top.
+- Unit: the page numbers line up at the end of their line.
 
 ## Checks
 

@@ -174,6 +174,7 @@ export function ListLoad({
   what,
   columns = 5,
   rows = 8,
+  bar = true,
   children,
 }: {
   state: LoadState;
@@ -181,6 +182,8 @@ export function ListLoad({
   what: string;
   columns?: number;
   rows?: number;
+  /** Its own bar while loading again; false when its box draws it (`TableBox busy`, W2-47). */
+  bar?: boolean;
   children: ReactNode;
 }) {
   if (state.failure) return <LoadError bare what={what} onRetry={state.retry} />;
@@ -201,7 +204,7 @@ export function ListLoad({
       data-load={state.updating ? 'stale' : undefined}
       aria-busy={state.updating || undefined}
     >
-      {state.updating && <BusyBar />}
+      {bar && state.updating && <BusyBar />}
       {children}
     </div>
   );
