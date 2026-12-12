@@ -1,4 +1,4 @@
-# W2-47: the loading bar shows again on Customers, Fitters, Suppliers and Items; Items' page numbers on the right
+# W2-47: the loading bar on four lists, Items' page numbers on the right, the reports' filter fields in line
 
 | | |
 |---|---|
@@ -40,6 +40,32 @@ the middle.
 - e2e (`table-view.spec`): Customers loading again (its next answer held back) shows the bar, and the point at the bar's
   middle is the bar itself (not cut off, nothing over it), above the box's top.
 - Unit: the page numbers line up at the end of their line.
+
+## Reports (the owner, while this was built, with screenshots of Stock ledger and Purchase and sale rates)
+
+**Seen:** the fields of a report's filter row don't line up; the supplier or customer field on Purchase and sale rates
+says "Pick an item".
+
+**Why:**
+
+- The filter row centres each field on its height (W2-42). A picker with its name above it (Item on Stock ledger and
+  Purchase and sale rates, Supplier or customer on Purchase and sale rates, Customer or Supplier on Partner ledger) is
+  taller than the other fields, so its box sits lower than the search and the date and location filters beside it.
+- On Purchase and sale rates the item field doesn't shrink for its clear button (×): its holder has no `min-w-0`, so a
+  long item name pushes the × out of the field's own space, onto the next field.
+- The picker's empty text is always `purchasing.line.pick` ("Pick an item"), whatever it picks. A picked party without
+  a code also showed that text instead of its name.
+
+**Change:**
+
+- The filter row lines its fields up at the bottom (`items-end`): every box on one line, names standing above theirs.
+- The rates pickers' holder gets `min-w-0`, so the × stays inside the field's space.
+- `ItemPicker` takes `placeholder`: "Pick a supplier or customer" on rates, "Pick a customer" or "Pick a supplier" on
+  Partner ledger; items keep "Pick an item". A picked record with no code shows its name.
+
+**Tests (first, failing):** unit: the filter row is `items-end`; the rates party picker says "Pick a supplier or
+customer"; the Partner ledger picker says "Pick a customer"; a picked party with no code shows its name. e2e
+(`table-view.spec`): on Stock ledger the item field's box and the search box end on the same line.
 
 ## Checks
 
