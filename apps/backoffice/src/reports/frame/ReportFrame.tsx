@@ -525,10 +525,11 @@ function Foot({
     i += 1;
   }
   return (
-    // In view while the list scrolls under it, like the heading row; on paper an ordinary last row, printed once.
+    // In view while the list scrolls under it, like the heading row; on paper an ordinary last row, printed once. Its
+    // white is on its cells, so it doesn't paint over the box's rounded corners (W2-46).
     <TableFooter
       aria-label={figures?.length ? t('reports.frame.figures') : undefined}
-      className="sticky bottom-0 z-[1] bg-surface shadow-[0_-1px_0_var(--line)] print:static print:[display:table-row-group] print:shadow-none"
+      className="sticky bottom-0 z-[1] shadow-[0_-1px_0_var(--line)] print:static print:[display:table-row-group] print:shadow-none [&>tr>td]:bg-surface"
     >
       <TableRow className="font-semibold">{drawn}</TableRow>
       {loose.length > 0 && start < 0 && (
@@ -999,7 +1000,7 @@ export function StatementTable({
   return (
     <TableBox className="lg:[&_[data-slot=table-container]]:overflow-visible">
       <Table aria-label={label}>
-        <TableHeader className="sticky top-0 bg-surface print:static">
+        <TableHeader className="sticky top-0 print:static">
           <TableRow>
             <TableHead>{first ?? t('reports.frame.account')}</TableHead>
             {columns.map((c, i) => (
@@ -1137,7 +1138,7 @@ export function ListTable<R>({
   return (
     <TableBox className="lg:[&_[data-slot=table-container]]:overflow-visible">
       <Table aria-label={label} aria-busy={waiting || undefined}>
-        <TableHeader className="sticky top-0 bg-surface print:static">
+        <TableHeader className="sticky top-0 print:static">
           <TableRow>
             {columns.map((c) => (
               <TableHead

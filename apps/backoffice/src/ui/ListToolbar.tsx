@@ -4,27 +4,24 @@ import type { ReactNode } from 'react';
 
 import { FIELD_BOX } from './Field';
 
-// A list's own toolbar (W2-12, the mockup): the search with its icon, then the filters, then the count at the end,
-// inside the table's panel rather than in a panel of their own. Wraps on a narrow screen; on a phone the search takes
-// the whole width.
+// A list's own toolbar (W2-12, the mockup): the search with its icon, then the filters. W2-46 (the owner, on staging):
+// a row of its own above the table's box, as on Bills, with "Updating…" at its end; the count is the totals row at the
+// bottom of the table (TableCount). Wraps on a narrow screen; on a phone the search takes the whole width.
 
 export function ListToolbar({
   search,
   children,
-  count,
+  end,
   className,
 }: {
   search?: { label: string; value: string; onChange: (value: string) => void; placeholder?: string };
   children?: ReactNode;
-  count?: ReactNode;
+  /** At the row's end: "Updating…" while the list loads again. */
+  end?: ReactNode;
   className?: string;
 }) {
   return (
-    // Above a list's table in its box (W2-45): its heading then has square corners.
-    <div
-      data-slot="box-top"
-      className={cn('flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5', className)}
-    >
+    <div data-slot="list-toolbar" className={cn('flex flex-wrap items-center gap-2', className)}>
       {search && (
         <div className="relative min-w-0 basis-full sm:basis-72">
           <Search
@@ -42,9 +39,9 @@ export function ListToolbar({
         </div>
       )}
       {children}
-      {count !== undefined && (
-        <span className="ms-auto text-[13px] whitespace-nowrap text-muted-foreground">{count}</span>
-      )}
+      {end ? (
+        <span className="ms-auto text-[13px] whitespace-nowrap text-muted-foreground">{end}</span>
+      ) : null}
     </div>
   );
 }

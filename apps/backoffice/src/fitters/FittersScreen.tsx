@@ -19,10 +19,12 @@ import {
   notify,
   RecordWait,
   Table,
+  TableActions,
   TableBody,
   TableBox,
   TableBoxTop,
   TableCell,
+  TableCount,
   TableHead,
   TableHeader,
   TableRow,
@@ -78,17 +80,11 @@ export function FittersScreen({ api }: { api: Api }) {
           if (id) navigate(href.fitter(id));
         }}
       />
+      <ListToolbar
+        search={{ label: t('fitters.search'), value: text, onChange: setText }}
+        end={state.updating && <UpdatingNote />}
+      />
       <TableBox className="overflow-hidden">
-        <ListToolbar
-          search={{ label: t('fitters.search'), value: text, onChange: setText }}
-          count={
-            state.updating ? (
-              <UpdatingNote />
-            ) : shown === null ? undefined : (
-              t('fitters.count', { count: shown.length })
-            )
-          }
-        />
         <ListLoad state={state} what={t('fitters.title')} columns={7}>
           {shown &&
             lookups &&
@@ -141,12 +137,13 @@ export function FittersScreen({ api }: { api: Api }) {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="w-0 text-end">
+                      <TableActions>
                         <FitterActions api={api} row={f} money={lookups.money} onDone={reload} />
-                      </TableCell>
+                      </TableActions>
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableCount columns={7} label={t('fitters.title')} count={shown.length} />
               </Table>
             ))}
         </ListLoad>

@@ -8,6 +8,7 @@ export { FIELD_BOX, FIELD_LABEL, FieldNote, REQUIRED, TextBox, TextInput } from 
 export { ConfirmDialog, FormDialog, type DialogSize } from './FormDialog';
 export { IconButton } from './IconButton';
 export { ListToolbar } from './ListToolbar';
+export { pageList, Pagination } from './Pagination';
 export {
   BusyBar,
   FieldsSkeleton,
@@ -41,10 +42,12 @@ export { SearchBox } from './SearchBox';
 export { Select, type SelectOption } from './Select';
 export {
   Table,
+  TableActions,
   TableBody,
   TableBox,
   TableBoxTop,
   TableCell,
+  TableCount,
   TableFooter,
   TableHead,
   TableHeader,

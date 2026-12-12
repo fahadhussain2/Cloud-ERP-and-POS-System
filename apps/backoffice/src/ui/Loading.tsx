@@ -46,7 +46,13 @@ export function TableSkeleton({
       data-skeleton="table"
       className={cn(!bare && 'overflow-hidden rounded-[10px] border border-line bg-surface')}
     >
-      <div className="flex gap-6 border-b border-head-line bg-head-tint px-4 py-3">
+      <div
+        className={cn(
+          'flex gap-6 border-b border-head-line bg-head-tint px-4 py-3',
+          // In a box with nothing above it, its fill rounds with the box's top corners (W2-46).
+          bare && 'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:rounded-t-[9px]',
+        )}
+      >
         {cells.map((c) => (
           <span key={c} className={cn('flex flex-1', c >= columns - 2 && c > 0 && 'justify-end')}>
             <Skeleton soft className="h-2.5 w-1/2" />

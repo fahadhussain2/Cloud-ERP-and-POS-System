@@ -731,7 +731,7 @@ describe('tables, W2-46', () => {
     );
     for (const row of screen.getAllByRole('row')) {
       expect(row.className).toContain('hover:bg-transparent');
-      expect(row.className).toContain('[&:hover>td]:bg-muted/50');
+      expect(row.className).toContain('[tbody>&:hover>td]:bg-muted/50');
     }
     const table = screen.getByRole('table', { name: 'Bills' });
     expect(table.querySelector('tfoot')!.className).toContain('bg-transparent');

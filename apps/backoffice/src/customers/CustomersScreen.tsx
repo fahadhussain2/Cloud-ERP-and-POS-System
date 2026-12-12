@@ -23,10 +23,12 @@ import {
   RecordWait,
   Select,
   Table,
+  TableActions,
   TableBody,
   TableBox,
   TableBoxTop,
   TableCell,
+  TableCount,
   TableHead,
   TableHeader,
   TableRow,
@@ -96,29 +98,23 @@ export function CustomersScreen({ api }: { api: Api }) {
           }}
         />
       )}
+      <ListToolbar
+        search={{ label: t('customers.search'), value: text, onChange: setText }}
+        end={state.updating && <UpdatingNote />}
+      >
+        <Select
+          aria-label={t('customers.show')}
+          wrapperClassName="w-36"
+          value={status || 'all'}
+          onValueChange={(v) => setStatus(v === 'all' ? '' : (v as Status))}
+          options={[
+            { value: 'active', label: t('customers.active') },
+            { value: 'inactive', label: t('customers.inactive') },
+            { value: 'all', label: t('customers.all') },
+          ]}
+        />
+      </ListToolbar>
       <TableBox className="overflow-hidden">
-        <ListToolbar
-          search={{ label: t('customers.search'), value: text, onChange: setText }}
-          count={
-            state.updating ? (
-              <UpdatingNote />
-            ) : list === null ? undefined : (
-              t('customers.count', { count: list.length })
-            )
-          }
-        >
-          <Select
-            aria-label={t('customers.show')}
-            wrapperClassName="w-36"
-            value={status || 'all'}
-            onValueChange={(v) => setStatus(v === 'all' ? '' : (v as Status))}
-            options={[
-              { value: 'active', label: t('customers.active') },
-              { value: 'inactive', label: t('customers.inactive') },
-              { value: 'all', label: t('customers.all') },
-            ]}
-          />
-        </ListToolbar>
         <ListLoad state={state} what={t('customers.title')} columns={canEdit ? 8 : 7}>
           {list &&
             lookups &&
@@ -170,13 +166,14 @@ export function CustomersScreen({ api }: { api: Api }) {
                         {formatMoney(c.balance, lookups.money)}
                       </TableCell>
                       {canEdit && (
-                        <TableCell className="w-0 text-end">
+                        <TableActions>
                           <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
-                        </TableCell>
+                        </TableActions>
                       )}
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableCount columns={canEdit ? 8 : 7} label={t('customers.title')} count={list.length} />
               </Table>
             ))}
         </ListLoad>
