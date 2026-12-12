@@ -119,6 +119,9 @@ for (const [scheme, colours] of [
     await expect(customers).toBeVisible();
     await expectTableView(page, customers, colours, false);
 
+    // The lines table is at least 980 px wide (W2-16), so at 1280 px with the menu open it scrolls sideways a little,
+    // as it did before; measured on a window it fits.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await menu(page, bo.nav.receipts);
     await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
     await expect(
@@ -134,6 +137,7 @@ for (const [scheme, colours] of [
       .getByRole('heading', { name: bo.purchasing.receipts.lines })
       .boundingBox())!;
     expect(Math.abs(title.x - (box.x + 1 + 14))).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.emulateMedia({ colorScheme: 'light' });
   });
 }
