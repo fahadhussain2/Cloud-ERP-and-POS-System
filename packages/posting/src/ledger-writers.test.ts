@@ -20,6 +20,8 @@ const LEDGERS = [
   'posting_state',
   // The floor from cost moves with the average (W1-14).
   'item_floors',
+  // The counter's cost price moves with the last purchase (W2-48, D-157).
+  'item_cost_prices',
 ];
 const WRITE = new RegExp(
   String.raw`\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(\s+TABLE)?)\s+erp\.(${LEDGERS.join('|')})\b`,

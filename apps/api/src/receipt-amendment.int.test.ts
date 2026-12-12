@@ -80,6 +80,13 @@ async function login(username: string, code = SHOP) {
   cookies[username] = c;
 }
 
+/**
+ * Items whose cost price on the counter (W2-48, D-157) isn't their last purchase: it must always be none, whatever
+ * posted, amended, cancelled or rebuilt it.
+ */
+const COST_PRICES_OFF = `SELECT coalesce(k.item_id, p.item_id) AS item_id FROM erp.item_costs k
+  FULL JOIN (SELECT * FROM erp.item_cost_prices WHERE deleted_at IS NULL) p ON p.item_id = k.item_id
+  WHERE k.last_cost IS DISTINCT FROM p.cost_price OR k.last_receipt_at IS DISTINCT FROM p.bought_at`;
 const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await admin.query<T>(sql, params)).rows;
 
@@ -362,6 +369,10 @@ describe('Amend receipt (W2-31)', () => {
         items['ABEA001'],
       ]),
     ).toEqual([{ avg_cost: 130000, last_cost: 130000 }]);
+    // The counter's cost price follows the amended rate (W2-48, D-157).
+    expect(
+      await q('SELECT cost_price::int FROM erp.item_cost_prices WHERE item_id = $1', [items['ABEA001']]),
+    ).toEqual([{ cost_price: 130000 }]);
     draftId = second;
   });
 
@@ -589,5 +600,9 @@ describe('the reports and the books after amendments and cancellations', () => {
 
   it('a rebuild from the documents finds the same ledgers', async () => {
     expect((await checkRebuild(pool, tenant)).differences).toEqual([]);
+  });
+
+  it("leaves every counter's cost price on the last purchase, after amendments and cancellations (W2-48)", async () => {
+    expect(await q(COST_PRICES_OFF)).toEqual([]);
   });
 });
