@@ -170,6 +170,54 @@ test('a price changed on the server reaches the counter at once through the nudg
   }
 });
 
+// W2-48 (D-157): the salesman's Stock position. ENOL001 was received in purchasing.spec and moved in stock.spec, and no
+// flow sells it: the counter shows the server's Shop quantity, the Retail price and, behind C, the last purchase price.
+test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the last purchase price (W2-48)', async ({
+  page,
+}) => {
+  await recordPrints(page);
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await synced(page);
+  const [server] = await sql<{ cost: string; shop: string; retail: string }>(
+    `SELECT p.cost_price::text AS cost, b.qty::float8::text AS shop, r.price::text AS retail
+     FROM erp.items i
+     JOIN erp.item_cost_prices p ON p.item_id = i.id AND p.deleted_at IS NULL
+     JOIN erp.stock_balances b ON b.item_id = i.id
+     JOIN erp.locations l ON l.id = b.location_id AND l.kind = 'shop'
+     JOIN erp.item_prices r ON r.item_id = i.id
+     JOIN erp.price_tiers t ON t.id = r.tier_id AND t.is_default
+     WHERE i.code = 'ENOL001'`,
+  );
+  expect(server).toBeDefined();
+  const rupees = (minor: string) =>
+    new RegExp(`^Rs\\s${(Number(minor) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}$`);
+
+  await page.getByRole('combobox').fill('enol001');
+  await page.keyboard.press('Alt+I');
+  const dialog = page.getByRole('dialog', { name: pos.position.title });
+  const row = dialog.getByRole('option').first();
+  await expect(row.getByTestId('code')).toHaveText('ENOL001');
+  await expect(row.getByTestId('in-hand')).toHaveText(server!.shop);
+  await expect(row.getByTestId('sale')).toHaveText(rupees(server!.retail));
+  await expect(row.getByTestId('cost')).toHaveText('•••');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('c');
+  await expect(row.getByTestId('cost')).toHaveText(rupees(server!.cost));
+  await expect(dialog).toContainText(/Last bought \d{1,2} \w{3} \d{4}/);
+
+  // Enter adds it to the bill and closes; the bill is cleared again, so ENOL001 stays unsold.
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(billPanel(page)).toContainText('ENOL001');
+  await page.keyboard.press('Alt+C');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+    .click();
+  await expect(billPanel(page)).toContainText(pos.bill.empty);
+});
+
 test('the owner renames the shop and sets the bill header; the counter shows and prints them at once (W1-25)', async ({
   page,
   browser,
