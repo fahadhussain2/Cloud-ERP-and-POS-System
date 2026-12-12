@@ -7,6 +7,7 @@ import { buttonClass } from './Button';
 // Page numbers under a long list (W2-46, the owner's picture): ‹ Previous, the first page, the pages either side of
 // this one, the last page, "…" for the gaps, Next ›. This page has a border, the others are plain. The list's own
 // paging is unchanged (the items list: 50 a page from the server).
+// At the end of their line, under the list's end (W2-47, the owner).
 
 export type PageItem = number | 'gap';
 
@@ -42,7 +43,7 @@ export function Pagination({
 }) {
   const { t } = useTranslation();
   return (
-    <nav aria-label={t('app.pages.label')} className={cn('flex justify-center', className)}>
+    <nav aria-label={t('app.pages.label')} className={cn('flex justify-end', className)}>
       <ul className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
         <li>
           <button type="button" className={STEP} disabled={page <= 1} onClick={() => onPage(page - 1)}>

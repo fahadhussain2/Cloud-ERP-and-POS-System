@@ -1,10 +1,12 @@
 import { Table, TableBody, TableCell, TableRow } from '@erp/ui';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
+import en from '../locales/en.json';
 import { ItemPicker } from './ItemPicker';
 
 // Bug (owner, staging 2026-11-08): on a line in a table the results were cut off by the table's scrolling container,
@@ -74,6 +76,44 @@ async function openWithThree(onPick: (item: { id: string }) => void) {
 }
 const highlighted = () =>
   screen.getAllByRole('option').findIndex((o) => o.getAttribute('aria-selected') === 'true');
+
+// W2-47 (the owner, on staging): a party picker said "Pick an item".
+describe("the picker's empty text (W2-47)", () => {
+  const api: Api = () => Promise.resolve({ status: 200, body: { items: [] } });
+  const draw = (ui: ReactElement) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
+
+  it('says what it picks', () => {
+    draw(
+      <ItemPicker
+        api={api}
+        label="Supplier or customer"
+        placeholder="Pick a supplier or customer"
+        picked={null}
+        onPick={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Supplier or customer' }).textContent).toBe(
+      'Pick a supplier or customer',
+    );
+  });
+
+  it('keeps "Pick an item" for an item', () => {
+    draw(<ItemPicker api={api} label="Item" picked={null} onPick={() => undefined} />);
+    expect(screen.getByRole('button', { name: 'Item' }).textContent).toBe(en.purchasing.line.pick);
+  });
+
+  it('shows a picked record with no code by its name', () => {
+    draw(
+      <ItemPicker
+        api={api}
+        label="Supplier"
+        picked={{ code: null, name: 'Oil Co' }}
+        onPick={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Supplier' }).textContent).toBe('Oil Co');
+  });
+});
 
 describe('the item picker from the keyboard (W2-13)', () => {
   it('starts on the first result; ↓ ↓ Enter picks the third', async () => {

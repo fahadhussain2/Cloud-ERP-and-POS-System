@@ -96,8 +96,8 @@ export function SuppliersScreen({ api }: { api: Api }) {
         search={{ label: t('purchasing.suppliers.search'), value: text, onChange: setText }}
         end={state.updating && <UpdatingNote />}
       />
-      <TableBox className="overflow-hidden">
-        <ListLoad state={state} what={t('purchasing.suppliers.title')} columns={canAct ? 6 : 5}>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('purchasing.suppliers.title')} columns={canAct ? 6 : 5}>
           {list &&
             lookups &&
             (list.length === 0 ? (

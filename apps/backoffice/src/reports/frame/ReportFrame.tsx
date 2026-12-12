@@ -330,7 +330,8 @@ export function ReportPage({
           ref={row}
           role="search"
           aria-label={t('reports.frame.filters')}
-          className="flex flex-wrap items-center gap-2 print:hidden"
+          // Lined up at the bottom (W2-47): a picker with its name above it is taller, and its box stays in line.
+          className="flex flex-wrap items-end gap-2 print:hidden"
         >
           {search !== undefined && (
             <div className="me-2 max-w-full">

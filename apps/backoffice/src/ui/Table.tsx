@@ -10,6 +10,8 @@ import {
 } from '@erp/ui';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { BusyBar } from './Loading';
+
 // The back office's tables (W2-45, D-156): packages/ui's, with the back office's look on top, so the POS keeps its own
 // (D-127). The heading row has a light fill (--head-tint, the screen's only: plain on paper) and semibold names over a
 // stronger line. The box has no gap inside, so the heading and every row line run to its border; the first and last
@@ -112,15 +114,20 @@ export function TableBoxTop({ className, ...props }: ComponentProps<'div'>) {
   return <div data-slot="box-top" className={cn('px-3.5 pt-2 pb-2', className)} {...props} />;
 }
 
-/** A table's box: its border and rounded corners, no gap inside, and an optional title and help above the table. */
+/**
+ * A table's box: its border and rounded corners, no gap inside, and an optional title and help above the table.
+ * `busy` (a list on its own screen, W2-47): the thin bar while the list loads again, drawn just above the box in the gap
+ * under the filters, as on Bills, so a box that cuts off what lies outside it can't hide it; give the list `bar={false}`.
+ */
 export function TableBox({
   title,
   help,
+  busy,
   className,
   children,
   ...props
-}: Omit<ComponentProps<'section'>, 'title'> & { title?: ReactNode; help?: ReactNode }) {
-  return (
+}: Omit<ComponentProps<'section'>, 'title'> & { title?: ReactNode; help?: ReactNode; busy?: boolean }) {
+  const box = (
     <section
       data-slot="table-box"
       className={cn('min-w-0 rounded-[10px] border border-line bg-surface', className)}
@@ -134,5 +141,12 @@ export function TableBox({
       )}
       {children}
     </section>
+  );
+  if (busy === undefined) return box;
+  return (
+    <div className="relative min-w-0">
+      {busy && <BusyBar />}
+      {box}
+    </div>
   );
 }

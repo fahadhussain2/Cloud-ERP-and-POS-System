@@ -161,6 +161,17 @@ function Probe({
 }
 const state = () => JSON.parse(screen.getByTestId('state').textContent ?? '{}') as Record<string, unknown>;
 
+// W2-47 (the owner, on staging): a picker with its name above it is taller than the other filters; the row lines the
+// fields up at the bottom, so every box sits on one line.
+describe('the filter row, lined up (W2-47)', () => {
+  it('lines its fields up at the bottom, not the middle', () => {
+    show(<Probe />);
+    const row = screen.getByRole('search', { name: f.filters });
+    expect(row.className).toContain('items-end');
+    expect(row.className).not.toContain('items-center');
+  });
+});
+
 describe('the filter row', () => {
   it('is one row with no card and no figures card; each filter says its value and keeps its label as its name', () => {
     show(<Probe />);

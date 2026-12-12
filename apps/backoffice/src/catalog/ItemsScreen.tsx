@@ -184,8 +184,8 @@ export function ItemsScreen({ api }: { api: Api }) {
           ]}
         />
       </ListToolbar>
-      <TableBox className="overflow-hidden">
-        <ListLoad state={state} what={t('catalog.items.title')} columns={9}>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('catalog.items.title')} columns={9}>
           {list &&
             lookups &&
             (list.items.length === 0 ? (

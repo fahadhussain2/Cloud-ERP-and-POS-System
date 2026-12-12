@@ -802,11 +802,13 @@ export function RatesScreen({ api }: { api: Api }) {
               <div key={k} className="flex w-80 max-w-full flex-col gap-1">
                 <span className={FIELD_LABEL}>{s(t, `rates.${k}`)}</span>
                 <div className="flex gap-1">
-                  <div className="flex-1">
+                  {/* Shrinks for its × (W2-47): a long name no longer pushes the × onto the next field. */}
+                  <div className="min-w-0 flex-1">
                     <ItemPicker
                       api={api}
                       url={k === 'item' ? '/api/reports/items' : '/api/reports/parties'}
                       label={s(t, `rates.${k}`)}
+                      {...(k === 'party' ? { placeholder: s(t, 'rates.pickParty') } : {})}
                       picked={chosen ?? null}
                       onPick={(x) => set({ [id]: x.id })}
                     />

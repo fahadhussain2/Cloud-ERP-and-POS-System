@@ -16,6 +16,7 @@ import {
   FormDialog,
   IconButton,
   ListToolbar,
+  ListLoad,
   LoadError,
   LoadingNote,
   pageList,
@@ -810,6 +811,55 @@ describe('page numbers (W2-46)', () => {
     );
     expect(screen.getByRole('button', { name: en.app.pages.next })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: en.app.pages.previous })).toHaveProperty('disabled', false);
+  });
+});
+
+// W2-47 (the owner, on staging): the bar along the top of a list loading again was cut off by its box once the search
+// moved above it (W2-46). A list's box draws it just above itself, in the gap under the filters, as on Bills.
+describe('the loading bar over a list in its box (W2-47)', () => {
+  const updating = { waiting: false, grey: false, updating: true, failure: null, retry: () => {} };
+
+  it('draws the bar just above the box, outside it, so the box cannot cut it off', () => {
+    show(
+      <TableBox busy>
+        <p>rows</p>
+      </TableBox>,
+    );
+    const bars = document.querySelectorAll('[data-slot="busy-bar"]');
+    expect(bars).toHaveLength(1);
+    const box = document.querySelector('[data-slot="table-box"]')!;
+    expect(box.contains(bars[0]!)).toBe(false);
+    expect(bars[0]!.parentElement!.contains(box)).toBe(true);
+    expect(bars[0]!.parentElement!.className).toContain('relative');
+  });
+
+  it('draws no bar while the list is not loading again', () => {
+    show(
+      <TableBox busy={false}>
+        <p>rows</p>
+      </TableBox>,
+    );
+    expect(document.querySelector('[data-slot="busy-bar"]')).toBeNull();
+  });
+
+  it('leaves the bar to the box when told, and still dims the old rows', () => {
+    show(
+      <ListLoad state={updating} what="Customers" bar={false}>
+        <p>rows</p>
+      </ListLoad>,
+    );
+    expect(document.querySelector('[data-slot="busy-bar"]')).toBeNull();
+    expect(document.querySelector('[data-load="stale"]')).not.toBeNull();
+  });
+});
+
+// W2-47 (the owner, on staging): the page numbers at the end of the line, under the list's end, not in the middle.
+describe('page numbers, placed (W2-47)', () => {
+  it('sit at the end of their line', () => {
+    show(<Pagination page={2} pages={3} onPage={() => {}} />);
+    const nav = screen.getByRole('navigation', { name: en.app.pages.label });
+    expect(nav.className).toContain('justify-end');
+    expect(nav.className).not.toContain('justify-center');
   });
 });
 

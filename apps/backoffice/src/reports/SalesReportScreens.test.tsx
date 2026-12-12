@@ -455,6 +455,17 @@ describe('purchase and sale rates', () => {
   });
 });
 
+// W2-47 (the owner, on staging): the supplier or customer field said "Pick an item".
+describe('purchase and sale rates, its party field (W2-47)', () => {
+  it('asks for a supplier or customer', async () => {
+    window.location.hash = href.rates;
+    const { api } = fakeApi({});
+    show(<RatesScreen api={api} />);
+    const party = await screen.findByRole('button', { name: r.rates.party });
+    expect(party.textContent).toBe('Pick a supplier or customer');
+  });
+});
+
 describe('sales over time', () => {
   const grid = () => Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
   const bills = grid();
