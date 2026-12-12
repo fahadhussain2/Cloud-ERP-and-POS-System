@@ -5,6 +5,7 @@ import {
   STOCK_COLUMNS,
   CATALOG_COLUMNS,
   CHECKOUT_COLUMNS,
+  COST_COLUMNS,
   CounterPinChangeRequest,
   CUSTOMER_COLUMNS,
   LABOUR_COLUMNS,
@@ -19,6 +20,7 @@ import {
   type ReturnDataset,
   type CatalogDataset,
   type CheckoutDataset,
+  type CostDataset,
   type CustomerDataset,
   type LabourDataset,
   type PullDataset,
@@ -51,6 +53,7 @@ const isCashDesk = (d: PullDataset): d is CashDeskDataset => d in CASH_DESK_COLU
 const isReturn = (d: PullDataset): d is ReturnDataset => d in RETURN_COLUMNS;
 const isStock = (d: PullDataset): d is StockDataset => d in STOCK_COLUMNS;
 const isLabour = (d: PullDataset): d is LabourDataset => d in LABOUR_COLUMNS;
+const isCost = (d: PullDataset): d is CostDataset => d in COST_COLUMNS;
 
 /**
  * Stock on the counter (W1-27, POS-02): the device's branch's shop- and storage-kind locations and their balances;
@@ -163,6 +166,9 @@ function datasetSource(dataset: PullDataset, branchId: string, deviceId: string)
       columns: [...Object.keys(LABOUR_COLUMNS[dataset]), 'row_version', 'deleted_at'],
       ...(dataset === 'bill_labour' ? { params: [branchId] } : {}),
     };
+  // The cost price on the counter (W2-48, D-157): tenant-wide, each table named like its dataset; never item_costs.
+  if (isCost(dataset))
+    return { table: dataset, columns: [...Object.keys(COST_COLUMNS[dataset]), 'row_version', 'deleted_at'] };
   if (isStock(dataset))
     return {
       ...STOCK_SOURCES[dataset],

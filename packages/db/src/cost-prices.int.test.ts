@@ -67,7 +67,6 @@ beforeAll(async () => {
       [t, items[i]!['PAD001'], 385000 + i, BOUGHT, items[i]!['NEW001']],
     );
   }
-  await admin.query('DELETE FROM erp.item_cost_prices');
 });
 
 afterAll(async () => {

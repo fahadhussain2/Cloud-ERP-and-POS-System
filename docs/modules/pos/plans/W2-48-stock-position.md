@@ -45,10 +45,10 @@ The owner now wants the legacy screen back, with the cost price, for every sales
 
 | Choice | Why |
 |---|---|
-| **A new synced table `erp.item_cost_prices`**: `tenant_id, item_id, cost_price, bought_on, updated_at` plus the sync columns. One row per item with a known last purchase price. `erp.enable_tenant_rls` and `erp.enable_sync`, as `item_floors` | The counter needs the cost price offline (answer 6 makes it everyone's anyway). `item_costs` stays off the counter: it holds the average, which only the back office shows. The existing test that `item_costs` is an *unknown dataset* stays |
-| **Kept by posting, in the same statement that keeps `item_costs.last_cost`** (`packages/posting/src/db/write.ts`): written when the last purchase changes, so an amended or cancelled receipt (W2-31) and the opening's last purchase (D-103, W2-38) give it the same value as `last_cost` | One source of truth: the counter's cost price always equals the back office's last purchase price |
+| **A new synced table `erp.item_cost_prices`**: `tenant_id, item_id, cost_price, bought_at, updated_at` plus the sync columns (`bought_at` a timestamp, shown on the counter as its date in the shop's time zone). One row per item with a known last purchase price. `erp.enable_tenant_rls` and `erp.enable_sync`, as `item_floors` | The counter needs the cost price offline (answer 6 makes it everyone's anyway). `item_costs` stays off the counter: it holds the average, which only the back office shows. The existing test that `item_costs` is an *unknown dataset* stays |
+| **Kept by posting, right after the statement that keeps `item_costs.last_cost`, copied from it** (`packages/posting/src/db/write.ts`): written when the last purchase changes, so an amended or cancelled receipt (W2-31) and the opening's last purchase (D-103, W2-38) give it the same value as `last_cost` | One source of truth: the counter's cost price always equals the back office's last purchase price |
 | **Rebuild, wipe and delete-shop treat it as `item_floors`** (mark all deleted, write again from the replay; rule 4) | It is derived and rebuildable like every ledger-kept table |
-| **A new pulled dataset `item_cost_prices`**: `item_id, cost_price, bought_on, row_version, deleted_at`, by `xid8` cursor (rule 8), to every enrolled counter | The same path as `item_floors`; a test fails on any other column |
+| **A new pulled dataset `item_cost_prices`**: `item_id, cost_price, bought_at, row_version, deleted_at`, by `xid8` cursor (rule 8), to every enrolled counter. Its own group (`COST_DATASETS`): served from part A, added to what counters pull with part B's local table, since a counter ignores a dataset it has no table for while its cursor moves on | The same path as `item_floors`; a test fails on any other column |
 | **The counter's local schema 19** adds one table (rule 9: tables added only, the database never dropped) | The dataset starts from the beginning on the next pull: about 16,000 small rows for Delux, a few seconds |
 
 ## Who may see it
@@ -62,7 +62,7 @@ The owner now wants the legacy screen back, with the cost price, for every sales
 ## Scope
 
 - **In:**
-  - **Part A, the server:** `packages/domain` (`pos.cost.view`, every template); migration 0034 (the table, RLS, sync, the permission on every role); `packages/db/src/schema.ts`; `packages/posting` (write, rebuild, wipe, delete-shop); `packages/contracts` (the dataset's columns); `apps/api` (the sync source); the back office's role editor shows the new permission's name (an i18n key only).
+  - **Part A, the server:** `packages/domain` (`pos.cost.view`, every template); migration 0034 (the table, RLS, sync, the permission on every role); `packages/db/src/schema.ts`; `packages/posting` (write, rebuild, wipe, delete-shop); `packages/contracts` (the dataset's columns); `apps/api` (the sync source). The back office's role editor lists no permission names, so it doesn't change.
   - **Part B, the counter:** local schema 19; the pull; the screen (`apps/pos/src/screens/StockPositionDialog.tsx`) reusing the counter's search; `Alt+I` on the counter and in its key bar; i18n keys (en); logical CSS.
   - **Docs:** POS spec §11 (the key) and a new §20 (the screen); sync spec §3 (the dataset); data model (the table); PRD §4 roles (*the cost price on the counter*); D-157; the W2-48 status in the POS README.
 - **Out:**
@@ -75,11 +75,11 @@ The owner now wants the legacy screen back, with the cost price, for every sales
 ## Tests written first
 
 - **Part A:**
-  - **Unit** (`packages/domain`): `pos.cost.view` is in every role template; the golden role files updated.
+  - **Unit** (`packages/domain`): `pos.cost.view` is in every role template, `cost.view` unchanged; the reviewed role matrix updated.
   - **Integration:**
-    - posting a goods receipt writes the item's cost price and date; a later receipt replaces them; amending or cancelling the last receipt gives the same value as `item_costs.last_cost`; an item never bought has no row;
-    - rebuild gives the same rows; wipe and delete-shop clear them;
-    - the `item_cost_prices` dataset gives exactly `item_id, cost_price, bought_on, row_version, deleted_at`, only this shop's rows (RLS), and a changed price in the next pull from the old cursor;
+    - posting a goods receipt writes the item's cost price; after amendments and cancellations, the opening and a rebuild, every item's cost price equals `item_costs.last_cost` and `last_receipt_at` (none missing, none extra);
+    - the wipe marks them deleted; delete-shop counts them as books left;
+    - the `item_cost_prices` dataset gives exactly `item_id, cost_price, bought_at, row_version, deleted_at`, only this shop's rows (RLS), and a changed price in the next pull from the old cursor;
     - `item_costs` is still an unknown dataset;
     - after migration 0034 every existing role has `pos.cost.view`.
   - **Schema test:** `schema.ts` matches the migration.
