@@ -50,6 +50,13 @@ async function expectTableView(
   } else {
     expect(await style(heads.first(), 'clip-path')).toBe('none');
   }
+  // W2-46: nothing paints over the box's rounded corners: the heading row, the totals row and the rows have no
+  // background of their own, only their cells (the owner saw the border vanish at the corners on staging).
+  const clear = 'rgba(0, 0, 0, 0)';
+  expect(await style(table.locator('thead'), 'background-color')).toBe(clear);
+  expect(await style(table.locator('thead tr'), 'background-color')).toBe(clear);
+  const foot = table.locator('tfoot');
+  if ((await foot.count()) > 0) expect(await style(foot, 'background-color')).toBe(clear);
   // The page behind the boxes: main's frame, under the menu and the top bar.
   expect(await style(page.locator('main').locator('xpath=../..'), 'background-color')).toBe(colours.page);
 }
@@ -117,7 +124,8 @@ for (const [scheme, colours] of [
     await settled(page);
     const customers = page.getByRole('table', { name: bo.customers.title });
     await expect(customers).toBeVisible();
-    await expectTableView(page, customers, colours, false);
+    // W2-46: its search sits above the box, so the heading is the box's top and rounds with it.
+    await expectTableView(page, customers, colours);
 
     // The lines table is at least 980 px wide (W2-16), so at 1280 px with the menu open it scrolls sideways a little,
     // as it did before; measured on a window it fits.
@@ -141,3 +149,35 @@ for (const [scheme, colours] of [
     await page.emulateMedia({ colorScheme: 'light' });
   });
 }
+
+// W2-46 (the owner, on staging): Customers laid out as Bills (as are Fitters and Suppliers, from the same pieces), and
+// no line under an open menu group.
+test('Customers as Bills: the search above the box, the count at the bottom, rows as tall as a line of text', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signInAsOwner(page);
+  await menu(page, bo.nav.customers);
+  await settled(page);
+  const table = page.getByRole('table', { name: bo.customers.title });
+  await expect(table).toBeVisible();
+  const box = table.locator('xpath=ancestor::*[@data-slot="table-box"][1]');
+  await expect(box.getByRole('searchbox')).toHaveCount(0);
+  const search = (await page.getByRole('searchbox', { name: bo.customers.search }).boundingBox())!;
+  const b = (await box.boundingBox())!;
+  expect(search.y + search.height).toBeLessThan(b.y);
+
+  // The count in the totals row, as Bills: "Customers 2".
+  const listed = await table.locator('tbody tr').count();
+  await expect(table.locator('tfoot')).toHaveText(`${bo.customers.title}${listed}`);
+
+  // A row with its Edit, Deactivate and Delete icons is as tall as a row of text: 20 px of text, 8 px above and below,
+  // and its line.
+  const row = (await table.locator('tbody tr').first().boundingBox())!;
+  expect(Math.abs(row.height - 37)).toBeLessThanOrEqual(1);
+
+  // The open group in the menu (Sales) has no line down its side; its entries keep their indent.
+  const group = page.locator('[data-slot="menu-panel"][data-state="open"] ul').first();
+  expect(await style(group, 'border-inline-start-width')).toBe('0px');
+  expect(await style(group, 'padding-inline-start')).toBe('10px');
+});

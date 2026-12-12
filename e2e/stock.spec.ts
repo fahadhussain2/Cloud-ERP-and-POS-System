@@ -132,13 +132,11 @@ test("the items list shows the item's stock in the Shop and the Godown, and its 
   await op.getByLabel(bo.catalog.items.search, { exact: true }).fill('ENOL001');
   const list = op.getByRole('table', { name: bo.catalog.items.title });
   const row = list.getByRole('row', { name: /ENOL001/ });
-  await expect(list.getByRole('row')).toHaveCount(3); // the header, ENOL001 and the total
+  await expect(list.getByRole('row')).toHaveCount(3); // the header, ENOL001 and the count (W2-46)
   // Godown 5, Shop −1 (in red): 4 cans at Rs 4,900.
   await expect(row.getByRole('link', { name: '-1' })).toBeVisible();
   await expect(row).toContainText(/19,600/);
-  await expect(list.getByRole('row').filter({ hasText: bo.catalog.items.totalValue })).toContainText(
-    /19,600/,
-  );
+  await expect(list.locator('tfoot')).toHaveText(`${bo.catalog.items.title}1`);
   await row.getByRole('link', { name: '5' }).click();
   await expect(op.getByRole('table', { name: bo.inventory.card.movements })).toBeVisible();
   await owner.close();

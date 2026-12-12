@@ -102,6 +102,16 @@ describe('Sales › Fitters', () => {
     expect(within(table).getByText('Fitter Two')).toBeDefined();
   });
 
+  // W2-46 (the owner, on staging): laid out as Bills.
+  it('puts the search above the box and the count in the totals row at the bottom', async () => {
+    show(<FittersScreen api={fakeApi().api} />);
+    const table = await screen.findByRole('table', { name: en.fitters.title });
+    const box = table.closest('[data-slot="table-box"]')!;
+    expect(box.contains(screen.getByLabelText(en.fitters.search))).toBe(false);
+    const listed = table.querySelectorAll('tbody tr').length;
+    expect(table.querySelector('tfoot')?.textContent).toBe(`${en.fitters.title}${listed}`);
+  });
+
   it('finds a fitter by code or name', async () => {
     show(<FittersScreen api={fakeApi().api} />);
     await screen.findByText('Fitter Two');
