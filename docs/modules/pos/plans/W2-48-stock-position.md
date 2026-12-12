@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with sync (one new dataset), posting (keeps it), `packages/domain` (one permission), `packages/db` (migration 0034), the API (the sync source). **Not** the back office's screens, and the cash desk's own screen doesn't change |
-| **Status** | Proposed. Chosen on the mockup by the owner (2026-12-12, in chat): the screen, its columns and the four answers under *What the owner agreed* |
+| **Status** | Accepted by the owner (2026-12-12: #331 merged, "start implementation"), the three questions as recommended. Chosen on the mockup (2026-12-12, in chat): the screen, its columns and the answers under *What the owner agreed*. Part A in build |
 | **Refs** | POS-02 (search), POS-03 (keyboard first); D-157 (proposed here); W1-27 and its owner answer of 2026-11-15 (*"no cost and no floor on the counter"*), which D-157 changes for the cost price; W1-15 (the back office's `cost.view`, unchanged); D-017 (the average cost), D-092 and W1-14 (`item_floors`, the pattern this follows), D-096 (additive contract fields), D-127 (the POS keeps its own big controls); CLAUDE.md rules 4, 5, 8, 9, 10 |
 | **Depends on** | nothing |
 | **Size** | about 2 days, in two PRs: **A** the server (the permission, the table kept by posting, the dataset: 1); **B** the counter (the local table, the screen, the e2e run: 1) |

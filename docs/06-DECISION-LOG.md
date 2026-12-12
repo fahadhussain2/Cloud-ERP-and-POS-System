@@ -1669,4 +1669,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - This **supersedes W1-27's "no cost on the counter"** for the cost price only. The floor and the average stay off this screen.
 - **Alternatives:** a panel for one item; no cost for salesmen (the floor only); the average cost; both costs; the cost fetched from the server when asked (online only); the cost in the shop's letter code; the Godown, Mechanic, Wholesale and Floor as columns; Stock in hand as Shop and Godown together.
 - **Why:** salesmen bargain with the cost in mind, as they do today; one table compares similar parts at a glance; hidden until a key keeps it off the customer's side of the screen; kept on the counter, it works when the internet doesn't.
-- **Status:** Proposed (owner's choices on the mockup, 2026-12-12; the key and two details in the plan's questions). [Plan](modules/pos/plans/W2-48-stock-position.md).
+- **Status:** Accepted (owner, 2026-12-12; plan #331, its three questions as recommended: `Alt+I`, only *Last bought* under the table, the cost price kept on every counter). [Plan](modules/pos/plans/W2-48-stock-position.md).
