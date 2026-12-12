@@ -21,8 +21,8 @@ import {
   useReport,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from '../reports/frame/ReportFrame';
-import { SearchFilter } from '../reports/ReportViews';
 import { href, navigate } from '../router';
 import { Button, notify } from '../ui';
 import { useAccountingLookups } from './data';
@@ -172,7 +172,7 @@ function NewButton({
 /** The supplier's Pay form (PUR-09), its supplier picked first. */
 function SupplierPayment({ api, onClose, onDone }: { api: Api; onClose: () => void; onDone: () => void }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
+  const lookups = usePurchasingLookups(api).data;
   if (lookups === null) return null;
   return (
     <PayDialog
@@ -193,7 +193,7 @@ function SupplierPayment({ api, onClose, onDone }: { api: Api; onClose: () => vo
 export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocumentType }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
+  const lookups = useAccountingLookups(api, version).data;
   const [filters, setFilters] = useFilters(`money-${list}`);
   const period = periodOf(filters, 'thisMonth');
   const query = only({ ...filters, ...periodQuery(period) }, QUERY);
@@ -202,7 +202,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
   const setPeriod = (p: PeriodValue) =>
     setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(p) }, QUERY));
   const url = `/api/accounting/documents?type=${list}&${apiQuery(query)}`;
-  const { report, error } = useReport<MoneyListView>(api, url, version);
+  const { report, load } = useReport<MoneyListView>(api, url, version);
   const page = LIST_PAGE[list];
   const title = t(page.nav);
   const m = report?.money;
@@ -210,57 +210,55 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
 
   const sourceLabel = (v: string) =>
     v === 'office' ? s(t, 'source.office') : v === 'desk' ? s(t, 'source.desk') : '';
-  const columns: ListColumn<MoneyListRow>[] = m
-    ? [
-        {
-          key: 'number',
-          label: s(t, 'col.number'),
-          sort: (r) => r.number ?? '',
-          cell: (r) => (
-            <a href={rowHref(r, list)} className="font-mono font-semibold underline-offset-4 hover:underline">
-              {r.number ?? t('accounting.voucher.draft')}
-            </a>
-          ),
-        },
-        { key: 'date', label: s(t, 'col.date'), sort: (r) => r.date, cell: (r) => r.date },
-        ...middleColumns(t, list),
-        {
-          key: 'amount',
-          label: s(t, 'col.amount'),
-          end: true,
-          sort: (r) => r.amount,
-          cell: (r) => moneyText(r.amount, m),
-        },
-        ...(desk
-          ? [
-              {
-                key: 'source',
-                label: s(t, 'col.source'),
-                sort: (r: MoneyListRow) => sourceText(t, r),
-                cell: (r: MoneyListRow): ReactNode => <Wrapped>{sourceText(t, r)}</Wrapped>,
-              },
-            ]
-          : [
-              {
-                key: 'reverses',
-                label: s(t, 'col.reverses'),
-                sort: (r: MoneyListRow) => r.reverses?.number ?? '',
-                cell: (r: MoneyListRow): ReactNode =>
-                  r.reverses ? (
-                    <a
-                      href={href.accountingDocument(r.reverses.type, r.reverses.id)}
-                      className="font-mono underline-offset-4 hover:underline"
-                    >
-                      {r.reverses.number}
-                    </a>
-                  ) : (
-                    '—'
-                  ),
-              },
-            ]),
-        { key: 'status', label: s(t, 'col.status'), sort: statusSort, cell: (r) => <StatusCell r={r} /> },
-      ]
-    : [];
+  const columns: ListColumn<MoneyListRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'number',
+      label: s(t, 'col.number'),
+      sort: (r) => r.number ?? '',
+      cell: (r) => (
+        <a href={rowHref(r, list)} className="font-mono font-semibold underline-offset-4 hover:underline">
+          {r.number ?? t('accounting.voucher.draft')}
+        </a>
+      ),
+    },
+    { key: 'date', label: s(t, 'col.date'), sort: (r) => r.date, cell: (r) => r.date },
+    ...middleColumns(t, list),
+    {
+      key: 'amount',
+      label: s(t, 'col.amount'),
+      end: true,
+      sort: (r) => r.amount,
+      cell: (r) => moneyText(r.amount, m),
+    },
+    ...(desk
+      ? [
+          {
+            key: 'source',
+            label: s(t, 'col.source'),
+            sort: (r: MoneyListRow) => sourceText(t, r),
+            cell: (r: MoneyListRow): ReactNode => <Wrapped>{sourceText(t, r)}</Wrapped>,
+          },
+        ]
+      : [
+          {
+            key: 'reverses',
+            label: s(t, 'col.reverses'),
+            sort: (r: MoneyListRow) => r.reverses?.number ?? '',
+            cell: (r: MoneyListRow): ReactNode =>
+              r.reverses ? (
+                <a
+                  href={href.accountingDocument(r.reverses.type, r.reverses.id)}
+                  className="font-mono underline-offset-4 hover:underline"
+                >
+                  {r.reverses.number}
+                </a>
+              ) : (
+                '—'
+              ),
+          },
+        ]),
+    { key: 'status', label: s(t, 'col.status'), sort: statusSort, cell: (r) => <StatusCell r={r} /> },
+  ]);
 
   return (
     <ReportPage
@@ -274,7 +272,6 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <SearchFilter label={s(t, 'search')} value={filters['q'] ?? ''} onChange={(q) => set({ q })} />
           {desk && (
             <ChoiceFilter
               label={s(t, 'source.label')}
@@ -300,37 +297,40 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
           )}
         </>
       }
+      search={{ label: s(t, 'search'), value: filters['q'] ?? '', onChange: (q) => set({ q }) }}
       printFilters={[periodWords(report), filters['q'] ?? '', sourceLabel(filters['source'] ?? '')]
         .filter(Boolean)
         .join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: s(t, 'figures.count'), value: String(report.total.count) },
-              { key: 'total', label: s(t, 'figures.total'), value: moneyText(report.total.amount, m) },
+              {
+                key: 'total',
+                label: s(t, 'figures.total'),
+                value: moneyText(report.total.amount, m),
+                column: 'amount',
+              },
             ]
           : []
       }
     >
       {report && m && (
-        <>
-          {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={title}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => `${r.kind}-${r.id}`}
-            text={(r) =>
-              [r.number, r.party, r.category, r.from, r.to, r.reference, r.note, sourceText(t, r)]
-                .filter(Boolean)
-                .join(' ')
-            }
-          />
-        </>
+        <>{report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}</>
       )}
+      <ListTable
+        label={title}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.kind}-${r.id}`}
+        text={(r) =>
+          [r.number, r.party, r.category, r.from, r.to, r.reference, r.note, sourceText(t, r)]
+            .filter(Boolean)
+            .join(' ')
+        }
+      />
     </ReportPage>
   );
 }

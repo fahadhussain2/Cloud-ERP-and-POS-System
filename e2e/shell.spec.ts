@@ -66,7 +66,7 @@ test('the owner folds the menu into a rail, opens a screen from it, and finds an
   await office.close();
 });
 
-// D-148: a session that ends while a screen is open (here revoked in the database, as a password change elsewhere would)
+// D-155: a session that ends while a screen is open (here revoked in the database, as a password change elsewhere would)
 // takes the next request to the sign-in screen with a message; signing in again returns to the same screen.
 test('an ended session goes back to sign-in, then to the same screen', async ({ browser }) => {
   const office = await browser.newContext();

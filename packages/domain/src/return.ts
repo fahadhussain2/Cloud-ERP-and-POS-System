@@ -1,11 +1,13 @@
 import {
   billAmounts,
+  labourOf,
   pendingApprovals,
   RETURN_APPROVAL_REASONS,
   RETURN_CONDITIONS,
   RETURN_REASONS,
   type Bill,
   type BillReturn,
+  type BillReturnLabour,
   type BillReturnLine,
   type ReturnApproval,
   type ReturnApprovalKind,
@@ -25,15 +27,21 @@ import { QTY_SCALE, qty, type Qty } from './quantity';
 import {
   creditBlock,
   creditOverridesOf,
+  checkLabour,
   documentNumber,
+  labourBlock,
+  labourOverridesOf,
   priceOverridesOf,
   saleTotal,
+  soldLabourOf,
   soldLinesOf,
   walkinPhoneOf,
   type SaleContext,
   type SaleCustomer,
   type SaleDocument,
+  type ReturnedLabourLine,
   type SaleDocumentCredit,
+  type SaleDocumentLabour,
   type SaleDocumentLine,
   type SaleDocumentOverride,
 } from './sale-document';
@@ -138,6 +146,8 @@ export function returnNeeds(input: {
   windowDays: number;
   /** The policy of each returned item's category. */
   items: readonly ItemPolicy[];
+  /** Whether the return refunds Labour Charges too (W2-39): `pos.return.labour`, or a manager's approval. */
+  refundsLabour?: boolean;
 }): ReturnCheck {
   const daysSince = input.original === null ? null : daysBetween(input.original.businessDate, input.today);
   const outsideWindow =
@@ -147,6 +157,8 @@ export function returnNeeds(input: {
   if (!can(input.sellerGrants, 'pos.return.create', input.branchId)) needs.push('return_permission');
   if (outsideWindow || nonReturnable) needs.push('return_outside_policy');
   if (input.original === null) needs.push('no_receipt_return');
+  if (input.refundsLabour === true && !can(input.sellerGrants, 'pos.return.labour', input.branchId))
+    needs.push('labour_refund');
   return { needs, daysSince, outsideWindow, nonReturnable };
 }
 
@@ -155,6 +167,7 @@ const PERMISSION_FOR: Readonly<Record<ReturnApprovalKind, Permission>> = {
   return_outside_policy: 'pos.return.outside_policy',
   no_receipt_return: 'pos.return.no_receipt',
   refund_transfer: 'pos.override.approve',
+  labour_refund: 'pos.return.labour',
 };
 
 /** May someone with `grants` approve every one of `kinds` in this branch? The seller may approve themselves. */
@@ -242,6 +255,15 @@ function checkApproval(by: ReturnApprovalBy): string | null {
   return checkNote(by.reason, by.note);
 }
 
+/** A line of Labour Charges on the original bill (W2-39), and whether a return took it already. */
+export interface OriginalLabour {
+  lineNo: number;
+  fitterId: string;
+  /** Above 0. */
+  amount: Money;
+  refunded: boolean;
+}
+
 /**
  * Puts the returned lines on an empty open bill (POS spec §19). From one bill each line's refund is `refundFor`'s;
  * without a receipt it is qty × the approver's price. `needs` is `returnNeeds`' answer: an approval must cover it, and
@@ -253,13 +275,29 @@ export function addReturn(
   input: {
     source: ReturnSource;
     lines: readonly ReturnLineInput[];
+    /** The original's Labour Charges a manager lets come back too (W2-39, owner's rule 7): whole lines only. */
+    labour?: readonly OriginalLabour[];
     needs: readonly ReturnApprovalKind[];
     approval: ReturnApprovalBy | null;
   },
 ): Bill {
-  if (bill.lines.length > 0 || (bill.returns ?? null) !== null)
+  if (bill.lines.length > 0 || labourOf(bill).length > 0 || (bill.returns ?? null) !== null)
     throw new DomainError('bill_not_empty', 'a return starts on an empty bill: hold this one first');
-  if (input.lines.length === 0) throw new DomainError('empty_return', 'nothing marked to come back');
+  const labourIn = input.labour ?? [];
+  if (input.lines.length === 0 && labourIn.length === 0)
+    throw new DomainError('empty_return', 'nothing marked to come back');
+  if (labourIn.length > 0 && input.source.kind !== 'bill')
+    throw new DomainError('original_required', 'Labour Charges come back only from their bill');
+  const labour = labourIn.map((l): BillReturnLabour => {
+    if (l.refunded)
+      throw new DomainError(
+        'labour_refunded',
+        `the Labour Charges of line ${l.lineNo} were refunded already`,
+      );
+    return { originalLineNo: l.lineNo, fitterId: l.fitterId, amount: l.amount };
+  });
+  if (new Set(labour.map((l) => l.originalLineNo)).size !== labour.length)
+    throw new DomainError('duplicate_line', 'one line of Labour Charges is marked twice');
   const seen = new Set<number>();
   const lines = input.lines.map((l): BillReturnLine => {
     if (l.qty <= 0 || l.qty > MAX_QTY || (!l.allowsFraction && l.qty % QTY_SCALE !== 0))
@@ -314,7 +352,10 @@ export function addReturn(
     const note = checkApproval(input.approval);
     approval = { kinds: [...input.needs], requestedBy: bill.sellerId, ...input.approval, note };
   }
-  return { ...bill, returns: { source: input.source, lines, approval } };
+  return {
+    ...bill,
+    returns: { source: input.source, lines, approval, ...(labour.length > 0 ? { labour } : {}) },
+  };
 }
 
 /** Takes the returned lines off the bill again. */
@@ -358,6 +399,18 @@ export interface ReturnOverride {
     | { method: string; amount: Money };
 }
 
+/** A manager let Labour Charges be refunded (W2-39): the original bill's labour lines and what each refunds. */
+export interface LabourRefundOverride {
+  kind: 'labour_refund';
+  lineNo: null;
+  requestedBy: string;
+  approvedBy: string;
+  reason: ReturnApprovalReason;
+  note: string | null;
+  at: string;
+  values: { lines: { lineNo: number; amount: Money }[] };
+}
+
 /** A finalized return or exchange: `SaleDocumentV2` in `@erp/contracts` (sync spec §6.1). */
 export interface ReturnDocument {
   version: 2;
@@ -376,21 +429,25 @@ export interface ReturnDocument {
   walkinPhone: string | null;
   /** The returned lines first, then the sold ones. */
   lines: (ReturnDocumentLine | SaleDocumentLine)[];
+  /** W2-39: Labour Charges refunded (below 0) or charged on an exchange; absent when there are none. */
+  labour?: (ReturnedLabourLine | SaleDocumentLabour)[];
   amounts: {
     subtotal: Money;
     lineDiscountTotal: Money;
     billDiscount: Money;
-    /** The refunds, above 0. */
+    /** The returned items' refunds: above 0, or 0 when only Labour Charges are refunded (W2-39). */
     returnTotal: Money;
     rounding: Money;
     taxTotal: Money;
+    /** W2-39: the Labour Charges, + charged, − refunded; absent when there are none. */
+    labourTotal?: Money;
     total: Money;
   };
   payments: SettledPayment[];
   /** Below 0: a payout at the desk. */
   cashDue: Money;
   handoverStatus: 'pending' | 'not_applicable';
-  overrides: (SaleDocumentOverride | ReturnOverride)[];
+  overrides: (SaleDocumentOverride | ReturnOverride | LabourRefundOverride)[];
   credit?: SaleDocumentCredit;
   /** The original bill; absent without a receipt. */
   returnOf?: { id: string; number: string; businessDate: string };
@@ -422,14 +479,17 @@ export function buildReturnDocument(input: {
   credit: CreditView | null;
   creditApproval: CreditApproval | null;
   refundApproval: ReturnApprovalBy | null;
+  /** As for a sale (`buildSaleDocument`): the counter's limit; without it the approvals are not checked again. */
+  labourLimit?: Money;
   context: SaleContext;
 }): ReturnDocument {
   const { bill, customer, credit, context: c } = input;
   const ret = bill.returns ?? null;
-  if (ret === null || ret.lines.length === 0)
+  if (ret === null || (ret.lines.length === 0 && (ret.labour ?? []).length === 0))
     throw new DomainError('no_return', 'a bill without returned lines is a sale');
   if (pendingApprovals(bill, input.sellerMaxDiscountBp).length > 0)
     throw new DomainError('approval_pending', 'a price on this bill still needs an approval');
+  if (input.labourLimit !== undefined) checkLabour(bill, input.labourLimit);
   if (ret.source.kind === 'bill' && customer.id !== ret.source.customerId)
     throw new DomainError('return_customer_mismatch', "a return keeps the original bill's customer");
   const walkinPhone = walkinPhoneOf(customer);
@@ -483,19 +543,49 @@ export function buildReturnDocument(input: {
     condition: l.condition,
     note: l.note,
   }));
-  const returnOverrides: ReturnOverride[] = (ret.approval?.kinds ?? []).map((kind) => ({
-    kind,
-    lineNo: null,
-    requestedBy: ret.approval!.requestedBy,
-    approvedBy: ret.approval!.approvedBy,
-    reason: ret.approval!.reason,
-    note: ret.approval!.note,
-    at: ret.approval!.at,
-    values:
-      kind === 'no_receipt_return'
-        ? { lines: ret.lines.map((l, i) => ({ lineNo: i + 1, suggested: l.suggested, price: l.unitPrice })) }
-        : {},
+  const refundedLabour = ret.labour ?? [];
+  const returnOverrides = (ret.approval?.kinds ?? []).map((kind): ReturnOverride | LabourRefundOverride => {
+    const base = {
+      lineNo: null,
+      requestedBy: ret.approval!.requestedBy,
+      approvedBy: ret.approval!.approvedBy,
+      reason: ret.approval!.reason,
+      note: ret.approval!.note,
+      at: ret.approval!.at,
+    };
+    // The Labour Charges refunded, by the original bill's line (W2-39).
+    if (kind === 'labour_refund')
+      return {
+        kind,
+        ...base,
+        values: { lines: refundedLabour.map((l) => ({ lineNo: l.originalLineNo, amount: l.amount })) },
+      };
+    return {
+      kind,
+      ...base,
+      values:
+        kind === 'no_receipt_return'
+          ? {
+              lines: ret.lines.map((l, i) => ({ lineNo: i + 1, suggested: l.suggested, price: l.unitPrice })),
+            }
+          : {},
+    };
+  });
+  // Labour Charges after every item line: the refunded ones (naming the original's line), then any charged (W2-39).
+  const itemLines = r + bill.lines.length;
+  const refunded = refundedLabour.map((l, i): ReturnedLabourLine => ({
+    lineNo: itemLines + i + 1,
+    fitterId: l.fitterId,
+    amount: negate(l.amount),
+    // A labour refund needs its bill (addReturn).
+    returnOf: {
+      documentId: (source as { id: string }).id,
+      number: (source as { number: string }).number,
+      lineNo: l.originalLineNo,
+    },
   }));
+  const charged = soldLabourOf(bill, itemLines + refunded.length);
+  const labour = [...refunded, ...charged];
   const amounts = billAmounts(bill);
   return {
     version: 2,
@@ -503,7 +593,7 @@ export function buildReturnDocument(input: {
     family: 'S',
     seq: c.seq,
     number: documentNumber(c.deviceCode, 'S', c.seq),
-    kind: bill.lines.length === 0 ? 'return' : 'exchange',
+    kind: bill.lines.length === 0 && charged.length === 0 ? 'return' : 'exchange',
     deviceId: c.deviceId,
     branchId: c.branchId,
     createdAt: new Date(c.createdAtMs).toISOString(),
@@ -513,6 +603,7 @@ export function buildReturnDocument(input: {
     customerId: customer.id,
     walkinPhone,
     lines: [...returned, ...soldLinesOf(bill, r)],
+    ...labourBlock<ReturnedLabourLine | SaleDocumentLabour>(labour),
     amounts: {
       subtotal: amounts.subtotal,
       lineDiscountTotal: amounts.lineDiscountTotal,
@@ -520,12 +611,19 @@ export function buildReturnDocument(input: {
       returnTotal: sum(ret.lines.map((l) => l.refund)),
       rounding: total.rounding,
       taxTotal: money(0),
+      ...(labour.length > 0 ? { labourTotal: sum(labour.map((l) => l.amount)) } : {}),
       total: total.total,
     },
     payments: settlement.payments,
     cashDue: settlement.cashDue,
     handoverStatus: settlement.cashDue !== 0 ? 'pending' : 'not_applicable',
-    overrides: [...priceOverridesOf(bill, r), ...creditOverrides, ...returnOverrides, ...transferOverrides],
+    overrides: [
+      ...priceOverridesOf(bill, r),
+      ...labourOverridesOf(bill, itemLines + refunded.length),
+      ...creditOverrides,
+      ...returnOverrides,
+      ...transferOverrides,
+    ],
     ...(onAccount > 0 ? { credit: creditBlock(credit!) } : {}),
     ...(source.kind === 'bill'
       ? { returnOf: { id: source.id, number: source.number, businessDate: source.businessDate } }
@@ -542,6 +640,8 @@ export interface ReturnReviewOriginal {
   businessDate: string;
   /** Each line as sold, with what other returns took of it, and whether it is itself a returned line. */
   lines: (OriginalLine & { returned: Returned; isReturn: boolean })[];
+  /** Its Labour Charges (W2-39) and what other returns refunded of each, above 0; absent = none. */
+  labour?: { lineNo: number; fitterId: string; amount: Money; refunded: Money }[];
 }
 
 export type ReturnFinding =
@@ -554,23 +654,25 @@ export type ReturnFinding =
   | {
       kind: 'return_price_mismatch';
       lineNo: number;
-      cause: 'linked' | 'no_receipt';
+      /** `labour`: Labour Charges refunded other than the original's whole line (W2-39). */
+      cause: 'linked' | 'no_receipt' | 'labour';
       expected: Money | null;
       refund: Money;
     }
   | {
       kind: 'return_not_permitted';
-      cause: 'permission' | 'outside_policy' | 'no_receipt' | 'transfer';
+      cause: 'permission' | 'outside_policy' | 'no_receipt' | 'transfer' | 'labour';
       approval: 'missing' | 'not_permitted';
     };
 
 const CAUSE_OF: Readonly<
-  Record<ReturnApprovalKind, 'permission' | 'outside_policy' | 'no_receipt' | 'transfer'>
+  Record<ReturnApprovalKind, 'permission' | 'outside_policy' | 'no_receipt' | 'transfer' | 'labour'>
 > = {
   return_permission: 'permission',
   return_outside_policy: 'outside_policy',
   no_receipt_return: 'no_receipt',
   refund_transfer: 'transfer',
+  labour_refund: 'labour',
 };
 
 /**
@@ -644,6 +746,36 @@ export function reviewReturn(
       findings.push({ kind: 'return_price_mismatch', lineNo: l.lineNo, cause: 'linked', expected, refund });
   }
 
+  // Labour Charges refunded (W2-39): a whole line of the original, for its fitter, not refunded before.
+  const refundedLabour = (d.labour ?? []).filter((l): l is ReturnedLabourLine => l.amount < 0);
+  const labourTaken = new Map<number, Money>();
+  for (const l of refundedLabour) {
+    const sold = original?.labour?.find((x) => x.lineNo === l.returnOf.lineNo);
+    const cause =
+      original === null || sold === undefined
+        ? 'missing'
+        : original.status === 'voided'
+          ? 'voided'
+          : sold.fitterId !== l.fitterId
+            ? 'other_item'
+            : null;
+    if (cause !== null) {
+      findings.push({ kind: 'return_original_invalid', lineNo: l.lineNo, cause });
+      continue;
+    }
+    const before = labourTaken.get(sold!.lineNo) ?? money(0);
+    labourTaken.set(sold!.lineNo, money(before + negate(l.amount)));
+    const expected = sub(sub(sold!.amount, sold!.refunded), before);
+    if (negate(l.amount) !== expected)
+      findings.push({
+        kind: 'return_price_mismatch',
+        lineNo: l.lineNo,
+        cause: 'labour',
+        expected,
+        refund: negate(l.amount),
+      });
+  }
+
   const grantsOf = (userId: string) => context.grants[userId] ?? [];
   const check = returnNeeds({
     sellerGrants: grantsOf(d.sellerId),
@@ -653,6 +785,7 @@ export function reviewReturn(
     today: d.businessDate,
     windowDays: context.windowDays,
     items: returnedLines.map((l) => context.items[l.itemId] ?? {}),
+    refundsLabour: refundedLabour.length > 0,
   });
   const needs = [...check.needs];
   if (d.payments.some((p) => p.amount < 0 && !TRANSFER_EXCLUDED.has(p.method))) needs.push('refund_transfer');

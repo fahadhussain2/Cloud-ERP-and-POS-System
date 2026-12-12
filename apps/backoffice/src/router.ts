@@ -60,6 +60,9 @@ export type Route =
   | { screen: 'labels'; source: { receipt: string } | { items: string[] } | null }
   | { screen: 'customers' }
   | { screen: 'customer'; id: string }
+  /** Sales › Fitters and a fitter's page (W2-39, D-149). */
+  | { screen: 'fitters' }
+  | { screen: 'fitter'; id: string }
   | { screen: 'suppliers' }
   | { screen: 'supplier'; id: string }
   | { screen: 'receipts' }
@@ -73,6 +76,8 @@ export type Route =
   | { screen: 'stockCard'; itemId: string | null }
   | { screen: 'transferNeeded' }
   | { screen: 'stockSettings' }
+  /** Settings › Sales settings (W2-39, answer 5). */
+  | { screen: 'salesSettings' }
   | { screen: 'customerPayments' }
   | { screen: 'supplierPayments' }
   | { screen: 'expenses' }
@@ -152,6 +157,9 @@ export const href = {
   /** A bill's or a return's details (W2-10, D-125), by its number. */
   bill: (number: string) => `#/sales/bills/${encodeURIComponent(number)}`,
   customer: (id: string) => `#/sales/customers/${encodeURIComponent(id)}`,
+  fitters: '#/sales/fitters',
+  fitter: (id: string) => `#/sales/fitters/${encodeURIComponent(id)}`,
+  salesSettings: '#/sales/settings',
   suppliers: '#/purchasing/suppliers',
   supplier: (id: string) => `#/purchasing/suppliers/${encodeURIComponent(id)}`,
   receipts: '#/purchasing/receipts',
@@ -285,6 +293,10 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'sales' && parts[1] === 'customers' && parts[2])
     return { screen: 'customer', id: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'customers') return { screen: 'customers' };
+  if (parts[0] === 'sales' && parts[1] === 'fitters' && parts[2])
+    return { screen: 'fitter', id: decodeURIComponent(parts[2]) };
+  if (parts[0] === 'sales' && parts[1] === 'fitters') return { screen: 'fitters' };
+  if (parts[0] === 'sales' && parts[1] === 'settings') return { screen: 'salesSettings' };
   if (parts[0] === 'purchasing' && parts[1] === 'suppliers' && parts[2])
     return { screen: 'supplier', id: decodeURIComponent(parts[2]) };
   if (parts[0] === 'purchasing' && parts[1] === 'suppliers') return { screen: 'suppliers' };

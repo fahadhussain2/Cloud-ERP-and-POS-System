@@ -68,3 +68,74 @@ describe('SaleDocumentV2', () => {
     expect(SaleDocumentV2.safeParse(swapped).success).toBe(false);
   });
 });
+
+// W2-39 (D-149): a return refunds Labour Charges only with a manager's approval (`labour_refund`), as a negative labour
+// line naming the original bill's labour line; an exchange can add new Labour Charges.
+describe('SaleDocumentV2 with Labour Charges (W2-39)', () => {
+  const FITTER = '019a0000-0000-7000-8000-0000000000f1';
+  const withReceipt = () =>
+    structuredClone(built.find((x) => 'returnOf' in x && x.kind === 'return')!) as unknown as Record<
+      string,
+      unknown
+    > & {
+      lines: { lineNo: number }[];
+      amounts: Record<string, number>;
+      returnOf: { id: string; number: string };
+    };
+  const refund = (d: ReturnType<typeof withReceipt>, extra: object = {}) => ({
+    lineNo: d.lines.length + 1,
+    fitterId: FITTER,
+    amount: -250000,
+    returnOf: { documentId: d.returnOf.id, number: d.returnOf.number, lineNo: 3 },
+    ...extra,
+  });
+  const approval = {
+    kind: 'labour_refund',
+    lineNo: null,
+    requestedBy: '019a0000-0000-7000-8000-0000000000a1',
+    approvedBy: '019a0000-0000-7000-8000-0000000000a2',
+    reason: 'owner_instruction',
+    note: 'fitted wrong',
+    at: '2026-11-03T10:00:00.000Z',
+    values: { lines: [{ lineNo: 3, amount: 250000 }] },
+  };
+
+  it('accepts a return that refunds Labour Charges, with its approval', () => {
+    const d = withReceipt();
+    const doc = {
+      ...d,
+      labour: [refund(d)],
+      amounts: { ...d.amounts, labourTotal: -250000 },
+      overrides: [approval],
+    };
+    expect(SaleDocumentV2.safeParse(doc).error).toBeUndefined();
+  });
+
+  it('accepts a return of Labour Charges only, with no item coming back', () => {
+    const d = withReceipt();
+    const doc = {
+      ...d,
+      lines: [],
+      labour: [{ ...refund(d), lineNo: 1 }],
+      amounts: { ...d.amounts, returnTotal: 0, labourTotal: -250000 },
+      overrides: [approval],
+    };
+    expect(SaleDocumentV2.safeParse(doc).error).toBeUndefined();
+  });
+
+  it.each([
+    ['a refund naming no original line', { returnOf: undefined }],
+    ['a refund of 0', { amount: 0 }],
+  ])('refuses %s', (_name, change) => {
+    const d = withReceipt();
+    expect(
+      SaleDocumentV2.safeParse({ ...d, labour: [refund(d, change)], overrides: [approval] }).success,
+    ).toBe(false);
+  });
+
+  it('refuses a labour approval without lines', () => {
+    const d = withReceipt();
+    const bad = { ...approval, values: { lines: [] } };
+    expect(SaleDocumentV2.safeParse({ ...d, labour: [refund(d)], overrides: [bad] }).success).toBe(false);
+  });
+});

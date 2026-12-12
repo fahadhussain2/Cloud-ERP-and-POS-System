@@ -1,4 +1,11 @@
-import type { Approval, Bill, BillApprovalValues, LineApprovalValues } from './bill';
+import type {
+  Approval,
+  Bill,
+  BillApprovalValues,
+  BillLabourLine,
+  LabourReason,
+  LineApprovalValues,
+} from './bill';
 import { DomainError } from './errors';
 import type { Money } from './money';
 import { QTY_SCALE, type Qty } from './quantity';
@@ -28,10 +35,40 @@ export function reissueBill(input: {
   allowsFraction: Readonly<Record<string, boolean>>;
   /** The new lines' ids, in line order. */
   lineIds: readonly string[];
+  /** The new Labour Charges' ids, in order (W2-39); none needed on a bill without them. */
+  labourIds?: readonly string[];
 }): Bill {
   const { document: d, lineIds } = input;
+  const labourIds = input.labourIds ?? [];
+  const labour = d.labour ?? [];
   if (lineIds.length !== d.lines.length || new Set(lineIds).size !== lineIds.length)
     throw new DomainError('unknown_line', 'one new line id is needed for every line');
+  if (
+    labourIds.length !== labour.length ||
+    new Set([...lineIds, ...labourIds]).size !== lineIds.length + labourIds.length
+  )
+    throw new DomainError('unknown_line', 'one new line id is needed for every charge');
+  // Labour Charges keep their approval above the limit (W2-39), as prices keep theirs.
+  const reissuedLabour = labour.map((l, i): BillLabourLine => {
+    const o = d.overrides.find((x) => x.kind === 'labour_over_limit' && x.lineNo === l.lineNo);
+    const v = o?.values as { limit: Money; amount: Money } | undefined;
+    return {
+      id: labourIds[i]!,
+      fitterId: l.fitterId,
+      amount: l.amount,
+      approval:
+        o === undefined
+          ? null
+          : {
+              requestedBy: o.requestedBy,
+              approvedBy: o.approvedBy,
+              reason: o.reason as LabourReason,
+              note: o.note,
+              at: o.at,
+              values: { limit: v!.limit, amount: v!.amount },
+            },
+    };
+  });
   const idOf = new Map(d.lines.map((l, i) => [l.lineNo, lineIds[i]!]));
   const price = d.overrides.filter((o) => PRICE_KINDS.has(o.kind));
   const lineApproval = (lineNo: number) => {
@@ -64,5 +101,6 @@ export function reissueBill(input: {
     })),
     billDiscount: d.amounts.billDiscount,
     billApproval: billOverride === undefined ? null : billApproval(billOverride),
+    ...(reissuedLabour.length > 0 ? { labour: reissuedLabour } : {}),
   };
 }

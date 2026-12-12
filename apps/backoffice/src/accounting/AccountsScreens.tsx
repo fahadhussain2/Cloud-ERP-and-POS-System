@@ -1,18 +1,7 @@
 import type { AccountBalanceRow, AccountingLookups, LedgerView } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Archive, ArchiveRestore, Pencil, Plus, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
@@ -27,9 +16,29 @@ import {
   periodWords,
   ReportPage,
   useReport,
+  columnsOf,
 } from '../reports/frame/ReportFrame';
 import { href } from '../router';
-import { Button, Checkbox, DateInput, FormDialog, IconButton, notify, TextInput } from '../ui';
+import {
+  Button,
+  Checkbox,
+  DateInput,
+  FormDialog,
+  IconButton,
+  ListLoad,
+  loadState,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  UpdatingNote,
+  useLoad,
+} from '../ui';
 import { accountingRefusal, AccountSelect, useAccountingLookups } from './data';
 
 // The chart with each account's balance at a date, an account's ledger with its running balance (part of ACC-07, owner
@@ -39,28 +48,28 @@ import { accountingRefusal, AccountSelect, useAccountingLookups } from './data';
 export function AccountsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
+  const lookupsLoad = useAccountingLookups(api, version);
+  const lookups = lookupsLoad.data;
   const [at, setAt] = useState('');
-  const [rows, setRows] = useState<AccountBalanceRow[] | null>(null);
   const [adding, setAdding] = useState<AccountBalanceRow | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/accounting/accounts${at ? `?at=${at}` : ''}`).then(
-      (r) => live && setRows(r.status === 200 ? (r.body as AccountBalanceRow[]) : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, at, version]);
-  if (lookups === null || rows === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  // Loading (W2-44 part C, D-153): grey rows until the chart is in, dimmed while another date loads, and a failure with
+  // Try again, never an empty chart.
+  const rowsLoad = useLoad<AccountBalanceRow[]>(
+    api,
+    `/api/accounting/accounts${at ? `?at=${at}` : ''}`,
+    version,
+  );
+  const rows = rowsLoad.data;
+  const state = loadState(lookupsLoad, rowsLoad);
+  const all = rows ?? [];
   const depth = (r: AccountBalanceRow): number => {
-    const parent = rows.find((p) => p.id === r.parentId);
+    const parent = all.find((p) => p.id === r.parentId);
     return parent ? depth(parent) + 1 : 0;
   };
   // Parents before their children, each level in code order.
   const ordered: AccountBalanceRow[] = [];
   const walk = (parent: string | null) => {
-    for (const r of rows.filter((x) => x.parentId === parent).sort((a, b) => a.code.localeCompare(b.code))) {
+    for (const r of all.filter((x) => x.parentId === parent).sort((a, b) => a.code.localeCompare(b.code))) {
       ordered.push(r);
       walk(r.id);
     }
@@ -84,64 +93,71 @@ export function AccountsScreen({ api }: { api: Api }) {
       <Panel className="flex flex-wrap items-end gap-3 p-3.5">
         <DateInput
           label={t('accounting.accounts.at')}
-          value={at || lookups.today}
+          value={at || (lookups?.today ?? '')}
           onChange={(v) => setAt(v)}
           wrapperClassName="w-48"
         />
+        {state.updating && <UpdatingNote className="pb-2.5" />}
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <Table aria-label={t('accounting.accounts.title')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('accounting.fields.account')}</TableHead>
-              <TableHead className="text-end">{t('accounting.accounts.balance')}</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {ordered.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell style={{ paddingInlineStart: `${depth(r) * 1.25 + 0.5}rem` }}>
-                  {r.postable ? (
-                    <a href={href.ledger(r.id)} className="underline-offset-4 hover:underline">
-                      <span className="font-mono">{r.code}</span> {r.name}
-                    </a>
-                  ) : (
-                    <span className="font-semibold">
-                      <span className="font-mono">{r.code}</span> {r.name}
-                    </span>
-                  )}{' '}
-                  {!r.active && <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>}
-                </TableCell>
-                <TableCell className={`text-end tabular-nums ${r.postable ? '' : 'font-semibold'}`}>
-                  {formatMoney(r.balance, lookups.money)}
-                </TableCell>
-                <TableCell className="w-0 text-end">
-                  {lookups.can.chart && !r.postable && (
-                    <IconButton
-                      icon={Plus}
-                      label={`${t('accounting.accounts.add')} · ${r.code} ${r.name}`}
-                      onClick={() => setAdding(r)}
-                    />
-                  )}
-                  {lookups.can.chart && r.postable && r.role === null && (
-                    <IconButton
-                      icon={r.active ? Archive : ArchiveRestore}
-                      label={`${r.active ? t('accounting.accounts.deactivate') : t('accounting.accounts.activate')} ${r.code} ${r.name}`}
-                      onClick={() => void deactivate(r)}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Panel>
+      <TableBox>
+        <ListLoad state={state} what={t('accounting.accounts.title')} columns={3}>
+          {rows && lookups && (
+            <Table aria-label={t('accounting.accounts.title')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('accounting.fields.account')}</TableHead>
+                  <TableHead className="text-end">{t('accounting.accounts.balance')}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {ordered.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell style={{ paddingInlineStart: `${depth(r) * 1.25 + 0.5}rem` }}>
+                      {r.postable ? (
+                        <a href={href.ledger(r.id)} className="underline-offset-4 hover:underline">
+                          <span className="font-mono">{r.code}</span> {r.name}
+                        </a>
+                      ) : (
+                        <span className="font-semibold">
+                          <span className="font-mono">{r.code}</span> {r.name}
+                        </span>
+                      )}{' '}
+                      {!r.active && (
+                        <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>
+                      )}
+                    </TableCell>
+                    <TableCell className={`text-end tabular-nums ${r.postable ? '' : 'font-semibold'}`}>
+                      {formatMoney(r.balance, lookups.money)}
+                    </TableCell>
+                    <TableCell className="w-0 text-end">
+                      {lookups.can.chart && !r.postable && (
+                        <IconButton
+                          icon={Plus}
+                          label={`${t('accounting.accounts.add')} · ${r.code} ${r.name}`}
+                          onClick={() => setAdding(r)}
+                        />
+                      )}
+                      {lookups.can.chart && r.postable && r.role === null && (
+                        <IconButton
+                          icon={r.active ? Archive : ArchiveRestore}
+                          label={`${r.active ? t('accounting.accounts.deactivate') : t('accounting.accounts.activate')} ${r.code} ${r.name}`}
+                          onClick={() => void deactivate(r)}
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListLoad>
+      </TableBox>
       {adding && (
         <NewAccountDialog
           api={api}
           parent={adding}
-          rows={rows}
+          rows={all}
           onClose={() => setAdding(null)}
           onDone={() => {
             setAdding(null);
@@ -222,8 +238,8 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
   const [filters, setFilters] = useFilters('ledger');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/accounting/accounts/${encodeURIComponent(id)}/ledger?${apiQuery(periodQuery(period))}`;
-  const { report: ledger, error } = useReport<LedgerView>(api, url);
-  const lookups = useAccountingLookups(api);
+  const { report: ledger, load } = useReport<LedgerView>(api, url);
+  const lookups = useAccountingLookups(api).data;
   const m = lookups?.money ?? null;
   const title = ledger ? `${ledger.account.code} ${ledger.account.name}` : t('nav.accountLedger');
   type Line = LedgerView['lines'][number] & { i: number };
@@ -238,72 +254,82 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
       title={title}
       help={t('accounting.ledger.help')}
       filters={<PeriodFilter value={period} shown={ledger} onChange={(p) => setFilters(periodQuery(p))} />}
+      search="rows"
       printFilters={periodWords(ledger)}
       csv={ledger && `${url}&format=csv`}
-      error={error}
-      loading={ledger === null || m === null}
+      load={load}
+      loading={m === null}
       figures={
         ledger && m
           ? [
               { key: 'opening', label: t('accounting.ledger.opening'), value: moneyText(ledger.opening, m) },
-              { key: 'closing', label: t('accounting.ledger.closing'), value: moneyText(ledger.closing, m) },
+              {
+                key: 'closing',
+                label: t('accounting.ledger.closing'),
+                value: moneyText(ledger.closing, m),
+                column: 'balance',
+              },
             ]
           : []
       }
     >
+      <ListTable<Line>
+        label={t('accounting.ledger.lines')}
+        rows={ledger ? lines : null}
+        rowKey={(l) => String(l.i)}
+        text={(l) => `${l.journalNumber} ${l.number ?? ''} ${l.memo ?? ''} ${l.partyName ?? ''}`}
+        columns={columnsOf(m, (m) => [
+          {
+            key: 'date',
+            label: t('accounting.fields.date'),
+            sort: (l) => `${l.date} ${l.i}`,
+            cell: (l) => l.date,
+          },
+          {
+            key: 'journal',
+            label: t('accounting.ledger.journal'),
+            cell: (l) => {
+              const link = documentHref(l.sourceType, l.sourceId, l.number);
+              return link ? (
+                <a href={link} className="font-mono underline-offset-4 hover:underline">
+                  {l.journalNumber}
+                </a>
+              ) : (
+                <span className="font-mono">{l.journalNumber}</span>
+              );
+            },
+          },
+          { key: 'memo', label: t('accounting.ledger.memo'), cell: (l) => l.memo ?? '' },
+          { key: 'party', label: t('accounting.fields.party'), cell: (l) => l.partyName ?? '' },
+          {
+            key: 'debit',
+            label: t('accounting.fields.debit'),
+            end: true,
+            sort: (l) => l.debit,
+            cell: (l) => moneyText(l.debit, m, true),
+          },
+          {
+            key: 'credit',
+            label: t('accounting.fields.credit'),
+            end: true,
+            sort: (l) => l.credit,
+            cell: (l) => moneyText(l.credit, m, true),
+          },
+          {
+            key: 'balance',
+            label: t('accounting.accounts.balance'),
+            end: true,
+            cell: (l) => moneyText(l.balance, m),
+          },
+        ])}
+        footer={
+          ledger && m
+            ? [t('accounting.ledger.closing'), '', '', '', '', '', moneyText(ledger.closing, m)]
+            : undefined
+        }
+      />
       {ledger && m && (
         <>
-          <ListTable<Line>
-            label={t('accounting.ledger.lines')}
-            rows={lines}
-            rowKey={(l) => String(l.i)}
-            text={(l) => `${l.journalNumber} ${l.number ?? ''} ${l.memo ?? ''} ${l.partyName ?? ''}`}
-            columns={[
-              {
-                key: 'date',
-                label: t('accounting.fields.date'),
-                sort: (l) => `${l.date} ${l.i}`,
-                cell: (l) => l.date,
-              },
-              {
-                key: 'journal',
-                label: t('accounting.ledger.journal'),
-                cell: (l) => {
-                  const link = documentHref(l.sourceType, l.sourceId, l.number);
-                  return link ? (
-                    <a href={link} className="font-mono underline-offset-4 hover:underline">
-                      {l.journalNumber}
-                    </a>
-                  ) : (
-                    <span className="font-mono">{l.journalNumber}</span>
-                  );
-                },
-              },
-              { key: 'memo', label: t('accounting.ledger.memo'), cell: (l) => l.memo ?? '' },
-              { key: 'party', label: t('accounting.fields.party'), cell: (l) => l.partyName ?? '' },
-              {
-                key: 'debit',
-                label: t('accounting.fields.debit'),
-                end: true,
-                sort: (l) => l.debit,
-                cell: (l) => moneyText(l.debit, m, true),
-              },
-              {
-                key: 'credit',
-                label: t('accounting.fields.credit'),
-                end: true,
-                sort: (l) => l.credit,
-                cell: (l) => moneyText(l.credit, m, true),
-              },
-              {
-                key: 'balance',
-                label: t('accounting.accounts.balance'),
-                end: true,
-                cell: (l) => moneyText(l.balance, m),
-              },
-            ]}
-            footer={[t('accounting.ledger.closing'), '', '', '', '', '', moneyText(ledger.closing, m)]}
-          />
           {ledger.truncated && (
             <p className="m-0 px-2 text-sm text-warn">{t('accounting.ledger.truncated')}</p>
           )}
@@ -316,11 +342,11 @@ export function LedgerScreen({ api, id }: { api: Api; id: string }) {
 export function ExpenseCategoriesScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
+  const load = useAccountingLookups(api, version);
+  const lookups = load.data;
   const [editing, setEditing] = useState<AccountingLookups['categories'][number] | 'new' | null>(null);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
   const accountName = (id: string) => {
-    const a = lookups.accounts.find((x) => x.id === id);
+    const a = lookups?.accounts.find((x) => x.id === id);
     return a ? `${a.code} ${a.name}` : '—';
   };
   return (
@@ -329,47 +355,55 @@ export function ExpenseCategoriesScreen({ api }: { api: Api }) {
         title={t('accounting.categories.title')}
         help={t('accounting.categories.help')}
         actions={
-          lookups.can.chart && (
+          lookups?.can.chart && (
             <Button icon={Plus} onClick={() => setEditing('new')}>
               {t('accounting.categories.new')}
             </Button>
           )
         }
       />
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <Table aria-label={t('accounting.categories.title')}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('accounting.accounts.code')}</TableHead>
-              <TableHead>{t('accounting.accounts.name')}</TableHead>
-              <TableHead>{t('accounting.fields.account')}</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {lookups.categories.map((c) => (
-              <TableRow key={c.id}>
-                <TableCell className="font-mono">{c.code}</TableCell>
-                <TableCell>
-                  {c.name}{' '}
-                  {!c.active && <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>}
-                </TableCell>
-                <TableCell>{accountName(c.accountId)}</TableCell>
-                <TableCell className="w-0 text-end">
-                  {lookups.can.chart && (
-                    <IconButton
-                      icon={Pencil}
-                      label={`${t('accounting.categories.edit')} ${c.name}`}
-                      onClick={() => setEditing(c)}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Panel>
-      {editing !== null && (
+      {/* Loading (W2-44 part C, D-153): grey rows until the categories are in, dimmed while they load again after a
+          change, and a failure with Try again. */}
+      <TableBox>
+        <ListLoad state={loadState(load)} what={t('accounting.categories.title')} columns={4}>
+          {lookups && (
+            <Table aria-label={t('accounting.categories.title')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('accounting.accounts.code')}</TableHead>
+                  <TableHead>{t('accounting.accounts.name')}</TableHead>
+                  <TableHead>{t('accounting.fields.account')}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lookups.categories.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-mono">{c.code}</TableCell>
+                    <TableCell>
+                      {c.name}{' '}
+                      {!c.active && (
+                        <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>
+                      )}
+                    </TableCell>
+                    <TableCell>{accountName(c.accountId)}</TableCell>
+                    <TableCell className="w-0 text-end">
+                      {lookups.can.chart && (
+                        <IconButton
+                          icon={Pencil}
+                          label={`${t('accounting.categories.edit')} ${c.name}`}
+                          onClick={() => setEditing(c)}
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListLoad>
+      </TableBox>
+      {editing !== null && lookups && (
         <CategoryDialog
           api={api}
           lookups={lookups}

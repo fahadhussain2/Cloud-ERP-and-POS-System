@@ -29,6 +29,7 @@ export function ItemPicker<T extends Found = PickedItem>({
   id,
   error,
   onLeave,
+  placeholder,
 }: {
   api: Api;
   label: string;
@@ -42,6 +43,8 @@ export function ItemPicker<T extends Found = PickedItem>({
   error?: ReactNode;
   /** The field was left (Tab away, or a click elsewhere), so its problem may show (W2-16). */
   onLeave?: () => void;
+  /** What it says before a pick: "Pick an item" unless it picks something else (a party, W2-47). */
+  placeholder?: string;
 }) {
   const { t } = useTranslation();
   const noteId = `${useId()}-note`;
@@ -123,8 +126,10 @@ export function ItemPicker<T extends Found = PickedItem>({
               <span className="font-mono font-semibold">{picked.code}</span>
               <span className="truncate text-muted-foreground">{picked.name}</span>
             </>
+          ) : picked?.name ? (
+            <span className="truncate">{picked.name}</span>
           ) : (
-            <span className="text-muted-foreground">{t('purchasing.line.pick')}</span>
+            <span className="text-muted-foreground">{placeholder ?? t('purchasing.line.pick')}</span>
           )}
         </button>
         <FieldNote id={noteId} error={error} />

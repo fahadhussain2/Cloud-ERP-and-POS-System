@@ -2,29 +2,18 @@ import type { AccountingLookups, AccountRow, PartyHit } from '@erp/contracts';
 import { lineEffect } from '@erp/domain';
 import { formatMoney } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { ListPicker, SearchBox } from '../ui';
+import { ListPicker, SearchBox, useLoad, type Load } from '../ui';
 
 // What the accounting screens share (W1-19, D-108): the lookups (banks, categories, the chart, the shop's day and lock
 // date, what this person may do), the words for a problem or a refusal, and the pickers for a party and an account.
 
-export function useAccountingLookups(api: Api, version = 0): AccountingLookups | null {
-  const [lookups, setLookups] = useState<AccountingLookups | null>(null);
-  const fetchIt = useCallback(async () => {
-    const r = await api('GET', '/api/accounting/lookups');
-    return r.status === 200 ? (r.body as AccountingLookups) : null;
-  }, [api]);
-  useEffect(() => {
-    let live = true;
-    void fetchIt().then((l) => live && setLookups(l));
-    return () => {
-      live = false;
-    };
-  }, [fetchIt, version]);
-  return lookups;
+/** The lookups, as a load (W2-44 part C): a failure says so, never endless loading. */
+export function useAccountingLookups(api: Api, version = 0): Load<AccountingLookups> {
+  return useLoad<AccountingLookups>(api, '/api/accounting/lookups', version);
 }
 
 const exists = (t: TFunction, key: string) => t(key, { defaultValue: '' }) !== '';

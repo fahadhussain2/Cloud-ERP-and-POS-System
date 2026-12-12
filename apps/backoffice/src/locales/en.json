@@ -2,6 +2,10 @@
   "app": {
     "title": "Back office",
     "loading": "Loading…",
+    "updating": "Updating…",
+    "loadFailed": "{{what}} could not be loaded.",
+    "loadFailedHelp": "Check the connection and try again. If it keeps happening, tell the support team.",
+    "tryAgain": "Try again",
     "error": "Something went wrong. Reload the page; if it stays, tell the support team.",
     "failed": {
       "title": "Something went wrong on this page",
@@ -23,6 +27,12 @@
       "calendar": "Open the calendar",
       "previous": "Previous month",
       "next": "Next month"
+    },
+    "pages": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{page}}"
     }
   },
   "login": {
@@ -89,6 +99,7 @@
     "items": "Items",
     "categories": "Categories",
     "customers": "Customers",
+    "fitters": "Fitters",
     "suppliers": "Suppliers",
     "receipts": "Goods receipts",
     "purchaseReturns": "Purchase returns",
@@ -97,6 +108,7 @@
     "adjustments": "Adjustments",
     "stockCard": "Stock card",
     "transferNeeded": "Transfer needed",
+    "salesSettings": "Sales settings",
     "stockSettings": "Stock settings",
     "customerPayments": "Customer payments",
     "supplierPayments": "Supplier payments",
@@ -193,12 +205,8 @@
     "lastLogin": "Last sign-in",
     "never": "Never",
     "details": "Details",
-    "saveDetails": "Save details",
-    "saveRoles": "Save roles",
     "create": "Save new person",
     "created": "{{name}} is added.",
-    "detailsSaved": "Details saved.",
-    "rolesSaved": "Roles saved. Counters pick them up at their next sync.",
     "password": {
       "title": "Back-office password",
       "none": "{{name}} has no back-office password and can only unlock counters.",
@@ -240,7 +248,36 @@
     "problems": {
       "fullName": "Type the person's full name.",
       "username": "Type a username."
-    }
+    },
+    "form": {
+      "bar": "Unsaved changes",
+      "changes_one": "{{count}} unsaved change · {{names}}",
+      "changes_other": "{{count}} unsaved changes · {{names}}",
+      "roleChange": "{{name}} role",
+      "emailName": "Email",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "{{name}} saved. Counters pick up the new roles at their next sync.",
+      "changed": "Changed",
+      "new": "New",
+      "removed": "Taken away",
+      "usernameFixed": "Can't be changed",
+      "instant": "These act at once and ask first. They aren't part of Save.",
+      "discardTitle": "Leave without saving?",
+      "discardText": "The changes to this person aren't saved yet.",
+      "discard": "Leave without saving",
+      "keep": "Keep editing"
+    },
+    "roleAbout": {
+      "owner": "Everything, in every branch.",
+      "manager": "Runs the shop: approvals at the counter, staff PINs, stock and purchasing.",
+      "cashier": "Sells, and takes the cash at the desk.",
+      "salesman": "Sells at the counter, with discounts down to the floor price.",
+      "purchaser": "Suppliers, goods receipts and purchase returns.",
+      "accountant": "The books, payments and reports."
+    },
+    "one": "Person",
+    "what": "This person"
   },
   "counters": {
     "title": "Counters",
@@ -593,7 +630,10 @@
         "void_cash_without_handover": "Cash given back the desk never took",
         "void_cash_amount_mismatch": "Cash given back doesn’t match what was taken",
         "bank_missing": "Payment with no bank named: posted to the method’s first bank",
-        "bank_not_linked": "Payment into a bank the method doesn’t take"
+        "bank_not_linked": "Payment into a bank the method doesn’t take",
+        "unknown_fitter": "Labour Charges for a fitter not on the list",
+        "labour_over_limit": "Labour Charges above the limit without approval",
+        "fitter_overpaid": "Fitter paid more than he was owed"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",
@@ -674,6 +714,14 @@
         "custom": "Dates…"
       },
       "search": "Search the list",
+      "clear": "Clear filters",
+      "clearOne": "Clear {{name}}",
+      "quick": "Quick choices",
+      "ownDates": "Your own dates",
+      "showDates": "Show these dates",
+      "range": "{{from}} – {{to}}",
+      "prefix": "{{label}}:",
+      "showing": "{{label}}: {{value}}",
       "account": "Account",
       "document": "Document",
       "truncated": "Only the first 1,000 lines are shown, but every total counts them all. Narrow the dates to see the rest."
@@ -1003,6 +1051,7 @@
       "rates": {
         "item": "Item",
         "party": "Supplier or customer",
+        "pickParty": "Pick a supplier or customer",
         "clear": {
           "item": "Any item",
           "party": "Any supplier or customer"
@@ -1072,6 +1121,10 @@
       "roles": {
         "customer": "Customer",
         "supplier": "Supplier"
+      },
+      "pickRole": {
+        "customer": "Pick a customer",
+        "supplier": "Pick a supplier"
       },
       "rolesMany": {
         "customer": "Customers",
@@ -1366,10 +1419,6 @@
         "out": "Out",
         "below": "Below zero"
       },
-      "totalValue": "Stock value of all matches (Shop and Godown)",
-      "count": "{{count}} items · page {{page}} of {{pages}}",
-      "previous": "Previous",
-      "next": "Next",
       "allCategories": "All categories",
       "allStatuses": "Any status",
       "allLevels": "Any stock level"
@@ -1432,7 +1481,9 @@
       "note": "Note",
       "history": "Price history",
       "noHistory": "No price changes yet.",
-      "stockCard": "Stock card"
+      "stockCard": "Stock card",
+      "one": "Item",
+      "what": "This item"
     },
     "cost": {
       "average": "Average cost",
@@ -1588,7 +1639,8 @@
         "origins": "Add origin \"{{name}}\"",
         "makes": "Add make \"{{name}}\"",
         "sizes": "Add size \"{{name}}\""
-      }
+      },
+      "what": "The item form"
     },
     "deactivate": {
       "title": "Deactivate {{code}}?",
@@ -1609,8 +1661,6 @@
     "save": "Save",
     "cancel": "Cancel",
     "edit": "Edit",
-    "count_one": "{{count}} customer",
-    "count_other": "{{count}} customers",
     "search": "Search by code, name, phone or city",
     "show": "Show",
     "all": "All",
@@ -1708,7 +1758,9 @@
       "not_found": "Customer not found.",
       "invalid_request": "Check the fields and try again.",
       "no_default_tier": "The shop has no default price tier."
-    }
+    },
+    "one": "Customer",
+    "what": "This customer"
   },
   "purchasing": {
     "cancel": "Cancel",
@@ -1799,8 +1851,8 @@
       "deleted": "{{name}} is deleted.",
       "saved": "{{name}} saved.",
       "added": "{{name}} added.",
-      "count_one": "{{count}} supplier",
-      "count_other": "{{count}} suppliers"
+      "one": "Supplier",
+      "what": "This supplier"
     },
     "ledger": {
       "title": "Ledger",
@@ -1832,10 +1884,11 @@
     },
     "receipts": {
       "title": "Goods receipts",
+      "one": "Goods receipt",
+      "what": "This goods receipt",
       "help": "Supplier bills as they are printed: stock in, and what the shop owes.",
       "add": "New goods receipt",
       "new": "New goods receipt",
-      "empty": "Nothing here yet.",
       "notFound": "No such goods receipt.",
       "bill": "The supplier's bill",
       "lines": "Lines",
@@ -1850,6 +1903,8 @@
     },
     "returns": {
       "title": "Purchase returns",
+      "one": "Purchase return",
+      "what": "This purchase return",
       "help": "Goods sent back to a supplier: stock out, and what the shop owes goes down.",
       "add": "New purchase return",
       "new": "New purchase return",
@@ -1861,6 +1916,15 @@
       "saved": "Draft saved.",
       "upTo": "Up to {{qty}}",
       "inStock": "In stock: {{qty}}"
+    },
+    "list": {
+      "any": "Any",
+      "status": "Status",
+      "searchReceipts": "Search by number, supplier's bill no. or supplier",
+      "searchReturns": "Search by number or supplier",
+      "countReceipts": "Receipts posted",
+      "countReturns": "Returns posted",
+      "total": "Total"
     },
     "line": {
       "item": "Item",
@@ -2019,6 +2083,109 @@
         "date_locked": "The books are locked up to this return's date, so it can't be amended or cancelled.",
         "reason_required": "Say why.",
         "use_cancel": "Every line is taken away: cancel the return instead."
+      }
+    },
+    "doc": {
+      "receiptLabel": "Goods receipt {{number}}",
+      "returnLabel": "Purchase return {{number}}",
+      "receiptTitle": "GOODS RECEIPT",
+      "returnTitle": "PURCHASE RETURN",
+      "cancellationOf": "CANCELLATION OF {{number}}",
+      "fromSupplier": "From supplier",
+      "toSupplier": "To supplier",
+      "received": "Received",
+      "returned": "Returned",
+      "field": {
+        "supplier": "Supplier",
+        "code": "Code",
+        "billNo": "Supplier's bill no.",
+        "billDate": "Bill date",
+        "receiptNo": "Receipt no.",
+        "receivedOn": "Received on",
+        "into": "Into",
+        "payment": "Payment",
+        "due": "Due",
+        "returnNo": "Return no.",
+        "returnedOn": "Returned on",
+        "from": "From",
+        "fromReceipt": "From receipt",
+        "reason": "Reason",
+        "note": "Note"
+      },
+      "notPaid": "Not paid yet (on the supplier's account)",
+      "paidFrom": "Paid from {{bank}}",
+      "receiptLines": "Goods received",
+      "returnLines": "Goods sent back",
+      "col": {
+        "no": "#",
+        "code": "Code",
+        "item": "Item",
+        "qty": "Qty",
+        "unit": "Unit",
+        "unitCost": "Unit cost",
+        "disc": "Disc",
+        "netCost": "Net cost",
+        "value": "Value",
+        "costBack": "Unit cost back"
+      },
+      "matches": "Matches the supplier's bill",
+      "differs": "Differs from the supplier's bill by {{amount}}",
+      "notes": "Notes: {{notes}}",
+      "receivedBy": "Received by",
+      "checkedBy": "Checked by",
+      "sentBy": "Sent by",
+      "receivedBySupplier": "Received by (supplier)",
+      "takenOff": "Taken off what the shop owes {{supplier}}.",
+      "totals": {
+        "label": "Totals",
+        "lines": "Lines",
+        "lineDiscounts": "Line discounts",
+        "billDiscount": "Bill discount",
+        "total": "Total",
+        "printed": "As printed on the bill",
+        "difference": "Difference",
+        "owesBack": "Supplier owes back"
+      },
+      "stamp": {
+        "replaced": "REPLACED",
+        "cancelled": "CANCELLED"
+      },
+      "print": "Print",
+      "postedBy": "posted by {{name}}, {{at}}",
+      "account": {
+        "title": "Supplier's account",
+        "before": "Owed before",
+        "receipt": "This receipt",
+        "return": "This return",
+        "after": "Owed after",
+        "notCurrent": "Not current",
+        "notCurrentHint": "As this version was posted; a later one changed it."
+      },
+      "stock": {
+        "in": "Stock in",
+        "out": "Stock out",
+        "location": "Location",
+        "moved": "Moved",
+        "count_one": "{{count}} item · {{pieces}} pieces",
+        "count_other": "{{count}} items · {{pieces}} pieces"
+      },
+      "retail": {
+        "allAbove": "Every retail above cost",
+        "below": "Retail at or below cost: {{codes}}"
+      },
+      "history": {
+        "title": "History",
+        "savedTitle": "Draft saved",
+        "postedTitle": "Posted",
+        "whenBy": "{{at}} · {{name}}",
+        "journalTitle": "Posted to the books",
+        "journalDetail": "Journal {{number}}",
+        "noReturns": "No returns from it yet",
+        "returnWord": "Returned in",
+        "returnFacts": "{{date}} · {{amount}}",
+        "returnCancelled": "Cancelled",
+        "replacedTitle": "Replaced by {{number}}",
+        "cancelledTitle": "Cancelled by {{number}}"
       }
     }
   },
@@ -2191,7 +2358,9 @@
       "needsReceiving": "This route needs receiving: posting sends the goods, and they reach the other side when someone receives them.",
       "postedBy": "Posted by {{name}}",
       "receivedBy": "Received by {{name}} on {{date}}",
-      "shortfall": "Short on arrival:"
+      "shortfall": "Short on arrival:",
+      "one": "Transfer",
+      "what": "This transfer"
     },
     "adjustments": {
       "title": "Adjustments",
@@ -2211,7 +2380,9 @@
       "rejectNote": "Why it goes back",
       "rejected": "Sent back by {{name}}",
       "approvedBy": "Approved by {{name}}",
-      "ofTransfer": "Short on arrival of {{number}}"
+      "ofTransfer": "Short on arrival of {{number}}",
+      "one": "Stock adjustment",
+      "what": "This adjustment"
     },
     "card": {
       "title": "Stock card",
@@ -2235,7 +2406,8 @@
         "sales_void": "Void",
         "opening": "Opening"
       },
-      "ledger": "Stock ledger"
+      "ledger": "Stock ledger",
+      "what": "This stock card"
     },
     "needed": {
       "title": "Transfer needed",
@@ -2334,7 +2506,9 @@
       "recordedAt": "Recorded at",
       "notPostedBecause": "The server holds it but couldn't post it: {{reason}}.",
       "notPostedYet": "The server holds it and will post it shortly.",
-      "reversed": "{{number}} is reversed by {{by}}."
+      "reversed": "{{number}} is reversed by {{by}}.",
+      "one": "Document",
+      "what": "This document"
     },
     "voucher": {
       "new": "New journal voucher",
@@ -2359,7 +2533,8 @@
       "problems": "What stops it posting",
       "saved": "Draft saved.",
       "posted": "{{number}} is posted.",
-      "deleted": "Draft deleted."
+      "deleted": "Draft deleted.",
+      "what": "This voucher"
     },
     "periods": {
       "title": "Periods",
@@ -2634,7 +2809,7 @@
   },
   "dashboard": {
     "title": "Dashboard",
-    "loading": "Loading the figures…",
+    "what": "The dashboard",
     "openSince": "business day open since {{time}}",
     "updated": "updated {{time}}",
     "period": "Period",
@@ -2787,7 +2962,7 @@
   },
   "billDetails": {
     "title": "Bill details",
-    "help": "One bill from the counter: its items, prices, discounts, payments and what happened to it. Read only.",
+    "what": "Bill {{number}}",
     "notFound": "No bill {{number}} in this shop.",
     "trace": "Trace this bill",
     "print": "Print",
@@ -2801,10 +2976,6 @@
       "return": "Return",
       "exchange": "Exchange"
     },
-    "meta": "{{at}} · Counter {{device}} · {{tier}} price",
-    "who": "Who and where",
-    "salesman": "Salesman",
-    "customer": "Customer",
     "walkIn": "Walk-in",
     "walkInPhone": "Walk-in, {{phone}}",
     "handover": "Cash handover",
@@ -2814,28 +2985,6 @@
       "received": "{{number}} at {{desk}} by {{cashier}}, {{at}}",
       "paid_out": "Refund paid at {{desk}} by {{cashier}}, {{at}}"
     },
-    "businessDate": "Business date",
-    "items": "Items",
-    "lineCount_one": "{{count}} line",
-    "lineCount_other": "{{count}} lines",
-    "col": {
-      "no": "#",
-      "item": "Item",
-      "qty": "Qty",
-      "list": "List price",
-      "price": "Price",
-      "discount": "Discount",
-      "amount": "Amount",
-      "cost": "Cost",
-      "profit": "Profit"
-    },
-    "approval": {
-      "below_list": "Below list price, approved by {{by}}",
-      "below_floor": "Below floor price, approved by {{by}}"
-    },
-    "noCost": "No cost yet: sold before it was received",
-    "returnedFrom": "Returned from",
-    "noReceipt": "Returned without a receipt",
     "returnReasons": {
       "wrong_part": "Wrong part",
       "unused_option": "Unused option",
@@ -2847,30 +2996,99 @@
       "resellable": "Resellable (to Shop)",
       "defective": "Defective (to Damaged)"
     },
-    "totals": "Totals",
-    "linesTotal": "Lines",
-    "billDiscount": "Bill discount",
-    "approvedBy": "{{reason}}, approved by {{by}}",
-    "rounding": "Rounding",
-    "tax": "Tax",
-    "total": "Total",
-    "paid": "Paid",
-    "cashDetail": "received {{received}}, change {{change}}",
-    "reference": "ref {{reference}}",
     "costProfit": "Cost and profit",
     "cost": "Cost (average when sold)",
     "profit": "Gross profit",
     "noCostNote_one": "{{count}} line had no cost yet when sold. Its cost is settled when the stock is received, on Sales and gross profit's cost corrections.",
     "noCostNote_other": "{{count}} lines had no cost yet when sold. Their cost is settled when the stock is received, on Sales and gross profit's cost corrections.",
-    "related": "Related",
-    "returns": "Returned on",
-    "returnOf": "This bill returns",
-    "reissueOf": "This bill reissues",
-    "approvals": "Other approvals",
-    "journal": "Posted to the books as journal {{number}}",
-    "notPosted": "Not posted to the books yet",
-    "nothingRelated": "Nothing else.",
     "readOnly": "Read only: a finalized bill is never changed. Corrections are a void and reissue, or a return, on the counter.",
+    "sheet": {
+      "billWord": "Bill",
+      "label": "{{title}} {{number}}",
+      "title": {
+        "sale": "SALE BILL",
+        "return": "RETURN",
+        "exchange": "EXCHANGE"
+      },
+      "returnedFrom": "Returned from",
+      "noReceipt": "No receipt",
+      "noReceiptRef": "No receipt · old bill {{ref}}",
+      "reissueOf": "Reissue of",
+      "facts": {
+        "number": "Bill no.",
+        "date": "Date",
+        "counter": "Counter",
+        "customer": "Customer",
+        "salesman": "Salesman",
+        "businessDate": "Business date"
+      },
+      "counterTier": "{{device}} · {{tier}} price",
+      "lines": "The bill’s lines",
+      "head": {
+        "no": "#",
+        "code": "Code",
+        "description": "Description",
+        "qty": "Qty",
+        "unit": "Unit",
+        "rate": "Rate",
+        "discount": "Disc",
+        "amount": "Amount",
+        "cost": "Cost",
+        "profit": "Profit"
+      },
+      "returnedLine": "{{reason}}, {{condition}}",
+      "labour": "Labour Charges",
+      "labourOf": "Labour Charges · {{fitter}}",
+      "labourRefunded": "refunded",
+      "noCostYet": "No cost yet",
+      "subtotal": "Subtotal",
+      "returned": "Returned",
+      "discount": "Discount",
+      "rounding": "Rounding",
+      "tax": "Tax",
+      "total": "TOTAL",
+      "cashReceived": "Cash received",
+      "change": "CHANGE",
+      "refundAtDesk": "Refund due {{amount}}, collect at the cash desk",
+      "creditedToAccount": "Credited to account",
+      "refundedBy": "Refunded by {{method}}",
+      "policy": "Exchange or return within 30 days with this bill.",
+      "void": "VOID",
+      "show": "Show the bill",
+      "asPrinted": "As printed",
+      "withCost": "With cost and profit",
+      "soldAt": "Sold at the counter · {{at}}",
+      "lineProfitNote": "Line profit is after its share of the bill discount.",
+      "sales": "Sales",
+      "handoverNumber": "Handover",
+      "desk": "Desk",
+      "deskBy": "{{desk}}, by {{cashier}}",
+      "receivedAt": "Received",
+      "paidOutAt": "Paid out",
+      "approvals": "Approvals",
+      "lineApproval": "Line {{no}}: {{kind}}",
+      "billDiscountApproval": "Bill discount {{amount}}",
+      "approvalDetail": "{{reason}} · {{by}} · {{at}}",
+      "history": "History",
+      "events": {
+        "sold": "Sold at counter {{device}}",
+        "soldDetail": "{{at}} · {{salesman}}",
+        "received": "Cash received at desk {{desk}}",
+        "paidOut": "Refund paid at desk {{desk}}",
+        "handoverDetail": "{{at}} · {{cashier}}",
+        "pending": "Cash not handed over yet",
+        "posted": "Posted to the books",
+        "postedDetail": "Journal {{number}}",
+        "notPosted": "Not posted to the books yet",
+        "returnOf": "Returns",
+        "reissueOf": "Reissue of",
+        "returnedOn": "Returned on",
+        "returnedDetail": "{{date}} · {{total}}",
+        "voided": "Voided on {{number}}",
+        "voidedDetail": "{{at}} · {{reason}} · {{by}}",
+        "reissuedAs": "Reissued as"
+      }
+    },
     "voided": "Voided on {{number}}, {{at}}. Reason: {{reason}}. Approved by {{by}}.",
     "reissuedAs": "Reissued as",
     "approvalKinds": {
@@ -3015,5 +3233,84 @@
     "disconnected": "{{app}} is disconnected.",
     "notSaved": "Not saved. Try again.",
     "refused": "You can’t open AI connections."
+  },
+  "fitters": {
+    "title": "Fitters",
+    "help": "Who fits parts outside the shop. Their Labour Charges go on the customer’s bill and the desk pays them from the drawer.",
+    "add": "Add fitter",
+    "create": "Add fitter",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit details",
+    "details": "Fitter details",
+    "search": "Search by code or name",
+    "empty": "No fitters yet. Add the fitters who work with the shop.",
+    "noMatch": "No fitters match.",
+    "jobs": "Jobs today",
+    "paidToday": "Paid today",
+    "owed": "Owed",
+    "waiting": "{{amount}} waiting",
+    "waitingLabel": "Waiting for bill cash",
+    "payableNow": "Payable now",
+    "owes": "The shop owes {{amount}}",
+    "inactive": "Inactive",
+    "notFound": "No such fitter.",
+    "actions": "Actions",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateText": "They are no longer offered for Labour Charges on new bills. Their ledger stays, and you can reactivate them at any time.",
+    "reactivateTitle": "Reactivate {{name}}?",
+    "reactivateText": "They are offered for Labour Charges on new bills again, from each counter’s next sync.",
+    "deactivated": "{{name}} is deactivated.",
+    "reactivated": "{{name}} is active again.",
+    "saved": "{{name}} saved.",
+    "added": "{{name}} added.",
+    "fields": {
+      "code": "Code",
+      "name": "Name",
+      "phones": "Phones",
+      "phonesHint": "Separate numbers with commas.",
+      "notes": "Notes"
+    },
+    "problems": {
+      "code": "Enter a code.",
+      "name": "Enter the fitter’s name."
+    },
+    "errors": {
+      "code_taken": "That code is already used by a customer, supplier or fitter.",
+      "balance_open": "The shop still owes this fitter {{amount}}. Pay them at the desk first.",
+      "stale": "{{by}} changed this fitter just now. Open it again.",
+      "someone": "Someone",
+      "not_found": "This fitter is no longer here.",
+      "invalid_request": "Check the details and try again.",
+      "forbidden": "You can’t do this.",
+      "failed": "That didn’t work. Try again."
+    },
+    "ledger": {
+      "title": "Ledger",
+      "empty": "Nothing on this fitter’s account yet.",
+      "date": "Date",
+      "document": "Document",
+      "amount": "Amount",
+      "balance": "Balance",
+      "sale": "Bill",
+      "sales_void": "Void",
+      "cash_movement": "Paid at the desk",
+      "other": "Entry"
+    },
+    "one": "Fitter",
+    "what": "This fitter"
+  },
+  "salesSettings": {
+    "title": "Sales settings",
+    "help": "Only the owner changes these. Counters use them from their next sync.",
+    "labourLimit": "Labour Charges approval limit",
+    "labourLimitHelp": "A charge above this asks for a manager’s PIN and a reason at the counter. 0 means never ask.",
+    "save": "Save settings",
+    "saved": "Sales settings saved.",
+    "problems": {
+      "amount": "Enter an amount of 0 or more."
+    }
   }
 }

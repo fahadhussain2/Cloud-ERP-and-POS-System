@@ -394,6 +394,66 @@ describe('the bill shows each line’s unit, and its discount when it has one (W
   });
 });
 
+describe('Labour Charges on the printed bill (W2-39 part B, D-149)', () => {
+  const withLabour = {
+    ...bill,
+    labour: [{ id: 'k1', fitterId: 'f-akram', amount: 150000 as Money, approval: null }],
+  };
+  const sale = saleOf(
+    withLabour,
+    [{ method: 'cash', amount: 650000 as Money, reference: null }],
+    650000 as Money,
+  );
+  const rowsOf = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map((r) => plain(r.textContent));
+
+  it('a line Labour Charges · <fitter> after the items, its amount inside the subtotal and total', () => {
+    const { container } = show(job({ document: sale, fitters: { 'f-akram': 'Akram' } }));
+    expect(rowsOf(container)).toEqual([
+      '1BRPD001BRAKE PADS FRONT COROLLA1PCSRs 4,500Rs 4,500',
+      '2HOSE001FUEL HOSE1.5METERRs 333Rs 499.50',
+      '3Labour Charges · AkramRs 1,500',
+    ]);
+    const text = plain(container.textContent);
+    expect(text).toContain(`${en.print.subtotal}Rs 6,499.50`);
+    expect(text).toContain(`${en.print.total}Rs 6,500`);
+  });
+
+  it('a fitter this counter does not know yet prints as Labour Charges alone', () => {
+    const { container } = show(job({ document: sale }));
+    expect(rowsOf(container)[2]).toBe('3Labour ChargesRs 1,500');
+  });
+
+  it('a refund of Labour Charges prints as returned, in the Returned total', () => {
+    const refund = {
+      ...sale,
+      version: 2,
+      kind: 'return',
+      returnOf: { id: 'o1', number: 'C03-S000400', businessDate: '2026-11-01' },
+      lines: [],
+      labour: [
+        {
+          lineNo: 1,
+          fitterId: 'f-akram',
+          amount: -150000,
+          returnOf: { documentId: 'o1', number: 'C03-S000400', lineNo: 3 },
+        },
+      ],
+      amounts: {
+        ...sale.amounts,
+        subtotal: 0,
+        returnTotal: 0,
+        labourTotal: -150000,
+        rounding: 0,
+        total: -150000,
+      },
+      payments: [{ method: 'cash', amount: -150000, reference: null, changeDue: null }],
+    } as unknown as AnySaleDocument;
+    const { container } = show(job({ document: refund, fitters: { 'f-akram': 'Akram' } }));
+    expect(rowsOf(container)).toEqual([`1Labour Charges · Akram · ${en.print.labourRefunded}-Rs 1,500`]);
+    expect(plain(container.textContent)).toContain(`${en.print.returned}-Rs 1,500`);
+  });
+});
+
 describe('printBill', () => {
   it('renders the bill into the print container before window.print(), and clears it after', () => {
     let printed = '';

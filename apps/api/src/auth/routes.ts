@@ -227,7 +227,7 @@ export async function registerAuth(
         full_name: string;
         must_change_password: boolean;
       }>(
-        // expires_at is the sliding end: 48 h after the last use, never past 7 days from sign-in (D-148).
+        // expires_at is the sliding end: 48 h after the last use, never past 7 days from sign-in (D-155).
         `SELECT s.id, s.user_id, s.created_at, s.last_seen_at, u.username, u.full_name, u.must_change_password
          FROM erp.sessions s JOIN erp.users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
          WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2

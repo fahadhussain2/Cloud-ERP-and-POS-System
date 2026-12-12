@@ -66,7 +66,7 @@ test('stock at today is the stock on hand; a sold part opens its stock ledger an
   await expect(lines.getByRole('row').filter({ hasText: r.kinds.sale }).first()).toBeVisible();
   await lines.getByRole('row').filter({ hasText: r.kinds.sale }).first().getByRole('link').click();
   await expect(page).toHaveURL(/#\/sales\/bills\//);
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
 });
 
 test.describe('the reorder list', () => {

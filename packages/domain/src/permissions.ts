@@ -14,6 +14,10 @@ export const PERMISSIONS = [
   'pos.return.no_receipt',
   'pos.return.outside_policy',
   'pos.override.approve',
+  // Labour Charges (W2-39, D-149; owner and manager): one line above the shop's limit (answer 5), and a refund of them
+  // on a return. Any salesman adds them up to the limit with pos.sale.create (answer 2).
+  'pos.labour.over_limit',
+  'pos.return.labour',
   // Cash desk
   'cash.handover.receive',
   'cash.refund.pay',
@@ -27,6 +31,8 @@ export const PERMISSIONS = [
   'cust.edit',
   // …and set a customer's price tier and credit terms: the owner's only (owner answer 2), as for prices (D-104).
   'cust.terms.edit',
+  // The fitters list in the back office (W2-39, answer 3): owner and manager.
+  'fitters.edit',
   // Catalog and stock
   'cat.item.edit',
   'cat.price.edit',
@@ -115,8 +121,11 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'pos.return.no_receipt',
       'pos.return.outside_policy',
       'pos.override.approve',
+      'pos.labour.over_limit',
+      'pos.return.labour',
       'cash.variance.approve',
       'cust.edit',
+      'fitters.edit',
       'cat.item.edit',
       // Not cat.price.edit: only the owner changes prices (owner answer 3 to W1-15).
       'cat.label.print',

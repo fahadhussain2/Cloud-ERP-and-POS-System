@@ -8,6 +8,24 @@ import tseslint from 'typescript-eslint';
 
 const PURE = 'packages/domain must stay pure and deterministic (CLAUDE.md rule 2)';
 
+/** packages/ui's controls, which the back office's screens don't use (W2-12, D-127). */
+const SHARED_CONTROLS = {
+  name: '@erp/ui',
+  importNames: ['Button', 'Input', 'TextField', 'LABEL_CLASS', 'DialogActions', 'Checkbox'],
+  message:
+    "Use the back office's own control from src/ui (W2-12, D-127); packages/ui's stay as the POS has them.",
+};
+/** packages/ui's table pieces: the back office has its own look (W2-45, D-156). */
+const SHARED_TABLE = [
+  'Table',
+  'TableHeader',
+  'TableBody',
+  'TableFooter',
+  'TableRow',
+  'TableHead',
+  'TableCell',
+  'TableCaption',
+];
 export default defineConfig(
   { ignores: ['**/dist/**', '**/coverage/**', '.claude/**', 'docs/**', 'sql_dump/**'] },
 
@@ -102,23 +120,15 @@ export default defineConfig(
   },
 
   // The back office's own controls (W2-12, D-127): its screens use apps/backoffice/src/ui, not packages/ui's, which
-  // stay as the POS has them. Every screen moved by W2-15; only the kit itself composes the shared ones.
+  // stay as the POS has them. Every screen moved by W2-15; only the kit itself composes the shared ones. The table
+  // pieces too (W2-45, D-156): every screen's tables have the back office's look.
   {
     files: ['apps/backoffice/src/**/*.{ts,tsx}'],
     ignores: ['apps/backoffice/src/ui/**', '**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        {
-          paths: [
-            {
-              name: '@erp/ui',
-              importNames: ['Button', 'Input', 'TextField', 'LABEL_CLASS', 'DialogActions', 'Checkbox'],
-              message:
-                "Use the back office's own control from src/ui (W2-12, D-127); packages/ui's stay as the POS has them.",
-            },
-          ],
-        },
+        { paths: [{ ...SHARED_CONTROLS, importNames: [...SHARED_CONTROLS.importNames, ...SHARED_TABLE] }] },
       ],
     },
   },

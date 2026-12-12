@@ -18,6 +18,13 @@ const STAFF: Record<string, readonly RoleGrant[]> = {
   ),
   '019a0000-0000-7000-8000-0000000000a3': grant(['pos.sale.create', 'pos.override.approve'], 2000),
   '019a0000-0000-7000-8000-0000000000a4': grant(['pos.sale.create'], 0),
+  // W2-39: approves Labour Charges above the limit.
+  '019a0000-0000-7000-8000-0000000000a5': grant(['pos.sale.create', 'pos.labour.over_limit'], 0),
+};
+// The shop's fitters (W2-39): …f1 active, …f2 inactive.
+const FITTERS = {
+  '019a0000-0000-7000-8000-0000000000f1': { active: true },
+  '019a0000-0000-7000-8000-0000000000f2': { active: false },
 };
 
 runGolden(reviewCases as unknown as GoldenFile<{ document: SaleDocument }>, (i) =>
@@ -28,5 +35,7 @@ runGolden(reviewCases as unknown as GoldenFile<{ document: SaleDocument }>, (i) 
     increment: money(100),
     methods: DELUX_METHODS,
     grants: STAFF,
+    fitters: FITTERS,
+    labourLimit: money(1000000),
   }),
 );

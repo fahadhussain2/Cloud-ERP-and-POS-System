@@ -1,25 +1,16 @@
 import type { CustomerLookups } from '@erp/contracts';
 import { formatMoney } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useEffect, useState } from 'react';
 
 import type { Api } from '../api';
+import { useLoad, type Load } from '../ui/load';
 
 // What the customers screens share (W1-22, D-109): the lookups (tiers, the default offline cap, suppliers that can
 // become customers, the shop's money format, what this person may do) and the words for a refusal.
 
-export function useCustomerLookups(api: Api): CustomerLookups | null {
-  const [lookups, setLookups] = useState<CustomerLookups | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/customers/lookups').then(
-      (r) => live && setLookups(r.status === 200 ? (r.body as CustomerLookups) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  return lookups;
+/** The lookups, as a load (W2-44 part C): a failure says so, never endless loading. */
+export function useCustomerLookups(api: Api): Load<CustomerLookups> {
+  return useLoad<CustomerLookups>(api, '/api/customers/lookups');
 }
 
 /** The words for a refusal from the customers API; `money` formats an open balance. */

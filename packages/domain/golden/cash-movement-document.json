@@ -91,6 +91,38 @@
         "createdAt": "2026-11-02T12:00:00.000Z"
       },
       "error": "missing_target"
+    },
+    {
+      "name": "W2-39: a fitter payment, as version 2 (a version 1 desk never sends one)",
+      "input": {
+        "kind": "fitter_payment",
+        "amount": 650000,
+        "fitterPayable": 650000,
+        "seq": 9,
+        "createdAt": "2026-11-02T13:30:00.000Z"
+      },
+      "expected": {
+        "version": 2,
+        "id": "019a7000-0000-7000-8000-000000000071",
+        "family": "M",
+        "seq": 9,
+        "number": "D01-M000009",
+        "kind": "fitter_payment",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d9",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "sessionId": "019a6000-0000-7000-8000-000000000051",
+        "cashierId": "019a0000-0000-7000-8000-0000000000a5",
+        "amount": 650000,
+        "expenseCategoryId": null,
+        "partyId": "019a3000-0000-7000-8000-0000000000f1",
+        "bankAccountId": null,
+        "targetName": "Akram",
+        "note": null,
+        "reference": null,
+        "createdAt": "2026-11-02T13:30:00.000Z",
+        "businessDate": "2026-11-02",
+        "clientVersion": "0.8.0"
+      }
     }
   ]
 }

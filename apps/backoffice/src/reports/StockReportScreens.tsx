@@ -19,7 +19,7 @@ import {
 } from '@erp/contracts';
 import { StatusChip } from '@erp/ui';
 
-import { Checkbox, FIELD_LABEL } from '../ui';
+import { FIELD_LABEL } from '../ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -39,6 +39,7 @@ import {
   periodQuery,
   periodWords,
   ReportPage,
+  ToggleFilter,
   StatementTable,
   useReport,
   type ListColumn,
@@ -181,7 +182,7 @@ export function StockAtScreen({ api }: { api: Api }) {
   const negative = filters['negative'] === 'only';
   const query = only({ ...filters, group }, ['at', 'group', 'negative', ...AT_KEYS]);
   const url = `/api/reports/stock-at?${apiQuery(query)}`;
-  const { report, error } = useReport<StockAtView>(api, url);
+  const { report, load } = useReport<StockAtView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...current(filters), ...next }, ['at', 'group', 'negative', ...AT_KEYS]));
@@ -191,6 +192,7 @@ export function StockAtScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.stockAt')}
       help={s(t, 'at.help')}
       filters={
@@ -212,26 +214,23 @@ export function StockAtScreen({ api }: { api: Api }) {
             keys={AT_KEYS}
             onChange={(k, v) => set({ [k]: v })}
           />
-          <Checkbox
-            className="h-9 items-center"
-            id="stock-negative"
+          <ToggleFilter
             label={s(t, 'at.negative')}
             checked={negative}
-            onCheckedChange={(c) => set({ negative: c ? 'only' : '' })}
+            onChange={(c) => set({ negative: c ? 'only' : '' })}
           />
         </>
       }
       printFilters={[report?.at ?? '', ...filterWords(t, choices, filters, AT_KEYS)].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'items', label: s(t, 'items'), value: String(report.total.count) },
-              { key: 'qty', label: s(t, 'qty'), value: qtyText(report.total.qty) },
+              { key: 'qty', label: s(t, 'qty'), value: qtyText(report.total.qty), column: 0 },
               ...(report.values
-                ? [{ key: 'value', label: s(t, 'value'), value: moneyText(report.total.value, m) }]
+                ? [{ key: 'value', label: s(t, 'value'), value: moneyText(report.total.value, m), column: 1 }]
                 : []),
             ]
           : []
@@ -281,7 +280,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
   const measure = filters['show'] === 'value' ? 'value' : 'qty';
   const keep = ['preset', 'from', 'to', 'group', 'show', ...MOVE_KEYS];
   const url = `/api/reports/stock-movement?${apiQuery(only({ ...filters, ...periodQuery(period), group }, ['preset', 'from', 'to', 'group', ...MOVE_KEYS]))}`;
-  const { report, error } = useReport<StockMovementView>(api, url);
+  const { report, load } = useReport<StockMovementView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keep));
@@ -301,6 +300,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
   const cells = (c: StockMovementCells) => shown.map((k) => (byValue ? c[k].value : qtyText(c[k].qty)));
   return (
     <ReportPage
+      search="rows"
       title={t('nav.stockMovement')}
       help={s(t, 'movement.help')}
       filters={
@@ -333,8 +333,7 @@ export function StockMovementScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, MOVE_KEYS)].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -385,7 +384,7 @@ export function StockLedgerScreen({ api }: { api: Api }) {
   const url = itemId
     ? `/api/reports/stock-ledger?${apiQuery(only({ ...filters, ...periodQuery(period) }, keep))}`
     : null;
-  const { report, error } = useReport<StockLedgerView>(api, url);
+  const { report, load } = useReport<StockLedgerView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, keep));
@@ -438,6 +437,7 @@ export function StockLedgerScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={report ? `${report.item.code} ${report.item.name}` : t('nav.stockLedger')}
       eyebrow={report ? t('nav.stockLedger') : undefined}
       help={s(t, 'ledger.help')}
@@ -464,21 +464,26 @@ export function StockLedgerScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, ['locationId'])].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={itemId !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'opening', label: s(t, 'ledger.opening'), value: qtyText(report.opening.qty) },
-              { key: 'in', label: s(t, 'ledger.in'), value: qtyText(report.in.qty) },
-              { key: 'out', label: s(t, 'ledger.out'), value: qtyText(-report.out.qty) },
-              { key: 'closing', label: s(t, 'ledger.closing'), value: qtyText(report.closing.qty) },
+              { key: 'in', label: s(t, 'ledger.in'), value: qtyText(report.in.qty), column: 'in' },
+              { key: 'out', label: s(t, 'ledger.out'), value: qtyText(-report.out.qty), column: 'out' },
+              {
+                key: 'closing',
+                label: s(t, 'ledger.closing'),
+                value: qtyText(report.closing.qty),
+                column: 'balance',
+              },
               ...(values
                 ? [
                     {
                       key: 'value',
                       label: s(t, 'ledger.closingValue'),
                       value: moneyText(report.closing.value, m),
+                      column: 'balanceValue',
                     },
                   ]
                 : []),
@@ -487,17 +492,15 @@ export function StockLedgerScreen({ api }: { api: Api }) {
       }
     >
       {itemId === null && <p className="text-muted-foreground">{s(t, 'ledger.pick')}</p>}
-      {report && m && (
-        <>
-          <Truncated shown={report.truncated} />
-          <ListTable
-            label={s(t, 'ledger.lines')}
-            columns={columns}
-            rows={report.lines}
-            rowKey={(l) => `${l.seq}:${l.locationCode}:${l.qty}:${l.balance}`}
-            text={(l) => `${l.number ?? ''} ${s(t, `kinds.${l.kind}`)} ${l.locationCode}`}
-          />
-        </>
+      {report && <Truncated shown={report.truncated} />}
+      {itemId !== null && (
+        <ListTable
+          label={s(t, 'ledger.lines')}
+          columns={columns}
+          rows={report?.lines ?? null}
+          rowKey={(l) => `${l.seq}:${l.locationCode}:${l.qty}:${l.balance}`}
+          text={(l) => `${l.number ?? ''} ${s(t, `kinds.${l.kind}`)} ${l.locationCode}`}
+        />
       )}
     </ReportPage>
   );
@@ -512,7 +515,7 @@ export function ReorderScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('reorder');
   const choices = useChoices(api);
   const url = `/api/reports/reorder?${apiQuery(only(filters, REORDER_KEYS))}`;
-  const { report, error } = useReport<ReorderView>(api, url);
+  const { report, load } = useReport<ReorderView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, REORDER_KEYS));
   const values = report?.values === true;
@@ -603,6 +606,7 @@ export function ReorderScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.reorder')}
       help={s(t, 'reorder.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}
@@ -616,8 +620,7 @@ export function ReorderScreen({ api }: { api: Api }) {
       }
       printFilters={[report?.today ?? '', ...filterWords(t, choices, filters, REORDER_KEYS)].join(' · ')}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -629,6 +632,7 @@ export function ReorderScreen({ api }: { api: Api }) {
                       key: 'value',
                       label: s(t, 'reorder.orderValue'),
                       value: moneyText(report.total.value, m),
+                      column: 'orderValue',
                     },
                   ]
                 : []),
@@ -639,15 +643,15 @@ export function ReorderScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.reorder')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.supplier ?? ''} ${r.category ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.reorder')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.supplier ?? ''} ${r.category ?? ''}`}
+      />
     </ReportPage>
   );
 }
@@ -664,7 +668,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
   const days = DEAD_DAYS.find((d) => String(d) === filters['days']) ?? 90;
   const kind = KINDS.find((k) => k === filters['kind']) ?? null;
   const url = `/api/reports/dead-stock?${apiQuery({ ...only(filters, DEAD_KEYS), days: String(days) })}`;
-  const { report, error } = useReport<DeadStockView>(api, url);
+  const { report, load } = useReport<DeadStockView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ days: String(days), ...current(filters), ...next }, ['days', 'kind', ...DEAD_KEYS]));
@@ -738,6 +742,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
   const rows = report ? report.rows.filter((r) => kind === null || r.kind === kind) : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.deadStock')}
       help={s(t, 'dead.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}
@@ -771,8 +776,7 @@ export function DeadStockScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, DEAD_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? KINDS.map((k) => ({
@@ -789,15 +793,15 @@ export function DeadStockScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.deadStock')}
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.category ?? ''} ${r.make ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.deadStock')}
+        columns={columns}
+        rows={report ? rows : null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.category ?? ''} ${r.make ?? ''}`}
+      />
     </ReportPage>
   );
 }
@@ -813,7 +817,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
   const chosen = filters['preset'] || (filters['from'] && filters['to']);
   const query = only(filters, ['preset', 'from', 'to', ...keys]);
   const url = `/api/reports/inventory-analysis?${apiQuery(query)}`;
-  const { report, error } = useReport<AnalysisView>(api, url);
+  const { report, load } = useReport<AnalysisView>(api, url);
   const m = report?.money;
   const period: PeriodValue = chosen
     ? periodOf(filters, 'thisYear')
@@ -907,6 +911,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.inventoryAnalysis')}
       help={s(t, 'analysis.help')}
       eyebrow={report ? s(t, 'since', { date: report.since }) : undefined}
@@ -922,8 +927,7 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, keys)].join(' · ')}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -954,15 +958,15 @@ export function InventoryAnalysisScreen({ api }: { api: Api }) {
       {report && m && (
         <>
           <Truncated shown={report.truncated} />
-          <ListTable
-            label={t('nav.inventoryAnalysis')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.itemId}
-            text={(r) => `${r.code} ${r.name} ${r.category ?? ''}`}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.inventoryAnalysis')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.itemId}
+        text={(r) => `${r.code} ${r.name} ${r.category ?? ''}`}
+      />
     </ReportPage>
   );
 }

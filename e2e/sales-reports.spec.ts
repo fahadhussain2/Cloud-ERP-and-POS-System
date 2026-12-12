@@ -49,7 +49,8 @@ test('sales and gross profit for today, by category, opens the items, their bill
   await chooseValue(page, bo.reports.frame.period, 'today');
   const table = page.getByRole('table', { name: bo.nav.salesProfit });
   await expect(table).toBeVisible();
-  await expect(page.getByLabel(bo.reports.frame.figures)).toContainText(`${r.bills}${bills}`);
+  // The list's own totals row carries the figures (W2-42, D-152): the bill count under Bills, after Total.
+  await expect(table.getByLabel(bo.reports.frame.figures)).toContainText(`${r.total}${bills}`);
 
   // The category opens its items, BRPD001 its bills, a bill its details (D-125).
   await table.getByRole('link', { name: category, exact: true }).click();
@@ -58,7 +59,7 @@ test('sales and gross profit for today, by category, opens the items, their bill
   await expect(page).toHaveURL(/group=bill/);
   await table.getByRole('link').first().click();
   await expect(page).toHaveURL(/#\/sales\/bills\//);
-  await expect(page.getByRole('table', { name: bo.billDetails.items })).toBeVisible();
+  await expect(page.getByRole('table', { name: bo.billDetails.sheet.lines })).toBeVisible();
 });
 
 test("the purchase register lists the supplier's receipt and opens it", async ({ page }) => {

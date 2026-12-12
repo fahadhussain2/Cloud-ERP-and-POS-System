@@ -60,7 +60,17 @@ export interface CheckoutSettings {
   printProfile: PrintProfile | null;
   /** Every header line printed under the shop name, in order: the branch's, then the profile's (W1-25). */
   receiptHeader: string[];
+  /** The most Labour Charges on one line without a manager's approval (W2-39, answer 5); 0 = never ask. */
+  labourLimit: Money;
 }
+
+/**
+ * The shop row is sent again only when it changes, so a counter may have it from before W2-39: then the limit is the
+ * one every shop started with (Rs 10,000, migration 0033) until the owner saves Sales settings.
+ */
+const DEFAULT_LABOUR_LIMIT = '1000000';
+const limitText = (v: unknown): string =>
+  typeof v === 'string' || typeof v === 'number' ? String(v) : DEFAULT_LABOUR_LIMIT;
 
 export interface FinalizeRequest {
   /** Who is unlocked: their open bill is finalized. */
@@ -146,6 +156,7 @@ export function checkoutSettings(db: SqlDb): CheckoutSettings | null {
     methods: withBanks,
     printProfile: profile,
     receiptHeader: receiptHeader(db, profile?.headerLines ?? []),
+    labourLimit: money(limitText(t['labour_approval_limit'])),
   };
 }
 
@@ -244,6 +255,8 @@ export function finalizeSale(db: SqlDb, req: FinalizeRequest): Finalized {
       // Read in this transaction, so two bills for one customer can't both use the same room (POS spec §15).
       credit: customerId === null ? null : creditFigures(db, customerId, req.offline, today),
       creditApproval: req.creditApproval,
+      // Labour Charges are checked again under the limit this counter has now (W2-39).
+      labourLimit: settings.labourLimit,
       context: {
         id: req.id,
         seq,

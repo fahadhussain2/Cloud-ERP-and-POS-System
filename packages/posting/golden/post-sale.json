@@ -2682,12 +2682,31 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-meezan-3" }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 435000,
+              "bankAccountId": "bank-meezan-3"
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         }
       },
       "expected": {
@@ -2698,10 +2717,30 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1163", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1163",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -2718,8 +2757,17 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
           }
         }
       }
@@ -2744,15 +2792,36 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
           "payments": [
-            { "method": "bank_transfer", "amount": 300000, "bankAccountId": "bank-meezan-1" },
-            { "method": "raast", "amount": 135000, "bankAccountId": "bank-meezan-2" }
+            {
+              "method": "bank_transfer",
+              "amount": 300000,
+              "bankAccountId": "bank-meezan-1"
+            },
+            {
+              "method": "raast",
+              "amount": 135000,
+              "bankAccountId": "bank-meezan-2"
+            }
           ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         }
       },
       "expected": {
@@ -2763,11 +2832,36 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1161", "partyId": null, "debit": 300000, "credit": 0 },
-              { "accountId": "1162", "partyId": null, "debit": 135000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 300000,
+                "credit": 0
+              },
+              {
+                "accountId": "1162",
+                "partyId": null,
+                "debit": 135000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -2784,8 +2878,17 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
           }
         }
       }
@@ -2810,12 +2913,31 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": null }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 435000,
+              "bankAccountId": null
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         }
       },
       "expected": {
@@ -2826,10 +2948,30 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -2846,8 +2988,17 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
           }
         }
       }
@@ -2872,14 +3023,37 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-meezan-3" }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 435000,
+              "bankAccountId": "bank-meezan-3"
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         },
-        "context": { "methods": { "bank_transfer": "1150" } }
+        "context": {
+          "methods": {
+            "bank_transfer": "1150"
+          }
+        }
       },
       "expected": {
         "ok": true,
@@ -2889,10 +3063,30 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1163", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1163",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -2909,8 +3103,17 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
           }
         }
       }
@@ -2935,12 +3138,31 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "cash", "amount": 435000, "bankAccountId": "bank-meezan-1" }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 435000,
+              "bankAccountId": "bank-meezan-1"
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         }
       },
       "expected": {
@@ -2951,10 +3173,30 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1120", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -2971,8 +3213,17 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
           }
         }
       }
@@ -2997,12 +3248,31 @@
               "taxAmount": 0
             }
           ],
-          "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
-          "payments": [{ "method": "bank_transfer", "amount": 435000, "bankAccountId": "bank-gone" }]
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 435000,
+              "bankAccountId": "bank-gone"
+            }
+          ]
         },
         "state": {
-          "costs": { "item-pads": { "avgCost": 310000, "onHand": 2000 } },
-          "balances": { "loc-shop": { "item-pads": 2000 } }
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 2000
+            }
+          }
         }
       },
       "expected": {
@@ -3013,10 +3283,30 @@
             "branchId": "br-main",
             "memo": "C03-S000412",
             "lines": [
-              { "accountId": "1160", "partyId": null, "debit": 435000, "credit": 0 },
-              { "accountId": "4100", "partyId": null, "debit": 0, "credit": 435000 },
-              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
-              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+              {
+                "accountId": "1160",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
             ]
           },
           "movements": [
@@ -3033,8 +3323,688 @@
           "partyEntries": [],
           "exceptions": [],
           "state": {
-            "costs": { "item-pads": { "avgCost": 310000, "onHand": 1000 } },
-            "balances": { "loc-shop": { "item-pads": 1000 } }
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 1000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: Labour Charges on a cash bill: the fitter's Rs 2,500 credits 2150 Labour payable on his account, never sales or cost",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 685000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": "fitter-a",
+              "amount": 250000
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 5000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 685000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": 250000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 4000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 4000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: Labour Charges only, on account: the customer owes it and the fitter is owed it the same day (owner answer 6)",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": "cust-1",
+          "lines": [],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "on_account",
+              "amount": 300000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": "fitter-a",
+              "amount": 300000
+            }
+          ]
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        },
+        "context": {
+          "customer": {
+            "paymentTermsDays": 30
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1200",
+                "partyId": "cust-1",
+                "debit": 300000,
+                "credit": 0
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 0,
+                "credit": 300000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "cust-1",
+              "role": "customer",
+              "amount": 300000,
+              "dueDate": "2026-12-02"
+            },
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": 300000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: two fitters on one bill, one of them twice: one 2150 line and one ledger entry per fitter",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 735000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": "fitter-a",
+              "amount": 100000
+            },
+            {
+              "id": "labour-2",
+              "fitterId": "fitter-b",
+              "amount": 150000
+            },
+            {
+              "id": "labour-3",
+              "fitterId": "fitter-a",
+              "amount": 50000
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 5000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 735000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 0,
+                "credit": 150000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-b",
+                "debit": 0,
+                "credit": 150000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": 150000,
+              "dueDate": "2026-11-02"
+            },
+            {
+              "partyId": "fitter-b",
+              "role": "fitter",
+              "amount": 150000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 4000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 4000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: a bill with Labour Charges but no LABOUR_PAYABLE account can't post",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 685000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": "fitter-a",
+              "amount": 250000
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 5000
+            }
+          }
+        },
+        "context": {
+          "withoutRoles": ["LABOUR_PAYABLE"]
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": {
+          "code": "role_unmapped",
+          "role": "LABOUR_PAYABLE"
+        }
+      }
+    },
+    {
+      "name": "W2-39: a fitter the server doesn't know (flagged by the review): 2150 credited with no party, no ledger entry",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 685000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": null,
+              "amount": 250000
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 5000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 685000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "2150",
+                "partyId": null,
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 4000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 4000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-39: one fitter's charge refunded and charged again on one exchange nets to nothing: no 2150 line, no ledger entry",
+      "input": {
+        "sale": {
+          "id": "sale-1",
+          "number": "C03-S000412",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "lines": [
+            {
+              "id": "line-1",
+              "lineNo": 1,
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qty": 1000,
+              "lineTotal": 435000,
+              "taxAmount": 0
+            }
+          ],
+          "amounts": {
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 435000
+            }
+          ],
+          "labour": [
+            {
+              "id": "labour-1",
+              "fitterId": "fitter-a",
+              "amount": -250000
+            },
+            {
+              "id": "labour-2",
+              "fitterId": "fitter-a",
+              "amount": 250000
+            }
+          ]
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 310000,
+              "onHand": 5000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 5000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C03-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 435000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 435000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 310000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 310000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 4000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 4000
+              }
+            }
           }
         }
       }

@@ -1,21 +1,21 @@
 import type { AcknowledgementStatus, CashVarianceResponse, DayReconciliationResponse } from '@erp/contracts';
-import {
-  formatMoney,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { formatMoney, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, notify, useDates } from '../ui';
+import {
+  Button,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useDates,
+} from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from '../reports/frame/filters';
 import {
   ChoiceFilter,
@@ -62,7 +62,9 @@ const outOf = (s: Session) =>
   s.cashOuts.bank_deposit +
   s.cashOuts.to_safe +
   // Cash given back for a voided bill (W1-23).
-  s.cashOuts.void_cash;
+  s.cashOuts.void_cash +
+  // A fitter's Labour Charges paid (W2-39).
+  s.cashOuts.fitter_payment;
 
 export function DayReconciliationScreen({ api }: { api: Api }) {
   const { dateTime } = useDates();
@@ -87,7 +89,7 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
 
   const url =
     branchId !== '' && date !== '' ? `/api/reports/day-reconciliation?${apiQuery({ branchId, date })}` : null;
-  const { report, error } = useReport<DayReconciliationResponse>(api, url, version);
+  const { report, load } = useReport<DayReconciliationResponse>(api, url, version);
 
   const acknowledge = async (s: Session) => {
     const r = await api('POST', `/api/reports/cash-sessions/${encodeURIComponent(s.id)}/acknowledge`);
@@ -218,6 +220,8 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
   return (
     <ReportPage
       title={t('reports.day.title')}
+      // A day's cash sessions, holds and counts: the figures are the day's, not one table's.
+      figuresBar
       help={t('reports.day.help')}
       filters={
         <>
@@ -232,8 +236,10 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
       }
       printFilters={`${branchName} · ${date}`}
       csv={report && `${url}&format=csv`}
-      error={error ?? ackError}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the branches and the shop's date: grey meanwhile.
+      loading={url === null}
+      error={ackError}
       figures={
         report
           ? [
@@ -284,15 +290,19 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
           )}
 
           <h2 className="m-0 text-base font-semibold">{t('reports.day.sessions')}</h2>
-          <ListTable
-            label={t('reports.day.sessions')}
-            columns={columns}
-            rows={report.sessions}
-            rowKey={(s) => s.id}
-            text={(s) => `${s.number} ${s.deviceCode} ${s.cashierName}`}
-            empty={t('reports.day.noSessions')}
-          />
+        </>
+      )}
+      <ListTable
+        label={t('reports.day.sessions')}
+        columns={columns}
+        rows={report?.sessions ?? null}
+        rowKey={(s) => s.id}
+        text={(s) => `${s.number} ${s.deviceCode} ${s.cashierName}`}
+        empty={t('reports.day.noSessions')}
+      />
 
+      {report && (
+        <>
           {report.missingHandovers !== null && (
             <Panel title={t('reports.day.missing')} className="flex flex-col gap-2 pb-3 break-inside-avoid">
               {report.missingHandovers.length === 0 ? (
@@ -384,7 +394,7 @@ export function CashVarianceScreen({ api }: { api: Api }) {
   // The week up to the shop's business date (D-117), until another period is picked.
   const days = useDays(api, 'cashVariance', [], 'weekToToday');
   const url = days.dates ? `/api/reports/cash-variance?${apiQuery(days.dates)}` : null;
-  const { report, error } = useReport<CashVarianceResponse>(api, url);
+  const { report, load } = useReport<CashVarianceResponse>(api, url);
   const m = report?.money;
   const money = (v: number | null) => (v === null || !m ? '—' : formatMoney(v, m));
   const columns: ListColumn<VarianceSession>[] = [
@@ -438,16 +448,18 @@ export function CashVarianceScreen({ api }: { api: Api }) {
   return (
     <ReportPage
       title={t('reports.variance.title')}
+      search="rows"
       help={t('reports.variance.help')}
       filters={<DaysFilter days={days} />}
       printFilters={periodWords(days.dates)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
+      // The address waits for the shop's business date: grey meanwhile.
+      loading={url === null}
     >
       {report && m && (
         <>
-          <Panel className="px-1.5 pb-1.5 break-inside-avoid">
+          <TableBox className="break-inside-avoid">
             <Table aria-label={t('reports.variance.byCashier')}>
               <TableHeader>
                 <TableRow>
@@ -477,18 +489,18 @@ export function CashVarianceScreen({ api }: { api: Api }) {
                 )}
               </TableBody>
             </Table>
-          </Panel>
+          </TableBox>
           <h2 className="m-0 text-base font-semibold">{t('reports.variance.sessionsTitle')}</h2>
-          <ListTable
-            label={t('reports.variance.sessionsTitle')}
-            columns={columns}
-            rows={report.sessions}
-            rowKey={(s) => s.sessionId}
-            text={(s) => `${s.number} ${s.cashierName} ${s.businessDate}`}
-            empty={t('reports.variance.none')}
-          />
         </>
       )}
+      <ListTable
+        label={t('reports.variance.sessionsTitle')}
+        columns={columns}
+        rows={report?.sessions ?? null}
+        rowKey={(s) => s.sessionId}
+        text={(s) => `${s.number} ${s.cashierName} ${s.businessDate}`}
+        empty={t('reports.variance.none')}
+      />
     </ReportPage>
   );
 }

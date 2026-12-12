@@ -1,15 +1,4 @@
-import {
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { PageHeader, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { Ban, Download, KeyRound, RotateCcw, Stethoscope } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +7,25 @@ import type { DiagnosticsRow } from '@erp/contracts';
 
 import type { Api } from '../api';
 import { ConfirmDialog } from '../staff/dialogs';
-import { Button, IconButton, notify, Select, TextInput, useDates } from '../ui';
+import {
+  Button,
+  IconButton,
+  ListLoad,
+  loadState,
+  notify,
+  Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  useDates,
+  useLoad,
+} from '../ui';
 
 interface Branch {
   id: string;
@@ -76,8 +83,6 @@ export function healthTones(h: DeviceHealth, nowMs: number) {
 export function CountersScreen({ api }: { api: Api }) {
   const { dateTime } = useDates();
   const { t } = useTranslation();
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [devices, setDevices] = useState<Device[] | null>(null);
   const [branchId, setBranchId] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('counter');
   const [name, setName] = useState('');
@@ -85,37 +90,32 @@ export function CountersScreen({ api }: { api: Api }) {
   const [revoking, setRevoking] = useState<Device | null>(null);
   const [reenabling, setReenabling] = useState<Device | null>(null);
   const [looking, setLooking] = useState<Device | null>(null);
-  const [loadedAt, setLoadedAt] = useState(0);
-
-  const fetchLists = useCallback(async () => {
-    const [b, d] = await Promise.all([api('GET', '/api/branches'), api('GET', '/api/devices')]);
-    return {
-      branches: b.status === 200 ? (b.body as Branch[]) : [],
-      devices: d.status === 200 ? (d.body as Device[]) : [],
-    };
-  }, [api]);
-  const show = useCallback((lists: { branches: Branch[]; devices: Device[] }) => {
-    setBranches(lists.branches);
-    setBranchId((id) => id || (lists.branches[0]?.id ?? ''));
-    setDevices(lists.devices);
-    setLoadedAt(Date.now());
-  }, []);
-  const load = async () => show(await fetchLists());
-
-  useEffect(() => {
-    let live = true;
-    void fetchLists().then((lists) => live && show(lists));
-    return () => {
-      live = false;
-    };
-  }, [fetchLists, show]);
+  const [version, setVersion] = useState(0);
+  // The devices with when they were read: a counter's health counts from then.
+  const stamped: Api = useCallback(
+    async (method, path, body) => {
+      const r = await api(method, path, body);
+      return r.status === 200 ? { ...r, body: { devices: r.body as Device[], at: Date.now() } } : r;
+    },
+    [api],
+  );
+  // Loading (W2-44 part C, D-153): the form and the list's panel at once, grey rows until the counters are in, dimmed
+  // while they load again after a change, and a failure with Try again.
+  const branchesLoad = useLoad<Branch[]>(api, '/api/branches');
+  const devicesLoad = useLoad<{ devices: Device[]; at: number }>(stamped, '/api/devices', version);
+  const state = loadState(branchesLoad, devicesLoad);
+  const branches = branchesLoad.data ?? [];
+  const chosen = branchId || (branches[0]?.id ?? '');
+  const devices = devicesLoad.data?.devices ?? null;
+  const loadedAt = devicesLoad.data?.at ?? 0;
+  const load = () => setVersion((v) => v + 1);
 
   const time = (iso: string) => dateTime(iso);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
     const r = await api('POST', '/api/devices/enrollment-codes', {
-      branchId,
+      branchId: chosen,
       kind,
       ...(name.trim() ? { name: name.trim() } : {}),
     });
@@ -131,7 +131,7 @@ export function CountersScreen({ api }: { api: Api }) {
           <Select
             label={t('counters.branch')}
             wrapperClassName="w-full sm:w-56"
-            value={branchId}
+            value={chosen}
             onValueChange={setBranchId}
             options={branches.map((b) => ({ value: b.id, label: b.name }))}
           />
@@ -149,7 +149,7 @@ export function CountersScreen({ api }: { api: Api }) {
             maxLength={64}
             wrapperClassName="w-full sm:w-56"
           />
-          <Button type="submit" icon={KeyRound} disabled={!branchId}>
+          <Button type="submit" icon={KeyRound} disabled={!chosen}>
             {t('counters.create')}
           </Button>
         </form>
@@ -160,11 +160,14 @@ export function CountersScreen({ api }: { api: Api }) {
           </div>
         )}
       </Panel>
-      <Panel title={t('counters.list')}>
-        {devices === null ? (
-          <p className="px-3.5 pb-3.5 text-muted-foreground">{t('app.loading')}</p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
+        <TableBoxTop className="pt-2.5 pb-1.5">
+          <h2 className="m-0 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
+            {t('counters.list')}
+          </h2>
+        </TableBoxTop>
+        <ListLoad state={state} what={t('counters.title')} columns={8}>
+          {devices && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -223,9 +226,9 @@ export function CountersScreen({ api }: { api: Api }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
-        )}
-      </Panel>
+          )}
+        </ListLoad>
+      </TableBox>
       {looking && <DiagnosticsPanel key={looking.id} api={api} device={looking} time={time} />}
       {revoking && (
         <ConfirmDialog
@@ -240,7 +243,7 @@ export function CountersScreen({ api }: { api: Api }) {
           onDone={() => {
             notify.done(t('counters.revoked', { code: revoking.code }));
             setRevoking(null);
-            void load();
+            load();
           }}
         />
       )}
@@ -256,7 +259,7 @@ export function CountersScreen({ api }: { api: Api }) {
           onDone={() => {
             notify.done(t('counters.reenabled', { code: reenabling.code }));
             setReenabling(null);
-            void load();
+            load();
           }}
         />
       )}
@@ -304,10 +307,13 @@ function DiagnosticsPanel({
     URL.revokeObjectURL(url);
   };
   return (
-    <Panel title={`${t('counters.diagnostics.title')} · ${device.code}`} className="pb-2">
-      <p className="m-0 px-3.5 text-sm text-muted-foreground">{t('counters.diagnostics.help')}</p>
+    <TableBox>
+      <TableBoxTop className="pt-2.5">
+        <h2 className="m-0 pb-1.5 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">{`${t('counters.diagnostics.title')} · ${device.code}`}</h2>
+        <p className="m-0 text-sm text-muted-foreground">{t('counters.diagnostics.help')}</p>
+      </TableBoxTop>
       {rows === null ? null : rows.length === 0 ? (
-        <p className="m-0 px-3.5 pt-2 text-muted-foreground">{t('counters.diagnostics.none')}</p>
+        <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('counters.diagnostics.none')}</p>
       ) : (
         <Table aria-label={t('counters.diagnostics.title')}>
           <TableBody>
@@ -328,7 +334,7 @@ function DiagnosticsPanel({
           </TableBody>
         </Table>
       )}
-    </Panel>
+    </TableBox>
   );
 }
 

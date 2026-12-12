@@ -21,6 +21,10 @@ export type DomainErrorCode =
   | 'unknown_line'
   | 'nothing_to_approve'
   | 'note_required'
+  // Labour Charges (W2-39, D-149)
+  | 'invalid_labour'
+  | 'labour_approval_pending'
+  | 'labour_refunded'
   // Finalize and print (POS spec §12–§13, W1-06)
   | 'invalid_tender'
   | 'empty_bill'
@@ -56,6 +60,8 @@ export type DomainErrorCode =
   | 'missing_target'
   | 'extra_target'
   | 'over_drawer'
+  // W2-39 (answer 1): a fitter paid more than he can be paid now.
+  | 'over_payable'
   | 'invalid_currency'
   | 'invalid_count'
   | 'left_invalid'

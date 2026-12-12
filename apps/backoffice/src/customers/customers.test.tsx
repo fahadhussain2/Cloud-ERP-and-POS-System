@@ -140,6 +140,34 @@ describe('the customers list', () => {
     expect(screen.getByRole('button', { name: `${en.customers.delete} Typo Customer` })).toBeDefined();
   });
 
+  // W2-46 (the owner, on staging): laid out as Bills.
+  it('puts the search above the box and the count in the totals row at the bottom', async () => {
+    show(<CustomersScreen api={fakeApi(lookups()).api} />);
+    const table = await screen.findByRole('table', { name: en.customers.title });
+    const box = table.closest('[data-slot="table-box"]')!;
+    expect(box.contains(screen.getByLabelText(en.customers.search))).toBe(false);
+    const listed = table.querySelectorAll('tbody tr').length;
+    expect(table.querySelector('tfoot')?.textContent).toBe(`${en.customers.title}${listed}`);
+  });
+
+  // W2-47 (the owner, on staging): the bar shows while the list loads again, above the box, not cut off by it.
+  it('shows the loading bar above the box while the list loads again', async () => {
+    const f = fakeApi(lookups());
+    let lists = 0;
+    const api: Api = (method, path, body) => {
+      if (method === 'GET' && path.startsWith('/api/customers?') && ++lists > 1) return new Promise(() => {});
+      return f.api(method, path, body);
+    };
+    show(<CustomersScreen api={api} />);
+    const table = await screen.findByRole('table', { name: en.customers.title });
+    fireEvent.change(screen.getByLabelText(en.customers.search), { target: { value: 'Khan' } });
+    await waitFor(() => expect(document.querySelectorAll('[data-slot="busy-bar"]')).toHaveLength(1), {
+      timeout: 2000,
+    });
+    const box = table.closest('[data-slot="table-box"]')!;
+    expect(box.contains(document.querySelector('[data-slot="busy-bar"]'))).toBe(false);
+  });
+
   it('searches with the text and the status filter', async () => {
     const f = fakeApi(lookups());
     show(<CustomersScreen api={f.api} />);

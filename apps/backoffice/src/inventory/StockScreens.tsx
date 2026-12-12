@@ -1,24 +1,34 @@
 import type { InventoryItem, InventoryLookups, StockCardView, TransferNeededRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel } from '@erp/ui';
 import { ArrowLeftRight, ChevronDown, NotebookTabs, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyText, moneyValue, qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, navigate, withQuery } from '../router';
-import { Button, buttonClass, Checkbox, FIELD_LABEL, notify, Select, TextInput } from '../ui';
+import {
+  Button,
+  buttonClass,
+  Checkbox,
+  FIELD_LABEL,
+  FormWait,
+  ListLoad,
+  loadState,
+  notify,
+  Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  UpdatingNote,
+  useLoad,
+} from '../ui';
 import { inventoryRefusal, locationName, useInventoryLookups } from './data';
 
 // Reading and setting up the stock (W1-18): an item's stock card (INV-07), Transfer needed (PRD W13) and the owner's
@@ -41,32 +51,36 @@ function documentHref(kind: string, id: string, number: string | null): string |
 /** `itemId` null: pick an item first. */
 export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | null }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
   const [location, setLocation] = useState('');
-  const [pages, setPages] = useState<StockCardView[] | null>(null);
-  useEffect(() => {
-    if (itemId === null) return;
-    let live = true;
-    const q = location ? `?location=${encodeURIComponent(location)}` : '';
-    void api('GET', `/api/inventory/items/${encodeURIComponent(itemId)}/card${q}`).then(
-      (r) => live && setPages(r.status === 200 ? [r.body as StockCardView] : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, itemId, location]);
+  // Loading (W2-44 part C, D-153): the page and the picker at once; the movements grey until the first page is in,
+  // dimmed while another location loads, and a failure with Try again, never an empty card.
+  const q = location ? `?location=${encodeURIComponent(location)}` : '';
+  const firstLoad = useLoad<StockCardView>(
+    api,
+    itemId === null ? null : `/api/inventory/items/${encodeURIComponent(itemId)}/card${q}`,
+  );
+  const first = firstLoad.data;
+  // Older pages, asked for one at a time, belong to the first page they follow.
+  const [more, setMore] = useState<{ of: StockCardView | null; pages: StockCardView[] }>({
+    of: null,
+    pages: [],
+  });
+  const pages = first === null ? null : [first, ...(more.of === first ? more.pages : [])];
+  const state = itemId === null ? loadState(lookupsLoad) : loadState(lookupsLoad, firstLoad);
   const older = async () => {
-    const last = pages!.at(-1)!;
+    if (pages === null || itemId === null) return;
+    const last = pages.at(-1)!;
     const q = new URLSearchParams({ before: String(last.next) });
     if (location) q.set('location', location);
-    const r = await api('GET', `/api/inventory/items/${encodeURIComponent(itemId!)}/card?${q.toString()}`);
-    if (r.status === 200) setPages([...pages!, r.body as StockCardView]);
+    const r = await api('GET', `/api/inventory/items/${encodeURIComponent(itemId)}/card?${q.toString()}`);
+    if (r.status === 200) setMore({ of: first, pages: [...pages.slice(1), r.body as StockCardView] });
+    else notify.problem(t('app.error'));
   };
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
   const card = pages?.[0];
   const movements = (pages ?? []).flatMap((p) => p.movements);
-  const m = lookups.money;
-  const name = (id: string) => locationName(lookups, id, t);
+  const name = (id: string) => (lookups ? locationName(lookups, id, t) : '');
   return (
     <>
       <PageHeader
@@ -96,7 +110,7 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
             onPick={(item) => navigate(href.stockCard(item.id))}
           />
         </div>
-        {itemId !== null && (
+        {itemId !== null && lookups && (
           <Select
             label={t('inventory.fields.location')}
             wrapperClassName="w-52"
@@ -108,6 +122,7 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
             ]}
           />
         )}
+        {state.updating && <UpdatingNote className="pb-2.5" />}
       </Panel>
       {card && (
         <p className="m-0 text-sm" role="status">
@@ -118,89 +133,95 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
                 .join(' · ')}
         </p>
       )}
-      {itemId !== null && (
-        <Panel className="px-1.5 pb-2.5">
-          {pages === null ? (
-            <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-          ) : movements.length === 0 ? (
-            <p className="p-2 text-muted-foreground">{t('inventory.card.empty')}</p>
-          ) : (
-            <Table aria-label={t('inventory.card.movements')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('inventory.fields.date')}</TableHead>
-                  <TableHead>{t('inventory.card.document')}</TableHead>
-                  <TableHead>{t('inventory.fields.location')}</TableHead>
-                  <TableHead className="text-end">{t('inventory.card.in')}</TableHead>
-                  <TableHead className="text-end">{t('inventory.card.out')}</TableHead>
-                  {lookups.can.viewCost && (
-                    <TableHead className="text-end">{t('inventory.card.cost')}</TableHead>
-                  )}
-                  {lookups.can.viewCost && (
-                    <TableHead className="text-end">{t('inventory.card.value')}</TableHead>
-                  )}
-                  <TableHead className="text-end">{t('inventory.card.balance')}</TableHead>
-                  <TableHead className="text-end">{t('inventory.card.total')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {movements.map((v, i) => {
-                  const link = documentHref(v.kind, v.documentId, v.number);
-                  const label = v.number ?? t(`inventory.card.kinds.${v.kind}`, { defaultValue: v.kind });
-                  return (
-                    <TableRow key={`${v.seq}-${i}`}>
-                      <TableCell>{v.date}</TableCell>
-                      <TableCell>
-                        {link ? (
-                          <a
-                            href={link}
-                            className="font-mono font-semibold underline-offset-4 hover:underline"
-                          >
-                            {label}
-                          </a>
-                        ) : (
-                          <span className="font-mono">{label}</span>
-                        )}
-                        {v.qty === 0 && (
-                          // D-124: value with no quantity, for stock sold before it arrived.
-                          <span className="ms-2 text-xs text-muted-foreground">
-                            {t('inventory.card.costCorrection')}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>{name(v.locationId)}</TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {v.qty > 0 ? qtyText(v.qty) : ''}
-                      </TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {v.qty < 0 ? qtyText(-v.qty) : ''}
-                      </TableCell>
+      {(itemId !== null || state.failure) && (
+        <TableBox className="pb-2.5">
+          <ListLoad state={state} what={t('inventory.card.what')} columns={8}>
+            {pages &&
+              lookups &&
+              (movements.length === 0 ? (
+                <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.card.empty')}</p>
+              ) : (
+                <Table aria-label={t('inventory.card.movements')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('inventory.fields.date')}</TableHead>
+                      <TableHead>{t('inventory.card.document')}</TableHead>
+                      <TableHead>{t('inventory.fields.location')}</TableHead>
+                      <TableHead className="text-end">{t('inventory.card.in')}</TableHead>
+                      <TableHead className="text-end">{t('inventory.card.out')}</TableHead>
                       {lookups.can.viewCost && (
-                        <TableCell className="text-end tabular-nums">
-                          {v.qty === 0 ? '' : v.unitCost === null ? '—' : formatMoney(v.unitCost, m)}
-                        </TableCell>
+                        <TableHead className="text-end">{t('inventory.card.cost')}</TableHead>
                       )}
                       {lookups.can.viewCost && (
-                        <TableCell className="text-end tabular-nums">
-                          {v.value === null ? '—' : formatMoney(v.value, m)}
-                        </TableCell>
+                        <TableHead className="text-end">{t('inventory.card.value')}</TableHead>
                       )}
-                      <TableCell className="text-end tabular-nums">{qtyText(v.balance)}</TableCell>
-                      <TableCell className="text-end tabular-nums">{qtyText(v.total)}</TableCell>
+                      <TableHead className="text-end">{t('inventory.card.balance')}</TableHead>
+                      <TableHead className="text-end">{t('inventory.card.total')}</TableHead>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-          {pages?.at(-1)?.next != null && (
-            <div className="px-2 pt-2">
+                  </TableHeader>
+                  <TableBody>
+                    {movements.map((v, i) => {
+                      const link = documentHref(v.kind, v.documentId, v.number);
+                      const label = v.number ?? t(`inventory.card.kinds.${v.kind}`, { defaultValue: v.kind });
+                      return (
+                        <TableRow key={`${v.seq}-${i}`}>
+                          <TableCell>{v.date}</TableCell>
+                          <TableCell>
+                            {link ? (
+                              <a
+                                href={link}
+                                className="font-mono font-semibold underline-offset-4 hover:underline"
+                              >
+                                {label}
+                              </a>
+                            ) : (
+                              <span className="font-mono">{label}</span>
+                            )}
+                            {v.qty === 0 && (
+                              // D-124: value with no quantity, for stock sold before it arrived.
+                              <span className="ms-2 text-xs text-muted-foreground">
+                                {t('inventory.card.costCorrection')}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>{name(v.locationId)}</TableCell>
+                          <TableCell className="text-end tabular-nums">
+                            {v.qty > 0 ? qtyText(v.qty) : ''}
+                          </TableCell>
+                          <TableCell className="text-end tabular-nums">
+                            {v.qty < 0 ? qtyText(-v.qty) : ''}
+                          </TableCell>
+                          {lookups.can.viewCost && (
+                            <TableCell className="text-end tabular-nums">
+                              {v.qty === 0
+                                ? ''
+                                : v.unitCost === null
+                                  ? '—'
+                                  : formatMoney(v.unitCost, lookups.money)}
+                            </TableCell>
+                          )}
+                          {lookups.can.viewCost && (
+                            <TableCell className="text-end tabular-nums">
+                              {v.value === null ? '—' : formatMoney(v.value, lookups.money)}
+                            </TableCell>
+                          )}
+                          <TableCell className="text-end tabular-nums">{qtyText(v.balance)}</TableCell>
+                          <TableCell className="text-end tabular-nums">{qtyText(v.total)}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              ))}
+          </ListLoad>
+          {!state.updating && pages?.at(-1)?.next != null && (
+            <div className="px-3.5 pt-2">
               <Button size="sm" variant="outline" icon={ChevronDown} onClick={() => void older()}>
                 {t('inventory.card.older')}
               </Button>
             </div>
           )}
-        </Panel>
+        </TableBox>
       )}
     </>
   );
@@ -208,25 +229,18 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
 
 export function TransferNeededScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useInventoryLookups(api);
-  const [rows, setRows] = useState<TransferNeededRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/inventory/transfer-needed').then(
-      (r) => live && setRows(r.status === 200 ? (r.body as { rows: TransferNeededRow[] }).rows : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
+  const lookupsLoad = useInventoryLookups(api);
+  const lookups = lookupsLoad.data;
+  // Loading (W2-44 part C, D-153): grey rows until the list is in, and a failure with Try again, never an empty list.
+  const rowsLoad = useLoad<{ rows: TransferNeededRow[] }>(api, '/api/inventory/transfer-needed');
+  const rows = rowsLoad.data?.rows ?? null;
   return (
     <>
       <PageHeader
         title={t('inventory.needed.title')}
         help={t('inventory.needed.help')}
         actions={
-          lookups.can.transfer &&
+          lookups?.can.transfer &&
           rows !== null &&
           rows.length > 0 && (
             <a href={href.transfer('needed')} className={buttonClass()}>
@@ -236,44 +250,47 @@ export function TransferNeededScreen({ api }: { api: Api }) {
           )
         }
       />
-      <Panel className="px-1.5 pb-2.5">
-        {rows === null ? (
-          <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-        ) : rows.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('inventory.needed.empty')}</p>
-        ) : (
-          <Table aria-label={t('inventory.needed.title')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('inventory.line.item')}</TableHead>
-                <TableHead className="text-end">{t('inventory.needed.shop')}</TableHead>
-                <TableHead className="text-end">{t('inventory.needed.godown')}</TableHead>
-                <TableHead className="text-end">{t('inventory.needed.suggested')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.itemId}>
-                  <TableCell>
-                    <a
-                      href={href.stockCard(r.itemId)}
-                      className="font-mono font-semibold underline-offset-4 hover:underline"
-                    >
-                      {r.code}
-                    </a>{' '}
-                    {r.name}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums text-destructive">{qtyText(r.shop)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{qtyText(r.godown)}</TableCell>
-                  <TableCell className="text-end font-semibold tabular-nums">
-                    {qtyText(r.suggested)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Panel>
+      <TableBox>
+        <ListLoad state={loadState(lookupsLoad, rowsLoad)} what={t('inventory.needed.title')} columns={4}>
+          {rows &&
+            (rows.length === 0 ? (
+              <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.needed.empty')}</p>
+            ) : (
+              <Table aria-label={t('inventory.needed.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('inventory.line.item')}</TableHead>
+                    <TableHead className="text-end">{t('inventory.needed.shop')}</TableHead>
+                    <TableHead className="text-end">{t('inventory.needed.godown')}</TableHead>
+                    <TableHead className="text-end">{t('inventory.needed.suggested')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.itemId}>
+                      <TableCell>
+                        <a
+                          href={href.stockCard(r.itemId)}
+                          className="font-mono font-semibold underline-offset-4 hover:underline"
+                        >
+                          {r.code}
+                        </a>{' '}
+                        {r.name}
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums text-destructive">
+                        {qtyText(r.shop)}
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">{qtyText(r.godown)}</TableCell>
+                      <TableCell className="text-end font-semibold tabular-nums">
+                        {qtyText(r.suggested)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ))}
+        </ListLoad>
+      </TableBox>
     </>
   );
 }
@@ -281,9 +298,29 @@ export function TransferNeededScreen({ api }: { api: Api }) {
 export function StockSettingsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useInventoryLookups(api, version);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  return <SettingsForm key={version} api={api} lookups={lookups} onSaved={() => setVersion((v) => v + 1)} />;
+  const load = useInventoryLookups(api, version);
+  const lookups = load.data;
+  // Loading (W2-44 part C, D-153): the title at once, the labels with grey values, or a failure with Try again.
+  if (lookups === null)
+    return (
+      <>
+        <PageHeader title={t('inventory.settings.title')} help={t('inventory.settings.help')} />
+        <FormWait
+          state={loadState(load)}
+          what={t('inventory.settings.title')}
+          labels={[t('inventory.settings.limit'), t('inventory.settings.routes')]}
+        />
+      </>
+    );
+  return (
+    <SettingsForm
+      // A new form for each saved state: the last one stays while the next is read.
+      key={JSON.stringify([lookups.adjustmentApprovalLimit, lookups.routes])}
+      api={api}
+      lookups={lookups}
+      onSaved={() => setVersion((v) => v + 1)}
+    />
+  );
 }
 
 function SettingsForm({
@@ -333,8 +370,7 @@ function SettingsForm({
           wrapperClassName="w-full max-w-72"
         />
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <p className="m-0 px-2 pt-2 text-sm text-muted-foreground">{t('inventory.settings.routesHelp')}</p>
+      <TableBox help={t('inventory.settings.routesHelp')}>
         <Table aria-label={t('inventory.settings.routes')}>
           <TableHeader>
             <TableRow>
@@ -374,7 +410,7 @@ function SettingsForm({
             ))}
           </TableBody>
         </Table>
-      </Panel>
+      </TableBox>
       <div>
         <Button icon={Save} onClick={() => void save()} disabled={typeof value !== 'number' || value < 0}>
           {t('inventory.settings.save')}

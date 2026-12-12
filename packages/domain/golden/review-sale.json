@@ -1,5 +1,5 @@
 {
-  "description": "The server’s re-check of a synced sale (sync spec §6.2, SYN-03, W1-07): findings, never a refusal. Every case runs as device C03 in Asia/Karachi with the 04:00 cutoff, Rs 1 rounding and Delux’s payment methods. Staff on the server: …a1 the seller (salesman, 10% limit); …a2 a manager (pos.override.approve up to 50%, pos.price.below_floor); …a3 a supervisor (pos.override.approve up to 20%, no below floor); …a4 no approval rights; …a9 is unknown. The documents are built by buildSaleDocument and then changed by hand where a case needs it.",
+  "description": "The server’s re-check of a synced sale (sync spec §6.2, SYN-03, W1-07): findings, never a refusal. Every case runs as device C03 in Asia/Karachi with the 04:00 cutoff, Rs 1 rounding and Delux’s payment methods. Staff on the server: …a1 the seller (salesman, 10% limit); …a2 a manager (pos.override.approve up to 50%, pos.price.below_floor); …a3 a supervisor (pos.override.approve up to 20%, no below floor); …a4 no approval rights; …a9 is unknown. The documents are built by buildSaleDocument and then changed by hand where a case needs it. W2-39 (D-149): Labour Charges are in the total and its rounding; fitters …f1 (active) and …f2 (inactive) are known, …f9 is not; the labour limit is Rs 10,000; …a5 holds pos.labour.over_limit.",
   "cases": [
     {
       "name": "a clean bill at list, paid in exact cash: no findings",
@@ -2887,6 +2887,799 @@
         }
       },
       "expected": []
+    },
+    {
+      "name": "W2-39: Labour Charges on a cash bill: in the total, the rounding and the cash due; no findings",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 350000,
+            "labourTotal": 250000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 350000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 350000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 250000
+            }
+          ]
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-39: two fitters on one bill: no findings",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 500000,
+            "labourTotal": 400000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 500000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 500000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 250000
+            },
+            {
+              "lineNo": 3,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ]
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-39: a bill of Labour Charges only, with no parts: no findings",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [],
+          "amounts": {
+            "subtotal": 0,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "labourTotal": 250000,
+            "total": 250000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 250000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 250000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 1,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 250000
+            }
+          ]
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-39: a labour total that isn't the sum of the labour lines",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 350000,
+            "labourTotal": 200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 350000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 350000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 250000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "document_inconsistent",
+          "lineNo": null,
+          "code": "labour_amounts",
+          "problem": null
+        }
+      ]
+    },
+    {
+      "name": "W2-39: a labour line numbered among the item lines",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 350000,
+            "labourTotal": 250000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 350000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 350000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 1,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 250000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "document_inconsistent",
+          "lineNo": 1,
+          "code": "labour_amounts",
+          "problem": null
+        }
+      ]
+    },
+    {
+      "name": "W2-39: Labour Charges of exactly the Rs 10,000 limit need no approval",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 1100000,
+            "labourTotal": 1000000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 1100000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 1100000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 1000000
+            }
+          ]
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-39: Rs 12,000 of Labour Charges with no approval: above the limit",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 1300000,
+            "labourTotal": 1200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 1300000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 1300000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 1200000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "labour_over_limit",
+          "lineNo": 2,
+          "amount": 1200000,
+          "limit": 1000000,
+          "cause": "no_approval"
+        }
+      ]
+    },
+    {
+      "name": "W2-39: Rs 12,000 approved by …a5, who holds pos.labour.over_limit: no findings",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 1300000,
+            "labourTotal": 1200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 1300000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 1300000,
+          "handoverStatus": "pending",
+          "overrides": [
+            {
+              "kind": "labour_over_limit",
+              "lineNo": 2,
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a5",
+              "reason": "big_job",
+              "note": null,
+              "at": "2026-11-02T10:14:00.000Z",
+              "values": {
+                "limit": 1000000,
+                "amount": 1200000
+              }
+            }
+          ],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 1200000
+            }
+          ]
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-39: Rs 12,000 approved by a manager without pos.labour.over_limit: not permitted",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 1300000,
+            "labourTotal": 1200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 1300000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 1300000,
+          "handoverStatus": "pending",
+          "overrides": [
+            {
+              "kind": "labour_over_limit",
+              "lineNo": 2,
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+              "reason": "big_job",
+              "note": null,
+              "at": "2026-11-02T10:14:00.000Z",
+              "values": {
+                "limit": 1000000,
+                "amount": 1200000
+              }
+            }
+          ],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 1200000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "labour_over_limit",
+          "lineNo": 2,
+          "amount": 1200000,
+          "limit": 1000000,
+          "cause": "not_permitted"
+        }
+      ]
+    },
+    {
+      "name": "W2-39: an approval for Rs 11,000 does not cover Rs 12,000",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 1300000,
+            "labourTotal": 1200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 1300000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 1300000,
+          "handoverStatus": "pending",
+          "overrides": [
+            {
+              "kind": "labour_over_limit",
+              "lineNo": 2,
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a5",
+              "reason": "big_job",
+              "note": null,
+              "at": "2026-11-02T10:14:00.000Z",
+              "values": {
+                "limit": 1000000,
+                "amount": 1100000
+              }
+            }
+          ],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f1",
+              "amount": 1200000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "labour_over_limit",
+          "lineNo": 2,
+          "amount": 1200000,
+          "limit": 1000000,
+          "cause": "not_covered"
+        }
+      ]
+    },
+    {
+      "name": "W2-39: a fitter the server does not know, and an inactive one: accepted and flagged",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-02T10:15:30.000Z",
+          "businessDate": "2026-11-02",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "listPrice": 100000,
+              "floorPrice": 80000,
+              "unitPrice": 100000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 100000
+            }
+          ],
+          "amounts": {
+            "subtotal": 100000,
+            "lineDiscountTotal": 0,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 300000,
+            "labourTotal": 200000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 300000,
+              "cashReceived": null,
+              "changeDue": 0,
+              "reference": null
+            }
+          ],
+          "cashDue": 300000,
+          "handoverStatus": "pending",
+          "overrides": [],
+          "clientVersion": "0.7.0",
+          "labour": [
+            {
+              "lineNo": 2,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f9",
+              "amount": 100000
+            },
+            {
+              "lineNo": 3,
+              "fitterId": "019a0000-0000-7000-8000-0000000000f2",
+              "amount": 100000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "unknown_fitter",
+          "lineNo": 2,
+          "fitterId": "019a0000-0000-7000-8000-0000000000f9"
+        },
+        {
+          "kind": "unknown_fitter",
+          "lineNo": 3,
+          "fitterId": "019a0000-0000-7000-8000-0000000000f2"
+        }
+      ]
     }
   ]
 }

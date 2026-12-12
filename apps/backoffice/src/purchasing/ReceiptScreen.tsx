@@ -1,17 +1,6 @@
-import type { BillNoLookup, DocumentRow, PurchasingLookups, ReceiptView } from '@erp/contracts';
+import type { BillNoLookup, PurchasingLookups, ReceiptView } from '@erp/contracts';
 import { amountLimit, billNoKey, checkReceipt, isEmptyDraft, receiptTotals } from '@erp/domain';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,21 +10,34 @@ import { moneyText, moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { href, navigate, takeCarried } from '../router';
 import {
   ActionBar,
+  ACTIONS_END,
   Button,
   buttonClass,
   ConfirmDialog,
   DateInput,
+  FieldsSkeleton,
   FormDialog,
   IconButton,
   ListPicker,
+  LoadError,
   notify,
   REQUIRED,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useDates,
+  useLoad,
   useOneAtATime,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
+import { ReceiptDocument, ReversedLines } from './PurchaseDocument';
 import {
   dateProblem,
   problemText,
@@ -54,7 +56,7 @@ import {
   type LineNote,
 } from './lineFields';
 
-// Goods receipts (W1-16, PUR-02): the list, and one receipt typed from the supplier's bill. As you type, the screen
+// Goods receipts (W1-16, PUR-02): one receipt typed from the supplier's bill (the list: PurchaseLists.tsx). As you type, the screen
 // checks it with the same rules as the server: the difference from the bill total as printed (posting waits until
 // it is 0), the line problems, and the warnings (a cost more than 10 % off the last one, Retail at or below the new
 // cost). Save keeps a draft; Post makes it final (rule 3). Paid in cash: the cashier pays it at the desk afterwards
@@ -68,110 +70,6 @@ import {
 // supplier's bill is posted once: the bill number says which receipt already has it, or that another draft does.
 // W2-31 (D-143): a posted receipt is amended (a draft copy, posted as GR…-1 with a reason; the books take only the
 // difference) or cancelled; a replaced version says which one replaced it and takes no action.
-
-export function ReceiptsScreen({ api }: { api: Api }) {
-  const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [list, setList] = useState<DocumentRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/purchasing/receipts').then(
-      (r) => live && setList(r.status === 200 ? (r.body as { receipts: DocumentRow[] }).receipts : []),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api]);
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  return (
-    <>
-      <PageHeader
-        title={t('purchasing.receipts.title')}
-        help={t('purchasing.receipts.help')}
-        actions={
-          lookups.can.receive && (
-            <a href={href.receipt('new')} className={buttonClass()}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('purchasing.receipts.add')}
-            </a>
-          )
-        }
-      />
-      <DocumentList
-        list={list}
-        lookups={lookups}
-        link={href.receipt}
-        label={t('purchasing.receipts.title')}
-      />
-    </>
-  );
-}
-
-export function DocumentList({
-  list,
-  lookups,
-  link,
-  label,
-}: {
-  list: DocumentRow[] | null;
-  lookups: PurchasingLookups;
-  link: (id: string) => string;
-  label: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Panel className="overflow-x-auto px-1.5 pb-2.5">
-      {list === null ? (
-        <p className="p-2 text-muted-foreground">{t('app.loading')}</p>
-      ) : list.length === 0 ? (
-        <p className="p-2 text-muted-foreground">{t('purchasing.receipts.empty')}</p>
-      ) : (
-        <Table aria-label={label}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('purchasing.fields.number')}</TableHead>
-              <TableHead>{t('purchasing.fields.supplier')}</TableHead>
-              <TableHead>{t('purchasing.fields.date')}</TableHead>
-              <TableHead>{t('purchasing.fields.billNo')}</TableHead>
-              <TableHead className="text-end">{t('purchasing.fields.amount')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((d) => (
-              <TableRow key={d.id}>
-                <TableCell>
-                  <a
-                    href={link(d.id)}
-                    className="font-mono font-semibold text-ink underline-offset-4 hover:underline"
-                  >
-                    {d.number ?? t('purchasing.draft')}
-                  </a>
-                  {d.status === 'draft' && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
-                    </span>
-                  )}
-                  {/* W2-33: each receipt once, as it stands now; a cancelled one is marked (its reason is on its page). */}
-                  {d.cancelled && (
-                    <span className="ms-2 inline-block">
-                      <StatusChip tone="bad">{t('purchasing.amend.cancelled')}</StatusChip>
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>{d.supplierName ?? '—'}</TableCell>
-                <TableCell>{d.date}</TableCell>
-                <TableCell>{d.billNo ?? '—'}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {d.amount === null ? '—' : formatMoney(d.amount, lookups.money)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Panel>
-  );
-}
 
 interface LineForm {
   item:
@@ -201,20 +99,16 @@ const blankLine = (): LineForm => ({
 
 export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const lookups = usePurchasingLookups(api);
-  const [view, setView] = useState<ReceiptView | null | undefined>(id === 'new' ? null : undefined);
+  const lookupsLoad = usePurchasingLookups(api);
+  const lookups = lookupsLoad.data;
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (id === 'new') return;
-    let live = true;
-    void api('GET', `/api/purchasing/receipts/${encodeURIComponent(id)}`).then(
-      (r) => live && setView(r.status === 200 ? (r.body as ReceiptView) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
-  const load = () => {
+  const load = useLoad<ReceiptView>(
+    api,
+    id === 'new' ? null : `/api/purchasing/receipts/${encodeURIComponent(id)}`,
+    version,
+  );
+  const view = load.data;
+  const reload = () => {
     setVersion((v) => v + 1);
     return Promise.resolve();
   };
@@ -227,10 +121,37 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       ← {t('purchasing.receipts.title')}
     </a>
   );
-  if (lookups === null || view === undefined)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (view === null && id !== 'new')
+  // Loading (W2-44 part B, D-153): only an unknown receipt is "not found"; any other failure says so with Try again;
+  // meanwhile the labels show and the values are grey.
+  if (load.failure?.status === 404)
     return <PageHeader eyebrow={back} title={t('purchasing.receipts.notFound')} />;
+  // The receipt and its choices (part C: the choices failing too says so, not endless grey).
+  const failure = load.failure ?? lookupsLoad.failure;
+  if (failure)
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <LoadError
+          what={t('purchasing.receipts.what')}
+          onRetry={() => {
+            if (load.failure) load.retry();
+            if (lookupsLoad.failure) lookupsLoad.retry();
+          }}
+        />
+      </>
+    );
+  if (lookups === null || (id !== 'new' && view === null))
+    return (
+      <>
+        <PageHeader eyebrow={back} title={t('purchasing.receipts.one')} />
+        <FieldsSkeleton
+          grey={load.shown || lookupsLoad.shown}
+          labels={['supplier', 'billNo', 'billDate', 'receivedOn', 'location', 'paid'].map((f) =>
+            t(`purchasing.fields.${f}`),
+          )}
+        />
+      </>
+    );
   return (
     <ReceiptForm
       key={view?.receipt.rowVersion ?? 'new'}
@@ -238,7 +159,7 @@ export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
       lookups={lookups}
       view={view}
       back={back}
-      onSaved={load}
+      onSaved={reload}
     />
   );
 }
@@ -665,134 +586,146 @@ function ReceiptForm({
 
   return (
     <div ref={form} className="contents">
-      <PageHeader
-        eyebrow={back}
-        title={
-          r?.number ?? (
-            <>
-              {amending && r?.replaces
-                ? t('purchasing.amend.amending', { number: r.replaces.number })
-                : t('purchasing.receipts.new')}
-              {r && (
-                <span className="ms-2.5 inline-block align-middle text-base">
-                  <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
-                </span>
-              )}
-            </>
-          )
-        }
-        help={
-          cancellation ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <StatusChip tone="bad">{t('purchasing.amend.cancellation')}</StatusChip>
-              {r.createdBy && r.postedAt && (
-                <span>{t('purchasing.amend.by', { name: r.createdBy, at: dates.dateTime(r.postedAt) })}</span>
-              )}
-            </span>
-          ) : posted && r?.replacedBy ? (
-            <StatusChip tone={r.replacedBy.cancelled ? 'bad' : 'neutral'}>
-              {t(r.replacedBy.cancelled ? 'purchasing.amend.cancelled' : 'purchasing.amend.replaced')}
-            </StatusChip>
-          ) : posted ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <StatusChip tone="ok">{t('purchasing.posted')}</StatusChip>
-              {t('purchasing.receipts.due', { date: r?.dueDate ?? '' })}
-            </span>
-          ) : amending ? (
-            t('purchasing.amend.editHelp')
-          ) : (
-            t('purchasing.receipts.editHelp')
-          )
-        }
-        actions={
-          current && (
-            <span className="flex flex-wrap gap-2">
-              {/* W1-17: the received pieces' labels (CAT-08), by the receipt's number, which the labels page shows
-                  in its field (W2-16 point 8); a posted receipt has one. */}
-              <a href={href.receiptLabels(r.number ?? r.id)} className={buttonClass('outline')}>
-                <Tag aria-hidden="true" className="size-4" />
-                {t('labels.makeLabels')}
-              </a>
-              <a href={href.purchaseReturn(`new-${r.id}`)} className={buttonClass('outline')}>
-                <Undo2 aria-hidden="true" className="size-4" />
-                {t('purchasing.returns.fromReceipt')}
-              </a>
-              {/* W2-31 (D-143): owner and manager (pur.receipt.amend, owner answer 2). */}
-              {lookups.can.amend &&
-                (r.openAmendment ? (
-                  <a href={href.receipt(r.openAmendment.id)} className={buttonClass('outline')}>
-                    <FilePenLine aria-hidden="true" className="size-4" />
-                    {t('purchasing.amend.openDraft')}
-                  </a>
-                ) : (
-                  <Button
-                    variant="outline"
-                    icon={FilePenLine}
-                    busy={act.busy === 'amend'}
-                    disabled={act.busy !== null}
-                    onClick={() => void act.run('amend', amendIt)()}
-                  >
-                    {t('purchasing.amend.amend')}
-                  </Button>
-                ))}
-              {lookups.can.amend && (
-                <Button
-                  variant="outline"
-                  icon={Ban}
-                  className="text-bad hover:bg-bad-soft hover:text-bad"
-                  disabled={act.busy !== null}
-                  onClick={() => {
-                    setCancelReason('');
-                    setCancelTried(false);
-                    setCancelling(true);
-                  }}
-                >
-                  {t('purchasing.amend.cancel')}
-                </Button>
-              )}
-            </span>
-          )
-        }
-      />
-
-      {/* W2-31: which version this is, and why. A replaced version takes no action: the link opens the current one. */}
-      {r && (r.replacedBy || r.replaces) && (
-        <Panel
-          role="note"
-          className={`flex flex-col gap-1 px-3.5 py-3 text-sm ${r.replacedBy ? 'border-warn bg-warn-soft' : ''}`}
-        >
-          {r.replacedBy && (
-            <p className="m-0 font-semibold">
-              <VersionLink
-                text={t(
-                  r.replacedBy.cancelled ? 'purchasing.amend.cancelledBy' : 'purchasing.amend.replacedBy',
-                  { number: '\u2063' },
+      {/* On paper the document alone (W2-41, owner answer 1): the head, its buttons and the note stay off. The buttons
+          stay on the right, also when they wrap under the title (W2-43, owner 2026-12-11). */}
+      <div className={`contents print:hidden ${ACTIONS_END}`}>
+        <PageHeader
+          eyebrow={back}
+          title={
+            r?.number ?? (
+              <>
+                {amending && r?.replaces
+                  ? t('purchasing.amend.amending', { number: r.replaces.number })
+                  : t('purchasing.receipts.new')}
+                {r && (
+                  <span className="ms-2.5 inline-block align-middle text-base">
+                    <StatusChip tone="warn">{t('purchasing.draft')}</StatusChip>
+                  </span>
                 )}
-                id={r.replacedBy.id}
-                number={r.replacedBy.number}
-              />
-              {r.replacedBy.reason && ' '}
-              {r.replacedBy.reason && (
-                <span className="font-normal">
-                  {t('purchasing.amend.reasonIs', { reason: r.replacedBy.reason })}
-                </span>
-              )}
-            </p>
-          )}
-          {r.replaces && (
-            <p className="m-0">
-              <VersionLink
-                text={t(r.cancelled ? 'purchasing.amend.cancels' : 'purchasing.amend.replaces', {
-                  number: '\u2063',
+              </>
+            )
+          }
+          help={
+            cancellation ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <StatusChip tone="bad">{t('purchasing.amend.cancellation')}</StatusChip>
+                {r.createdBy && r.postedAt && (
+                  <span>
+                    {t('purchasing.amend.by', { name: r.createdBy, at: dates.dateTime(r.postedAt) })}
+                  </span>
+                )}
+              </span>
+            ) : posted && r?.replacedBy ? (
+              <StatusChip tone={r.replacedBy.cancelled ? 'bad' : 'neutral'}>
+                {t(r.replacedBy.cancelled ? 'purchasing.amend.cancelled' : 'purchasing.amend.replaced')}
+              </StatusChip>
+            ) : posted ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <StatusChip tone="ok">{t('purchasing.posted')}</StatusChip>
+                {t('purchasing.receipts.due', {
+                  date: r?.dueDate ? dates.date(`${r.dueDate}T12:00:00Z`) : '',
                 })}
-                id={r.replaces.id}
-                number={r.replaces.number}
-              />
-              {posted && r.amendReason && ` ${t('purchasing.amend.reasonIs', { reason: r.amendReason })}`}
-            </p>
-          )}
-        </Panel>
-      )}
+              </span>
+            ) : amending ? (
+              t('purchasing.amend.editHelp')
+            ) : (
+              t('purchasing.receipts.editHelp')
+            )
+          }
+          actions={
+            posted && (
+              <span className="flex flex-wrap gap-2">
+                {current && (
+                  <>
+                    {/* W1-17: the received pieces' labels (CAT-08), by the receipt's number, which the labels page shows
+                  in its field (W2-16 point 8); a posted receipt has one. */}
+                    <a href={href.receiptLabels(r.number ?? r.id)} className={buttonClass('outline')}>
+                      <Tag aria-hidden="true" className="size-4" />
+                      {t('labels.makeLabels')}
+                    </a>
+                    <a href={href.purchaseReturn(`new-${r.id}`)} className={buttonClass('outline')}>
+                      <Undo2 aria-hidden="true" className="size-4" />
+                      {t('purchasing.returns.fromReceipt')}
+                    </a>
+                    {/* W2-31 (D-143): owner and manager (pur.receipt.amend, owner answer 2). */}
+                    {lookups.can.amend &&
+                      (r.openAmendment ? (
+                        <a href={href.receipt(r.openAmendment.id)} className={buttonClass('outline')}>
+                          <FilePenLine aria-hidden="true" className="size-4" />
+                          {t('purchasing.amend.openDraft')}
+                        </a>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          icon={FilePenLine}
+                          busy={act.busy === 'amend'}
+                          disabled={act.busy !== null}
+                          onClick={() => void act.run('amend', amendIt)()}
+                        >
+                          {t('purchasing.amend.amend')}
+                        </Button>
+                      ))}
+                    {lookups.can.amend && (
+                      <Button
+                        variant="outline"
+                        icon={Ban}
+                        className="text-bad hover:bg-bad-soft hover:text-bad"
+                        disabled={act.busy !== null}
+                        onClick={() => {
+                          setCancelReason('');
+                          setCancelTried(false);
+                          setCancelling(true);
+                        }}
+                      >
+                        {t('purchasing.amend.cancel')}
+                      </Button>
+                    )}
+                  </>
+                )}
+              </span>
+            )
+          }
+        />
+
+        {/* W2-31: which version this is, and why. A replaced version takes no action: the link opens the current one. */}
+        {r && (r.replacedBy || r.replaces) && (
+          <Panel
+            role="note"
+            className={`flex flex-col gap-1 px-3.5 py-3 text-sm ${r.replacedBy ? 'border-warn bg-warn-soft' : ''}`}
+          >
+            {r.replacedBy && (
+              <p className="m-0 font-semibold">
+                <VersionLink
+                  text={t(
+                    r.replacedBy.cancelled ? 'purchasing.amend.cancelledBy' : 'purchasing.amend.replacedBy',
+                    { number: '\u2063' },
+                  )}
+                  id={r.replacedBy.id}
+                  number={r.replacedBy.number}
+                />
+                {r.replacedBy.reason && ' '}
+                {r.replacedBy.reason && (
+                  <span className="font-normal">
+                    {t('purchasing.amend.reasonIs', { reason: r.replacedBy.reason })}
+                  </span>
+                )}
+              </p>
+            )}
+            {r.replaces && (
+              <p className="m-0">
+                <VersionLink
+                  text={t(r.cancelled ? 'purchasing.amend.cancels' : 'purchasing.amend.replaces', {
+                    number: '\u2063',
+                  })}
+                  id={r.replaces.id}
+                  number={r.replaces.number}
+                />
+                {posted && r.amendReason && ` ${t('purchasing.amend.reasonIs', { reason: r.amendReason })}`}
+              </p>
+            )}
+          </Panel>
+        )}
+      </div>
 
       {/* A draft amendment (W2-31): why, required to post (owner answer 3), and what changes, as last saved. */}
       {amending && (
@@ -820,9 +753,14 @@ function ReceiptForm({
         </Panel>
       )}
 
-      {/* A cancellation has no bill to show (W2-32): what went out of stock and the bill reversed instead. */}
-      {cancellation && view ? (
-        <TakenOut view={view} money={m} />
+      {/* A posted receipt is a document (W2-41, D-151); a cancellation's shows what went out of stock and the bill
+          reversed in place of lines (W2-32). A draft is the form below. */}
+      {posted && view ? (
+        <ReceiptDocument
+          view={view}
+          lookups={lookups}
+          body={cancellation ? <TakenOut view={view} money={m} /> : undefined}
+        />
       ) : (
         <>
           {/* The head of the bill, in the order it is printed (W2-16). */}
@@ -912,10 +850,12 @@ function ReceiptForm({
 
           {/* The lines: set column widths, so typing moves nothing; every cell at the top, so a problem under one box
           leaves the others in line; each problem under its own box (W2-16 points 4-6). */}
-          <Panel role="region" aria-labelledby={`${lineId}-lines`} className="px-1.5 pb-2.5">
-            <h2 id={`${lineId}-lines`} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
-              {t('purchasing.receipts.lines')}
-            </h2>
+          <TableBox role="region" aria-labelledby={`${lineId}-lines`} className="pb-2.5">
+            <TableBoxTop className="pt-3.5">
+              <h2 id={`${lineId}-lines`} className="m-0 text-[15px] font-semibold">
+                {t('purchasing.receipts.lines')}
+              </h2>
+            </TableBoxTop>
             <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[980px] table-fixed">
               <colgroup>
                 <col className="w-10" />
@@ -1039,19 +979,19 @@ function ReceiptForm({
               </TableBody>
             </Table>
             {linesProblem && (
-              <p role="alert" className="m-0 px-2 pt-2 text-xs font-medium text-bad">
+              <p role="alert" className="m-0 px-3.5 pt-2 text-xs font-medium text-bad">
                 {linesProblem}
               </p>
             )}
             {can && (
-              <div className="flex flex-wrap items-center gap-3 px-2 pt-2">
+              <div className="flex flex-wrap items-center gap-3 px-3.5 pt-2">
                 <Button size="sm" variant="outline" icon={Plus} onClick={() => addLine(false)}>
                   {t('purchasing.line.add')}
                 </Button>
                 <span className="text-xs text-muted-foreground">{t('purchasing.line.enterHint')}</span>
               </div>
             )}
-          </Panel>
+          </TableBox>
 
           {/* The foot of the bill: its discount and its total as printed, beside the sums (W2-16). */}
           <Panel role="region" aria-labelledby={`${lineId}-foot`}>
@@ -1253,46 +1193,21 @@ export function VersionLink({
  */
 function TakenOut({ view, money }: { view: ReceiptView; money: PurchasingLookups['money'] }) {
   const { t } = useTranslation();
-  const id = useId();
   const r = view.receipt;
   const changes = view.changes ?? [];
   const total = changes.reduce((sum, c) => sum + c.removed.value, 0);
   const bill = { supplier: r.supplierName ?? '—', total: formatMoney(total, money) };
   return (
-    <Panel role="region" aria-labelledby={id} className="px-1.5 pb-2.5">
-      <h2 id={id} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
-        {t('purchasing.amend.takenOut')}
-      </h2>
-      <p className="m-0 px-2 pt-1.5 text-sm">
-        {r.billNo
+    <ReversedLines
+      title={t('purchasing.amend.takenOut')}
+      sentence={
+        r.billNo
           ? t('purchasing.amend.billReversed', { ...bill, billNo: r.billNo })
-          : t('purchasing.amend.billReversedNoNumber', bill)}
-      </p>
-      <Table aria-label={t('purchasing.amend.takenOut')}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('purchasing.fields.code')}</TableHead>
-            <TableHead>{t('purchasing.line.item')}</TableHead>
-            <TableHead className="text-end">{t('purchasing.line.qty')}</TableHead>
-            <TableHead className="text-end">{t('purchasing.line.value')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {changes.map((c) => (
-            <TableRow key={c.itemId}>
-              <TableCell className="font-mono font-semibold">{c.code}</TableCell>
-              <TableCell>{c.name}</TableCell>
-              <TableCell className="text-end tabular-nums">{qtyText(c.removed.qty)}</TableCell>
-              <TableCell className="text-end tabular-nums">{formatMoney(c.removed.value, money)}</TableCell>
-            </TableRow>
-          ))}
-          <TableRow className="font-semibold">
-            <TableCell colSpan={3}>{t('purchasing.amend.total')}</TableCell>
-            <TableCell className="text-end tabular-nums">{bill.total}</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </Panel>
+          : t('purchasing.amend.billReversedNoNumber', bill)
+      }
+      rows={changes.map((c) => ({ itemId: c.itemId, code: c.code, name: c.name, ...c.removed }))}
+      money={money}
+    />
   );
 }
 

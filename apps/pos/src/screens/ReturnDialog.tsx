@@ -7,6 +7,7 @@ import {
   RETURN_REASONS,
   DomainError,
   type Money,
+  type OriginalLabour,
   type ReturnCondition,
   type ReturnLineInput,
   type ReturnReason,
@@ -29,7 +30,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatQty, parseQuantity } from '../bill/bill-state';
-import type { LineItem } from '../bill/open-bill';
+import type { BillFitter, LineItem } from '../bill/open-bill';
 import type { Counter } from '../counter';
 import type { FoundBill, ReturnableBill } from '../db/returns';
 import type { BillItem, SearchResult } from '../search/search-index';
@@ -44,10 +45,17 @@ import { FormDialog } from './BillDialogs';
 export interface ReturnChoice {
   source: ReturnSource;
   lines: ReturnLineInput[];
+  /** The original's Labour Charges to refund too, ticked (W2-39): a manager approves them; absent when none. */
+  labour?: OriginalLabour[];
   items: Record<string, LineItem>;
+  /** How the refunded Labour Charges show on the bill: their fitter (W2-39). */
+  fitters?: Record<string, BillFitter>;
 }
 
-type ReturnCounter = Pick<Counter, 'findBills' | 'returnableBill' | 'billItem' | 'search' | 'noReceiptPrice'>;
+type ReturnCounter = Pick<
+  Counter,
+  'findBills' | 'returnableBill' | 'billItem' | 'search' | 'noReceiptPrice' | 'fitters'
+>;
 
 interface Mark {
   qty: string;
@@ -70,6 +78,10 @@ type Step =
       bill: ReturnableBill;
       items: Record<string, BillItem | null>;
       marks: Record<number, Mark>;
+      /** The bill's fitters by id, for its Labour Charges (W2-39). */
+      fitters: Record<string, BillFitter>;
+      /** "Refund the Labour Charges too" (W2-39): off until someone ticks it. */
+      refundLabour: boolean;
     }
   | { step: 'none'; ref: string; rows: NoReceiptRow[] };
 
@@ -162,12 +174,16 @@ export function ReturnDialog({
     if (beforeOpen && !(await beforeOpen({ id: bill.id, number: bill.number }))) return;
     const ids = [...new Set(bill.lines.map((l) => l.itemId))];
     const looked = await Promise.all(ids.map((id) => counter.billItem(id, null)));
+    const charged = new Set(bill.labour.map((l) => l.fitterId));
+    const fitters = charged.size === 0 ? [] : (await counter.fitters()).filter((f) => charged.has(f.id));
     setError(null);
     setState({
       step: 'lines',
       bill,
       items: Object.fromEntries(ids.map((id, i) => [id, looked[i] ?? null])),
       marks: {},
+      fitters: Object.fromEntries(fitters.map((f) => [f.id, { code: f.code, name: f.name }])),
+      refundLabour: false,
     });
   };
 
@@ -246,7 +262,9 @@ export function ReturnDialog({
         suggested: null,
       });
     }
-    if (lines.length === 0) throw new Error('return.markSomething');
+    // Ticked, every charge not refunded yet comes back, whole (W2-39).
+    const labour = s.refundLabour ? s.bill.labour.filter((l) => !l.refunded) : [];
+    if (lines.length === 0 && labour.length === 0) throw new Error('return.markSomething');
     return {
       source: {
         kind: 'bill',
@@ -257,6 +275,7 @@ export function ReturnDialog({
       },
       lines,
       items: Object.fromEntries(Object.entries(s.items).map(([id, i]) => [id, lineItemOf(i, id)])),
+      ...(labour.length > 0 ? { labour, fitters: s.fitters } : {}),
     };
   };
 
@@ -402,6 +421,8 @@ export function ReturnDialog({
       description={view.description}
       actionLabel={view.actionLabel}
       busy={busy}
+      // Wide (W2-39, up to 768 px): each line's Qty back, Reason, Condition and Note on one row.
+      wide
       onClose={onClose}
       onSubmit={view.onSubmit}
     >
@@ -516,6 +537,7 @@ export function ReturnDialog({
               </div>
             );
           })}
+          {s.bill.labour.length > 0 && labourBody(s)}
         </div>
         {error && (
           <Alert variant="destructive">
@@ -523,6 +545,48 @@ export function ReturnDialog({
           </Alert>
         )}
       </>
+    );
+  }
+
+  /** The bill's Labour Charges (W2-39): not refunded unless a manager lets them come back too, whole. */
+  function labourBody(s: Extract<Step, { step: 'lines' }>) {
+    const open = s.bill.labour.some((l) => !l.refunded);
+    return (
+      <section aria-label={t('return.labourTitle')} className="flex flex-col gap-1 pt-1">
+        {s.bill.labour.map((l) => (
+          <div
+            key={l.lineNo}
+            className="flex flex-wrap justify-between gap-2 border-b border-line pb-2"
+            data-testid="return-labour"
+          >
+            <span className="font-medium">
+              {l.lineNo}.{' '}
+              {t('labour.line', { fitter: s.fitters[l.fitterId]?.name ?? t('labour.unknownFitter') })}{' '}
+              <span className="font-semibold tabular-nums">{m(l.amount)}</span>
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {l.refunded
+                ? t('return.labourRefunded')
+                : s.refundLabour
+                  ? t('return.labourComesBack')
+                  : t('return.labourKept')}
+            </span>
+          </div>
+        ))}
+        {open && (
+          <label className="flex cursor-pointer items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              checked={s.refundLabour}
+              onChange={(e) => {
+                setState({ ...s, refundLabour: e.target.checked });
+                setError(null);
+              }}
+            />
+            {t('return.refundLabour')}
+          </label>
+        )}
+      </section>
     );
   }
 

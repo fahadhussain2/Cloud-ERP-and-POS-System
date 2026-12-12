@@ -31,9 +31,108 @@ body,
     --field-line: #3b4856;
   }
 }
+/*
+ * Tables (W2-45, D-156): the heading row's light fill and the stronger line under it (grey, owner answer B). For the
+ * screen only: on paper the heading is plain, as before.
+ */
+:root,
+:root[data-theme='dark'] {
+  --head-tint: #eef2f5;
+  --head-line: var(--field-line);
+}
+@media screen {
+  :root[data-theme='dark'] {
+    --head-tint: #222d38;
+    --head-line: var(--line);
+  }
+}
+@media print {
+  :root,
+  :root[data-theme='dark'] {
+    --head-tint: transparent;
+    --head-line: var(--line);
+  }
+}
 @theme inline {
   --color-glow: var(--glow);
   --color-field-line: var(--field-line);
+  --color-head-tint: var(--head-tint);
+  --color-head-line: var(--head-line);
+}
+
+/*
+ * Loading (W2-44, D-153): soft grey shapes where the data will go, gently pulsing; a thin orange bar along the top of
+ * what loads again, whose rows stay dimmed and can't be clicked. Still for people who turn motion off. Logical
+ * properties, so the bar runs from the start of the line in either direction.
+ */
+:root,
+:root[data-theme='dark'] {
+  --skeleton: #e1e6eb;
+  --skeleton-2: #edf0f3;
+}
+@media screen {
+  :root[data-theme='dark'] {
+    --skeleton: #27323d;
+    --skeleton-2: #202a33;
+  }
+}
+.skeleton {
+  background: var(--skeleton);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+.skeleton-soft {
+  background: var(--skeleton-2);
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.busy-bar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: -6px;
+  z-index: 4;
+  block-size: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--accent-soft);
+}
+.busy-bar::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 35%;
+  border-radius: 3px;
+  background: var(--accent);
+  animation: busy-slide 1.1s ease-in-out infinite;
+}
+@keyframes busy-slide {
+  from {
+    inset-inline-start: -35%;
+  }
+  to {
+    inset-inline-start: 100%;
+  }
+}
+[data-load='stale'] {
+  pointer-events: none;
+}
+[data-load='stale'] :where(tbody, tfoot),
+[data-load='stale'] > :not(:has(table), [data-slot='busy-bar']) {
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .busy-bar::before {
+    animation: none;
+  }
+  .busy-bar::before {
+    inset-inline-start: 0;
+    inline-size: 100%;
+    opacity: 0.6;
+  }
 }
 
 /* Tailwind v4 leaves buttons on the default cursor: everything you can press shows the hand (owner, 2026-11-26). */
@@ -141,6 +240,42 @@ input[type='checkbox']:not(:disabled) {
     border: 0;
     break-after: page;
   }
+}
+
+/*
+ * Bill details' sheet (W2-40, D-150): the bill as paper, the counter's print in black on white. In dark mode a
+ * slightly dimmer sheet that doesn't glare; printed, always white. Used as Tailwind colours: bg-paper, text-paper-ink…
+ */
+.bill-sheet {
+  --paper: #ffffff;
+  --paper-ink: #111111;
+  --paper-muted: #555b61;
+  --paper-rule: #1b1b1b;
+  --paper-hair: #d5d9dd;
+  --paper-tint: #f3f5f7;
+  --paper-good: #0f5c37;
+  --paper-stamp: rgb(180 35 24 / 0.55);
+}
+@media screen {
+  :root[data-theme='dark'] .bill-sheet {
+    --paper: #e9ebed;
+    --paper-ink: #101418;
+    --paper-muted: #4b535b;
+    --paper-rule: #101418;
+    --paper-hair: #c3c9cf;
+    --paper-tint: #dde1e5;
+    border-color: transparent;
+  }
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-muted: var(--paper-muted);
+  --color-paper-rule: var(--paper-rule);
+  --color-paper-hair: var(--paper-hair);
+  --color-paper-tint: var(--paper-tint);
+  --color-paper-good: var(--paper-good);
+  --color-paper-stamp: var(--paper-stamp);
 }
 
 /*

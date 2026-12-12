@@ -1566,7 +1566,74 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** pilot sales of such an item made before the cost-only opening keep cost 0 (posted documents don't change, rule 3).
 - **Status:** Accepted (owner, 2026-12-09, in chat, with the plan's three recommendations: average and last cost, `dcac` now with `--costs-only`, the items with no legacy cost left without and listed). [Plan](modules/migration/plans/W2-38-zero-stock-costs.md).
 
-### D-149 Back-office sessions last 48 hours unused and 7 days at most; an ended session goes back to sign-in (2026-12-08)
+### D-149 Labour Charges on a bill are the fitter's money: a liability per fitter, paid at the cash desk every day (2026-12-10)
+- **Context:** the staff demo (9 Dec). Fitters outside the shop fit parts in customers' cars, and the customer wants the fitting on the bill. The shop collects it and pays each fitter at the end of the day. The new system had no way to bill it: selling it as an item would count the fitter's money as shop sales and profit, and nothing tracked what each fitter is owed.
+- **Decision:**
+  - **Labour Charges** lines on the bill: a fitter (from a dropdown of the shop's fitters) and an amount, nothing else. Inside the bill's subtotal and total; never reduced by the bill discount; no floor or price approval; a bill of Labour Charges only is allowed. The fitter's name is printed on the bill.
+  - **Fitters** are parties with a fitter account (like suppliers), kept on the party ledger under a new role, `fitter`.
+  - **The books:** each line `Cr LABOUR_PAYABLE (fitter)` on a new liability, **2150 Labour payable (fitters)**; never `SALES`, COGS or stock. The desk pays a fitter with a new cash-out kind, **Fitter payment** (`Dr LABOUR_PAYABLE (fitter) / Cr CASH_DRAWER`). A void reverses it like every line.
+  - **Payable the same day:** Labour Charges on bills whose cash is in, and at once on bills on account or by bank. The desk refuses paying a fitter more than that.
+  - **A limit:** any salesman adds Labour Charges; one above the shop's limit (Rs 10,000 to start, set by the owner on a new *Sales settings* screen) needs a manager's PIN.
+  - **Returns:** not refunded unless a manager includes them (`labour_refund`, PIN and reason); the refund comes off the fitter's account.
+- **Alternatives:**
+  - a "labour" item sold like a part: the fitter's money in sales and profit, no balance per fitter, and the bill discount and floors would apply to it;
+  - an expense when the fitter is paid, with the labour as sales: profit overstated each day by what the fitters earn, and nothing tracks what is owed;
+  - a job list with usual prices (first mockup): the owner wants it simpler (10 Dec).
+- **Trade-off:** a new line type through the counter, sync, posting and returns, and every report that sums bills has to keep Labour Charges apart from sales.
+- **Status:** Accepted (plan merged 2026-12-10, #306; owner's answers 9–10 Dec in chat, with the mockup: overpaying refused, every salesman adds, owner and manager edit fitters, start at zero, PIN above Rs 10,000 set on a new *Sales settings* screen). [Plan](modules/pos/plans/W2-39-labour-charges.md).
+
+### D-150 Bill details shows the bill as the counter printed it, with the back office's facts beside it (2026-12-10)
+- **Context:** the owner, 10 Dec: the back office's bill page (W2-10, D-125) shows a bill as cards, not as the bill the customer holds.
+- **Decision:**
+  - The page draws the bill as the counter's printed sheet: the shop's name and header lines, *SALE BILL*, *RETURN* or *EXCHANGE*, the bill's facts, the lines in the print's columns (# · Code · Description · Qty · Unit · Rate · Disc · Amount, by D-139's rule), the bill code and policy line, the totals and payments, and *VOID* across a voided bill.
+  - Cost and profit, the cash handover, approvals and the bill's history sit beside the sheet. With `cost.view`, a switch (*As printed* / *With cost and profit*) adds Cost and Profit columns to the sheet.
+  - The header lines and policy are those set now for the bill's branch and counter. The bill code's bars show on screen only.
+  - **Print is unchanged (D-125):** the page on A4, headed with who printed it and when, with no bars.
+- **Alternatives:** keep the cards; print the counter's own bill from the back office (a separate task if wanted).
+- **Why:** the page reads like the paper in the customer's hand, and the office's facts stay apart from what the customer got.
+- **Status:** Accepted (owner, 2026-12-10, in chat; plan #311): the bars on screen only, and each line's location left off the sheet. [Plan](modules/reports/plans/W2-40-bill-sheet.md).
+
+### D-151 A posted goods receipt and purchase return show as documents; a staff member is saved with one Save (2026-12-11)
+- **Context:** the owner, 10–11 Dec: once posted, a goods receipt and a purchase return still look like their draft forms, greyed out; a staff member's page needs two Saves for details and roles. The customer and supplier pages stay as they are (owner, 11 Dec).
+- **Decision:**
+  - A **posted** goods receipt or purchase return (current, replaced, cancelled, or a cancellation) is drawn as a document: the shop's head, *GOODS RECEIPT* or *PURCHASE RETURN*, the supplier and receipt boxes, the lines, the totals, signature lines, and a stamp on a version no longer current. The supplier's account before and after, the stock moved and the history sit beside it. A draft keeps its form (W2-16).
+  - A staff member's details and roles save with **one Save**, all or nothing: `PATCH /api/users/:id` takes the roles too, in one transaction. A bar lists the unsaved changes, and leaving with changes asks first. Password and PIN stay instant actions.
+- **Alternatives:** keep the greyed forms; two calls behind one button, which could save half.
+- **Why:** posted paper reads as paper, as Bill details does (D-150); one Save can't be half done or forgotten.
+- **Status:** Accepted (owner, 2026-12-11, in chat; plan #313): *Print* prints the document alone on A4 with its signature lines; a version no longer current still shows the supplier's account, marked *Not current*. [Plan](modules/purchasing/plans/W2-41-documents-and-staff-save.md).
+
+### D-152 Every list and report page has one filter row, one search, and its figures at the foot (2026-12-11)
+- **Context:** the owner, 11 Dec, on the Bills list: the figures card in the middle adds little, the filters take a lot of space, and the search box needs a better place (Bills has two). All three come from the shared report frame (D-116), so they change every page on it; the owner saw all of them drawn and chose all pages.
+- **Decision:**
+  - On every page drawn with the report frame (40 pages), the filters are **one slim row of buttons** that show their values; Period, From and To are **one Dates button**; a set filter is orange with an ×, and *Clear filters* clears all but the dates.
+  - **One search box, first in the row:** the server's search where there is one (Bills, Returns, the money lists, Stock and value), otherwise it searches the rows shown; the tables' own boxes go.
+  - **The key figures move to a totals row at the foot of the list**, sticky while scrolling and printed once; a page without a list shows them as a bar at its end.
+  - Only on Bills, the Salesman filter is removed for now (the API keeps it).
+- **Alternatives:** change the Bills page alone (the other pages would differ from it); keep the figures card and only compact the filters.
+- **Why:** the list gets the space, every page works the same way, and the figures sit where a total is read: under the column it adds up.
+- **Status:** Accepted (owner, 2026-12-11, in chat; plan #315): the six statement pages keep their search, as the one box in the row; Sales over time and Day reconciliation have none. [Plan](modules/reports/plans/W2-42-list-filter-row.md).
+
+### D-153 The back office shows grey placeholders the shape of the page while loading, dims old rows while updating, and says when a load fails (2026-12-11)
+- **Context:** the owner, 11 Dec: the loading UI "does not seem perfect". About 40 screens show "Loading…" in place of the page (which then jumps), a fast answer flashes it, a report blanks out on every filter change while the other lists keep stale rows with no sign, the back office opens on a blank "Loading…" page, and three screens get failures wrong (Items says "No items" on a server error, Bill details says "not found", and a dropped connection loads forever).
+- **Decision:**
+  - **First load:** what doesn't need the data (title, filters, search, column headings, labels) draws at once; only the data waits, as soft grey shapes where it will go, pulsing gently (still under *reduce motion*). CSV, Print and a document's actions are off until it is there.
+  - **Loading again:** the old rows stay, dimmed and not clickable, with a thin orange bar and *Updating…*.
+  - **Timing:** nothing grey for the first 250 ms; once shown, at least 300 ms. Only the newest request counts.
+  - **A failed load** says "*Page* could not be loaded" with **Try again**, keeps the filters, and never shows as an empty list. A dropped connection is a failure.
+  - **Opening the back office** draws its own frame in grey.
+  - One hook (`useLoad`) and a few pieces in the back office's kit do it for every screen; no data-fetching library. The POS doesn't change (D-127).
+- **Alternatives:** a spinner or "Loading…" text, as today; a sweeping shimmer in place of the pulse; grey rows on every filter change in place of dimming; a centred logo when the back office opens; a data-fetching library (TanStack Query) with caching between visits, more than one shop's back office needs now and a change to every screen's code.
+- **Why:** the page keeps its shape, so nothing jumps; a quick answer just appears; an update is visible without losing what was there; and a failure is never mistaken for "nothing found".
+- **Status:** Accepted (owner, 2026-12-11; plan #318). The mockup's four questions (the 250 ms wait, the pulse, dimming on a filter change, the frame at opening) as drawn, owner in chat. [Plan](modules/platform/plans/W2-44-loading-states.md).
+
+### D-154 The goods receipts and purchase returns lists move onto the report frame (2026-12-11)
+- **Context:** the owner, 11 Dec: *Goods receipts* and *Purchase returns* have no search or filters. They are not on the report frame, so D-152 didn't reach them, and they show only the latest 200 documents, so older ones can't be found from the list.
+- **Decision:** both lists are drawn with the report frame, as Bills is: one Dates button (from *This month*, up to 92 days), *Supplier* and *Status* (Any, Draft, Posted, Cancelled), one server search (the document number, the supplier's bill number, the supplier's name), the count and total at the foot, CSV and Print. Drafts are listed first whatever the dates. The 200 cap goes.
+- **Alternatives:** a search box on today's lists (still capped at 200, and unlike every other list); a Supplier filter alone.
+- **Why:** every list in the back office works the same way, and any document can be found again.
+- **Status:** Accepted (owner, 2026-12-11, in chat: "Yes, go ahead", the choices as proposed). [Plan](modules/platform/plans/W2-44-loading-states.md#part-d-the-goods-receipts-and-purchase-returns-lists-on-the-report-frame-owner-2026-12-11), part D.
+
+### D-155 Back-office sessions last 48 hours unused and 7 days at most; an ended session goes back to sign-in (2026-12-08, numbered after the merge with staging)
 - **Context:** D-081 ends a back-office session after 2 hours without a request and 12 hours after sign-in, so people sign in at least daily. And the back office only asked who was signed in when the page loaded: a session that ended under an open screen made every call fail with `401` while the screen still looked signed in.
 - **Decision:**
   - **A session ends 48 hours after its last request, and 7 days after sign-in at most.** `expires_at` is that sliding end, moved with `last_seen_at` (at most every 5 minutes); the lookup keeps one condition, `expires_at > now`.
@@ -1577,3 +1644,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** a back office opened every day or two stays signed in, while revocation stays immediate and a session still ends within a week.
 - **Trade-off:** a shop PC left signed in stays usable by anyone for up to 48 hours instead of 2; people sign out, or the PC locks its screen.
 - **Status:** Accepted (owner, 2026-12-08, in chat). Amends D-081's session limits. [Plan](modules/platform/plans/session-48h-idle-and-401.md).
+
+### D-156 Back-office tables have a tinted heading row and lines to the edges; CSV and Print are icons at the end of the filter row; the page is white (2026-12-12)
+- **Context:** the owner, 12 Dec, on the table view: the heading row is white like the rows, the row lines stop 6 px short of the table's box, Download CSV and Print are word buttons at the top of the page, and the page behind everything is grey. The owner chose from a mockup, then asked for the plan with the recommended answers.
+- **Decision:**
+  - **Every back-office table** (the 40 report-frame pages and the 25 other screens with tables) has a **heading row with a light grey fill** (`--head-tint`), semibold names and a stronger line under it. The fill is for the screen only.
+  - **The heading's fill and the row lines run to the box's edges**; the text stays where it is (14 px in).
+  - **Download CSV and Print are outline icon buttons at the right end of the search and filters row**, named by a tooltip and for screen readers. The search and the filters stay where they are. A page with no such row keeps them at the top right of the page head.
+  - **The back office's page is white** (in dark, the panel colour). Boxes keep their borders. The sign-in and connect pages stay as they are.
+  - The back office's own table pieces and box (`apps/backoffice/src/ui`) do it, with a lint rule against `packages/ui`'s; the POS doesn't change (D-127).
+  - **Lists keep scrolling, with no pages** (W2-11).
+- **Alternatives:** keeping the grey page with the other changes; a blue or warm heading fill; moving the filters to the right with the icons; the icons in the page head; pages or *Show more* under a list; changing the report pages only.
+- **Why:** the heading reads as a heading, the table reads as one block from edge to edge, the list's actions sit beside the list they act on, and every table in the back office looks the same.
+- **Status:** Accepted (owner, 2026-12-12; plan #325). [Plan](modules/platform/plans/W2-45-table-view.md).

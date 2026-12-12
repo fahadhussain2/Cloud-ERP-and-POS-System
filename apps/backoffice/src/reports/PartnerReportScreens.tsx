@@ -23,24 +23,23 @@ import {
   type StatementsView,
   type UserActivityView,
 } from '@erp/contracts';
+import { Badge, cn, Panel, type MoneyFormat } from '@erp/ui';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+
+import type { Api } from '../api';
 import {
-  Badge,
-  cn,
-  Panel,
+  FIELD_LABEL,
   Table,
   TableBody,
+  TableBox,
   TableCell,
   TableFooter,
   TableHead,
   TableHeader,
   TableRow,
-  type MoneyFormat,
-} from '@erp/ui';
-import type { TFunction } from 'i18next';
-import { useTranslation } from 'react-i18next';
-
-import type { Api } from '../api';
-import { Checkbox, FIELD_LABEL, useDates } from '../ui';
+  useDates,
+} from '../ui';
 import { qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, queryOf, withQuery } from '../router';
@@ -53,6 +52,7 @@ import {
   ListTable,
   moneyText,
   PeriodFilter,
+  ToggleFilter,
   periodOf,
   periodQuery,
   periodWords,
@@ -60,6 +60,7 @@ import {
   useReport,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The customer, supplier and control reports and the cash flow (W2-04 plan; RPT-16, RPT-17, ACC-07; owner answers
@@ -145,7 +146,7 @@ const BUCKETS = ['notDue', 'days1to30', 'days31to60', 'days61to90', 'over90'] as
 function AgeingStrip({ ageing, money }: { ageing: AgeingBucketsView; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="px-1.5 pb-1.5">
+    <TableBox>
       <Table aria-label={p(t, 'statement.ageing')}>
         <TableHeader>
           <TableRow>
@@ -170,7 +171,7 @@ function AgeingStrip({ ageing, money }: { ageing: AgeingBucketsView; money: Mone
           </TableRow>
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -206,53 +207,52 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
   const url = filters['partyId']
     ? `/api/reports/partner-ledger?${apiQuery(only({ ...filters, role, ...periodQuery(period) }, LEDGER_QUERY))}`
     : null;
-  const { report, error } = useReport<PartnerLedgerView>(api, url);
+  const { report, load } = useReport<PartnerLedgerView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, LEDGER_QUERY));
   const setPeriod = (v: PeriodValue) =>
     setFilters(only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(v) }, LEDGER_QUERY));
-  const columns: ListColumn<LedgerLineView>[] = m
-    ? [
-        { key: 'date', label: p(t, 'date'), sort: (l) => l.date, cell: (l) => l.date },
-        {
-          key: 'number',
-          label: t('reports.frame.document'),
-          sort: (l) => l.number,
-          cell: (l) => <DocumentLink kind={l.kind} id={l.sourceId} number={l.number} />,
-        },
-        {
-          key: 'kind',
-          label: p(t, 'kind'),
-          sort: (l) => l.kind,
-          cell: (l) => (
-            <span className="inline-flex items-center gap-2">
-              {kindWords(t, l.kind)}
-              {l.voided && <Badge variant="outline">{p(t, 'voided')}</Badge>}
-            </span>
-          ),
-        },
-        { key: 'memo', label: p(t, 'memo'), cell: (l) => l.memo ?? '' },
-        { key: 'due', label: p(t, 'due'), sort: (l) => l.dueDate, cell: (l) => l.dueDate },
-        {
-          key: 'debit',
-          label: p(t, 'debit'),
-          end: true,
-          sort: (l) => l.debit,
-          cell: (l) => moneyText(l.debit, m, true),
-        },
-        {
-          key: 'credit',
-          label: p(t, 'credit'),
-          end: true,
-          sort: (l) => l.credit,
-          cell: (l) => moneyText(l.credit, m, true),
-        },
-        { key: 'balance', label: p(t, 'balance.label'), end: true, cell: (l) => moneyText(l.balance, m) },
-      ]
-    : [];
+  const columns: ListColumn<LedgerLineView>[] = columnsOf(m, (m) => [
+    { key: 'date', label: p(t, 'date'), sort: (l) => l.date, cell: (l) => l.date },
+    {
+      key: 'number',
+      label: t('reports.frame.document'),
+      sort: (l) => l.number,
+      cell: (l) => <DocumentLink kind={l.kind} id={l.sourceId} number={l.number} />,
+    },
+    {
+      key: 'kind',
+      label: p(t, 'kind'),
+      sort: (l) => l.kind,
+      cell: (l) => (
+        <span className="inline-flex items-center gap-2">
+          {kindWords(t, l.kind)}
+          {l.voided && <Badge variant="outline">{p(t, 'voided')}</Badge>}
+        </span>
+      ),
+    },
+    { key: 'memo', label: p(t, 'memo'), cell: (l) => l.memo ?? '' },
+    { key: 'due', label: p(t, 'due'), sort: (l) => l.dueDate, cell: (l) => l.dueDate },
+    {
+      key: 'debit',
+      label: p(t, 'debit'),
+      end: true,
+      sort: (l) => l.debit,
+      cell: (l) => moneyText(l.debit, m, true),
+    },
+    {
+      key: 'credit',
+      label: p(t, 'credit'),
+      end: true,
+      sort: (l) => l.credit,
+      cell: (l) => moneyText(l.credit, m, true),
+    },
+    { key: 'balance', label: p(t, 'balance.label'), end: true, cell: (l) => moneyText(l.balance, m) },
+  ]);
   return (
     <ReportPage
+      search="rows"
       title={report ? `${report.party.name} (${report.party.code})` : t('nav.partnerLedger')}
       eyebrow={report ? t(statement ? 'nav.statement' : 'nav.partnerLedger') : undefined}
       help={p(t, 'help.partnerLedger')}
@@ -273,34 +273,35 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
               api={api}
               url={role === 'customer' ? '/api/reports/customers' : '/api/reports/suppliers'}
               label={p(t, `roles.${role}`)}
+              placeholder={p(t, `pickRole.${role}`)}
               picked={report?.party ?? null}
               onPick={(x) => set({ partyId: x.id })}
             />
           </div>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
           {(['statement', 'items'] as const).map((k) => (
-            <Checkbox
+            <ToggleFilter
               key={k}
-              className="h-9 items-center"
-              id={`ledger-${k}`}
               label={p(t, `ledger.${k}`)}
               checked={k === 'statement' ? statement : withItems}
-              onCheckedChange={(c) => set({ [k]: c ? '1' : '' })}
+              onChange={(c) => set({ [k]: c ? '1' : '' })}
+              // Both show the same lines another way: not filters to clear.
+              clears={false}
             />
           ))}
         </>
       }
       printFilters={report ? `${report.party.name} · ${periodWords(report)}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={url !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'opening', label: p(t, 'opening'), value: moneyText(report.opening, m) },
-              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m) },
-              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m) },
+              { key: 'debit', label: p(t, 'debit'), value: moneyText(report.debit, m), column: 'debit' },
+              { key: 'credit', label: p(t, 'credit'), value: moneyText(report.credit, m), column: 'credit' },
               {
+                // Not under the balance column: the list's own closing cell is there, and this one says who owes.
                 key: 'closing',
                 label: p(t, 'closing'),
                 value: `${moneyText(report.closing, m)} · ${balanceWords(t, role, report.closing)}`,
@@ -315,26 +316,36 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
           {statement && (
             <StatementHeading header={report.header} party={report.party} from={report.from} to={report.to} />
           )}
-          <ListTable
-            label={t('nav.partnerLedger')}
-            columns={columns}
-            rows={report.lines}
-            rowKey={(l) => `${l.kind}-${l.sourceId}`}
-            text={(l) => `${l.number} ${l.memo ?? ''} ${kindWords(t, l.kind)}`}
-            footer={[
-              '',
-              '',
-              p(t, 'closing'),
-              '',
-              '',
-              moneyText(report.debit, m),
-              moneyText(report.credit, m),
-              moneyText(report.closing, m),
-            ]}
-            {...(withItems
-              ? { details: (l: LedgerLineView) => <ItemRows line={l} columns={8} money={m} /> }
-              : {})}
-          />
+        </>
+      )}
+      {filters['partyId'] && (
+        <ListTable
+          label={t('nav.partnerLedger')}
+          columns={columns}
+          rows={report?.lines ?? null}
+          rowKey={(l) => `${l.kind}-${l.sourceId}`}
+          text={(l) => `${l.number} ${l.memo ?? ''} ${kindWords(t, l.kind)}`}
+          footer={
+            report && m
+              ? [
+                  '',
+                  '',
+                  p(t, 'closing'),
+                  '',
+                  '',
+                  moneyText(report.debit, m),
+                  moneyText(report.credit, m),
+                  moneyText(report.closing, m),
+                ]
+              : undefined
+          }
+          {...(withItems && m
+            ? { details: (l: LedgerLineView) => <ItemRows line={l} columns={8} money={m} /> }
+            : {})}
+        />
+      )}
+      {report && m && (
+        <>
           {report.byKind.length > 0 && <KindTotals body={report} money={m} />}
           <AgeingStrip ageing={report.ageing} money={m} />
         </>
@@ -347,7 +358,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
 function KindTotals({ body, money }: { body: PartnerLedgerBody; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="px-1.5 pb-1.5">
+    <TableBox>
       <Table aria-label={p(t, 'byKind')}>
         <TableHeader>
           <TableRow>
@@ -368,7 +379,7 @@ function KindTotals({ body, money }: { body: PartnerLedgerBody; money: MoneyForm
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -384,7 +395,7 @@ function StatementPage({ report, body }: { report: StatementsView; body: Partner
       className="flex flex-col gap-3 border-t border-line pt-4 first:border-t-0 first:pt-0 print:break-before-page print:border-t-0 print:first:break-before-auto"
     >
       <StatementHeading header={report.header} party={body.party} from={report.from} to={report.to} />
-      <Panel className="px-1.5 pb-1.5">
+      <TableBox>
         <Table aria-label={p(t, 'statement.lines', { name: body.party.name })}>
           <TableHeader>
             <TableRow>
@@ -415,7 +426,7 @@ function StatementPage({ report, body }: { report: StatementsView; body: Partner
             </TableRow>
           </TableFooter>
         </Table>
-      </Panel>
+      </TableBox>
       <AgeingStrip ageing={body.ageing} money={m} />
     </section>
   );
@@ -446,7 +457,7 @@ export function StatementsScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'lastMonth');
   const withItems = filters['items'] === '1';
   const url = `/api/reports/statements?${apiQuery(only({ ...filters, ...periodQuery(period) }, STATEMENTS_QUERY))}`;
-  const { report, error } = useReport<StatementsView>(api, url);
+  const { report, load } = useReport<StatementsView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, STATEMENTS_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -455,24 +466,25 @@ export function StatementsScreen({ api }: { api: Api }) {
     );
   return (
     <ReportPage
+      search="rows"
+      // A page of statements, one per customer: the figures are for them all.
+      figuresBar
       title={t('nav.statements')}
       help={p(t, 'help.statements')}
       filters={
         <>
           <PeriodFilter value={period} shown={report} onChange={setPeriod} />
-          <Checkbox
-            className="h-9 items-center"
-            id="statements-items"
+          <ToggleFilter
             label={p(t, 'ledger.items')}
             checked={withItems}
-            onCheckedChange={(c) => set({ items: c ? '1' : '' })}
+            onChange={(c) => set({ items: c ? '1' : '' })}
+            clears={false}
           />
         </>
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -508,7 +520,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('balanceTrend');
   const role = roleOf(filters);
   const url = `/api/reports/balance-trend?${apiQuery(only({ ...filters, role }, ['role', 'asOf']))}`;
-  const { report, error } = useReport<BalanceTrendView>(api, url);
+  const { report, load } = useReport<BalanceTrendView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['role', 'asOf']));
   const amount = (v: number | null) => (v === null || !m ? p(t, 'beforeGoLive') : moneyText(v, m));
@@ -544,6 +556,7 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
   const chronological = report ? [...report.dates].reverse() : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.balanceTrend')}
       help={p(t, 'help.balanceTrend')}
       filters={
@@ -566,13 +579,17 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${p(t, `rolesMany.${role}`)} · ${report.asOf}` : ''}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'parties', label: p(t, `rolesMany.${role}`), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: amount(report.totals[0] ?? null) },
+              {
+                key: 'total',
+                label: p(t, 'total'),
+                value: amount(report.totals[0] ?? null),
+                column: POINTS[0],
+              },
               {
                 key: 'month',
                 label: p(t, 'changeMonth'),
@@ -602,16 +619,16 @@ export function BalanceTrendScreen({ api }: { api: Api }) {
               tick={(i) => chronological[i] ?? ''}
             />
           </ChartPanel>
-          <ListTable
-            label={t('nav.balanceTrend')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.partyId}
-            text={(r) => `${r.code} ${r.name}`}
-            footer={[p(t, 'total'), ...report.totals.map((v) => amount(v)), '']}
-          />
         </>
       )}
+      <ListTable
+        label={t('nav.balanceTrend')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name}`}
+        footer={report ? [p(t, 'total'), ...report.totals.map((v) => amount(v)), ''] : undefined}
+      />
     </ReportPage>
   );
 }
@@ -622,7 +639,7 @@ export function OverdueScreen({ api }: { api: Api }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useFilters('overdue');
   const url = `/api/reports/overdue?${apiQuery(only(filters, ['asOf', 'days']))}`;
-  const { report, error } = useReport<OverdueView>(api, url);
+  const { report, load } = useReport<OverdueView>(api, url);
   const m = report?.money;
   const set = (next: Filters) => setFilters(only({ ...current(filters), ...next }, ['asOf', 'days']));
   const columns: ListColumn<OverdueRow>[] =
@@ -692,6 +709,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overdue')}
       help={p(t, 'help.overdue')}
       filters={
@@ -714,8 +732,7 @@ export function OverdueScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${report.asOf} · ${p(t, 'overdue.more', { count: report.days })}` : ''}
       csv={report && `${url}${url.endsWith('?') ? '' : '&'}format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -725,21 +742,25 @@ export function OverdueScreen({ api }: { api: Api }) {
                 label: p(t, 'overdue.total'),
                 value: moneyText(report.totals.overdue, m),
                 tone: 'bad',
+                column: 'overdue',
               },
-              { key: 'balance', label: p(t, 'balance.label'), value: moneyText(report.totals.balance, m) },
+              {
+                key: 'balance',
+                label: p(t, 'balance.label'),
+                value: moneyText(report.totals.balance, m),
+                column: 'balance',
+              },
             ]
           : []
       }
     >
-      {report && m && (
-        <ListTable
-          label={t('nav.overdue')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => r.partyId}
-          text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.overdue')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
+      />
     </ReportPage>
   );
 }
@@ -754,7 +775,7 @@ function monthsBefore(date: string, n: number): string {
 export function OverLimitScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const url = '/api/reports/over-limit';
-  const { report, error } = useReport<OverLimitView>(api, url);
+  const { report, load } = useReport<OverLimitView>(api, url);
   const m = report?.money;
   const columns: ListColumn<OverLimitRow>[] =
     report && m
@@ -811,6 +832,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.overLimit')}
       help={p(t, 'help.overLimit')}
       filters={
@@ -818,8 +840,7 @@ export function OverLimitScreen({ api }: { api: Api }) {
       }
       printFilters={report ? p(t, 'asOfDate', { date: report.asOf }) : ''}
       csv={report && `${url}?format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report
           ? [
@@ -844,15 +865,13 @@ export function OverLimitScreen({ api }: { api: Api }) {
           {p(t, 'limits.noneSet')} <a href={href.customers}>{t('nav.customers')}</a>
         </p>
       )}
-      {report && m && (
-        <ListTable
-          label={t('nav.overLimit')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => r.partyId}
-          text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.overLimit')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.partyId}
+        text={(r) => `${r.code} ${r.name} ${r.phones.join(' ')}`}
+      />
     </ReportPage>
   );
 }
@@ -864,7 +883,7 @@ const REGISTER_QUERY = ['side', 'preset', 'from', 'to'];
 function Totals({ title, rows, money }: { title: string; rows: MoneyRegisterTotal[]; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="min-w-64 flex-1 px-1.5 pb-1.5">
+    <TableBox className="min-w-64 flex-1">
       <Table aria-label={title}>
         <TableHeader>
           <TableRow>
@@ -883,7 +902,7 @@ function Totals({ title, rows, money }: { title: string; rows: MoneyRegisterTota
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -893,7 +912,7 @@ export function CollectionsScreen({ api }: { api: Api }) {
   const side = filters['side'] === 'paid' ? 'paid' : 'received';
   const period = periodOf(filters, 'today');
   const url = `/api/reports/collections?${apiQuery(only({ ...filters, side, ...periodQuery(period) }, REGISTER_QUERY))}`;
-  const { report, error } = useReport<CollectionsView>(api, url);
+  const { report, load } = useReport<CollectionsView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, REGISTER_QUERY));
@@ -901,41 +920,40 @@ export function CollectionsScreen({ api }: { api: Api }) {
     setFilters(
       only({ ...current(filters), from: '', to: '', preset: '', ...periodQuery(v) }, REGISTER_QUERY),
     );
-  const columns: ListColumn<MoneyRegisterRow>[] = m
-    ? [
-        { key: 'date', label: p(t, 'date'), sort: (r) => `${r.date}${r.number}`, cell: (r) => r.date },
-        {
-          key: 'number',
-          label: t('reports.frame.document'),
-          sort: (r) => r.number,
-          cell: (r) => <DocumentLink kind={r.kind} id={r.sourceId} number={r.number} />,
-        },
-        { key: 'kind', label: p(t, 'kind'), sort: (r) => r.kind, cell: (r) => kindWords(t, r.kind) },
-        {
-          key: 'party',
-          label: p(t, side === 'received' ? 'roles.customer' : 'roles.supplier'),
-          sort: (r) => r.partyName,
-          cell: (r) => `${r.partyName} (${r.partyCode})`,
-        },
-        { key: 'how', label: p(t, 'register.how'), sort: (r) => r.how, cell: (r) => r.how },
-        {
-          key: 'where',
-          label: p(t, 'register.where'),
-          cell: (r) => r.counter ?? p(t, 'backOffice'),
-        },
-        { key: 'by', label: p(t, 'register.by'), sort: (r) => r.by ?? '', cell: (r) => r.by ?? '' },
-        { key: 'reference', label: p(t, 'register.reference'), cell: (r) => r.reference ?? '' },
-        {
-          key: 'amount',
-          label: p(t, 'amount'),
-          end: true,
-          sort: (r) => r.amount,
-          cell: (r) => moneyText(r.amount, m),
-        },
-      ]
-    : [];
+  const columns: ListColumn<MoneyRegisterRow>[] = columnsOf(m, (m) => [
+    { key: 'date', label: p(t, 'date'), sort: (r) => `${r.date}${r.number}`, cell: (r) => r.date },
+    {
+      key: 'number',
+      label: t('reports.frame.document'),
+      sort: (r) => r.number,
+      cell: (r) => <DocumentLink kind={r.kind} id={r.sourceId} number={r.number} />,
+    },
+    { key: 'kind', label: p(t, 'kind'), sort: (r) => r.kind, cell: (r) => kindWords(t, r.kind) },
+    {
+      key: 'party',
+      label: p(t, side === 'received' ? 'roles.customer' : 'roles.supplier'),
+      sort: (r) => r.partyName,
+      cell: (r) => `${r.partyName} (${r.partyCode})`,
+    },
+    { key: 'how', label: p(t, 'register.how'), sort: (r) => r.how, cell: (r) => r.how },
+    {
+      key: 'where',
+      label: p(t, 'register.where'),
+      cell: (r) => r.counter ?? p(t, 'backOffice'),
+    },
+    { key: 'by', label: p(t, 'register.by'), sort: (r) => r.by ?? '', cell: (r) => r.by ?? '' },
+    { key: 'reference', label: p(t, 'register.reference'), cell: (r) => r.reference ?? '' },
+    {
+      key: 'amount',
+      label: p(t, 'amount'),
+      end: true,
+      sort: (r) => r.amount,
+      cell: (r) => moneyText(r.amount, m),
+    },
+  ]);
   return (
     <ReportPage
+      search="rows"
       title={p(t, `register.title.${side}`)}
       help={p(t, 'help.collections')}
       filters={
@@ -951,29 +969,28 @@ export function CollectionsScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
               { key: 'count', label: p(t, 'count'), value: report.rows.length },
-              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m) },
+              { key: 'total', label: p(t, 'total'), value: moneyText(report.total, m), column: 'amount' },
             ]
           : []
       }
     >
+      <ListTable
+        label={p(t, `register.title.${side}`)}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.kind}-${r.sourceId}`}
+        text={(r) => `${r.number} ${r.partyCode} ${r.partyName} ${r.reference ?? ''} ${r.how} ${r.by ?? ''}`}
+        footer={
+          report && m ? ['', '', '', '', '', '', '', p(t, 'total'), moneyText(report.total, m)] : undefined
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={p(t, `register.title.${side}`)}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => `${r.kind}-${r.sourceId}`}
-            text={(r) =>
-              `${r.number} ${r.partyCode} ${r.partyName} ${r.reference ?? ''} ${r.how} ${r.by ?? ''}`
-            }
-            footer={['', '', '', '', '', '', '', p(t, 'total'), moneyText(report.total, m)]}
-          />
           <div className="flex flex-wrap gap-3">
             <Totals title={p(t, 'register.byMethod')} rows={report.byMethod} money={m} />
             <Totals title={p(t, 'register.byPerson')} rows={report.byPerson} money={m} />
@@ -1002,7 +1019,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('userActivity');
   const period = periodOf(filters, 'today');
   const url = `/api/reports/user-activity?${apiQuery(only({ ...filters, ...periodQuery(period) }, ACTIVITY_QUERY))}`;
-  const { report, error } = useReport<UserActivityView>(api, url);
+  const { report, load } = useReport<UserActivityView>(api, url);
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, ACTIVITY_QUERY));
   const setPeriod = (v: PeriodValue) =>
@@ -1050,6 +1067,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.userActivity')}
       help={p(t, 'help.userActivity')}
       filters={
@@ -1077,8 +1095,7 @@ export function UserActivityScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={report ? [{ key: 'count', label: p(t, 'activity.count'), value: report.count }] : []}
     >
       {report && report.count > report.rows.length && (
@@ -1086,15 +1103,13 @@ export function UserActivityScreen({ api }: { api: Api }) {
           {p(t, 'activity.newest', { shown: report.rows.length, count: report.count })}
         </p>
       )}
-      {report && (
-        <ListTable
-          label={t('nav.userActivity')}
-          columns={columns}
-          rows={report.rows}
-          rowKey={(r) => `${r.at}-${r.entity}-${r.entityId ?? ''}-${r.action}`}
-          text={(r) => `${r.userName} ${r.action} ${r.entity} ${r.label ?? ''} ${r.device ?? ''}`}
-        />
-      )}
+      <ListTable
+        label={t('nav.userActivity')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => `${r.at}-${r.entity}-${r.entityId ?? ''}-${r.action}`}
+        text={(r) => `${r.userName} ${r.action} ${r.entity} ${r.label ?? ''} ${r.device ?? ''}`}
+      />
     </ReportPage>
   );
 }
@@ -1106,7 +1121,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('cashFlow');
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/reports/cash-flow?${apiQuery(only({ ...filters, ...periodQuery(period) }, ['preset', 'from', 'to']))}`;
-  const { report, error } = useReport<CashFlowView>(api, url);
+  const { report, load } = useReport<CashFlowView>(api, url);
   const m = report?.money;
   const setPeriod = (v: PeriodValue) =>
     setFilters(
@@ -1138,8 +1153,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
       filters={<PeriodFilter value={period} shown={report} onChange={setPeriod} />}
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null && error === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -1156,7 +1170,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
       }
     >
       {report && m && (
-        <Panel className="overflow-x-auto px-1.5 pb-1.5">
+        <TableBox>
           <Table aria-label={t('nav.cashFlow')}>
             <TableHeader>
               <TableRow>
@@ -1218,7 +1232,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
               </TableRow>
             </TableFooter>
           </Table>
-        </Panel>
+        </TableBox>
       )}
       {report && <p className="text-sm text-muted-foreground">{p(t, 'flow.note')}</p>}
     </ReportPage>

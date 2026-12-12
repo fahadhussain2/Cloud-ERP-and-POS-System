@@ -223,6 +223,14 @@ describe('the item list', () => {
     const ready = screen.getByRole('link', { name: `${en.labels.makeLabels} (1)` });
     expect(ready.getAttribute('href')).toBe('#/catalog/labels/items/i1');
   });
+
+  it('a server error is not "No items": it says the list could not be loaded, with Try again (W2-44 bug 1)', async () => {
+    const f = fakeApi(lookups(), { 'GET /api/catalog/items': { status: 500, body: { error: 'internal' } } });
+    show(<ItemsScreen api={f.api} />);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'Items could not be loaded.' })).toBeDefined();
+    expect(screen.queryByText(en.catalog.items.empty)).toBeNull();
+  });
 });
 
 describe('the item list with its stock (W1-26)', () => {
@@ -232,7 +240,7 @@ describe('the item list with its stock (W1-26)', () => {
       .map((h) => h.textContent ?? '')
       .filter((x) => x !== '');
 
-  it('shows each item on one line: unit, cost, sale price, Shop, Godown, stock value and level, with a total', async () => {
+  it('shows each item on one line: unit, cost, sale price, Shop, Godown, stock value and level, then the count', async () => {
     show(<ItemsScreen api={fakeApi(lookups()).api} />);
     await screen.findByRole('link', { name: 'ABEA001' });
     expect(header()).toEqual([
@@ -267,8 +275,11 @@ describe('the item list with its stock (W1-26)', () => {
     ]);
     // A quantity opens the item's stock card.
     expect(within(bearing).getByRole('link', { name: '8' }).getAttribute('href')).toBe('#/stock/card/i1');
-    // The total counts every match, not only this page.
-    expect(screen.getByText(en.catalog.items.totalValue).closest('tr')?.textContent).toMatch(/36,845/);
+    // W2-46 (the owner): no stock value line; the count in the totals row at the bottom, as on Bills.
+    expect(screen.queryByText(/36,845/)).toBeNull();
+    const table = screen.getByRole('table', { name: en.catalog.items.title });
+    expect(table.querySelector('tfoot')?.textContent).toBe(`${en.catalog.items.title}3`);
+    expect(within(table).getAllByRole('row')).toHaveLength(5); // the heading, three items, the count
   });
 
   it('shows a chip only for an item that is not active, a quantity below zero in red, and decimals for a fractional unit', async () => {
@@ -308,10 +319,41 @@ describe('the item list with its stock (W1-26)', () => {
     await screen.findByRole('link', { name: 'ABEA001' });
     expect(header()).not.toContain(en.catalog.items.cost);
     expect(header()).not.toContain(en.catalog.items.value);
-    expect(screen.queryByText(en.catalog.items.totalValue)).toBeNull();
     const bearing = screen.getByRole('row', { name: /ABEA001/ });
     expect(within(bearing).queryByRole('link', { name: '8' })).toBeNull();
     expect(within(bearing).getByText('8')).toBeDefined();
+  });
+
+  // W2-46 (the owner's picture): page numbers under the list, still 50 a page from the server.
+  it('opens a page by its number, and the search starts again at page 1', async () => {
+    const f = fakeApi(lookups(), {
+      'GET /api/catalog/items': { status: 200, body: { ...LIST, total: 19_552 } },
+    });
+    show(<ItemsScreen api={f.api} />);
+    await screen.findByRole('link', { name: 'ABEA001' });
+    const nav = screen.getByRole('navigation', { name: en.app.pages.label });
+    const page = (n: number) => en.app.pages.page.replace('{{page}}', String(n));
+    expect(
+      within(nav)
+        .getByRole('button', { name: page(1) })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    // 19,552 items, 50 a page: 392 pages.
+    fireEvent.click(within(nav).getByRole('button', { name: page(392) }));
+    await waitFor(() => expect(f.calls.some((c) => c.path.includes('page=392&pageSize=50'))).toBe(true));
+    expect(
+      within(screen.getByRole('navigation', { name: en.app.pages.label }))
+        .getByRole('button', { name: page(392) })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    fireEvent.click(screen.getByRole('button', { name: en.app.pages.previous }));
+    await waitFor(() => expect(f.calls.some((c) => c.path.includes('page=391&'))).toBe(true));
+  });
+
+  it('shows no page numbers when the list fits on one page', async () => {
+    show(<ItemsScreen api={fakeApi(lookups()).api} />);
+    await screen.findByRole('link', { name: 'ABEA001' });
+    expect(screen.queryByRole('navigation', { name: en.app.pages.label })).toBeNull();
   });
 
   it('filters by level and sorts by a column, then the other way', async () => {

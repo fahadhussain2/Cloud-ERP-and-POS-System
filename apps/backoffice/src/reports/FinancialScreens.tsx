@@ -11,13 +11,13 @@ import {
   type TrialBalanceView,
 } from '@erp/contracts';
 import { changeOf } from '@erp/domain';
-import { Panel, StatusChip, TableCell, TableRow } from '@erp/ui';
+import { Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, TextBox } from '../ui';
+import { TableCell, TableRow, TextBox } from '../ui';
 import type { Badges } from '../layout/Sidebar';
 import { REPORT_SECTIONS, REPORTS, mayOpen } from './catalog';
 import { apiQuery, useFilters } from './frame/filters';
@@ -29,6 +29,7 @@ import {
   moneyText,
   percentText,
   PeriodFilter,
+  ToggleFilter,
   periodOf,
   periodQuery,
   periodWords,
@@ -36,6 +37,7 @@ import {
   StatementTable,
   useReport,
   type StatementLine,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The Reports home and the financial statements (W2-01 plan; ACC-07, RPT-11; owner answers 1–7; D-116), each on the
@@ -156,7 +158,7 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
   const set = (next: Record<string, string>) =>
     setFilters({ ...periodQuery(period), level, empty: empty ? 'show' : '', ...next });
   const url = `/api/reports/trial-balance?${apiQuery({ ...periodQuery(period), level, empty: empty ? 'show' : 'hide' })}`;
-  const { report, error } = useReport<TrialBalanceView>(api, url);
+  const { report, load } = useReport<TrialBalanceView>(api, url);
   const m = report?.money;
   const sides = (s: { debit: number; credit: number }) => [s.debit, s.credit];
   const lines: StatementLine[] =
@@ -180,6 +182,7 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.trialBalance')}
       help={t('reports.tb.help')}
       filters={
@@ -194,19 +197,16 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
             ]}
             onChange={(v) => set({ level: v })}
           />
-          <Checkbox
-            className="h-9 items-center"
-            id="tb-empty"
+          <ToggleFilter
             label={t('reports.tb.empty')}
             checked={empty}
-            onCheckedChange={(c) => set({ empty: c ? 'show' : '' })}
+            onChange={(c) => set({ empty: c ? 'show' : '' })}
           />
         </>
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -214,11 +214,13 @@ export function TrialBalanceScreen({ api }: { api: Api }) {
                 key: 'debit',
                 label: t('reports.tb.closingDebit'),
                 value: moneyText(report.totals.closing.debit, m),
+                column: 4,
               },
               {
                 key: 'credit',
                 label: t('reports.tb.closingCredit'),
                 value: moneyText(report.totals.closing.credit, m),
+                column: 5,
               },
               {
                 key: 'balanced',
@@ -262,7 +264,7 @@ export function ProfitLossScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'thisMonth');
   const compare = COMPARES.find((c) => c === filters['compare']) ?? 'previous';
   const url = `/api/reports/profit-loss?${apiQuery({ ...periodQuery(period), compare })}`;
-  const { report, error } = useReport<ProfitLossView>(api, url);
+  const { report, load } = useReport<ProfitLossView>(api, url);
   const m = report?.money;
   // Against one other period: the change in rupees and %, beside the two columns.
   const withChange = compare === 'previous' || compare === 'last-year';
@@ -314,6 +316,7 @@ export function ProfitLossScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.profitLoss')}
       help={t('reports.pl.help')}
       filters={
@@ -333,8 +336,7 @@ export function ProfitLossScreen({ api }: { api: Api }) {
       }
       printFilters={`${periodWords(report)} · ${t(`reports.pl.compareTo.${compare}`)}`}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -431,7 +433,7 @@ export function BalanceSheetScreen({ api }: { api: Api }) {
   const asked = { ...(at ? { at } : {}), ...(compareAt ? { compareAt } : {}) };
   const query = apiQuery(asked);
   const url = query ? `/api/reports/balance-sheet?${query}` : '/api/reports/balance-sheet';
-  const { report, error } = useReport<BalanceSheetView>(api, url);
+  const { report, load } = useReport<BalanceSheetView>(api, url);
   const m = report?.money;
   const compared = report !== null && report.columns.length > 1;
   const extra = (a: (number | null)[]): (number | string | null)[] => {
@@ -501,6 +503,7 @@ export function BalanceSheetScreen({ api }: { api: Api }) {
   const shownCompare = report?.compareAt ?? 'none';
   return (
     <ReportPage
+      search="rows"
       title={t('nav.balanceSheet')}
       help={t('reports.bs.help')}
       filters={
@@ -519,8 +522,7 @@ export function BalanceSheetScreen({ api }: { api: Api }) {
       }
       printFilters={report ? `${report.at}${report.compareAt ? ` · ${report.compareAt}` : ''}` : ''}
       csv={report && `${url}${query ? '&' : '?'}format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -568,12 +570,13 @@ export function CashBookScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'today');
   const accountId = filters['accountId'] ?? '';
   const url = `/api/reports/cash-book?${apiQuery({ ...periodQuery(period), ...(accountId ? { accountId } : {}) })}`;
-  const { report, error } = useReport<CashBookView>(api, url);
+  const { report, load } = useReport<CashBookView>(api, url);
   const m = report?.money;
   const total = (k: 'opening' | 'in' | 'out' | 'closing') =>
     report?.accounts.reduce((s, a) => s + a[k], 0) ?? 0;
   return (
     <ReportPage
+      search="rows"
       title={t('nav.cashBook')}
       help={t('reports.cash.help')}
       filters={
@@ -596,8 +599,7 @@ export function CashBookScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -608,6 +610,8 @@ export function CashBookScreen({ api }: { api: Api }) {
             ]
           : []
       }
+      // Across every account, so not in one account's list.
+      figuresBar
     >
       {report &&
         m &&
@@ -745,10 +749,11 @@ export function DayBookScreen({ api }: { api: Api }) {
   const period = periodOf(filters, 'today');
   const type = filters['type'] ?? '';
   const url = `/api/reports/day-book?${apiQuery({ ...periodQuery(period), ...(type ? { type } : {}) })}`;
-  const { report, error } = useReport<DayBookView>(api, url);
+  const { report, load } = useReport<DayBookView>(api, url);
   const m = report?.money;
   return (
     <ReportPage
+      search="rows"
       title={t('nav.dayBook')}
       help={t('reports.dayBook.help')}
       filters={
@@ -771,8 +776,7 @@ export function DayBookScreen({ api }: { api: Api }) {
       }
       printFilters={`${periodWords(report)}${type ? ` · ${t(`reports.sources.${type}`)}` : ''}`}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -787,78 +791,79 @@ export function DayBookScreen({ api }: { api: Api }) {
           : []
       }
     >
+      <ListTable<DayBookEntry>
+        label={t('nav.dayBook')}
+        rows={report?.entries ?? null}
+        rowKey={(e) => e.id}
+        text={(e) =>
+          `${e.journalNumber} ${e.number ?? ''} ${e.memo ?? ''} ${t(`reports.sources.${e.sourceType}`)} ${e.lines
+            .map((l) => `${l.accountCode} ${l.accountName} ${l.partyName ?? ''}`)
+            .join(' ')}`
+        }
+        columns={columnsOf(m, (m) => [
+          { key: 'date', label: t('accounting.fields.date'), sort: (e) => e.date, cell: (e) => e.date },
+          {
+            key: 'journal',
+            label: t('accounting.ledger.journal'),
+            sort: (e) => e.journalNumber,
+            cell: (e) => <span className="font-mono">{e.journalNumber}</span>,
+          },
+          {
+            key: 'document',
+            label: t('reports.frame.document'),
+            cell: (e) => {
+              const link = documentHref(e.sourceType, e.sourceId, e.number);
+              return link ? (
+                <a href={link} className="font-mono underline-offset-4 hover:underline">
+                  {e.number ?? e.journalNumber}
+                </a>
+              ) : (
+                <span className="font-mono">{e.number ?? ''}</span>
+              );
+            },
+          },
+          {
+            key: 'type',
+            label: t('reports.dayBook.type'),
+            sort: (e) => e.sourceType,
+            cell: (e) => (
+              <>
+                {t(`reports.sources.${e.sourceType}`)}
+                {e.reversal && (
+                  <span className="ms-2">
+                    <StatusChip tone="warn">{t('reports.dayBook.reversal')}</StatusChip>
+                  </span>
+                )}
+              </>
+            ),
+          },
+          { key: 'memo', label: t('accounting.ledger.memo'), cell: (e) => e.memo ?? '' },
+          {
+            key: 'amount',
+            label: t('reports.dayBook.amount'),
+            end: true,
+            sort: (e) => e.debit,
+            cell: (e) => moneyText(e.debit, m),
+          },
+        ])}
+        details={(e) =>
+          m &&
+          e.lines.map((l, i) => (
+            <TableRow key={`${e.id}-${i}`} className="text-sm text-muted-foreground">
+              <TableCell />
+              <TableCell colSpan={3} style={{ paddingInlineStart: '1.5rem' }}>
+                <span className="me-2 font-mono">{l.accountCode}</span>
+                {l.accountName}
+                {l.partyName ? ` · ${l.partyName}` : ''}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{moneyText(l.debit, m, true)}</TableCell>
+              <TableCell className="text-end tabular-nums">{moneyText(l.credit, m, true)}</TableCell>
+            </TableRow>
+          ))
+        }
+      />
       {report && m && (
         <>
-          <ListTable<DayBookEntry>
-            label={t('nav.dayBook')}
-            rows={report.entries}
-            rowKey={(e) => e.id}
-            text={(e) =>
-              `${e.journalNumber} ${e.number ?? ''} ${e.memo ?? ''} ${t(`reports.sources.${e.sourceType}`)} ${e.lines
-                .map((l) => `${l.accountCode} ${l.accountName} ${l.partyName ?? ''}`)
-                .join(' ')}`
-            }
-            columns={[
-              { key: 'date', label: t('accounting.fields.date'), sort: (e) => e.date, cell: (e) => e.date },
-              {
-                key: 'journal',
-                label: t('accounting.ledger.journal'),
-                sort: (e) => e.journalNumber,
-                cell: (e) => <span className="font-mono">{e.journalNumber}</span>,
-              },
-              {
-                key: 'document',
-                label: t('reports.frame.document'),
-                cell: (e) => {
-                  const link = documentHref(e.sourceType, e.sourceId, e.number);
-                  return link ? (
-                    <a href={link} className="font-mono underline-offset-4 hover:underline">
-                      {e.number ?? e.journalNumber}
-                    </a>
-                  ) : (
-                    <span className="font-mono">{e.number ?? ''}</span>
-                  );
-                },
-              },
-              {
-                key: 'type',
-                label: t('reports.dayBook.type'),
-                sort: (e) => e.sourceType,
-                cell: (e) => (
-                  <>
-                    {t(`reports.sources.${e.sourceType}`)}
-                    {e.reversal && (
-                      <span className="ms-2">
-                        <StatusChip tone="warn">{t('reports.dayBook.reversal')}</StatusChip>
-                      </span>
-                    )}
-                  </>
-                ),
-              },
-              { key: 'memo', label: t('accounting.ledger.memo'), cell: (e) => e.memo ?? '' },
-              {
-                key: 'amount',
-                label: t('reports.dayBook.amount'),
-                end: true,
-                sort: (e) => e.debit,
-                cell: (e) => moneyText(e.debit, m),
-              },
-            ]}
-            details={(e) =>
-              e.lines.map((l, i) => (
-                <TableRow key={`${e.id}-${i}`} className="text-sm text-muted-foreground">
-                  <TableCell />
-                  <TableCell colSpan={3} style={{ paddingInlineStart: '1.5rem' }}>
-                    <span className="me-2 font-mono">{l.accountCode}</span>
-                    {l.accountName}
-                    {l.partyName ? ` · ${l.partyName}` : ''}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{moneyText(l.debit, m, true)}</TableCell>
-                  <TableCell className="text-end tabular-nums">{moneyText(l.credit, m, true)}</TableCell>
-                </TableRow>
-              ))
-            }
-          />
           {report.truncated && <p className="m-0 px-2 text-sm text-warn">{t('reports.frame.truncated')}</p>}
         </>
       )}
@@ -873,7 +878,7 @@ export function ExpensesScreen({ api }: { api: Api }) {
   const [filters, setFilters] = useFilters('expensesReport');
   const period = periodOf(filters, 'thisYear');
   const url = `/api/reports/expenses?${apiQuery(periodQuery(period))}`;
-  const { report, error } = useReport<ExpensesView>(api, url);
+  const { report, load } = useReport<ExpensesView>(api, url);
   const m = report?.money;
   const lines: StatementLine[] =
     report && m
@@ -892,13 +897,13 @@ export function ExpensesScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.expensesReport')}
       help={t('reports.expenses.help')}
       filters={<PeriodFilter value={period} shown={report} onChange={(p) => setFilters(periodQuery(p))} />}
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -906,6 +911,7 @@ export function ExpensesScreen({ api }: { api: Api }) {
                 key: 'total',
                 label: t('reports.pl.totalExpenses'),
                 value: moneyText(report.total.at(-1)!, m),
+                column: report.months.length,
               },
             ]
           : []

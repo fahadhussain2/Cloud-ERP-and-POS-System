@@ -2,28 +2,17 @@ import type { PurchasingLookups } from '@erp/contracts';
 import { checkDocumentDate } from '@erp/domain';
 import { formatMoney } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useState } from 'react';
 
 import type { Api } from '../api';
+import { useLoad, type Load } from '../ui/load';
 import { qtyText } from '../catalog/data';
 
 // What the purchasing screens share (W1-16): the lookups (locations, banks, suppliers, the shop's money format, what
 // this person may do) and the text of a refusal. Money and quantity fields use the catalog's helpers (rule 1).
 
-export function usePurchasingLookups(api: Api): PurchasingLookups | null {
-  const [lookups, setLookups] = useState<PurchasingLookups | null>(null);
-  const fetchIt = useCallback(async () => {
-    const r = await api('GET', '/api/purchasing/lookups');
-    return r.status === 200 ? (r.body as PurchasingLookups) : null;
-  }, [api]);
-  useEffect(() => {
-    let live = true;
-    void fetchIt().then((l) => live && setLookups(l));
-    return () => {
-      live = false;
-    };
-  }, [fetchIt]);
-  return lookups;
+/** The lookups, as a load (W2-44 part C): a failure says so, never endless loading. */
+export function usePurchasingLookups(api: Api): Load<PurchasingLookups> {
+  return useLoad<PurchasingLookups>(api, '/api/purchasing/lookups');
 }
 
 /** The words for a problem code, with its row when it has one; `limit` names the most an amount may be (W2-17). */

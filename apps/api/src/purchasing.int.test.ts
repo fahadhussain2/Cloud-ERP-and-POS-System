@@ -455,6 +455,106 @@ describe('a purchase return (PUR-03)', () => {
   });
 });
 
+describe('a posted receipt and return as documents (W2-41, D-151)', () => {
+  type Doc = {
+    supplierCode: string | null;
+    sheet: { shopName: string; headerLines: string[] };
+    createdAt: string;
+    postedBy: string | null;
+    journal: string | null;
+    account: { before: number; after: number } | null;
+  };
+  type ReceiptDoc = {
+    receipt: { createdBy: string | null };
+    lines: { code: string | null; unit: string | null }[];
+    document: Doc & { returns: { number: string; date: string; total: number; cancelled: boolean }[] };
+  };
+  type ReturnDoc = {
+    purchaseReturn: { id: string; createdBy: string | null };
+    lines: { unit: string | null }[];
+    document: Doc & { supplierBillNo: string | null };
+  };
+  const journalOf = async (id: string) =>
+    (await q<{ number: string }>('SELECT number FROM erp.journal_entries WHERE source_id = $1', [id]))[0]!
+      .number;
+  /** The supplier's balance just after a document's entries on the ledger, and the sum of them. */
+  const around = async (number: string) => {
+    const mine = (await ledgerOf(naveed)).ledger.filter((e) => e.number === number);
+    const sum = mine.reduce((t, e) => t + e.amount, 0);
+    return { before: mine.at(-1)!.balance - sum, after: mine.at(-1)!.balance };
+  };
+
+  beforeAll(async () => {
+    await q(
+      `UPDATE erp.branches SET address = 'Plaza Market, Karachi', phone = '021 3456789'
+       WHERE id = (SELECT branch_id FROM erp.locations WHERE id = $1)`,
+      [shopLocation],
+    );
+  });
+
+  it("a posted receipt: the supplier's code, each line's unit, the head, who and when, the journal and the account", async () => {
+    const r = (await send('GET', `/api/purchasing/receipts/${receiptId}`, 'maria')).json<ReceiptDoc>();
+    expect(r.lines.map((l) => [l.code, l.unit])).toEqual([
+      ['ABEA001', 'PCS'],
+      ['ABEA002', 'PCS'],
+    ]);
+    expect(r.document).toMatchObject({
+      supplierCode: '0210',
+      sheet: {
+        shopName: expect.any(String) as unknown,
+        headerLines: ['Plaza Market, Karachi', '021 3456789'],
+      },
+      createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as unknown,
+      postedBy: 'Maria',
+      journal: await journalOf(receiptId),
+      account: await around('GR000001'),
+    });
+    expect(r.document.sheet.shopName).not.toBe('');
+    expect(r.receipt.createdBy).toBe('Maria');
+  });
+
+  it('a receipt lists the posted returns made from it, not a draft', async () => {
+    const r = (await send('GET', `/api/purchasing/receipts/${receiptId}`, 'maria')).json<ReceiptDoc>();
+    expect(r.document.returns).toEqual([
+      expect.objectContaining({ number: 'PR000001', date: '2026-11-06', total: 250000, cancelled: false }),
+    ]);
+  });
+
+  it("a posted return: units, the receipt's bill number, the journal and the account", async () => {
+    const [ret] = await q<{ id: string }>("SELECT id FROM erp.purchase_returns WHERE number = 'PR000001'");
+    const r = (await send('GET', `/api/purchasing/returns/${ret!.id}`, 'maria')).json<ReturnDoc>();
+    expect(r.lines.map((l) => l.unit)).toEqual(['PCS']);
+    expect(r.document).toMatchObject({
+      supplierCode: '0210',
+      supplierBillNo: 'INV-4471',
+      postedBy: 'Maria',
+      journal: await journalOf(ret!.id),
+      account: await around('PR000001'),
+    });
+    expect(r.document.account!.after - r.document.account!.before).toBe(-250000);
+  });
+
+  it('a draft has no poster, journal or account, and no returns', async () => {
+    const res = await send('POST', '/api/purchasing/receipts', 'maria', {
+      supplierId: naveed,
+      billNo: 'INV-DOC-1',
+      billDate: '2026-11-05',
+      receivedOn: '2026-11-06',
+      locationId: shopLocation,
+      paidFrom: null,
+      billDiscount: 0,
+      billTotal: 2500,
+      notes: null,
+      lines: [{ itemId: items['OIL050'], qty: 1000, unitCost: 2500, lineDiscount: 0 }],
+    });
+    const id = res.json<{ id: string }>().id;
+    const r = (await send('GET', `/api/purchasing/receipts/${id}`, 'maria')).json<ReceiptDoc>();
+    expect(r.lines.map((l) => l.unit)).toEqual(['LITRE']);
+    expect(r.document).toMatchObject({ postedBy: null, journal: null, account: null, returns: [] });
+    expect((await send('DELETE', `/api/purchasing/receipts/${id}`, 'maria')).statusCode).toBe(200);
+  });
+});
+
 describe('a supplier payment by bank (PUR-09)', () => {
   it('is for the owner and the accountant only, and shows on the ledger with the running balance', async () => {
     const pay = (who: string) =>

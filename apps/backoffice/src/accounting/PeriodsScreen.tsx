@@ -1,22 +1,28 @@
 import type { LockChecklist, PeriodsView } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, StatusChip } from '@erp/ui';
 import { Lock, LockOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, FormDialog, notify, TextInput } from '../ui';
+import {
+  Button,
+  FormDialog,
+  ListLoad,
+  LoadingNote,
+  loadState,
+  notify,
+  Skeleton,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  useLoad,
+} from '../ui';
 import { accountingRefusal, useAccountingLookups } from './data';
 
 // Periods and the lock date (ACC-06, owner answer 5 to W1-19, D-108). The months are worked out from the shop's start
@@ -26,21 +32,26 @@ import { accountingRefusal, useAccountingLookups } from './data';
 export function PeriodsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
-  const lookups = useAccountingLookups(api, version);
-  const [periods, setPeriods] = useState<PeriodsView | null>(null);
+  const lookupsLoad = useAccountingLookups(api, version);
+  const lookups = lookupsLoad.data;
   const [locking, setLocking] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api('GET', '/api/accounting/periods').then(
-      (r) => live && setPeriods(r.status === 200 ? (r.body as PeriodsView) : null),
+  // Loading (W2-44 part C, D-153): the title at once and grey rows until the months are in; dimmed while they load
+  // again after a lock or a reopen; a failure with Try again.
+  const periodsLoad = useLoad<PeriodsView>(api, '/api/accounting/periods', version);
+  const periods = periodsLoad.data;
+  const state = loadState(lookupsLoad, periodsLoad);
+  if (state.failure || lookups === null || periods === null)
+    return (
+      <>
+        <PageHeader title={t('accounting.periods.title')} />
+        <TableBox>
+          <ListLoad state={state} what={t('accounting.periods.title')} columns={3}>
+            {null}
+          </ListLoad>
+        </TableBox>
+      </>
     );
-    return () => {
-      live = false;
-    };
-  }, [api, version]);
-  if (lookups === null || periods === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
   const done = () => {
     setLocking(null);
     setReopening(null);
@@ -62,83 +73,83 @@ export function PeriodsScreen({ api }: { api: Api }) {
           )
         }
       />
-      {periods.years
-        .slice()
-        .reverse()
-        .map((y) => (
-          <Panel key={y.start} className="overflow-x-auto px-1.5 pb-2.5">
-            <h2 className="m-0 px-2 pt-2 text-base font-semibold">
-              {t('accounting.periods.year', { label: y.label })}
-            </h2>
-            <Table aria-label={t('accounting.periods.year', { label: y.label })}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('accounting.periods.month')}</TableHead>
-                  <TableHead>{t('accounting.fields.status')}</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {y.months.map((m) => {
-                  const isLast = m.end === periods.lockDate;
-                  return (
-                    <TableRow key={m.start}>
-                      <TableCell>
-                        {m.start} – {m.end}
-                      </TableCell>
-                      <TableCell>
-                        {m.locked ? (
-                          <StatusChip tone="neutral">{t('accounting.periods.locked')}</StatusChip>
-                        ) : m.start > periods.today ? (
-                          <StatusChip tone="neutral">{t('accounting.periods.notYet')}</StatusChip>
-                        ) : (
-                          <StatusChip tone="ok">{t('accounting.periods.open')}</StatusChip>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-end">
-                        {isLast && lookups.can.reopen && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            icon={LockOpen}
-                            onClick={() => setReopening(m.start)}
-                          >
-                            {t('accounting.periods.reopen')}
-                          </Button>
-                        )}
-                      </TableCell>
+      <ListLoad state={state} what={t('accounting.periods.title')} columns={3}>
+        <div className="flex flex-col gap-2.5">
+          {periods.years
+            .slice()
+            .reverse()
+            .map((y) => (
+              <TableBox key={y.start} title={t('accounting.periods.year', { label: y.label })}>
+                <Table aria-label={t('accounting.periods.year', { label: y.label })}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('accounting.periods.month')}</TableHead>
+                      <TableHead>{t('accounting.fields.status')}</TableHead>
+                      <TableHead />
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </Panel>
-        ))}
-      {periods.history.length > 0 && (
-        <Panel className="px-1.5 pb-2.5">
-          <h2 className="m-0 px-2 pt-2 text-base font-semibold">{t('accounting.periods.history')}</h2>
-          <Table aria-label={t('accounting.periods.history')}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('accounting.periods.when')}</TableHead>
-                <TableHead>{t('accounting.document.by')}</TableHead>
-                <TableHead>{t('accounting.periods.change')}</TableHead>
-                <TableHead>{t('accounting.periods.reason')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {periods.history.map((h) => (
-                <TableRow key={h.at}>
-                  <TableCell>{new Date(h.at).toLocaleString(lookups.money.locale)}</TableCell>
-                  <TableCell>{h.by ?? '—'}</TableCell>
-                  <TableCell>{(h.from ?? t('accounting.periods.none')) + ' → ' + h.to}</TableCell>
-                  <TableCell>{h.reason ?? ''}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Panel>
-      )}
+                  </TableHeader>
+                  <TableBody>
+                    {y.months.map((m) => {
+                      const isLast = m.end === periods.lockDate;
+                      return (
+                        <TableRow key={m.start}>
+                          <TableCell>
+                            {m.start} – {m.end}
+                          </TableCell>
+                          <TableCell>
+                            {m.locked ? (
+                              <StatusChip tone="neutral">{t('accounting.periods.locked')}</StatusChip>
+                            ) : m.start > periods.today ? (
+                              <StatusChip tone="neutral">{t('accounting.periods.notYet')}</StatusChip>
+                            ) : (
+                              <StatusChip tone="ok">{t('accounting.periods.open')}</StatusChip>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-end">
+                            {isLast && lookups.can.reopen && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                icon={LockOpen}
+                                onClick={() => setReopening(m.start)}
+                              >
+                                {t('accounting.periods.reopen')}
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableBox>
+            ))}
+          {periods.history.length > 0 && (
+            <TableBox title={t('accounting.periods.history')}>
+              <Table aria-label={t('accounting.periods.history')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('accounting.periods.when')}</TableHead>
+                    <TableHead>{t('accounting.document.by')}</TableHead>
+                    <TableHead>{t('accounting.periods.change')}</TableHead>
+                    <TableHead>{t('accounting.periods.reason')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {periods.history.map((h) => (
+                    <TableRow key={h.at}>
+                      <TableCell>{new Date(h.at).toLocaleString(lookups.money.locale)}</TableCell>
+                      <TableCell>{h.by ?? '—'}</TableCell>
+                      <TableCell>{(h.from ?? t('accounting.periods.none')) + ' → ' + h.to}</TableCell>
+                      <TableCell>{h.reason ?? ''}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableBox>
+          )}
+        </div>
+      </ListLoad>
       {locking !== null && (
         <LockDialog
           api={api}
@@ -204,7 +215,11 @@ function LockDialog({
       onSubmit={() => void submit()}
     >
       {list === null ? (
-        <p className="m-0 text-muted-foreground">{t('app.loading')}</p>
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <LoadingNote />
+          <Skeleton className="w-2/3" />
+          <Skeleton className="w-1/2" />
+        </div>
       ) : list.items.length === 0 ? (
         <p className="m-0 text-sm" role="status">
           {t('accounting.periods.allClear')}

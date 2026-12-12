@@ -1,18 +1,21 @@
 import {
+  addLabour,
   addLine,
   changeTier,
+  labourOf,
   DomainError,
   emptyBill,
   parseQty,
   QTY_SCALE,
   type Bill,
   type DomainErrorCode,
+  type LabourApprovedBy,
   type Money,
   type Qty,
 } from '@erp/domain';
 
 import type { BillItem } from '../search/search-index';
-import type { BillCustomer, LineItem, OpenBill } from './open-bill';
+import type { BillCustomer, BillFitter, LineItem, OpenBill } from './open-bill';
 
 // The counter's side of the bill (POS spec §10): the domain rules do the work; this keeps the items' display details
 // next to the bill and turns typed text into what the rules take.
@@ -34,7 +37,13 @@ export function tryEdit(
     const items = Object.fromEntries(
       Object.entries(ob.items).filter(([id]) => bill.lines.some((l) => l.itemId === id)),
     );
-    return { ok: true, bill: { ...ob, bill, items } };
+    // …and of fitters still on its Labour Charges (W2-39).
+    const fitters = Object.fromEntries(
+      Object.entries(ob.fitters ?? {}).filter(([id]) => labourOf(bill).some((l) => l.fitterId === id)),
+    );
+    const next: OpenBill = { ...ob, bill, items, fitters };
+    if (Object.keys(fitters).length === 0) delete next.fitters;
+    return { ok: true, bill: next };
   } catch (err) {
     if (err instanceof DomainError) return { ok: false, error: err.code };
     throw err;
@@ -47,6 +56,21 @@ export function addItem(ob: OpenBill, item: BillItem, qty: Qty, lineId: string, 
   const shown: LineItem = { code, name, variant, spec, unit: unit ?? null };
   return tryEdit({ ...ob, items: { ...ob.items, [itemId]: shown } }, (b) =>
     addLine(b, item, qty, lineId, unitPrice),
+  );
+}
+
+/** Puts Labour Charges on the bill (`Alt+B`, W2-39) and keeps what their line shows: the fitter. */
+export function addLabourLine(
+  ob: OpenBill,
+  fitter: BillFitter & { id: string },
+  amount: Money,
+  lineId: string,
+  limit: Money,
+  by: LabourApprovedBy | null,
+) {
+  const shown: BillFitter = { code: fitter.code, name: fitter.name };
+  return tryEdit({ ...ob, fitters: { ...ob.fitters, [fitter.id]: shown } }, (b) =>
+    addLabour(b, { id: lineId, fitterId: fitter.id, amount }, limit, by),
   );
 }
 

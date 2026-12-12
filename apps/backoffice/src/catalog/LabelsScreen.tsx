@@ -1,14 +1,29 @@
 import type { LabelLineView, LabelsView, LabelTemplateRequest } from '@erp/contracts';
 import { labelPages, type LabelPage } from '@erp/domain';
 import { code39Svg, code39Width } from '@erp/print';
-import { PageHeader, Panel, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+import { PageHeader, Panel } from '@erp/ui';
 import { Pencil, Printer, Save, Search } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, Checkbox, FormDialog, notify, TextBox, TextInput } from '../ui';
+import {
+  Button,
+  Checkbox,
+  FormDialog,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextBox,
+  TextInput,
+} from '../ui';
 import { measureName, nameFit } from './labelName';
 
 // Printing item labels (W1-17, CAT-08, D-019, D-055): a posted goods receipt's labels (typed by number, or opened
@@ -137,70 +152,70 @@ export function LabelsScreen({
       </Panel>
 
       {view ? (
-        <Panel className="p-3.5">
-          <p className="m-0 mb-3 font-medium">
-            {view.source
-              ? t('labels.from', { number: view.source.number, supplier: view.source.supplier })
-              : t('labels.relabel')}
-          </p>
-          <div className="overflow-x-auto">
-            <Table aria-label={t('labels.lines')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('labels.columns.code')}</TableHead>
-                  <TableHead>{t('labels.columns.item')}</TableHead>
-                  <TableHead>{t('labels.columns.supplierAbbr')}</TableHead>
-                  <TableHead className="text-end">{t('labels.columns.labels')}</TableHead>
+        <TableBox>
+          <TableBoxTop className="pt-3.5 pb-3">
+            <p className="m-0 font-medium">
+              {view.source
+                ? t('labels.from', { number: view.source.number, supplier: view.source.supplier })
+                : t('labels.relabel')}
+            </p>
+          </TableBoxTop>
+          <Table aria-label={t('labels.lines')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('labels.columns.code')}</TableHead>
+                <TableHead>{t('labels.columns.item')}</TableHead>
+                <TableHead>{t('labels.columns.supplierAbbr')}</TableHead>
+                <TableHead className="text-end">{t('labels.columns.labels')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {lines.map((l, i) => (
+                <TableRow key={`${l.itemId}-${i}`} className="align-top">
+                  <TableCell className="leading-9 font-mono">{l.code}</TableCell>
+                  <TableCell>
+                    <div className="leading-9">{l.name}</div>
+                    {l.problems.map((p) => (
+                      <p key={p} className="m-0 text-sm text-destructive">
+                        {t(`labels.problems.${p}`)}
+                      </p>
+                    ))}
+                    {/* A relabel starts without one on purpose (owner, 2026-12-06, D-142). */}
+                    {view.source && !l.supplierAbbr && (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        {t('labels.warnings.supplier_abbr_missing')}
+                      </p>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <TextBox
+                      aria-label={t('labels.abbrFor', { code: l.code })}
+                      className="w-24 uppercase"
+                      maxLength={10}
+                      value={l.supplierAbbr ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value.trim().toUpperCase();
+                        put(i, { supplierAbbr: v === '' ? null : v });
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell className="text-end">
+                    <TextBox
+                      aria-label={t('labels.countFor', { code: l.code })}
+                      className="ms-auto w-20 text-end"
+                      inputMode="numeric"
+                      value={String(l.count)}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        put(i, { count: Number.isInteger(n) && n >= 0 ? Math.min(n, 9999) : 0 });
+                      }}
+                    />
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lines.map((l, i) => (
-                  <TableRow key={`${l.itemId}-${i}`} className="align-top">
-                    <TableCell className="leading-9 font-mono">{l.code}</TableCell>
-                    <TableCell>
-                      <div className="leading-9">{l.name}</div>
-                      {l.problems.map((p) => (
-                        <p key={p} className="m-0 text-sm text-destructive">
-                          {t(`labels.problems.${p}`)}
-                        </p>
-                      ))}
-                      {/* A relabel starts without one on purpose (owner, 2026-12-06, D-142). */}
-                      {view.source && !l.supplierAbbr && (
-                        <p className="m-0 text-sm text-muted-foreground">
-                          {t('labels.warnings.supplier_abbr_missing')}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <TextBox
-                        aria-label={t('labels.abbrFor', { code: l.code })}
-                        className="w-24 uppercase"
-                        maxLength={10}
-                        value={l.supplierAbbr ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value.trim().toUpperCase();
-                          put(i, { supplierAbbr: v === '' ? null : v });
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell className="text-end">
-                      <TextBox
-                        aria-label={t('labels.countFor', { code: l.code })}
-                        className="ms-auto w-20 text-end"
-                        inputMode="numeric"
-                        value={String(l.count)}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          put(i, { count: Number.isInteger(n) && n >= 0 ? Math.min(n, 9999) : 0 });
-                        }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+              ))}
+            </TableBody>
+          </Table>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line p-3.5">
             <span className="font-medium">{t('labels.count', { count: pages.length })}</span>
             <Button
               icon={Printer}
@@ -211,7 +226,7 @@ export function LabelsScreen({
             </Button>
             <span className="text-sm text-muted-foreground">{t('labels.printHint')}</span>
           </div>
-        </Panel>
+        </TableBox>
       ) : (
         !error && <p className="text-muted-foreground">{t('labels.empty')}</p>
       )}

@@ -269,6 +269,16 @@ test('the owner deactivates the new salesman in the back office', async ({ brows
   await menu(page, bo.nav.staff);
   await page.getByRole('link', { name: NEWCOMER.fullName }).click();
   await expect(page.getByRole('heading', { name: NEWCOMER.fullName })).toBeVisible();
+  // W2-41 (D-151): details and a role saved with one Save; the bar says what is unsaved until then.
+  await page.getByLabel(bo.staff.email).fill('newcomer@example.test');
+  await page.getByRole('checkbox', { name: 'Cashier' }).click();
+  const unsaved = page.getByRole('region', { name: bo.staff.form.bar });
+  await expect(unsaved).toContainText('Email, Cashier role');
+  await unsaved.getByRole('button', { name: bo.staff.form.save }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Counters pick up the new roles' })).toBeVisible();
+  await expect(unsaved).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: 'Cashier' })).toBeChecked();
+  await expect(page.getByLabel(bo.staff.email)).toHaveValue('newcomer@example.test');
   await page.getByRole('button', { name: bo.staff.deactivate }).click();
   await page.getByRole('dialog').getByRole('button', { name: bo.staff.deactivate }).click();
   // A toast, found by its words: another may still be showing (W2-15).

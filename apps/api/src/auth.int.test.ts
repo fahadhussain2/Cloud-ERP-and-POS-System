@@ -165,7 +165,7 @@ describe('login', () => {
 });
 
 describe('sessions', () => {
-  // 48 hours without a request, 7 days at most from sign-in (D-148, amending D-081).
+  // 48 hours without a request, 7 days at most from sign-in (D-155, amending D-081).
   const HOUR = 3600_000;
   const meWith = (value: string) =>
     app().inject({ method: 'GET', url: '/api/auth/me', cookies: { erp_session: value } });

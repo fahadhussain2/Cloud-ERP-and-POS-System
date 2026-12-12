@@ -9,11 +9,13 @@ import { MAX_REFERENCE_LENGTH } from './tender';
 
 // Cash going out of the drawer, and between the drawer and the safe (CSH-06, PRD W9, cash desk spec, owner answer 3 to
 // W1-11): an expense by category, a supplier payment, a bank deposit, to or from the safe. Each is its own document
-// (family M), written on the desk like a handover. A cash-out above what the drawer should hold asks first rather
+// (family M), written on the desk like a handover. A fitter payment (W2-39, D-149) pays a fitter his Labour Charges, never
+// more than he can be paid now (owner answer 1). A cash-out above what the drawer should hold asks first rather
 // than refusing: the drawer's figure may be what's wrong.
 
 /** What a cashier records in the cash-out dialog. */
-export type CashOutKind = 'expense' | 'supplier_payment' | 'bank_deposit' | 'to_safe' | 'from_safe';
+export type CashOutKind =
+  'expense' | 'supplier_payment' | 'bank_deposit' | 'to_safe' | 'from_safe' | 'fitter_payment';
 /** Every desk movement of family M: the cash-outs, and cash given back for a voided bill (W1-23, `void-cash.ts`). */
 export type CashMovementKind = CashOutKind | 'void_cash';
 
@@ -40,6 +42,17 @@ export interface MovementSupplier {
   name: string;
 }
 
+/**
+ * A pulled fitter (W2-39) and what the desk can pay him now: his balance less the Labour Charges still waiting for
+ * their bill's cash (`fittersToPay`).
+ */
+export interface MovementFitter {
+  partyId: string;
+  code: string;
+  name: string;
+  payableNow: Money;
+}
+
 /** A pulled bank account (sync spec §3); only a `bank` takes a deposit. */
 export interface MovementBankAccount {
   id: string;
@@ -59,6 +72,8 @@ export interface CashMovementInput {
   amount: Money;
   expenseCategory: MovementCategory | null;
   supplier: MovementSupplier | null;
+  /** A fitter payment's fitter (W2-39); absent on a desk from before. */
+  fitter?: MovementFitter | null;
   bankAccount: MovementBankAccount | null;
   note: string | null;
   reference: string | null;
@@ -79,7 +94,8 @@ export type CashMovementProblem =
   | 'note_required'
   | 'note_too_long'
   | 'reference_too_long'
-  | 'over_drawer';
+  | 'over_drawer'
+  | 'over_payable';
 
 export type CashMovementCheck =
   | {
@@ -94,19 +110,22 @@ export type CashMovementCheck =
       note: string | null;
       reference: string | null;
     }
-  | { ok: false; problem: Exclude<CashMovementProblem, 'not_permitted' | 'over_drawer'> }
+  | { ok: false; problem: Exclude<CashMovementProblem, 'not_permitted' | 'over_drawer' | 'over_payable'> }
+  /** More than the fitter can be paid now (answer 1): refused, saying what can be paid. */
+  | { ok: false; problem: 'over_payable'; payable: Money }
   | { ok: false; problem: 'not_permitted'; permission: Permission }
   | { ok: false; problem: 'over_drawer'; expected: Money };
 
 const PERMISSION: Permission = 'cash.movement.create';
 
-type Target = 'expenseCategory' | 'supplier' | 'bankAccount';
+type Target = 'expenseCategory' | 'supplier' | 'fitter' | 'bankAccount';
 const TARGET: Record<CashOutKind, Target | null> = {
   expense: 'expenseCategory',
   supplier_payment: 'supplier',
   bank_deposit: 'bankAccount',
   to_safe: null,
   from_safe: null,
+  fitter_payment: 'fitter',
 };
 
 /** May this cashier record this movement now, and what is recorded? The first problem found, in a fixed order. */
@@ -120,24 +139,31 @@ export function checkCashMovement(input: CashMovementInput): CashMovementCheck {
   if (amount % input.increment !== 0) return { ok: false, problem: 'amount_not_rounded' };
 
   const { expenseCategory: category, supplier, bankAccount: bank } = input;
+  const fitter = input.fitter ?? null;
   const needed = TARGET[kind];
   const valid =
     needed === 'expenseCategory'
       ? category !== null && category.isActive
       : needed === 'supplier'
         ? supplier !== null
-        : needed === 'bankAccount'
-          ? bank !== null && bank.isActive && bank.kind === 'bank'
-          : true;
+        : needed === 'fitter'
+          ? fitter !== null
+          : needed === 'bankAccount'
+            ? bank !== null && bank.isActive && bank.kind === 'bank'
+            : true;
   if (!valid) return { ok: false, problem: 'missing_target' };
   const given: Target[] = [];
   if (category !== null) given.push('expenseCategory');
   if (supplier !== null) given.push('supplier');
+  if (fitter !== null) given.push('fitter');
   if (bank !== null) given.push('bankAccount');
   if (given.some((t) => t !== needed)) return { ok: false, problem: 'extra_target' };
+  if (fitter !== null && amount > fitter.payableNow)
+    return { ok: false, problem: 'over_payable', payable: fitter.payableNow };
 
   const note = trimmedOrNull(input.note);
-  if (note === null && needed !== null) return { ok: false, problem: 'note_required' };
+  // The fitter takes his money himself: no note needed.
+  if (note === null && needed !== null && needed !== 'fitter') return { ok: false, problem: 'note_required' };
   if (note !== null && note.length > MAX_NOTE_LENGTH) return { ok: false, problem: 'note_too_long' };
   const reference = trimmedOrNull(input.reference);
   if (reference !== null && reference.length > MAX_REFERENCE_LENGTH)
@@ -150,9 +176,9 @@ export function checkCashMovement(input: CashMovementInput): CashMovementCheck {
     kind,
     amount,
     expenseCategoryId: category?.id ?? null,
-    partyId: supplier?.partyId ?? null,
+    partyId: supplier?.partyId ?? fitter?.partyId ?? null,
     bankAccountId: bank?.id ?? null,
-    targetName: category?.name ?? supplier?.name ?? bank?.name ?? null,
+    targetName: category?.name ?? supplier?.name ?? fitter?.name ?? bank?.name ?? null,
     note,
     reference,
   };
@@ -160,7 +186,7 @@ export function checkCashMovement(input: CashMovementInput): CashMovementCheck {
 
 /**
  * `CashMovementV1` and `CashMovementV2` in `@erp/contracts` are its wire schema (cash desk spec, data model §6). V2
- * (W1-23) adds `void_cash`, with the voided bill and who approved giving its cash back.
+ * (W1-23) adds `void_cash`, with the voided bill and who approved giving its cash back, and (W2-39) `fitter_payment`.
  */
 export interface CashMovementDocument {
   version: 1 | 2;
@@ -199,7 +225,8 @@ export function buildCashMovementDocument(
   if (!check.ok) throw new DomainError(check.problem, `no cash movement: ${check.problem}`);
   const c = input.context;
   return {
-    version: 1,
+    // A fitter payment is version 2 only: a desk on version 1 never sends one (W2-39).
+    version: check.kind === 'fitter_payment' ? 2 : 1,
     id: c.id,
     family: 'M',
     seq: c.seq,

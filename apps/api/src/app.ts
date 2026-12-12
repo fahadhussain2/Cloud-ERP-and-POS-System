@@ -15,6 +15,7 @@ import { registerCatalog } from './catalog/routes';
 import { registerAccounting } from './accounting/routes';
 import { registerInventory } from './inventory/routes';
 import { registerCustomers } from './customers/routes';
+import { registerFitters } from './fitters/routes';
 import { registerPurchasing } from './purchasing/routes';
 import { registerDevices } from './devices/routes';
 import { registerEvents } from './sync/events';
@@ -130,6 +131,7 @@ export function buildApp({
         registerLabels(api, { pool, requireAuth });
         registerShopSettings(api, { pool, requireAuth });
         registerPurchasing(api, { pool, now, requireAuth });
+        registerFitters(api, { pool, now, requireAuth });
         registerCustomers(api, { pool, requireAuth });
         registerInventory(api, { pool, now, requireAuth });
         registerAccounting(api, { pool, now, requireAuth });

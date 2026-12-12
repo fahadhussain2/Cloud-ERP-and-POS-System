@@ -63,6 +63,10 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   // The bill: 10 × Rs 5,000 less Rs 1,000 on the whole bill = Rs 49,000.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   await page.getByLabel(bo.purchasing.fields.billNo).fill('INV-4471');
   // W2-13 (owner, 2026-11-26): ↓ moves through the results and Enter takes the highlighted one, not the first.
@@ -130,6 +134,22 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await expect(bar.getByRole('status')).toContainText(bo.purchasing.totals.matches);
   await bar.getByRole('button', { name: bo.purchasing.post }).click();
   await expect(page.getByRole('heading', { name: 'GR000001' })).toBeVisible();
+  // W2-41 (D-151): once posted, the receipt is a document; on paper the document alone, without the side panels.
+  const receiptDoc = page.getByRole('article', { name: 'Goods receipt GR000001' });
+  await expect(receiptDoc).toContainText(bo.purchasing.doc.receiptTitle);
+  await expect(receiptDoc).toContainText(bo.purchasing.doc.matches);
+  await expect(receiptDoc.getByRole('table', { name: bo.purchasing.doc.receiptLines })).toContainText(
+    'ENOL001',
+  );
+  await expect(page.getByLabel(bo.purchasing.fields.billTotal)).toHaveCount(0);
+  const account = page.getByRole('region', { name: bo.purchasing.doc.account.title });
+  await expect(account).toContainText(/Owed afterRs\s?49,000/);
+  await expect(page.getByRole('button', { name: bo.purchasing.doc.print })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(receiptDoc).toBeVisible();
+  await expect(account).toBeHidden();
+  await expect(page.getByRole('button', { name: bo.purchasing.doc.print })).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
   // Rs 4,900 a can after the bill discount: the item's average and last cost.
   await expect
     .poll(() =>
@@ -162,11 +182,19 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await expect(page.getByText(/Supplier owes back: Rs\s?9,800/)).toBeVisible();
   await page.getByRole('button', { name: bo.purchasing.post }).click();
   await expect(page.getByRole('heading', { name: 'PR000001' })).toBeVisible();
+  const returnDoc = page.getByRole('article', { name: 'Purchase return PR000001' });
+  await expect(returnDoc).toContainText(bo.purchasing.doc.returnTitle);
+  await expect(returnDoc.getByRole('link', { name: 'GR000001' })).toBeVisible();
+  await expect(returnDoc).toContainText(/Supplier owes backRs\s?9,800/);
 
   // The same bill typed again, in lower case: Supplier's bill no. names the receipt that has it, and Post sends nothing
   // and goes back to it (W2-18). Nothing is saved, so the numbers below are unchanged.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   const again = page.getByLabel(bo.purchasing.fields.billNo);
   await again.fill('inv-4471');
@@ -230,6 +258,10 @@ test('the owner amends one wrong line of a posted bill, and cancels a receipt wh
   const newReceipt = async (billNo: string) => {
     await menu(page, bo.nav.receipts);
     await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+    // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+    await expect(
+      page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+    ).toBeVisible();
     await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
     await page.getByLabel(bo.purchasing.fields.billNo).fill(billNo);
   };
@@ -357,6 +389,10 @@ test('the owner amends one wrong line of a posted return, cancels it, then cance
   // The bill: 10 m of hose at Rs 100 and 2 brake pads at Rs 2,500 = Rs 6,000.
   await menu(page, bo.nav.receipts);
   await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+  // W2-44 D put a Supplier filter on the list: pick only once the new receipt's form is there.
+  await expect(
+    page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+  ).toBeVisible();
   await pick(page, bo.purchasing.fields.supplier, 'Naveed Glass');
   await page.getByLabel(bo.purchasing.fields.billNo).fill('INV-5003');
   await item(1, 'HOSE001');

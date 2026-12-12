@@ -59,6 +59,8 @@ export const tenants = erp.table('tenants', {
   offlineStrongWarningHours: smallint('offline_strong_warning_hours').notNull(),
   /** Days a sale may be returned without an approval (PRD Q3, W1-13); a category may set its own. */
   returnWindowDays: integer('return_window_days').notNull(),
+  /** The most Labour Charges on one line without a manager's PIN (W2-39, answer 5); 0 = never. 0033. */
+  labourApprovalLimit: bigint('labour_approval_limit', { mode: 'number' }).notNull(),
   /** Set by the final run: from then on the pilot wipe is refused (D-101, W1-14). */
   goLiveAt: timestamp('go_live_at', { withTimezone: true }),
   ...syncColumns,
@@ -439,6 +441,15 @@ export const supplierAccounts = erp.table('supplier_accounts', {
   ...auditColumns,
 });
 
+/** A party is a fitter when it has one (W2-39, D-149); 0033. */
+export const fitterAccounts = erp.table('fitter_accounts', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  partyId: uuid('party_id').notNull(),
+  ...syncColumns,
+  ...auditColumns,
+});
+
 export const items = erp.table('items', {
   id: uuid('id').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
@@ -524,6 +535,8 @@ export const salesDocuments = erp.table('sales_documents', {
   taxTotal: bigint('tax_total', { mode: 'number' }).notNull(),
   total: bigint('total', { mode: 'number' }).notNull(),
   cashDue: bigint('cash_due', { mode: 'number' }).notNull(),
+  /** The bill's Labour Charges, in its total (W2-39, D-149); 0033. */
+  labourTotal: bigint('labour_total', { mode: 'number' }).notNull(),
   handoverStatus: text('handover_status', {
     enum: ['not_applicable', 'pending', 'received', 'paid_out'],
   }).notNull(),
@@ -622,6 +635,19 @@ export const salesLines = erp.table('sales_lines', {
   ...auditColumns,
 });
 
+/** A bill's Labour Charges (W2-39, D-149): + charged, − refunded with the line it refunds; 0033. */
+export const salesLabourLines = erp.table('sales_labour_lines', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  lineNo: smallint('line_no').notNull(),
+  fitterPartyId: uuid('fitter_party_id').notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  originalLabourLineId: uuid('original_labour_line_id'),
+  ...syncColumns,
+  ...auditColumns,
+});
+
 export const salesPayments = erp.table('sales_payments', {
   id: uuid('id').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
@@ -656,6 +682,9 @@ export const overrides = erp.table('overrides', {
       'void',
       'reprint',
       'refund_transfer',
+      // W2-39 (D-149).
+      'labour_over_limit',
+      'labour_refund',
     ],
   }).notNull(),
   requestedByUserId: uuid('requested_by_user_id').notNull(),
@@ -757,7 +786,7 @@ export const deviceDiagnostics = erp.table('device_diagnostics', {
 
 // Ledgers (migration 0009, W1-08): written only by packages/posting (rule 4).
 
-const role = (name: string) => text(name, { enum: ['customer', 'supplier'] });
+const role = (name: string) => text(name, { enum: ['customer', 'supplier', 'fitter'] });
 
 /** One row per tenant, locked by every posting: the last posting seq and journal number. */
 export const postingState = erp.table('posting_state', {
@@ -1223,7 +1252,15 @@ export const cashMovements = erp.table('cash_movements', {
   number: text('number').notNull(),
   seq: integer('seq').notNull(),
   kind: text('kind', {
-    enum: ['expense', 'supplier_payment', 'bank_deposit', 'to_safe', 'from_safe', 'void_cash'],
+    enum: [
+      'expense',
+      'supplier_payment',
+      'bank_deposit',
+      'to_safe',
+      'from_safe',
+      'void_cash',
+      'fitter_payment',
+    ],
   }).notNull(),
   amount: bigint('amount', { mode: 'number' }).notNull(),
   expenseCategoryId: uuid('expense_category_id'),

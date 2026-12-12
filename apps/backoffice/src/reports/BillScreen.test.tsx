@@ -1,22 +1,27 @@
 import type { BillView } from '@erp/contracts';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, parseHash } from '../router';
+import { formatDate, formatDateTime } from '../ui';
 import { BillScreen } from './BillScreen';
 import { PrintProvider } from './frame/ReportFrame';
 
-// Bill details (W2-10, D-125): one bill, read only, as in the mockup. Cost and profit only with cost.view; Trace a bill
-// only with support.trace; a voided bill's banner; a returned line's bill; a number typed or scanned opens its bill.
+// Bill details shown as the bill (W2-40, D-150; the owner's mockup): the sheet the counter printed, in its order and
+// words (BillPrint.tsx), with cost and profit, the cash handover, approvals and the history beside it. With cost.view
+// a switch adds Cost and Profit to the lines. Approvals only beside the sheet; no line locations (owner, 10 Dec).
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
+const SHOP = { locale: 'en-PK', timeZone: 'Asia/Karachi' };
 const plain = (s: string | null | undefined) => (s ?? '').replace(/\s/g, ' ');
 const b = en.billDetails;
+const sh = en.billDetails.sheet;
+const day = (iso: string) => formatDate(`${iso}T12:00:00Z`, SHOP);
 
 function fakeApi(answers: Record<string, unknown>) {
   const calls: string[] = [];
@@ -37,6 +42,16 @@ const show = (ui: ReactElement) =>
   );
 const untranslated = () =>
   document.body.textContent?.match(/\b(billDetails|reports|nav)\.[a-zA-Z][\w.-]*/g) ?? [];
+/** Each body row of a table, its cells' text. */
+const cells = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => [...r.querySelectorAll('td')].map((c) => plain(c.textContent)));
+const heads = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent);
 
 beforeEach(() => {
   window.location.hash = '';
@@ -59,7 +74,11 @@ const BILL: BillView = {
     salesman: 'Sara Ahmed',
     customer: { id: 'p1', code: 'KHAN', name: 'Khan Motors' },
     walkinPhone: null,
+    code: 'C03-S000415 8330',
+    returnOfDate: null,
+    noReceiptRef: null,
   },
+  sheet: { shopName: 'Delux Autos', headerLines: ['Shop 4, Test Road', '021 000 0000'], policy: null },
   handover: {
     status: 'received',
     number: 'D01-H000031',
@@ -75,6 +94,7 @@ const BILL: BillView = {
       code: 'BPAD-CIV16',
       name: 'BRAKE PAD CIVIC 2016',
       location: 'SHOP',
+      unit: 'PCS',
       qty: 2000,
       allowsFraction: false,
       listPrice: 450000,
@@ -102,6 +122,7 @@ const BILL: BillView = {
       code: 'HOSE-FUEL8',
       name: 'FUEL HOSE 8MM',
       location: 'SHOP',
+      unit: 'METER',
       qty: 1500,
       allowsFraction: true,
       listPrice: 45000,
@@ -122,6 +143,7 @@ const BILL: BillView = {
       code: 'LAMP-H4',
       name: 'HEAD LAMP BULB H4',
       location: 'SHOP',
+      unit: 'PCS',
       qty: 2000,
       allowsFraction: false,
       listPrice: 180000,
@@ -137,12 +159,21 @@ const BILL: BillView = {
       noCost: true,
     },
   ],
-  totals: { lines: 1267500, billDiscount: 34500, rounding: 0, tax: 0, total: 1233000 },
+  labour: [],
+  totals: { lines: 1267500, billDiscount: 34500, rounding: 0, tax: 0, labour: 0, total: 1233000 },
   billApprovals: [
     { kind: 'below_list', reason: 'regular_customer', approvedBy: 'Tariq', at: '2026-11-12T09:32:00.000Z' },
   ],
   payments: [
-    { method: 'cash', name: 'Cash', amount: 833000, cashReceived: 833000, change: 0, reference: null },
+    {
+      method: 'cash',
+      name: 'Cash',
+      amount: 833000,
+      cashReceived: 833000,
+      change: 0,
+      reference: null,
+      bank: null,
+    },
     {
       method: 'jazzcash',
       name: 'JazzCash',
@@ -150,6 +181,7 @@ const BILL: BillView = {
       cashReceived: null,
       change: null,
       reference: '71839204',
+      bank: null,
     },
   ],
   cost: { cost: 672500, profit: 560500, marginBp: 4546, noCostLines: 1 },
@@ -162,7 +194,54 @@ const BILL: BillView = {
   },
 };
 
+/** Back from C03-S000400: a metre of hose refunded at Rs 333, in cash at the desk. */
+const RETURN: BillView = {
+  ...BILL,
+  bill: {
+    ...BILL.bill,
+    kind: 'return',
+    customer: null,
+    code: 'C03-S000416 -333',
+    returnOfDate: '2026-11-01',
+  },
+  lines: [
+    {
+      ...BILL.lines[1]!,
+      lineNo: 1,
+      qty: -1000,
+      listPrice: null,
+      unitPrice: 33300,
+      amount: -33300,
+      billShare: 0,
+      lineTotal: -33300,
+      returned: { reason: 'wrong_part', condition: 'resellable', note: null, billNumber: 'C03-S000400' },
+      cost: -26000,
+      profit: -7300,
+    },
+  ],
+  totals: { lines: -33300, billDiscount: 0, rounding: 0, tax: 0, labour: 0, total: -33300 },
+  billApprovals: [],
+  payments: [
+    {
+      method: 'cash',
+      name: 'Cash',
+      amount: -33300,
+      cashReceived: null,
+      change: null,
+      reference: null,
+      bank: null,
+    },
+  ],
+  cost: { cost: -26000, profit: -7300, marginBp: null, noCostLines: 0 },
+  handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
+  related: { returns: [], returnOf: 'C03-S000400', reissueOf: null, approvals: [], journal: null },
+};
+
 const at = (number: string) => `GET /api/sales/bills/${encodeURIComponent(number)}`;
+const open = async (view: BillView) => {
+  show(<BillScreen api={fakeApi({ [at(view.bill.number)]: view }).api} number={view.bill.number} />);
+  return screen.findByRole('article');
+};
 
 describe('bill details', () => {
   it('has its own address, and a bill number opens it', () => {
@@ -172,76 +251,147 @@ describe('bill details', () => {
     expect(parseHash('#/sales/bills')).toEqual({ screen: 'bills' });
   });
 
-  it('shows the header, the items with their approvals, the totals, the payments and what is related', async () => {
+  it('draws the bill as the counter printed it: head, facts, lines, totals, payments, code and policy', async () => {
     const { api, calls } = fakeApi({ [at('C03-S000415')]: BILL });
     show(<BillScreen api={api} number="C03-S000415" />);
-    const items = await screen.findByRole('table', { name: b.items });
+    const sheet = await screen.findByRole('article');
     expect(calls).toContain('/api/sales/bills/C03-S000415');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('C03-S000415');
     expect(screen.getByText(b.status.finalized)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Khan Motors/ }).getAttribute('href')).toBe(href.customer('p1'));
     expect(screen.getByRole('link', { name: b.trace }).getAttribute('href')).toBe(href.trace('C03-S000415'));
+    expect(screen.getByRole('button', { name: b.print })).toBeTruthy();
 
-    expect(
-      within(items)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent),
-    ).toEqual([
-      b.col.no,
-      b.col.item,
-      b.col.qty,
-      b.col.list,
-      b.col.price,
-      b.col.discount,
-      b.col.amount,
-      b.col.cost,
-      b.col.profit,
+    const text = plain(sheet.textContent);
+    for (const s of ['Delux Autos', 'Shop 4, Test Road', '021 000 0000', sh.title.sale])
+      expect(text).toContain(s);
+    expect(text).toContain(`${sh.facts.number}C03-S000415`);
+    expect(text).toContain(`${sh.facts.date}${plain(formatDateTime(BILL.bill.createdAt, SHOP))}`);
+    expect(text).toContain(
+      `${sh.facts.counter}${i18n.t('billDetails.sheet.counterTier', { device: 'C03', tier: 'Retail' })}`,
+    );
+    expect(text).toContain(`${sh.facts.salesman}Sara Ahmed`);
+    expect(text).toContain(`${sh.facts.businessDate}${plain(day('2026-11-12'))}`);
+    expect(within(sheet).getByRole('link', { name: 'Khan Motors (KHAN)' }).getAttribute('href')).toBe(
+      href.customer('p1'),
+    );
+
+    const lines = within(sheet).getByRole('table', { name: sh.lines });
+    expect(heads(lines)).toEqual([
+      sh.head.no,
+      sh.head.code,
+      sh.head.description,
+      sh.head.qty,
+      sh.head.unit,
+      sh.head.rate,
+      sh.head.discount,
+      sh.head.amount,
     ]);
-    const pads = within(items).getByText('BRAKE PAD CIVIC 2016').closest('tr')!;
-    expect(plain(pads.textContent)).toContain('4,200');
-    expect(plain(pads.textContent)).toContain(i18n.t('billDetails.approval.below_list', { by: 'Tariq' }));
-    expect(within(items).getByRole('link', { name: 'BPAD-CIV16' }).getAttribute('href')).toBe(
+    // D-139: below its list, Rate is the list price and Disc what came off; the others an empty Disc.
+    expect(cells(lines)).toEqual([
+      ['1', 'BPAD-CIV16', 'BRAKE PAD CIVIC 2016', '2', 'PCS', 'Rs 4,500', 'Rs 600', 'Rs 8,400'],
+      ['2', 'HOSE-FUEL8', 'FUEL HOSE 8MM', '1.5', 'METER', 'Rs 450', '', 'Rs 675'],
+      ['3', 'LAMP-H4', 'HEAD LAMP BULB H4', '2', 'PCS', 'Rs 1,800', '', 'Rs 3,600'],
+    ]);
+    expect(within(lines).getByRole('link', { name: 'BPAD-CIV16' }).getAttribute('href')).toBe(
       href.item('i1'),
     );
-    expect(plain(within(items).getByText('FUEL HOSE 8MM').closest('tr')!.textContent)).toContain('1.5');
-    expect(plain(within(items).getByText('HEAD LAMP BULB H4').closest('tr')!.textContent)).toContain(
-      b.noCost,
-    );
+    // No approvals and no locations on the sheet (owner, 10 Dec).
+    expect(text).not.toContain('Tariq');
+    expect(text).not.toContain('SHOP');
 
-    const totals = screen.getByRole('region', { name: b.totals });
-    expect(plain(totals.textContent)).toContain('12,330');
-    expect(plain(totals.textContent)).toContain('JazzCash');
-    expect(plain(totals.textContent)).toContain('71839204');
-    const profit = screen.getByRole('region', { name: b.costProfit });
-    expect(plain(profit.textContent)).toContain('5,605');
-    expect(plain(profit.textContent)).toContain('45.5%');
-    const related = screen.getByRole('region', { name: b.related });
-    expect(within(related).getByRole('link', { name: 'C03-S000431' }).getAttribute('href')).toBe(
-      href.bill('C03-S000431'),
-    );
-    expect(plain(related.textContent)).toContain('J000812');
+    for (const s of [
+      `${sh.subtotal}Rs 12,675`,
+      `${sh.discount}-Rs 345`,
+      `${sh.total}Rs 12,330`,
+      'CashRs 8,330',
+      'JazzCash · 71839204Rs 4,000',
+      `${sh.cashReceived}Rs 8,330`,
+      `${sh.change}Rs 0`,
+    ])
+      expect(text).toContain(s);
+    expect(text).not.toContain(sh.returned);
+
+    // The bill code: bars and text on screen, left out of the printed page (D-125); the counter's default policy.
+    expect(within(sheet).getByText('C03-S000415 8330')).toBeTruthy();
+    const bars = sheet.querySelector('[data-slot="bill-code"]')!;
+    expect(bars.querySelector('svg')).toBeTruthy();
+    expect(bars.className).toContain('print:hidden');
+    expect(text).toContain(sh.policy);
+    expect(within(sheet).queryByText(sh.void)).toBeNull();
     expect(untranslated()).toEqual([]);
   });
 
-  it('without cost.view: no cost, no profit; without support.trace: no Trace', async () => {
-    const lines = BILL.lines.map((l) => ({ ...l, cost: null, profit: null }));
-    const { api } = fakeApi({
-      [at('C03-S000415')]: { ...BILL, values: false, canTrace: false, cost: null, lines },
-    });
-    show(<BillScreen api={api} number="C03-S000415" />);
-    const items = await screen.findByRole('table', { name: b.items });
-    const heads = within(items)
-      .getAllByRole('columnheader')
-      .map((h) => h.textContent);
-    expect(heads).not.toContain(b.col.cost);
-    expect(heads).not.toContain(b.col.profit);
-    expect(screen.queryByRole('region', { name: b.costProfit })).toBeNull();
-    expect(screen.queryByRole('link', { name: b.trace })).toBeNull();
-    expect(screen.queryByText(b.noCost)).toBeNull();
+  it('with cost.view, the switch adds Cost and Profit to the lines and a strip under the totals', async () => {
+    const sheet = await open(BILL);
+    const group = screen.getByRole('group', { name: sh.show });
+    const printed = within(group).getByRole('button', { name: sh.asPrinted });
+    const withCost = within(group).getByRole('button', { name: sh.withCost });
+    expect([printed.getAttribute('aria-pressed'), withCost.getAttribute('aria-pressed')]).toEqual([
+      'true',
+      'false',
+    ]);
+    const lines = within(sheet).getByRole('table', { name: sh.lines });
+    expect(heads(lines)).not.toContain(sh.head.cost);
+
+    fireEvent.click(withCost);
+    expect(withCost.getAttribute('aria-pressed')).toBe('true');
+    expect(heads(lines).slice(-2)).toEqual([sh.head.cost, sh.head.profit]);
+    expect(cells(lines).map((r) => r.slice(-2))).toEqual([
+      ['Rs 6,200', 'Rs 1,970'],
+      ['Rs 525', 'Rs 132'],
+      [sh.noCostYet, 'Rs 3,503'],
+    ]);
+    const strip = plain(within(sheet).getByRole('note').textContent);
+    for (const s of [b.cost, 'Rs 6,725', b.profit, 'Rs 5,605', '45.5%', sh.lineProfitNote])
+      expect(strip).toContain(s);
+
+    fireEvent.click(printed);
+    expect(heads(lines)).not.toContain(sh.head.cost);
+    expect(within(sheet).queryByRole('note')).toBeNull();
   });
 
-  it('a voided bill shows its void and its reissue; a returned line shows the bill it came from', async () => {
-    const voided: BillView = {
+  it('beside the sheet: cost and profit, the cash handover, the approvals and the history', async () => {
+    await open(BILL);
+    const profit = plain(screen.getByRole('region', { name: b.costProfit }).textContent);
+    for (const s of [sh.sales, 'Rs 12,330', b.cost, 'Rs 6,725', b.profit, 'Rs 5,605', '45.5%'])
+      expect(profit).toContain(s);
+    expect(profit).toContain(i18n.t('billDetails.noCostNote', { count: 1 }));
+
+    const handover = plain(screen.getByRole('region', { name: b.handover }).textContent);
+    for (const s of ['D01-H000031', i18n.t('billDetails.sheet.deskBy', { desk: 'D01', cashier: 'Kashif' })])
+      expect(handover).toContain(s);
+
+    const approvals = plain(screen.getByRole('region', { name: sh.approvals }).textContent);
+    expect(approvals).toContain(
+      i18n.t('billDetails.sheet.lineApproval', { no: 1, kind: b.approvalKinds.below_list }),
+    );
+    expect(approvals).toContain(b.reasons.customer_bargain);
+    expect(approvals).toContain(i18n.t('billDetails.sheet.billDiscountApproval', { amount: 'Rs 345' }));
+    expect(approvals).toContain(b.reasons.regular_customer);
+    expect(approvals).toContain('Tariq');
+
+    const history = screen.getByRole('region', { name: sh.history });
+    const story = plain(history.textContent);
+    expect(story).toContain(i18n.t('billDetails.sheet.events.sold', { device: 'C03' }));
+    expect(story).toContain(i18n.t('billDetails.sheet.events.received', { desk: 'D01' }));
+    expect(story).toContain(i18n.t('billDetails.sheet.events.postedDetail', { number: 'J000812' }));
+    expect(within(history).getByRole('link', { name: 'C03-S000431' }).getAttribute('href')).toBe(
+      href.bill('C03-S000431'),
+    );
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('without cost.view: no switch, no cost panel and no cost columns; without support.trace: no Trace', async () => {
+    const lines = BILL.lines.map((l) => ({ ...l, cost: null, profit: null }));
+    const sheet = await open({ ...BILL, values: false, canTrace: false, cost: null, lines });
+    expect(screen.queryByRole('group', { name: sh.show })).toBeNull();
+    expect(heads(within(sheet).getByRole('table', { name: sh.lines }))).not.toContain(sh.head.cost);
+    expect(screen.queryByRole('region', { name: b.costProfit })).toBeNull();
+    expect(screen.queryByRole('link', { name: b.trace })).toBeNull();
+  });
+
+  it('a voided bill: the banner with its reissue, VOID across the sheet, and the void in its history', async () => {
+    const sheet = await open({
       ...BILL,
       bill: { ...BILL.bill, status: 'voided' },
       void: {
@@ -251,47 +401,176 @@ describe('bill details', () => {
         approvedBy: 'Tariq',
         reissue: 'C03-S000416',
       },
-      lines: [
-        {
-          ...BILL.lines[0]!,
-          qty: -1000,
-          amount: -420000,
-          billShare: 0,
-          lineTotal: -420000,
-          approvals: [],
-          returned: { reason: 'wrong_part', condition: 'resellable', note: null, billNumber: 'C03-S000400' },
-        },
-      ],
-    };
-    const { api } = fakeApi({ [at('C03-S000415')]: voided });
-    show(<BillScreen api={api} number="C03-S000415" />);
-    const banner = await screen.findByRole('status');
+    });
+    const banner = screen.getByRole('status');
     expect(plain(banner.textContent)).toContain('C03-V000004');
-    expect(plain(banner.textContent)).toContain(en.billDetails.voidReasons.wrong_price);
+    expect(plain(banner.textContent)).toContain(b.voidReasons.wrong_price);
     expect(within(banner).getByRole('link', { name: 'C03-S000416' }).getAttribute('href')).toBe(
       href.bill('C03-S000416'),
     );
     expect(screen.getByText(b.status.voided)).toBeTruthy();
-    const items = screen.getByRole('table', { name: b.items });
-    expect(within(items).getByRole('link', { name: 'C03-S000400' }).getAttribute('href')).toBe(
-      href.bill('C03-S000400'),
-    );
-    expect(plain(items.textContent)).toContain(en.billDetails.returnReasons.wrong_part);
+    expect(within(sheet).getByText(sh.void)).toBeTruthy();
+    const story = plain(screen.getByRole('region', { name: sh.history }).textContent);
+    expect(story).toContain(i18n.t('billDetails.sheet.events.voided', { number: 'C03-V000004' }));
+    expect(story).toContain(b.voidReasons.wrong_price);
   });
 
-  it('goes back to Bills for a sale and to Returns for a return (W2-11); an unknown number says so', async () => {
-    const back = (name: string) => screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
-    show(<BillScreen api={fakeApi({ [at('C03-S000415')]: BILL }).api} number="C03-S000415" />);
-    await screen.findByRole('table', { name: b.items });
+  it('a return: its title, where it came from, the line with its reason, the Returned row and the refund', async () => {
+    const sheet = await open(RETURN);
+    const text = plain(sheet.textContent);
+    expect(text).toContain(sh.title.return);
+    expect(text).toContain(`${sh.returnedFrom} C03-S000400 (${plain(day('2026-11-01'))})`);
+    expect(within(sheet).getByRole('link', { name: 'C03-S000400' }).getAttribute('href')).toBe(
+      href.bill('C03-S000400'),
+    );
+    expect(text).toContain(`${sh.facts.customer}${b.walkIn}`);
+    const lines = within(sheet).getByRole('table', { name: sh.lines });
+    const reason = i18n.t('billDetails.sheet.returnedLine', {
+      reason: b.returnReasons.wrong_part,
+      condition: b.conditions.resellable,
+    });
+    expect(cells(lines)).toEqual([
+      ['1', 'HOSE-FUEL8', `FUEL HOSE 8MM · ${reason}`, '-1', 'METER', 'Rs 333', '-Rs 333'],
+    ]);
+    expect(text).toContain(`${sh.returned}-Rs 333`);
+    expect(text).toContain(`${sh.total}-Rs 333`);
+    expect(text).toContain(i18n.t('billDetails.sheet.refundAtDesk', { amount: 'Rs 333' }));
+    const handover = plain(screen.getByRole('region', { name: b.handover }).textContent);
+    expect(handover).toContain(b.handoverStates.pending);
+    expect(back(en.nav.returns)).toBe(href.returns);
+
+    cleanup();
+    const noReceipt = await open({
+      ...RETURN,
+      bill: { ...RETURN.bill, returnOfDate: null, noReceiptRef: '1' },
+      lines: RETURN.lines.map((l) => ({ ...l, returned: { ...l.returned!, billNumber: null } })),
+      related: { ...RETURN.related, returnOf: null },
+    });
+    expect(plain(noReceipt.textContent)).toContain(i18n.t('billDetails.sheet.noReceiptRef', { ref: '1' }));
+  });
+
+  it('Labour Charges after the items, by fitter; a bank named after its method; a policy set; no bars', async () => {
+    const sheet = await open({
+      ...BILL,
+      bill: { ...BILL.bill, code: null },
+      sheet: { ...BILL.sheet, policy: 'No return on electrical parts.' },
+      labour: [
+        { lineNo: 4, fitterCode: 'F01', fitterName: 'Fitter One', amount: 250000 },
+        { lineNo: 5, fitterCode: null, fitterName: null, amount: 100000 },
+      ],
+      totals: { ...BILL.totals, labour: 350000, total: BILL.totals.total + 350000 },
+      payments: [
+        {
+          method: 'bank_transfer',
+          name: 'Bank transfer',
+          amount: 1583000,
+          cashReceived: null,
+          change: null,
+          reference: 'TRX 77',
+          bank: 'Bank: Meezan 3',
+        },
+      ],
+    });
+    const rows = cells(within(sheet).getByRole('table', { name: sh.lines }));
+    expect(rows.slice(3)).toEqual([
+      ['4', '', i18n.t('billDetails.sheet.labourOf', { fitter: 'Fitter One' }), '', '', '', '', 'Rs 2,500'],
+      ['5', '', sh.labour, '', '', '', '', 'Rs 1,000'],
+    ]);
+    const text = plain(sheet.textContent);
+    expect(text).toContain(`${sh.subtotal}Rs 16,175`);
+    expect(text).toContain(`${sh.total}Rs 15,830`);
+    expect(text).toContain('Bank transfer · Bank: Meezan 3 · TRX 77Rs 15,830');
+    expect(text).not.toContain(sh.cashReceived);
+    expect(text).toContain('No return on electrical parts.');
+    expect(text).not.toContain(sh.policy);
+    expect(sheet.querySelector('[data-slot="bill-code"]')).toBeNull();
+  });
+
+  it('the cash handover: a refund paid out at the desk, or a bill paid without cash', async () => {
+    await open({
+      ...RETURN,
+      handover: {
+        status: 'paid_out',
+        number: 'D01-H000040',
+        desk: 'D01',
+        cashier: 'Kashif',
+        at: BILL.bill.createdAt,
+      },
+    });
+    const paid = plain(screen.getByRole('region', { name: b.handover }).textContent);
+    for (const s of [
+      'D01-H000040',
+      sh.paidOutAt,
+      i18n.t('billDetails.sheet.deskBy', { desk: 'D01', cashier: 'Kashif' }),
+    ])
+      expect(paid).toContain(s);
+    expect(plain(screen.getByRole('region', { name: sh.history }).textContent)).toContain(
+      i18n.t('billDetails.sheet.events.paidOut', { desk: 'D01' }),
+    );
+    cleanup();
+    await open({
+      ...BILL,
+      handover: { status: 'not_applicable', number: null, desk: null, cashier: null, at: null },
+    });
+    expect(plain(screen.getByRole('region', { name: b.handover }).textContent)).toBe(
+      `${b.handover}${b.handoverStates.not_applicable}`,
+    );
+    expect(plain(screen.getByRole('region', { name: sh.history }).textContent)).not.toContain(
+      sh.events.pending,
+    );
+  });
+
+  it('goes back to Bills for a sale (W2-11); an unknown number says so', async () => {
+    await open(BILL);
     expect(back(en.nav.bills)).toBe(href.bills);
     cleanup();
-    const ret = { ...BILL, bill: { ...BILL.bill, kind: 'return' as const } };
-    show(<BillScreen api={fakeApi({ [at('C03-S000415')]: ret }).api} number="C03-S000415" />);
-    await screen.findByRole('table', { name: b.items });
-    expect(back(en.nav.returns)).toBe(href.returns);
-    cleanup();
-    const { api } = fakeApi({});
-    show(<BillScreen api={api} number="C99-S000001" />);
+    show(<BillScreen api={fakeApi({}).api} number="C99-S000001" />);
     expect(await screen.findByText(i18n.t('billDetails.notFound', { number: 'C99-S000001' }))).toBeTruthy();
+  });
+});
+
+function back(name: string) {
+  return screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
+}
+
+// Loading (W2-44 part B, D-153): the sheet's labels and line headings at once, the values grey, Print off; a server
+// error is a failure with Try again, and only an unknown number says "No bill … in this shop".
+describe('Bill details while it loads', () => {
+  it('shows the labels and the line headings before the answer, with Print off', async () => {
+    vi.useFakeTimers();
+    try {
+      show(<BillScreen api={() => new Promise(() => undefined)} number="C01-S000007" />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      for (const label of [sh.facts.number, sh.facts.date, sh.facts.customer, sh.facts.salesman])
+        expect(screen.getByText(label)).toBeTruthy();
+      for (const head of [sh.head.description, sh.head.qty, sh.head.amount])
+        expect(screen.getByRole('columnheader', { name: head })).toBeTruthy();
+      expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: b.print }).disabled).toBe(true);
+      expect(screen.getByRole('status').textContent).toBe(en.app.loading);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a server error says the bill could not be loaded, with Try again, not that it is unknown', async () => {
+    let tries = 0;
+    const api: Api = () => {
+      tries += 1;
+      return Promise.resolve({ status: 500, body: null });
+    };
+    show(<BillScreen api={api} number="C01-S000007" />);
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert).getByRole('heading', { name: 'Bill C01-S000007 could not be loaded.' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(i18n.t('billDetails.notFound', { number: 'C01-S000007' }))).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tries).toBe(2);
   });
 });

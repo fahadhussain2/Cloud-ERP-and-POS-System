@@ -34,6 +34,18 @@ const SaleLine = z.strictObject({
   lineTotal: NonNegativeMoney,
 });
 
+/**
+ * Labour Charges (W2-39, D-149): a fitter's charge on the bill, his money and not the shop's sales; numbered after the
+ * item lines. Optional and additive, so every bill written before still parses (D-096).
+ */
+const LabourLine = z.strictObject({
+  lineNo: z.int().positive(),
+  fitterId: z.uuid(),
+  amount: z.int().positive(),
+});
+/** Why a manager let one line of Labour Charges go above the shop's limit (W2-39, answer 5). */
+const LabourReason = z.enum(['big_job', 'regular_customer', 'owner_instruction', 'other']);
+
 const Payment = z.strictObject({
   method: PaymentMethod,
   amount: z.int().positive(),
@@ -95,7 +107,16 @@ const OfflineCapOverride = z.strictObject({
   values: z.strictObject({ cap: NonNegativeMoney, offlineToday: NonNegativeMoney, amount: NonNegativeMoney }),
 });
 
-const Override = z.union([PriceOverride, CreditLimitOverride, OfflineCapOverride]);
+// A line of Labour Charges above the shop's limit (W2-39, answer 5): the limit the counter knew and the amount approved.
+const LabourOverLimitOverride = z.strictObject({
+  kind: z.literal('labour_over_limit'),
+  lineNo: z.int().positive(),
+  reason: LabourReason,
+  ...approvalFields,
+  values: z.strictObject({ limit: NonNegativeMoney, amount: z.int().positive() }),
+});
+
+const Override = z.union([PriceOverride, CreditLimitOverride, OfflineCapOverride, LabourOverLimitOverride]);
 
 /** What the counter saw when it sold on account (W1-09); only on a bill with an on-account payment. */
 const Credit = z.strictObject({
@@ -109,7 +130,8 @@ const Credit = z.strictObject({
 /**
  * A finalized sale, version 1 (sync spec §6.1, W1-06): what `buildSaleDocument` in `@erp/domain` makes and what the
  * server accepts in W1-07. Money is whole minor units, quantities thousandths. Unknown fields are refused. W1-09's
- * fields are additive and optional, so every bill written before still parses (D-096).
+ * fields are additive and optional, so every bill written before still parses (D-096); so are W2-39's Labour Charges
+ * (`labour`, `amounts.labourTotal`), and a bill may then be Labour Charges only.
  */
 export const SaleDocumentV1 = z
   .strictObject({
@@ -127,13 +149,15 @@ export const SaleDocumentV1 = z
     tierId: z.uuid(),
     customerId: z.uuid().nullable(),
     walkinPhone: z.string().nullable(),
-    lines: z.array(SaleLine).min(1),
+    lines: z.array(SaleLine),
+    labour: z.array(LabourLine).optional(),
     amounts: z.strictObject({
       subtotal: NonNegativeMoney,
       lineDiscountTotal: Money,
       billDiscount: NonNegativeMoney,
       rounding: Money,
       taxTotal: NonNegativeMoney,
+      labourTotal: NonNegativeMoney.optional(),
       total: NonNegativeMoney,
     }),
     payments: z.array(Payment).min(1),
@@ -147,6 +171,9 @@ export const SaleDocumentV1 = z
   })
   .refine((d) => d.customerId === null || d.walkinPhone === null, {
     message: 'a walk-in phone only goes on a walk-in bill',
+  })
+  .refine((d) => d.lines.length > 0 || (d.labour?.length ?? 0) > 0, {
+    message: 'a bill sells items or Labour Charges',
   });
 export type SaleDocumentV1 = z.infer<typeof SaleDocumentV1>;
 
@@ -187,6 +214,14 @@ const returnApprovalFields = {
   reason: ReturnApprovalReason,
   ...approvalFields,
 };
+/** Labour Charges refunded (W2-39, D-149): the original bill's labour line, negative; only with a `labour_refund`. */
+const RefundedLabourLine = z.strictObject({
+  lineNo: z.int().positive(),
+  fitterId: z.uuid(),
+  amount: z.int().negative(),
+  returnOf: z.strictObject({ documentId: z.uuid(), number: BillNumber, lineNo: z.int().positive() }),
+});
+
 const ReturnOverride = z.union([
   z.strictObject({
     kind: z.enum(['return_permission', 'return_outside_policy']),
@@ -213,6 +248,14 @@ const ReturnOverride = z.union([
     ...returnApprovalFields,
     values: z.strictObject({ method: PaymentMethod, amount: z.int().positive() }),
   }),
+  // A manager let Labour Charges be refunded (W2-39): the original bill's labour lines and what each refunds.
+  z.strictObject({
+    kind: z.literal('labour_refund'),
+    ...returnApprovalFields,
+    values: z.strictObject({
+      lines: z.array(z.strictObject({ lineNo: z.int().positive(), amount: z.int().positive() })).min(1),
+    }),
+  }),
 ]);
 
 /** A payment on a return or exchange: as on a sale, or one refund row (negative) with no cash received or change. */
@@ -230,6 +273,8 @@ const ReturnPayment = z.strictObject({
  * A finalized return or exchange, version 2 (sync spec §6.1, POS spec §19, D-006, W1-13): what `buildReturnDocument`
  * in `@erp/domain` makes. The returned lines come first, then the sold ones (as on a sale). The total and cash due may
  * be negative (a refund, paid out at the desk) or 0 (an even exchange, with no payment). A plain sale stays version 1.
+ * W2-39: Labour Charges refunded (negative, naming the original's labour line) or charged on an exchange; a return may
+ * then refund Labour Charges only, with a `returnTotal` of 0 (the items' refund).
  */
 export const SaleDocumentV2 = z
   .strictObject({
@@ -247,14 +292,16 @@ export const SaleDocumentV2 = z
     tierId: z.uuid(),
     customerId: z.uuid().nullable(),
     walkinPhone: z.string().nullable(),
-    lines: z.array(z.union([SaleLine, ReturnedLine])).min(1),
+    lines: z.array(z.union([SaleLine, ReturnedLine])),
+    labour: z.array(z.union([LabourLine, RefundedLabourLine])).optional(),
     amounts: z.strictObject({
       subtotal: NonNegativeMoney,
       lineDiscountTotal: Money,
       billDiscount: NonNegativeMoney,
-      returnTotal: z.int().positive(),
+      returnTotal: NonNegativeMoney,
       rounding: Money,
       taxTotal: NonNegativeMoney,
+      labourTotal: Money.optional(),
       total: Money,
     }),
     payments: z.array(ReturnPayment),
@@ -276,15 +323,20 @@ export const SaleDocumentV2 = z
     (d) => {
       const returned = d.lines.filter((l) => 'returnOf' in l);
       const sold = d.lines.filter((l) => !('returnOf' in l));
-      // Returned lines first; a return has only them, an exchange both.
+      const refunded = (d.labour ?? []).filter((l) => l.amount < 0);
+      const charged = (d.labour ?? []).filter((l) => l.amount > 0);
+      // Returned lines first; a return has only them, an exchange both. Labour Charges count as lines (W2-39).
       return (
-        returned.length > 0 &&
+        returned.length + refunded.length > 0 &&
         d.lines.slice(0, returned.length).every((l) => 'returnOf' in l) &&
-        (d.kind === 'return') === (sold.length === 0)
+        (d.kind === 'return') === (sold.length + charged.length === 0)
       );
     },
     { message: 'the returned lines come first, and the kind follows from the lines' },
   )
+  .refine((d) => d.amounts.returnTotal > 0 === d.lines.some((l) => 'returnOf' in l), {
+    message: "the refund total is the returned items' refund",
+  })
   .refine(
     (d) =>
       d.lines
@@ -478,6 +530,7 @@ const MOVEMENT_TARGET = {
   to_safe: null,
   from_safe: null,
   void_cash: null,
+  fitter_payment: 'partyId',
 } as const;
 
 /** Cash out of the drawer (CSH-06), or between the drawer and the safe (owner answer 3 to W1-11). */
@@ -519,7 +572,8 @@ export type CashMovementV1 = z.infer<typeof CashMovementV1>;
 /**
  * A cash movement, version 2 (W1-23, D-111): V1's kinds, plus `void_cash`: the full cash a desk took for a voided bill,
  * given back with the PIN of a `pos.void` holder (`approvedByUserId`) who isn't the session's cashier. A `void_cash`
- * names its bill and nothing else; the other kinds are as in V1, without a bill or an approver.
+ * names its bill and nothing else; the other kinds are as in V1, without a bill or an approver. W2-39 adds
+ * `fitter_payment` (V2 only): it names the fitter, with or without a note.
  */
 export const CashMovementV2 = z
   .strictObject({
@@ -528,7 +582,16 @@ export const CashMovementV2 = z
     family: z.literal('M'),
     seq: z.int().positive(),
     number: DeskNumber('M'),
-    kind: z.enum(['expense', 'supplier_payment', 'bank_deposit', 'to_safe', 'from_safe', 'void_cash']),
+    kind: z.enum([
+      'expense',
+      'supplier_payment',
+      'bank_deposit',
+      'to_safe',
+      'from_safe',
+      'void_cash',
+      // W2-39 (D-149): the fitter's Labour Charges paid from the drawer; names the fitter in `partyId`.
+      'fitter_payment',
+    ]),
     deviceId: z.uuid(),
     branchId: z.uuid(),
     sessionId: z.uuid(),
@@ -564,7 +627,8 @@ export const CashMovementV2 = z
           (['expenseCategoryId', 'partyId', 'bankAccountId'] as const).every(
             (field) => (d[field] !== null) === (MOVEMENT_TARGET[d.kind] === field),
           ) &&
-          (d.note !== null || MOVEMENT_TARGET[d.kind] === null),
+          // A fitter takes his money himself: no note needed (W2-39).
+          (d.note !== null || MOVEMENT_TARGET[d.kind] === null || d.kind === 'fitter_payment'),
     {
       message:
         'cash given back names its bill and an approver other than the cashier, and nothing else; a cash-out is as in V1',

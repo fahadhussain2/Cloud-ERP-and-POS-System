@@ -19,9 +19,9 @@ import {
   type StockChoicesView,
   type TopItemView,
 } from '@erp/contracts';
-import { TableCell, TableRow, type MoneyFormat } from '@erp/ui';
+import type { MoneyFormat } from '@erp/ui';
 
-import { Button, Checkbox, FIELD_LABEL } from '../ui';
+import { Button, FIELD_LABEL, TableCell, TableRow } from '../ui';
 import type { TFunction } from 'i18next';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -43,10 +43,12 @@ import {
   percentText,
   periodWords,
   ReportPage,
+  ToggleFilter,
   useReport,
   type Figure,
   type ListColumn,
   type PeriodValue,
+  columnsOf,
 } from './frame/ReportFrame';
 
 // The sales and purchase reports (W2-03 plan; RPT-07, RPT-09, RPT-15; owner answers 1–6; D-116), each on the report
@@ -205,7 +207,7 @@ export function SalesProfitScreen({ api }: { api: Api }) {
   const compare = SALES_COMPARES.find((c) => c === filters['compare']) ?? 'previous';
   const query = only({ ...filters, ...periodQuery(period), group, compare }, PROFIT_QUERY);
   const url = `/api/reports/sales-profit?${apiQuery(query)}`;
-  const { report, error } = useReport<SalesProfitView>(api, url);
+  const { report, load } = useReport<SalesProfitView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, PROFIT_QUERY));
@@ -215,98 +217,96 @@ export function SalesProfitScreen({ api }: { api: Api }) {
   const compared = report?.before !== null && report?.before !== undefined;
   const nameOf = (r: SalesRow) =>
     r.name === '' ? s(t, `none.${group}`) : r.date && group === 'bill' ? `${r.name} · ${r.date}` : r.name;
-  const columns: ListColumn<SalesRow>[] = m
-    ? [
-        {
-          key: 'name',
-          label: s(t, `group.${group}`),
-          sort: (r) => (group === 'bill' ? (r.date ?? '') + (r.code ?? '') : r.name),
-          cell: (r) => {
-            const to = drillOf(group, r, query);
-            const text = (
-              <>
-                {r.code && group !== 'bill' && (
-                  <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
-                )}
-                {nameOf(r)}
-              </>
-            );
-            return to ? <a href={to}>{text}</a> : text;
+  const columns: ListColumn<SalesRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'name',
+      label: s(t, `group.${group}`),
+      sort: (r) => (group === 'bill' ? (r.date ?? '') + (r.code ?? '') : r.name),
+      cell: (r) => {
+        const to = drillOf(group, r, query);
+        const text = (
+          <>
+            {r.code && group !== 'bill' && (
+              <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
+            )}
+            {nameOf(r)}
+          </>
+        );
+        return to ? <a href={to}>{text}</a> : text;
+      },
+    },
+    {
+      key: 'bills',
+      label: s(t, 'bills'),
+      end: true,
+      sort: (r) => r.cells.bills,
+      cell: (r) => r.cells.bills,
+    },
+    {
+      key: 'qty',
+      label: s(t, 'qty'),
+      end: true,
+      sort: (r) => r.cells.qty,
+      cell: (r) => qtyText(r.cells.qty),
+    },
+    {
+      key: 'sales',
+      label: s(t, 'sales'),
+      end: true,
+      sort: (r) => r.cells.sales,
+      cell: (r) => moneyText(r.cells.sales, m),
+    },
+    {
+      key: 'discount',
+      label: s(t, 'discount'),
+      end: true,
+      sort: (r) => r.cells.discount,
+      cell: (r) => moneyText(r.cells.discount, m),
+    },
+    ...(values
+      ? [
+          {
+            key: 'cost',
+            label: s(t, 'cost'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.cost ?? 0,
+            cell: (r: SalesRow) => moneyText(r.cells.cost, m),
           },
-        },
-        {
-          key: 'bills',
-          label: s(t, 'bills'),
-          end: true,
-          sort: (r) => r.cells.bills,
-          cell: (r) => r.cells.bills,
-        },
-        {
-          key: 'qty',
-          label: s(t, 'qty'),
-          end: true,
-          sort: (r) => r.cells.qty,
-          cell: (r) => qtyText(r.cells.qty),
-        },
-        {
-          key: 'sales',
-          label: s(t, 'sales'),
-          end: true,
-          sort: (r) => r.cells.sales,
-          cell: (r) => moneyText(r.cells.sales, m),
-        },
-        {
-          key: 'discount',
-          label: s(t, 'discount'),
-          end: true,
-          sort: (r) => r.cells.discount,
-          cell: (r) => moneyText(r.cells.discount, m),
-        },
-        ...(values
-          ? [
-              {
-                key: 'cost',
-                label: s(t, 'cost'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.cost ?? 0,
-                cell: (r: SalesRow) => moneyText(r.cells.cost, m),
-              },
-              {
-                key: 'profit',
-                label: s(t, 'profit'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.profit ?? 0,
-                cell: (r: SalesRow) => moneyText(r.cells.profit, m),
-              },
-              {
-                key: 'margin',
-                label: s(t, 'margin'),
-                end: true,
-                sort: (r: SalesRow) => r.cells.marginBp ?? -Infinity,
-                cell: (r: SalesRow) => percentText(r.cells.marginBp, m.locale),
-              },
-            ]
-          : []),
-        ...(compared
-          ? [
-              {
-                key: 'beforeSales',
-                label: s(t, 'beforeSales'),
-                end: true,
-                sort: (r: SalesRow) => r.before?.sales ?? 0,
-                cell: (r: SalesRow) => moneyText(r.before?.sales ?? null, m),
-              },
-              {
-                key: 'change',
-                label: s(t, 'change'),
-                end: true,
-                sort: (r: SalesRow) => r.before?.salesChange.bp ?? -Infinity,
-                cell: (r: SalesRow) => percentText(r.before?.salesChange.bp ?? null, m.locale),
-              },
-            ]
-          : []),
-      ]
-    : [];
+          {
+            key: 'profit',
+            label: s(t, 'profit'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.profit ?? 0,
+            cell: (r: SalesRow) => moneyText(r.cells.profit, m),
+          },
+          {
+            key: 'margin',
+            label: s(t, 'margin'),
+            end: true,
+            sort: (r: SalesRow) => r.cells.marginBp ?? -Infinity,
+            cell: (r: SalesRow) => percentText(r.cells.marginBp, m.locale),
+          },
+        ]
+      : []),
+    ...(compared
+      ? [
+          {
+            key: 'beforeSales',
+            label: s(t, 'beforeSales'),
+            end: true,
+            sort: (r: SalesRow) => r.before?.sales ?? 0,
+            cell: (r: SalesRow) => moneyText(r.before?.sales ?? null, m),
+          },
+          {
+            key: 'change',
+            label: s(t, 'change'),
+            end: true,
+            sort: (r: SalesRow) => r.before?.salesChange.bp ?? -Infinity,
+            cell: (r: SalesRow) => percentText(r.before?.salesChange.bp ?? null, m.locale),
+          },
+        ]
+      : []),
+  ]);
   const total = report?.total;
   const footer =
     total && m
@@ -334,12 +334,23 @@ export function SalesProfitScreen({ api }: { api: Api }) {
   const figures: Figure[] =
     report && m
       ? [
-          { key: 'sales', label: s(t, 'sales'), value: moneyText(report.total.cells.sales, m) },
+          {
+            key: 'sales',
+            label: s(t, 'sales'),
+            value: moneyText(report.total.cells.sales, m),
+            column: 'sales',
+          },
           ...(values
             ? [
-                { key: 'profit', label: s(t, 'profit'), value: moneyText(report.total.cells.profit, m) },
+                {
+                  key: 'profit',
+                  label: s(t, 'profit'),
+                  value: moneyText(report.total.cells.profit, m),
+                  column: 'profit',
+                },
                 {
                   key: 'margin',
+                  column: 'margin',
                   label: s(t, 'margin'),
                   value: percentText(report.total.cells.marginBp, m.locale),
                 },
@@ -354,12 +365,18 @@ export function SalesProfitScreen({ api }: { api: Api }) {
                 },
               ]
             : []),
-          { key: 'discount', label: s(t, 'discount'), value: moneyText(report.total.cells.discount, m) },
-          { key: 'bills', label: s(t, 'bills'), value: String(report.total.cells.bills) },
+          {
+            key: 'discount',
+            label: s(t, 'discount'),
+            value: moneyText(report.total.cells.discount, m),
+            column: 'discount',
+          },
+          { key: 'bills', label: s(t, 'bills'), value: String(report.total.cells.bills), column: 'bills' },
           ...(report.total.before
             ? [
                 {
                   key: 'change',
+                  column: 'change',
                   label: s(t, 'changeSales'),
                   value: percentText(report.total.before.salesChange.bp, m.locale),
                   ...(report.total.before.salesChange.amount < 0 ? { tone: 'bad' as const } : {}),
@@ -370,6 +387,7 @@ export function SalesProfitScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.salesProfit')}
       help={s(t, 'help.profit')}
       filters={
@@ -408,22 +426,26 @@ export function SalesProfitScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, PROFIT_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={figures}
     >
       {report && m && (
         <>
           <BeforeNote report={report} />
           {report.truncated && <p className="m-0 text-sm text-muted-foreground">{s(t, 'truncated')}</p>}
-          <ListTable
-            label={t('nav.salesProfit')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.key || '-'}
-            text={(r) => `${r.code ?? ''} ${nameOf(r)}`}
-            {...(footer ? { footer } : {})}
-          />
+        </>
+      )}
+      <ListTable
+        label={t('nav.salesProfit')}
+        columns={columns}
+        // Another grouping's rows are not this one's: grey under the new headings until they come (W2-44).
+        rows={report && report.group === group ? report.rows : null}
+        rowKey={(r) => r.key || '-'}
+        text={(r) => `${r.code ?? ''} ${nameOf(r)}`}
+        {...(footer ? { footer } : {})}
+      />
+      {report && m && (
+        <>
           {report.corrections && report.corrections.items.length > 0 && (
             <Corrections corrections={report.corrections} m={m} />
           )}
@@ -473,7 +495,7 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
   const choices = useChoices(api);
   const period = periodOf(filters, 'thisMonth');
   const url = `/api/reports/purchase-register?${apiQuery(only({ ...filters, ...periodQuery(period) }, REGISTER_QUERY))}`;
-  const { report, error } = useReport<PurchaseRegisterView>(api, url);
+  const { report, load } = useReport<PurchaseRegisterView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, REGISTER_QUERY));
@@ -539,6 +561,7 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
   ];
   return (
     <ReportPage
+      search="rows"
       title={t('nav.purchaseRegister')}
       help={s(t, 'help.register')}
       filters={
@@ -550,19 +573,18 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
             keys={['supplierId']}
             onChange={(k, v) => set({ [k]: v })}
           />
-          <Checkbox
-            className="h-9 items-center"
-            id="register-lines"
+          <ToggleFilter
             label={s(t, 'register.withLines')}
             checked={withLines}
-            onCheckedChange={(c) => set({ lines: c ? '1' : '' })}
+            onChange={(c) => set({ lines: c ? '1' : '' })}
+            // The same documents with their lines: not a filter to clear.
+            clears={false}
           />
         </>
       }
       printFilters={[periodWords(report), ...filterWords(t, choices, filters, ['supplierId'])].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -579,37 +601,42 @@ export function PurchaseRegisterScreen({ api }: { api: Api }) {
                       label: s(t, 'register.returns'),
                       value: moneyText(report.total.returns, m),
                     },
-                    { key: 'net', label: s(t, 'register.net'), value: moneyText(report.total.net, m) },
+                    {
+                      key: 'net',
+                      label: s(t, 'register.net'),
+                      value: moneyText(report.total.net, m),
+                      column: 'total',
+                    },
                   ]
                 : []),
             ]
           : []
       }
     >
+      <ListTable
+        label={t('nav.purchaseRegister')}
+        columns={columns}
+        rows={report?.rows ?? null}
+        rowKey={(r) => r.id}
+        text={(r) => `${r.number ?? ''} ${r.supplier ?? ''} ${r.supplierBillNo ?? ''}`}
+        details={(r) =>
+          (r.lines ?? []).map((l, i) => (
+            <TableRow key={`${r.id}:${i}`} className="text-muted-foreground">
+              <TableCell />
+              <TableCell colSpan={columns.length - 3}>
+                <span className="me-2 font-mono">{l.code}</span>
+                {l.name}
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{qtyText(l.qty)}</TableCell>
+              <TableCell className="text-end tabular-nums">
+                {values && m ? `${moneyText(l.rate, m)} → ${moneyText(l.value, m)}` : ''}
+              </TableCell>
+            </TableRow>
+          ))
+        }
+      />
       {report && m && (
         <>
-          <ListTable
-            label={t('nav.purchaseRegister')}
-            columns={columns}
-            rows={report.rows}
-            rowKey={(r) => r.id}
-            text={(r) => `${r.number ?? ''} ${r.supplier ?? ''} ${r.supplierBillNo ?? ''}`}
-            details={(r) =>
-              (r.lines ?? []).map((l, i) => (
-                <TableRow key={`${r.id}:${i}`} className="text-muted-foreground">
-                  <TableCell />
-                  <TableCell colSpan={columns.length - 3}>
-                    <span className="me-2 font-mono">{l.code}</span>
-                    {l.name}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">{qtyText(l.qty)}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {values ? `${moneyText(l.rate, m)} → ${moneyText(l.value, m)}` : ''}
-                  </TableCell>
-                </TableRow>
-              ))
-            }
-          />
           <ListTable
             label={s(t, 'register.bySupplier')}
             columns={[
@@ -678,7 +705,7 @@ export function RatesScreen({ api }: { api: Api }) {
   const url = picked
     ? `/api/reports/rates?${apiQuery(only({ ...filters, ...periodQuery(period) }, RATES_QUERY))}`
     : null;
-  const { report, error } = useReport<RatesView>(api, url);
+  const { report, load } = useReport<RatesView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, RATES_QUERY));
@@ -756,6 +783,7 @@ export function RatesScreen({ api }: { api: Api }) {
       : [];
   return (
     <ReportPage
+      search="rows"
       title={
         report?.item
           ? `${report.item.code} ${report.item.name}`
@@ -774,11 +802,13 @@ export function RatesScreen({ api }: { api: Api }) {
               <div key={k} className="flex w-80 max-w-full flex-col gap-1">
                 <span className={FIELD_LABEL}>{s(t, `rates.${k}`)}</span>
                 <div className="flex gap-1">
-                  <div className="flex-1">
+                  {/* Shrinks for its × (W2-47): a long name no longer pushes the × onto the next field. */}
+                  <div className="min-w-0 flex-1">
                     <ItemPicker
                       api={api}
                       url={k === 'item' ? '/api/reports/items' : '/api/reports/parties'}
                       label={s(t, `rates.${k}`)}
+                      {...(k === 'party' ? { placeholder: s(t, 'rates.pickParty') } : {})}
                       picked={chosen ?? null}
                       onPick={(x) => set({ [id]: x.id })}
                     />
@@ -801,8 +831,7 @@ export function RatesScreen({ api }: { api: Api }) {
       }
       printFilters={periodWords(report)}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={url !== null && report === null}
+      load={load}
       figures={
         report && m
           ? [
@@ -886,7 +915,7 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
       TIME_QUERY.filter((k) => k !== 'measure'),
     ),
   )}`;
-  const { report, error } = useReport<SalesOverTimeView>(api, url);
+  const { report, load } = useReport<SalesOverTimeView>(api, url);
   const m = report?.money;
   const set = (next: Filters) =>
     setFilters(only({ ...periodQuery(period), ...current(filters), ...next }, TIME_QUERY));
@@ -899,40 +928,38 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
     profit: values ? report.trend.reduce((a, x) => a + (x.profit ?? 0), 0) : null,
   };
   const pointLabel = (p: { from: string; to: string }) => (p.from === p.to ? p.from : `${p.from} – ${p.to}`);
-  const topColumns: ListColumn<TopItemView>[] = m
-    ? [
-        {
-          key: 'item',
-          label: s(t, 'group.item'),
-          sort: (r) => r.code,
-          cell: (r) => (
-            <a href={withQuery(href.rates, { itemId: r.itemId })}>
-              <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
-              {r.name}
-            </a>
-          ),
-        },
-        { key: 'qty', label: s(t, 'qty'), end: true, sort: (r) => r.qty, cell: (r) => qtyText(r.qty) },
-        {
-          key: 'sales',
-          label: s(t, 'sales'),
-          end: true,
-          sort: (r) => r.sales,
-          cell: (r) => moneyText(r.sales, m),
-        },
-        ...(values
-          ? [
-              {
-                key: 'profit',
-                label: s(t, 'profit'),
-                end: true,
-                sort: (r: TopItemView) => r.profit ?? 0,
-                cell: (r: TopItemView) => moneyText(r.profit, m),
-              },
-            ]
-          : []),
-      ]
-    : [];
+  const topColumns: ListColumn<TopItemView>[] = columnsOf(m, (m) => [
+    {
+      key: 'item',
+      label: s(t, 'group.item'),
+      sort: (r) => r.code,
+      cell: (r) => (
+        <a href={withQuery(href.rates, { itemId: r.itemId })}>
+          <span className="me-2 font-mono text-muted-foreground">{r.code}</span>
+          {r.name}
+        </a>
+      ),
+    },
+    { key: 'qty', label: s(t, 'qty'), end: true, sort: (r) => r.qty, cell: (r) => qtyText(r.qty) },
+    {
+      key: 'sales',
+      label: s(t, 'sales'),
+      end: true,
+      sort: (r) => r.sales,
+      cell: (r) => moneyText(r.sales, m),
+    },
+    ...(values
+      ? [
+          {
+            key: 'profit',
+            label: s(t, 'profit'),
+            end: true,
+            sort: (r: TopItemView) => r.profit ?? 0,
+            cell: (r: TopItemView) => moneyText(r.profit, m),
+          },
+        ]
+      : []),
+  ]);
   const discountColumns = (first: string): ListColumn<DiscountRowView>[] =>
     m
       ? [
@@ -1004,16 +1031,22 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
         ...filterWords(t, choices, filters, TIME_KEYS),
       ].join(' · ')}
       csv={report && `${url}&format=csv`}
-      error={error}
-      loading={report === null}
+      load={load}
       figures={
         report && m && total
           ? [
-              { key: 'sales', label: s(t, 'sales'), value: moneyText(total.sales, m) },
+              { key: 'sales', label: s(t, 'sales'), value: moneyText(total.sales, m), column: 'sales' },
               ...(values
-                ? [{ key: 'profit', label: s(t, 'profit'), value: moneyText(total.profit, m) }]
+                ? [
+                    {
+                      key: 'profit',
+                      label: s(t, 'profit'),
+                      value: moneyText(total.profit, m),
+                      column: 'profit',
+                    },
+                  ]
                 : []),
-              { key: 'bills', label: s(t, 'bills'), value: String(total.bills) },
+              { key: 'bills', label: s(t, 'bills'), value: String(total.bills), column: 'bills' },
               {
                 key: 'discount',
                 label: s(t, 'discount'),

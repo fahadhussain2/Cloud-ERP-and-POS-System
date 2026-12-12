@@ -334,12 +334,13 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         seller_name: string;
         customer_name: string | null;
         total: string;
+        labour_total: string;
         void_number: string | null;
         void_reason: string | null;
       }>(
         `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
            v.code AS device_code, d.salesperson_user_id AS seller_id, u.full_name AS seller_name,
-           p.name AS customer_name, d.total, sv.number AS void_number, d.void_reason_code AS void_reason
+           p.name AS customer_name, d.total, d.labour_total, sv.number AS void_number, d.void_reason_code AS void_reason
          FROM erp.sales_documents d
          JOIN erp.devices v ON v.id = d.device_id
          JOIN erp.users u ON u.id = d.salesperson_user_id
@@ -372,22 +373,26 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         salespersonName: d.seller_name,
         customerName: d.customer_name,
         total: Number(d.total),
+        labour: Number(d.labour_total),
         payments: paysOf.get(d.id) ?? [],
         voidNumber: d.void_number,
         voidReason: d.void_reason,
       }));
-      const totals = registerTotals(
-        bills.map((b, i) => ({
-          number: b.number,
-          status: b.status,
-          kind: b.kind,
-          salespersonId: docs.rows[i]!.seller_id,
-          salespersonName: b.salespersonName,
-          deviceCode: b.deviceCode,
-          total: b.total,
-          payments: b.payments,
-        })),
-      );
+      const totals = {
+        ...registerTotals(
+          bills.map((b, i) => ({
+            number: b.number,
+            status: b.status,
+            kind: b.kind,
+            salespersonId: docs.rows[i]!.seller_id,
+            salespersonName: b.salespersonName,
+            deviceCode: b.deviceCode,
+            total: b.total,
+            payments: b.payments,
+          })),
+        ),
+        labour: bills.filter((b) => b.status === 'finalized').reduce((t, b) => t + b.labour, 0),
+      };
       const result: SalesRegisterView = { money: await moneyOf(c), from: r.from, to: r.to, bills, totals };
       if (!wantsCsv(req)) return result;
       return sendCsv(
@@ -404,6 +409,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
             'salesman',
             'customer',
             'total',
+            'labour',
             'tenders',
             'void',
           ],
@@ -417,6 +423,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
             b.salespersonName,
             b.customerName,
             b.total,
+            b.labour,
             b.payments.map((p) => `${p.methodCode} ${p.amount}`).join('; '),
             b.voidNumber === null ? null : `${b.voidNumber} ${b.voidReason ?? ''}`.trim(),
           ]),

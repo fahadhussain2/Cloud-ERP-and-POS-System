@@ -212,3 +212,5 @@ Golden-tested.
 
 - Changing a return's date, location or receipt in an amendment (Cancel and enter again).
 - Amending supplier payments (a journal voucher corrects them, W1-19).
+
+**Since W2-41 (D-151):** a posted return reads as a document, stamped when no longer current ([plan](W2-41-documents-and-staff-save.md)).

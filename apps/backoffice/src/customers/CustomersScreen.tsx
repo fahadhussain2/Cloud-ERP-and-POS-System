@@ -1,17 +1,5 @@
 import type { CustomerDetail, CustomerLookups, CustomerRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  plainAmount,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, plainAmount, StatusChip } from '@erp/ui';
 import { Pencil, Plus, Save, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,11 +14,27 @@ import {
   FIELD_LABEL,
   FormDialog,
   IconButton,
+  isMissing,
+  ListLoad,
   ListPicker,
   ListToolbar,
+  loadState,
   notify,
+  RecordWait,
   Select,
+  Table,
+  TableActions,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableCount,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
+  UpdatingNote,
+  useLoad,
 } from '../ui';
 import { customerRefusal, phoneToCheck, useCustomerLookups } from './data';
 
@@ -45,30 +49,29 @@ type Status = '' | 'active' | 'inactive';
 
 export function CustomersScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const lookups = useCustomerLookups(api);
+  const lookupsLoad = useCustomerLookups(api);
+  const lookups = lookupsLoad.data;
   const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
   const [status, setStatus] = useState<Status>('active');
-  const [list, setList] = useState<CustomerRow[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [version, setVersion] = useState(0);
-
+  // Search as you type, a moment after the last key.
   useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void api('GET', `/api/customers?q=${encodeURIComponent(text)}&status=${status}`).then(
-        (r) => live && setList(r.status === 200 ? (r.body as { customers: CustomerRow[] }).customers : []),
-      );
-    }, 200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [api, text, status, version]);
+    const timer = setTimeout(() => setQuery(text), 200);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // Loading (W2-44 part C, D-153): the header and the toolbar at once, grey rows until the list is in, the list dimmed
+  // while it loads again, and a failure with Try again, never an empty list.
+  const listLoad = useLoad<{ customers: CustomerRow[] }>(
+    api,
+    `/api/customers?q=${encodeURIComponent(query)}&status=${status}`,
+    version,
+  );
+  const list = listLoad.data?.customers ?? null;
+  const state = loadState(lookupsLoad, listLoad);
   const reload = () => setVersion((v) => v + 1);
-
-  if (lookups === null) return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  const m = lookups.money;
-  const canEdit = lookups.can.edit;
+  const canEdit = lookups?.can.edit ?? false;
   return (
     <>
       <PageHeader
@@ -82,94 +85,99 @@ export function CustomersScreen({ api }: { api: Api }) {
           )
         }
       />
-      <CustomerDialog
-        api={api}
-        lookups={lookups}
-        open={adding}
-        onOpenChange={setAdding}
-        onDone={(id, name) => {
-          setAdding(false);
-          notify.done(t('customers.added', { name }));
-          if (id) navigate(href.customer(id));
-        }}
-      />
-      <Panel className="overflow-hidden p-0">
-        <ListToolbar
-          search={{ label: t('customers.search'), value: text, onChange: setText }}
-          {...(list === null ? {} : { count: t('customers.count', { count: list.length }) })}
-        >
-          <Select
-            aria-label={t('customers.show')}
-            wrapperClassName="w-36"
-            value={status || 'all'}
-            onValueChange={(v) => setStatus(v === 'all' ? '' : (v as Status))}
-            options={[
-              { value: 'active', label: t('customers.active') },
-              { value: 'inactive', label: t('customers.inactive') },
-              { value: 'all', label: t('customers.all') },
-            ]}
-          />
-        </ListToolbar>
-        {list === null ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.length === 0 ? (
-          <p className="m-0 p-4 text-muted-foreground">{t('customers.empty')}</p>
-        ) : (
-          // Wide tables scroll sideways inside their panel, never the whole page.
-          <div className="overflow-x-auto px-1.5 pb-1.5">
-            <Table aria-label={t('customers.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('customers.fields.code')}</TableHead>
-                  <TableHead>{t('customers.fields.name')}</TableHead>
-                  <TableHead>{t('customers.fields.city')}</TableHead>
-                  <TableHead>{t('customers.fields.phone')}</TableHead>
-                  <TableHead>{t('customers.fields.tier')}</TableHead>
-                  <TableHead>{t('customers.fields.credit')}</TableHead>
-                  <TableHead className="text-end">{t('customers.owed')}</TableHead>
-                  {canEdit && (
-                    <TableHead>
-                      <span className="sr-only">{t('customers.actions')}</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-mono">{c.code}</TableCell>
-                    <TableCell className="min-w-44">
-                      <a
-                        href={href.customer(c.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {c.name}
-                      </a>
-                      {c.status === 'inactive' && (
-                        <span className="ms-2 inline-block">
-                          <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>{c.city ?? '—'}</TableCell>
-                    <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
-                    <TableCell>{c.tierName}</TableCell>
-                    <TableCell>
-                      <CreditText row={c} money={m} />
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(c.balance, m)}</TableCell>
+      {lookups && (
+        <CustomerDialog
+          api={api}
+          lookups={lookups}
+          open={adding}
+          onOpenChange={setAdding}
+          onDone={(id, name) => {
+            setAdding(false);
+            notify.done(t('customers.added', { name }));
+            if (id) navigate(href.customer(id));
+          }}
+        />
+      )}
+      <ListToolbar
+        search={{ label: t('customers.search'), value: text, onChange: setText }}
+        end={state.updating && <UpdatingNote />}
+      >
+        <Select
+          aria-label={t('customers.show')}
+          wrapperClassName="w-36"
+          value={status || 'all'}
+          onValueChange={(v) => setStatus(v === 'all' ? '' : (v as Status))}
+          options={[
+            { value: 'active', label: t('customers.active') },
+            { value: 'inactive', label: t('customers.inactive') },
+            { value: 'all', label: t('customers.all') },
+          ]}
+        />
+      </ListToolbar>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('customers.title')} columns={canEdit ? 8 : 7}>
+          {list &&
+            lookups &&
+            (list.length === 0 ? (
+              <p className="m-0 p-4 text-muted-foreground">{t('customers.empty')}</p>
+            ) : (
+              // Wide tables scroll sideways inside their panel, never the whole page.
+              <Table aria-label={t('customers.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('customers.fields.code')}</TableHead>
+                    <TableHead>{t('customers.fields.name')}</TableHead>
+                    <TableHead>{t('customers.fields.city')}</TableHead>
+                    <TableHead>{t('customers.fields.phone')}</TableHead>
+                    <TableHead>{t('customers.fields.tier')}</TableHead>
+                    <TableHead>{t('customers.fields.credit')}</TableHead>
+                    <TableHead className="text-end">{t('customers.owed')}</TableHead>
                     {canEdit && (
-                      <TableCell className="w-0 text-end">
-                        <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
-                      </TableCell>
+                      <TableHead>
+                        <span className="sr-only">{t('customers.actions')}</span>
+                      </TableHead>
                     )}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </Panel>
+                </TableHeader>
+                <TableBody>
+                  {list.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-mono">{c.code}</TableCell>
+                      <TableCell className="min-w-44">
+                        <a
+                          href={href.customer(c.id)}
+                          className="font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {c.name}
+                        </a>
+                        {c.status === 'inactive' && (
+                          <span className="ms-2 inline-block">
+                            <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>{c.city ?? '—'}</TableCell>
+                      <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
+                      <TableCell>{c.tierName}</TableCell>
+                      <TableCell>
+                        <CreditText row={c} money={lookups.money} />
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {formatMoney(c.balance, lookups.money)}
+                      </TableCell>
+                      {canEdit && (
+                        <TableActions>
+                          <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
+                        </TableActions>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableCount columns={canEdit ? 8 : 7} label={t('customers.title')} count={list.length} />
+              </Table>
+            ))}
+        </ListLoad>
+      </TableBox>
     </>
   );
 }
@@ -650,19 +658,12 @@ const LEDGER_KINDS = new Set([
 /** `reports`: whether this person may open the reports (reports.view): the ledger then links to the full one (W2-04). */
 export function CustomerScreen({ api, id, reports = false }: { api: Api; id: string; reports?: boolean }) {
   const { t } = useTranslation();
-  const lookups = useCustomerLookups(api);
-  const [detail, setDetail] = useState<CustomerDetail | null | undefined>(undefined);
+  const lookupsLoad = useCustomerLookups(api);
+  const lookups = lookupsLoad.data;
   const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void api('GET', `/api/customers/${encodeURIComponent(id)}`).then(
-      (r) => live && setDetail(r.status === 200 ? (r.body as CustomerDetail) : null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, id, version]);
+  const load = useLoad<CustomerDetail>(api, `/api/customers/${encodeURIComponent(id)}`, version);
+  const detail = load.data;
 
   const back = (
     <a
@@ -672,9 +673,20 @@ export function CustomerScreen({ api, id, reports = false }: { api: Api; id: str
       ← {t('customers.title')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('customers.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown customer is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('customers.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('customers.one')}
+        what={t('customers.what')}
+        labels={['code', 'status', 'phones', 'city', 'tier', 'credit'].map((f) => t(`customers.fields.${f}`))}
+      />
+    );
   const m = lookups.money;
   const c = detail.customer;
   return (
@@ -726,56 +738,54 @@ export function CustomerScreen({ api, id, reports = false }: { api: Api; id: str
         {c.address && <Fact label={t('customers.fields.address')}>{c.address}</Fact>}
         {c.notes && <Fact label={t('customers.fields.notes')}>{c.notes}</Fact>}
       </Panel>
-      <Panel className="px-1.5 pb-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-2 pt-3">
+      <TableBox>
+        <TableBoxTop className="flex flex-wrap items-baseline justify-between gap-2 pt-3">
           <h2 className="m-0 font-display text-lg font-semibold">{t('customers.ledger.title')}</h2>
           {reports && (
             <a href={withQuery(href.partnerLedger, { role: 'customer', partyId: c.id, statement: '1' })}>
               {t('customers.ledger.report')}
             </a>
           )}
-        </div>
+        </TableBoxTop>
         {detail.ledger.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('customers.ledger.empty')}</p>
+          <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('customers.ledger.empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table aria-label={t('customers.ledger.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('customers.ledger.date')}</TableHead>
-                  <TableHead>{t('customers.ledger.document')}</TableHead>
-                  <TableHead>{t('customers.ledger.due')}</TableHead>
-                  <TableHead className="text-end">{t('customers.ledger.amount')}</TableHead>
-                  <TableHead className="text-end">{t('customers.ledger.balance')}</TableHead>
+          <Table aria-label={t('customers.ledger.title')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('customers.ledger.date')}</TableHead>
+                <TableHead>{t('customers.ledger.document')}</TableHead>
+                <TableHead>{t('customers.ledger.due')}</TableHead>
+                <TableHead className="text-end">{t('customers.ledger.amount')}</TableHead>
+                <TableHead className="text-end">{t('customers.ledger.balance')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.ledger.map((e, n) => (
+                <TableRow key={n}>
+                  <TableCell>{e.entryDate}</TableCell>
+                  <TableCell>
+                    {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`)}{' '}
+                    {e.kind === 'customer_receipt' || e.kind === 'journal_voucher' ? (
+                      <a
+                        href={href.accountingDocument(e.kind, e.sourceId)}
+                        className="font-mono underline-offset-4 hover:underline"
+                      >
+                        {e.number}
+                      </a>
+                    ) : (
+                      <span className="font-mono">{e.number}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.ledger.map((e, n) => (
-                  <TableRow key={n}>
-                    <TableCell>{e.entryDate}</TableCell>
-                    <TableCell>
-                      {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`)}{' '}
-                      {e.kind === 'customer_receipt' || e.kind === 'journal_voucher' ? (
-                        <a
-                          href={href.accountingDocument(e.kind, e.sourceId)}
-                          className="font-mono underline-offset-4 hover:underline"
-                        >
-                          {e.number}
-                        </a>
-                      ) : (
-                        <span className="font-mono">{e.number}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </Panel>
+      </TableBox>
     </>
   );
 }

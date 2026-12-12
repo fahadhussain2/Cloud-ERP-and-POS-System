@@ -178,3 +178,5 @@ Reports built from the ledgers (stock movements, journal, party entries) are rig
 4. **The payment stays on the original:** an amendment's `paid_from` is always empty; the bank payment made with the first version is never moved, so lowering the bill leaves an advance on the supplier's account.
 5. **An item removed with no earlier receipt** keeps its last cost and supplier (there is nothing to go back to).
 6. Two integration expectations, written before the code, were incomplete: cancelling (and amending down) after a stock count and a return also finds items the location no longer holds. The tests were corrected to the full list, which the golden cases already gave.
+
+**Since W2-41 (D-151):** a posted version reads as a document, with *REPLACED* or *CANCELLED* stamped on a version no longer current, and a cancellation titled *CANCELLATION OF …* ([plan](W2-41-documents-and-staff-save.md)).

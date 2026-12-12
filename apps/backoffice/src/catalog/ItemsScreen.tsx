@@ -1,32 +1,41 @@
 import { ITEM_LEVEL_FILTERS, type ItemList, type ItemRow, type StockLevel } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
-import { ChevronLeft, ChevronRight, Plus, Tag } from 'lucide-react';
+import { formatMoney, PageHeader, StatusChip, type ChipTone } from '@erp/ui';
+import { Plus, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { href } from '../router';
-import { Button, buttonClass, Checkbox, ListPicker, ListToolbar, Select } from '../ui';
+import {
+  Button,
+  buttonClass,
+  Checkbox,
+  ListLoad,
+  ListPicker,
+  ListToolbar,
+  loadState,
+  Pagination,
+  Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableCount,
+  TableHead,
+  TableHeader,
+  TableRow,
+  UpdatingNote,
+  useLoad,
+} from '../ui';
 import { NONE, qtyText, useLookups } from './data';
 
 // Items (W1-15, CAT-01, CAT-02): one search over code, name, brand and every barcode or OEM number, as on the counter,
 // with category and status filters; 50 a page, from the server (19,552 items). W1-26: one line per item with its unit,
 // average cost, Retail, the quantity in each shop- and storage-kind location (Shop, Godown), the stock value and a
-// level from its minimum; a level filter, sorting by stock and value, and the value of every match. Cost and value
-// only with cost.view; a quantity links to the stock card for those who can open it. W2-14 (D-127): the back office's
-// own controls, the search and filters in the table's toolbar; the category is searched (owner answer 3).
+// level from its minimum; a level filter and sorting by stock and value. Cost and value only with cost.view; a
+// quantity links to the stock card for those who can open it. W2-14 (D-127): the back office's own controls; the
+// category is searched (owner answer 3). W2-46 (the owner): the search and filters above the box as on Bills, the count
+// in the totals row, page numbers under the list, and no line for the value of every match.
 
 const PAGE = 50;
 /** A filter's "All", as an option (a dropdown's option can't be empty). */
@@ -50,7 +59,7 @@ const BY_CODE: Sort = { key: 'code', dir: 'asc' };
 
 export function ItemsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
+  const { lookups, load: lookupsLoad } = useLookups(api);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(NONE);
@@ -58,7 +67,6 @@ export function ItemsScreen({ api }: { api: Api }) {
   const [level, setLevel] = useState(NONE);
   const [sort, setSort] = useState<Sort>(BY_CODE);
   const [page, setPage] = useState(1);
-  const [list, setList] = useState<ItemList | null>(null);
   // Items picked for a relabel (W1-17), kept across pages and searches, in the order picked.
   const [picked, setPicked] = useState<string[]>([]);
   const pick = (id: string, on: boolean) =>
@@ -73,24 +81,19 @@ export function ItemsScreen({ api }: { api: Api }) {
     return () => clearTimeout(timer);
   }, [text]);
 
-  useEffect(() => {
-    let live = true;
-    const qs = new URLSearchParams({ q: query, page: String(page), pageSize: String(PAGE) });
-    if (category) qs.set('category', category);
-    if (status) qs.set('status', status);
-    if (level) qs.set('level', level);
-    if (sort !== BY_CODE) {
-      qs.set('sort', sort.key);
-      qs.set('dir', sort.dir);
-    }
-    void api('GET', `/api/catalog/items?${qs.toString()}`).then(
-      (r) =>
-        live && setList(r.status === 200 ? (r.body as ItemList) : { items: [], total: 0, locations: [] }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, query, category, status, level, sort, page]);
+  // Loading (W2-44 part C, D-153): grey rows until the first page is in; another page, search or filter dims this one
+  // under the bar; a failure says so with Try again, never "No items" (bug 1).
+  const qs = new URLSearchParams({ q: query, page: String(page), pageSize: String(PAGE) });
+  if (category) qs.set('category', category);
+  if (status) qs.set('status', status);
+  if (level) qs.set('level', level);
+  if (sort !== BY_CODE) {
+    qs.set('sort', sort.key);
+    qs.set('dir', sort.dir);
+  }
+  const listLoad = useLoad<ItemList>(api, `/api/catalog/items?${qs.toString()}`);
+  const list = listLoad.data;
+  const state = loadState(lookupsLoad, listLoad);
 
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE)) : 1;
   const costs = list?.totalValue !== undefined;
@@ -130,189 +133,162 @@ export function ItemsScreen({ api }: { api: Api }) {
           </span>
         }
       />
-      <Panel className="overflow-hidden p-0">
-        <ListToolbar
-          search={{
-            label: t('catalog.items.search'),
-            placeholder: t('catalog.items.searchHint'),
-            value: text,
-            onChange: setText,
+      <ListToolbar
+        search={{
+          label: t('catalog.items.search'),
+          placeholder: t('catalog.items.searchHint'),
+          value: text,
+          onChange: setText,
+        }}
+        end={state.updating && <UpdatingNote />}
+      >
+        <ListPicker
+          hideLabel
+          className="w-56"
+          label={t('catalog.fields.category')}
+          placeholder={t('catalog.items.allCategories')}
+          options={lookups?.categories ?? []}
+          value={category}
+          onChange={(v) => {
+            setCategory(v);
+            setPage(1);
           }}
-        >
-          <ListPicker
-            hideLabel
-            className="w-56"
-            label={t('catalog.fields.category')}
-            placeholder={t('catalog.items.allCategories')}
-            options={lookups?.categories ?? []}
-            value={category}
-            onChange={(v) => {
-              setCategory(v);
-              setPage(1);
-            }}
-          />
-          <Select
-            aria-label={t('catalog.fields.status')}
-            wrapperClassName="w-40"
-            value={status || ALL}
-            onValueChange={(v) => {
-              setStatus(v === ALL ? NONE : v);
-              setPage(1);
-            }}
-            options={[
-              { value: ALL, label: t('catalog.items.allStatuses') },
-              ...(['active', 'dormant', 'discontinued'] as const).map((s) => ({
-                value: s,
-                label: t(`catalog.status.${s}`),
-              })),
-            ]}
-          />
-          <Select
-            aria-label={t('catalog.items.level')}
-            wrapperClassName="w-44"
-            value={level || ALL}
-            onValueChange={(v) => {
-              setLevel(v === ALL ? NONE : v);
-              setPage(1);
-            }}
-            options={[
-              { value: ALL, label: t('catalog.items.allLevels') },
-              ...ITEM_LEVEL_FILTERS.map((l) => ({ value: l, label: t(`catalog.items.levelFilters.${l}`) })),
-            ]}
-          />
-        </ListToolbar>
-        {list === null || lookups === null ? (
-          <p className="p-3.5 text-muted-foreground">{t('app.loading')}</p>
-        ) : list.items.length === 0 ? (
-          <p className="p-3.5 text-muted-foreground">{t('catalog.items.empty')}</p>
-        ) : (
-          <div className="overflow-x-auto px-1.5 pb-2.5">
-            <Table aria-label={t('catalog.items.title')}>
-              <TableHeader>
-                <TableRow>
-                  {lookups.can.printLabels && <TableHead className="w-10" />}
-                  <TableHead>{t('catalog.fields.code')}</TableHead>
-                  <TableHead>{t('catalog.items.item')}</TableHead>
-                  <TableHead>{t('catalog.fields.brand')}</TableHead>
-                  <TableHead>{t('catalog.items.unit')}</TableHead>
-                  {costs && <TableHead className="text-end">{t('catalog.items.cost')}</TableHead>}
-                  <TableHead className="text-end">{t('catalog.items.salePrice')}</TableHead>
-                  {list.locations.map((l) => (
-                    <SortHead key={l.id} label={l.name} sorted={sorted(l.id)} onSort={() => sortBy(l.id)} />
-                  ))}
-                  {costs && (
-                    <SortHead
-                      label={t('catalog.items.value')}
-                      sorted={sorted('value')}
-                      onSort={() => sortBy('value')}
-                    />
-                  )}
-                  <TableHead>{t('catalog.items.level')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.items.map((i) => (
-                  <TableRow key={i.id}>
-                    {lookups.can.printLabels && (
-                      <TableCell>
-                        <Checkbox
-                          hideLabel
-                          label={t('labels.pick', { code: i.code })}
-                          checked={picked.includes(i.id)}
-                          onCheckedChange={(v) => pick(i.id, v)}
-                        />
-                      </TableCell>
-                    )}
-                    <TableCell className="font-mono">
-                      <a
-                        href={href.item(i.id)}
-                        className="font-semibold text-ink underline-offset-4 hover:underline"
-                      >
-                        {i.code}
-                      </a>
-                    </TableCell>
-                    <TableCell>
-                      {i.name}
-                      {i.status !== 'active' && (
-                        <span className="ms-2">
-                          <StatusChip tone={statusTone[i.status] ?? 'neutral'}>
-                            {t(`catalog.status.${i.status}`)}
-                          </StatusChip>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>{i.brand ?? '—'}</TableCell>
-                    <TableCell>{i.unit}</TableCell>
-                    {costs && (
-                      <TableCell className="text-end tabular-nums">
-                        {i.avgCost === null || i.avgCost === undefined ? (
-                          <span className="text-muted-foreground">{t('catalog.items.noCost')}</span>
-                        ) : (
-                          money(i.avgCost)
-                        )}
-                      </TableCell>
-                    )}
-                    <TableCell className="text-end tabular-nums">
-                      {i.retail === null ? '—' : money(i.retail)}
-                    </TableCell>
+        />
+        <Select
+          aria-label={t('catalog.fields.status')}
+          wrapperClassName="w-40"
+          value={status || ALL}
+          onValueChange={(v) => {
+            setStatus(v === ALL ? NONE : v);
+            setPage(1);
+          }}
+          options={[
+            { value: ALL, label: t('catalog.items.allStatuses') },
+            ...(['active', 'dormant', 'discontinued'] as const).map((s) => ({
+              value: s,
+              label: t(`catalog.status.${s}`),
+            })),
+          ]}
+        />
+        <Select
+          aria-label={t('catalog.items.level')}
+          wrapperClassName="w-44"
+          value={level || ALL}
+          onValueChange={(v) => {
+            setLevel(v === ALL ? NONE : v);
+            setPage(1);
+          }}
+          options={[
+            { value: ALL, label: t('catalog.items.allLevels') },
+            ...ITEM_LEVEL_FILTERS.map((l) => ({ value: l, label: t(`catalog.items.levelFilters.${l}`) })),
+          ]}
+        />
+      </ListToolbar>
+      <TableBox className="overflow-hidden" busy={state.updating}>
+        <ListLoad state={state} bar={false} what={t('catalog.items.title')} columns={9}>
+          {list &&
+            lookups &&
+            (list.items.length === 0 ? (
+              <p className="p-3.5 text-muted-foreground">{t('catalog.items.empty')}</p>
+            ) : (
+              <Table aria-label={t('catalog.items.title')}>
+                <TableHeader>
+                  <TableRow>
+                    {lookups.can.printLabels && <TableHead className="w-10" />}
+                    <TableHead>{t('catalog.fields.code')}</TableHead>
+                    <TableHead>{t('catalog.items.item')}</TableHead>
+                    <TableHead>{t('catalog.fields.brand')}</TableHead>
+                    <TableHead>{t('catalog.items.unit')}</TableHead>
+                    {costs && <TableHead className="text-end">{t('catalog.items.cost')}</TableHead>}
+                    <TableHead className="text-end">{t('catalog.items.salePrice')}</TableHead>
                     {list.locations.map((l) => (
-                      <TableCell key={l.id} className="text-end tabular-nums">
-                        <Quantity item={i} qty={i.stock[l.id] ?? 0} link={lookups.can.stockCard} />
-                      </TableCell>
+                      <SortHead key={l.id} label={l.name} sorted={sorted(l.id)} onSort={() => sortBy(l.id)} />
                     ))}
                     {costs && (
-                      <TableCell
-                        className={`text-end tabular-nums ${(i.value ?? 0) < 0 ? 'text-destructive' : ''}`}
-                      >
-                        {money(i.value ?? 0)}
-                      </TableCell>
+                      <SortHead
+                        label={t('catalog.items.value')}
+                        sorted={sorted('value')}
+                        onSort={() => sortBy('value')}
+                      />
                     )}
-                    <TableCell>
-                      <StatusChip tone={levelTone[i.level]}>
-                        {t(`catalog.items.levels.${i.level}`)}
-                      </StatusChip>
-                    </TableCell>
+                    <TableHead>{t('catalog.items.level')}</TableHead>
                   </TableRow>
-                ))}
-                {costs && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={(lookups.can.printLabels ? 1 : 0) + 6 + list.locations.length}
-                      className="font-semibold"
-                    >
-                      {t('catalog.items.totalValue')}
-                    </TableCell>
-                    <TableCell className="text-end font-semibold tabular-nums">
-                      {money(list.totalValue ?? 0)}
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-        {list && list.total > 0 && (
-          <div className="flex items-center gap-2 px-3.5 pb-3">
-            <span className="me-auto text-sm text-muted-foreground" role="status">
-              {t('catalog.items.count', { count: list.total, page, pages })}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              icon={ChevronLeft}
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              {t('catalog.items.previous')}
-            </Button>
-            <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('catalog.items.next')}
-              <ChevronRight aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
-        )}
-      </Panel>
+                </TableHeader>
+                <TableBody>
+                  {list.items.map((i) => (
+                    <TableRow key={i.id}>
+                      {lookups.can.printLabels && (
+                        <TableCell>
+                          <Checkbox
+                            hideLabel
+                            label={t('labels.pick', { code: i.code })}
+                            checked={picked.includes(i.id)}
+                            onCheckedChange={(v) => pick(i.id, v)}
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell className="font-mono">
+                        <a
+                          href={href.item(i.id)}
+                          className="font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {i.code}
+                        </a>
+                      </TableCell>
+                      <TableCell>
+                        {i.name}
+                        {i.status !== 'active' && (
+                          <span className="ms-2">
+                            <StatusChip tone={statusTone[i.status] ?? 'neutral'}>
+                              {t(`catalog.status.${i.status}`)}
+                            </StatusChip>
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>{i.brand ?? '—'}</TableCell>
+                      <TableCell>{i.unit}</TableCell>
+                      {costs && (
+                        <TableCell className="text-end tabular-nums">
+                          {i.avgCost === null || i.avgCost === undefined ? (
+                            <span className="text-muted-foreground">{t('catalog.items.noCost')}</span>
+                          ) : (
+                            money(i.avgCost)
+                          )}
+                        </TableCell>
+                      )}
+                      <TableCell className="text-end tabular-nums">
+                        {i.retail === null ? '—' : money(i.retail)}
+                      </TableCell>
+                      {list.locations.map((l) => (
+                        <TableCell key={l.id} className="text-end tabular-nums">
+                          <Quantity item={i} qty={i.stock[l.id] ?? 0} link={lookups.can.stockCard} />
+                        </TableCell>
+                      ))}
+                      {costs && (
+                        <TableCell
+                          className={`text-end tabular-nums ${(i.value ?? 0) < 0 ? 'text-destructive' : ''}`}
+                        >
+                          {money(i.value ?? 0)}
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <StatusChip tone={levelTone[i.level]}>
+                          {t(`catalog.items.levels.${i.level}`)}
+                        </StatusChip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableCount
+                  columns={(lookups.can.printLabels ? 1 : 0) + (costs ? 8 : 6) + list.locations.length}
+                  label={t('catalog.items.title')}
+                  count={list.total.toLocaleString(lookups.money.locale)}
+                />
+              </Table>
+            ))}
+        </ListLoad>
+      </TableBox>
+      {!state.failure && list && pages > 1 && <Pagination page={page} pages={pages} onPage={setPage} />}
     </>
   );
 }

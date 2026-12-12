@@ -1,24 +1,30 @@
 import type { CatalogLookups, ItemDetail, ItemStatus } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { CircleOff, Pencil, Printer, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { href } from '../router';
-import { Button, buttonClass, FIELD_LABEL, FormDialog, notify } from '../ui';
+import {
+  Button,
+  buttonClass,
+  FIELD_LABEL,
+  FormDialog,
+  isMissing,
+  loadState,
+  notify,
+  RecordWait,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useLoad,
+} from '../ui';
 import { catalogRefusal, qtyText, useLookups } from './data';
 import { Fact } from './ItemForm';
 import { statusTone } from './ItemsScreen';
@@ -32,19 +38,10 @@ const LEVEL_TONE: Record<string, ChipTone> = { out: 'bad', low: 'warn', ok: 'ok'
 
 export function ItemPage({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
-  const { lookups } = useLookups(api);
-  const [detail, setDetail] = useState<ItemDetail | null | undefined>(undefined);
-  const fetchDetail = useCallback(async () => {
-    const r = await api('GET', `/api/catalog/items/${encodeURIComponent(id)}`);
-    return r.status === 200 ? (r.body as ItemDetail) : null;
-  }, [api, id]);
-  useEffect(() => {
-    let live = true;
-    void fetchDetail().then((d) => live && setDetail(d));
-    return () => {
-      live = false;
-    };
-  }, [fetchDetail]);
+  const { lookups, load: lookupsLoad } = useLookups(api);
+  const [version, setVersion] = useState(0);
+  const load = useLoad<ItemDetail>(api, `/api/catalog/items/${encodeURIComponent(id)}`, version);
+  const detail = load.data;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -56,9 +53,20 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
       ← {t('catalog.item.back')}
     </a>
   );
-  if (detail === undefined || lookups === null)
-    return <p className="text-muted-foreground">{t('app.loading')}</p>;
-  if (detail === null) return <PageHeader eyebrow={back} title={t('catalog.item.notFound')} />;
+  // Loading (W2-44 part C, D-153): only an unknown item is "not found"; meanwhile the facts' labels show with grey
+  // values, and any other failure says so with Try again.
+  if (isMissing(load.failure)) return <PageHeader eyebrow={back} title={t('catalog.item.notFound')} />;
+  const state = loadState(load, lookupsLoad);
+  if (state.failure || detail === null || lookups === null)
+    return (
+      <RecordWait
+        state={state}
+        eyebrow={back}
+        kind={t('catalog.item.one')}
+        what={t('catalog.item.what')}
+        labels={['code', 'category', 'brand', 'unit', 'status', 'bin'].map((f) => t(`catalog.fields.${f}`))}
+      />
+    );
 
   const i = detail.item;
   const m = lookups.money;
@@ -88,7 +96,7 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
         ? t('catalog.page.activated', { code: i.code })
         : t('catalog.page.deactivated', { code: i.code, status: status(to).toLowerCase() }),
     );
-    setDetail(await fetchDetail());
+    setVersion((v) => v + 1);
   };
   const activate = (
     <Button variant="outline" icon={RotateCcw} disabled={busy} onClick={() => void setStatus('active')}>
@@ -248,7 +256,7 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
               />
             </dl>
           </Box>
-          <Box title={t('catalog.page.numbers')}>
+          <Box table title={t('catalog.page.numbers')}>
             <Table aria-label={t('catalog.page.numbers')}>
               <TableHeader>
                 <TableRow>
@@ -273,9 +281,11 @@ export function ItemPage({ api, id }: { api: Api; id: string }) {
               </TableBody>
             </Table>
           </Box>
-          <Box title={t('catalog.page.vehicles')}>
+          <Box table title={t('catalog.page.vehicles')}>
             {detail.vehicles.length === 0 ? (
-              <p className="m-0 text-sm text-muted-foreground">{t('catalog.page.noVehicles')}</p>
+              <p className="m-0 px-3.5 pb-3.5 text-sm text-muted-foreground">
+                {t('catalog.page.noVehicles')}
+              </p>
             ) : (
               <Table aria-label={t('catalog.page.vehicles')}>
                 <TableHeader>
@@ -341,8 +351,20 @@ function Line({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function Box({ title, children }: { title: string; children: ReactNode }) {
+/** A box with a title. With `table`, its table runs to the box's edges (W2-45, D-156) and the title sits 14 px in. */
+function Box({ title, table = false, children }: { title: string; table?: boolean; children: ReactNode }) {
   const id = useId();
+  if (table)
+    return (
+      <TableBox role="region" aria-labelledby={id}>
+        <TableBoxTop className="pt-3.5 pb-3">
+          <h2 id={id} className="m-0 font-display text-lg font-semibold">
+            {title}
+          </h2>
+        </TableBoxTop>
+        {children}
+      </TableBox>
+    );
   return (
     <Panel role="region" aria-labelledby={id} className="flex min-w-0 flex-col gap-3 p-3.5">
       <h2 id={id} className="m-0 font-display text-lg font-semibold">
@@ -359,9 +381,9 @@ function History({ detail, lookups }: { detail: ItemDetail; lookups: CatalogLook
   const tierName = new Map(lookups.tiers.map((x) => [x.code, x.name]));
   const show = (minor: number | null) => (minor === null ? '—' : formatMoney(minor, m));
   return (
-    <Box title={t('catalog.item.history')}>
+    <Box table title={t('catalog.item.history')}>
       {detail.history.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">{t('catalog.item.noHistory')}</p>
+        <p className="m-0 px-3.5 pb-3.5 text-sm text-muted-foreground">{t('catalog.item.noHistory')}</p>
       ) : (
         <ol className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label={t('catalog.item.history')}>
           {detail.history.map((h, n) => (
