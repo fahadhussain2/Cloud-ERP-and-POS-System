@@ -1,19 +1,6 @@
 import type { AdjustmentView, InventoryItem, InventoryLookups, StockDocumentRow } from '@erp/contracts';
 import { adjustmentApproval, checkAdjustment, isEmptyDraft } from '@erp/domain';
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { Alert, AlertDescription, AlertTitle, formatMoney, PageHeader, Panel } from '@erp/ui';
 import { Check, Plus, Save, Send, X } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +19,13 @@ import {
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useLoad,
   useOneAtATime,
@@ -69,7 +63,7 @@ export function AdjustmentsScreen({ api }: { api: Api }) {
           )
         }
       />
-      <Panel className="px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad
           state={loadState(lookupsLoad, listLoad)}
           what={t('inventory.adjustments.title')}
@@ -78,7 +72,7 @@ export function AdjustmentsScreen({ api }: { api: Api }) {
           {list &&
             lookups &&
             (list.length === 0 ? (
-              <p className="p-2 text-muted-foreground">{t('inventory.adjustments.empty')}</p>
+              <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.adjustments.empty')}</p>
             ) : (
               <Table aria-label={t('inventory.adjustments.title')}>
                 <TableHeader>
@@ -114,7 +108,7 @@ export function AdjustmentsScreen({ api }: { api: Api }) {
               </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -398,7 +392,7 @@ function AdjustmentForm({
           />
         </fieldset>
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox className="pb-2.5">
         <Table aria-label={t('inventory.adjustments.lines')}>
           <TableHeader>
             <TableRow>
@@ -454,21 +448,21 @@ function AdjustmentForm({
           </TableBody>
         </Table>
         {canEdit && (
-          <div className="px-2 pt-2">
+          <div className="px-3.5 pt-2">
             <Button size="sm" variant="outline" icon={Plus} onClick={() => setLines([...lines, blank()])}>
               {t('inventory.line.add')}
             </Button>
           </div>
         )}
         {value && (
-          <p className="m-0 px-2 pt-2 text-end font-semibold" role="status">
+          <p className="m-0 px-3.5 pt-2 text-end font-semibold" role="status">
             {t('inventory.adjustments.value', {
               gain: formatMoney(value.gain, m),
               loss: formatMoney(value.loss, m),
             })}
           </p>
         )}
-      </Panel>
+      </TableBox>
       {draft && check.problems.some((p) => p.row === null) && (
         <p className="m-0 text-sm text-muted-foreground">
           {check.problems

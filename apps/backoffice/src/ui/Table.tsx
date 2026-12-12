@@ -1,6 +1,5 @@
 import {
   cn,
-  Panel,
   Table as SharedTable,
   TableBody as SharedBody,
   TableCell as SharedCell,
@@ -9,7 +8,7 @@ import {
   TableHeader as SharedHeader,
   TableRow as SharedRow,
 } from '@erp/ui';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 // The back office's tables (W2-45, D-156): packages/ui's, with the back office's look on top, so the POS keeps its own
 // (D-127). The heading row has a light fill (--head-tint, the screen's only: plain on paper) and semibold names over a
@@ -21,15 +20,15 @@ const ENDS = 'first:ps-3.5 last:pe-3.5';
 
 /**
  * The heading's end cells take the box's rounded corners (10 px outside its 1 px border), so the fill doesn't poke out
- * of them, when the table is at the top of its box (not under a title or a search bar). Clipped cells and not a
- * clipping box: a box that clipped would cut off what overflows it and stop the heading sticking. The start corner is
+ * of them, unless something sits above the table in its box (a title, a search bar: a `box-top`). Clipped cells and
+ * not a clipping box: a box that clipped would cut off a wide table and stop the heading sticking. The start corner is
  * on the right in a right-to-left language. Written out whole, so Tailwind finds them.
  */
 const CORNERS = cn(
-  'in-[[data-slot=table-box]>[data-slot=table-container]:first-child]:ltr:first:[clip-path:inset(0_round_9px_0_0_0)]',
-  'in-[[data-slot=table-box]>[data-slot=table-container]:first-child]:ltr:last:[clip-path:inset(0_round_0_9px_0_0)]',
-  'in-[[data-slot=table-box]>[data-slot=table-container]:first-child]:rtl:first:[clip-path:inset(0_round_0_9px_0_0)]',
-  'in-[[data-slot=table-box]>[data-slot=table-container]:first-child]:rtl:last:[clip-path:inset(0_round_9px_0_0_0)]',
+  'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:ltr:first:[clip-path:inset(0_round_9px_0_0_0)]',
+  'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:ltr:last:[clip-path:inset(0_round_0_9px_0_0)]',
+  'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:rtl:first:[clip-path:inset(0_round_0_9px_0_0)]',
+  'in-[[data-slot=table-box]:not(:has([data-slot=box-top]))]:rtl:last:[clip-path:inset(0_round_9px_0_0_0)]',
 );
 
 export const Table = SharedTable;
@@ -51,7 +50,32 @@ export function TableCell({ className, ...props }: ComponentProps<typeof SharedC
   return <SharedCell className={cn(ENDS, className)} {...props} />;
 }
 
-/** A table's box: its border and rounded corners, no gap inside, and an optional title above the table. */
-export function TableBox({ className, ...props }: ComponentProps<typeof Panel>) {
-  return <Panel data-slot="table-box" className={cn('min-w-0', className)} {...props} />;
+/** What sits above the table in its box (a title, a help line, a search bar): 14 px in, as the columns' text. */
+export function TableBoxTop({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="box-top" className={cn('px-3.5 pt-2 pb-2', className)} {...props} />;
+}
+
+/** A table's box: its border and rounded corners, no gap inside, and an optional title and help above the table. */
+export function TableBox({
+  title,
+  help,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<'section'>, 'title'> & { title?: ReactNode; help?: ReactNode }) {
+  return (
+    <section
+      data-slot="table-box"
+      className={cn('min-w-0 rounded-[10px] border border-line bg-surface', className)}
+      {...props}
+    >
+      {(title || help) && (
+        <TableBoxTop>
+          {title && <h2 className="m-0 text-base font-semibold">{title}</h2>}
+          {help && <p className="m-0 text-sm text-muted-foreground">{help}</p>}
+        </TableBoxTop>
+      )}
+      {children}
+    </section>
+  );
 }

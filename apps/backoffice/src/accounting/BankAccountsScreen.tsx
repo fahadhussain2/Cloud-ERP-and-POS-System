@@ -1,30 +1,26 @@
 import type { AccountingLookups, BankAccountRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, StatusChip } from '@erp/ui';
 import { Archive, ArchiveRestore, Pencil, Plus, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import {
+  Button,
   FormDialog,
   IconButton,
   ListLoad,
   loadState,
   notify,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
-  Button,
   useLoad,
 } from '../ui';
 import { accountingRefusal, useAccountingLookups } from './data';
@@ -72,7 +68,7 @@ export function BankAccountsScreen({ api }: { api: Api }) {
           )
         }
       />
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad
           state={loadState(lookupsLoad, rowsLoad)}
           what={t('accounting.banks.title')}
@@ -125,7 +121,7 @@ export function BankAccountsScreen({ api }: { api: Api }) {
             </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
       {editing !== null && (
         <BankDialog
           api={api}

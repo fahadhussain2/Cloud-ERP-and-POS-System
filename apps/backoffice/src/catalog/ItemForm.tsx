@@ -1,16 +1,6 @@
 import type { CatalogLookups, ItemDetail } from '@erp/contracts';
 import { itemSaveCheck, money, PRICE_REASONS, proposeTierPrices, type PriceChangeInput } from '@erp/domain';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel } from '@erp/ui';
 import { Lock, Plus, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +23,13 @@ import {
   RecordWait,
   REQUIRED,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextBox,
   TextInput,
   useLoad,
@@ -700,7 +697,7 @@ function ItemForm({
         </Section>
 
         <Section title={t('catalog.form.numbers')} help={t('catalog.form.numbersHelp')}>
-          <div className="overflow-x-auto">
+          <TableBox>
             <Table aria-label={t('catalog.form.numbers')} className="min-w-[520px]">
               <TableHeader>
                 <TableRow>
@@ -778,7 +775,7 @@ function ItemForm({
                 })}
               </TableBody>
             </Table>
-          </div>
+          </TableBox>
           <div>
             <Button
               type="button"
@@ -794,7 +791,7 @@ function ItemForm({
 
         <Section title={t('catalog.form.vehicles')} help={t('catalog.form.vehiclesHelp')}>
           {f.vehicles.length > 0 && (
-            <div className="overflow-x-auto">
+            <TableBox>
               <Table aria-label={t('catalog.form.vehicles')} className="min-w-[640px]">
                 <TableHeader>
                   <TableRow>
@@ -884,7 +881,7 @@ function ItemForm({
                   })}
                 </TableBody>
               </Table>
-            </div>
+            </TableBox>
           )}
           <div>
             <Button

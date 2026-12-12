@@ -1,17 +1,6 @@
 import type { BillNoLookup, PurchasingLookups, ReceiptView } from '@erp/contracts';
 import { amountLimit, billNoKey, checkReceipt, isEmptyDraft, receiptTotals } from '@erp/domain';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,24 +9,32 @@ import type { Api } from '../api';
 import { moneyText, moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { href, navigate, takeCarried } from '../router';
 import {
-  ACTIONS_END,
   ActionBar,
+  ACTIONS_END,
   Button,
   buttonClass,
   ConfirmDialog,
   DateInput,
+  FieldsSkeleton,
   FormDialog,
   IconButton,
   ListPicker,
+  LoadError,
   notify,
   REQUIRED,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useDates,
-  useOneAtATime,
-  FieldsSkeleton,
-  LoadError,
   useLoad,
+  useOneAtATime,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
 import { ReceiptDocument, ReversedLines } from './PurchaseDocument';
@@ -853,10 +850,12 @@ function ReceiptForm({
 
           {/* The lines: set column widths, so typing moves nothing; every cell at the top, so a problem under one box
           leaves the others in line; each problem under its own box (W2-16 points 4-6). */}
-          <Panel role="region" aria-labelledby={`${lineId}-lines`} className="px-1.5 pb-2.5">
-            <h2 id={`${lineId}-lines`} className="m-0 px-2 pt-3.5 text-[15px] font-semibold">
-              {t('purchasing.receipts.lines')}
-            </h2>
+          <TableBox role="region" aria-labelledby={`${lineId}-lines`} className="pb-2.5">
+            <TableBoxTop className="pt-3.5">
+              <h2 id={`${lineId}-lines`} className="m-0 text-[15px] font-semibold">
+                {t('purchasing.receipts.lines')}
+              </h2>
+            </TableBoxTop>
             <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[980px] table-fixed">
               <colgroup>
                 <col className="w-10" />
@@ -980,19 +979,19 @@ function ReceiptForm({
               </TableBody>
             </Table>
             {linesProblem && (
-              <p role="alert" className="m-0 px-2 pt-2 text-xs font-medium text-bad">
+              <p role="alert" className="m-0 px-3.5 pt-2 text-xs font-medium text-bad">
                 {linesProblem}
               </p>
             )}
             {can && (
-              <div className="flex flex-wrap items-center gap-3 px-2 pt-2">
+              <div className="flex flex-wrap items-center gap-3 px-3.5 pt-2">
                 <Button size="sm" variant="outline" icon={Plus} onClick={() => addLine(false)}>
                   {t('purchasing.line.add')}
                 </Button>
                 <span className="text-xs text-muted-foreground">{t('purchasing.line.enterHint')}</span>
               </div>
             )}
-          </Panel>
+          </TableBox>
 
           {/* The foot of the bill: its discount and its total as printed, beside the sums (W2-16). */}
           <Panel role="region" aria-labelledby={`${lineId}-foot`}>

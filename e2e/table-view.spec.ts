@@ -25,7 +25,12 @@ async function openBills(page: Page): Promise<Locator> {
 }
 
 /** The heading fills the box from border to border, and the page behind is the panel's colour. */
-async function expectTableView(page: Page, table: Locator, colours: { tint: string; page: string }) {
+async function expectTableView(
+  page: Page,
+  table: Locator,
+  colours: { tint: string; page: string },
+  top = true,
+) {
   const heads = table.getByRole('columnheader');
   for (const head of [heads.first(), heads.last()]) {
     expect(await style(head, 'background-color')).toBe(colours.tint);
@@ -38,9 +43,13 @@ async function expectTableView(page: Page, table: Locator, colours: { tint: stri
   // Inside the box's 1 px border, to the pixel.
   expect(Math.abs(first.x - (b.x + 1))).toBeLessThanOrEqual(1);
   expect(Math.abs(last.x + last.width - (b.x + b.width - 1))).toBeLessThanOrEqual(1);
-  // At the top of its box, the heading's end cells take its rounded corners.
-  expect(await style(heads.first(), 'clip-path')).toMatch(/round 9px/);
-  expect(await style(heads.last(), 'clip-path')).toMatch(/round 0(px)? 9px/);
+  // At the top of its box, the heading's end cells take its rounded corners; under a title or a search bar, none.
+  if (top) {
+    expect(await style(heads.first(), 'clip-path')).toMatch(/round 9px/);
+    expect(await style(heads.last(), 'clip-path')).toMatch(/round 0(px)? 9px/);
+  } else {
+    expect(await style(heads.first(), 'clip-path')).toBe('none');
+  }
   // The page behind the boxes: main's frame, under the menu and the top bar.
   expect(await style(page.locator('main').locator('xpath=../..'), 'background-color')).toBe(colours.page);
 }
@@ -87,3 +96,48 @@ test('Bills in dark: the heading takes the dark fill, and the page the panel col
   await expectTableView(page, table, { tint: 'rgb(34, 45, 56)', page: 'rgb(22, 30, 38)' });
   await page.emulateMedia({ colorScheme: 'light' });
 });
+
+// W2-45 part B: every other screen's tables. Customers (a list under its search bar) and a new goods receipt's lines
+// (a table under its title, its item picker inside), in both themes.
+const LIGHT = { tint: 'rgb(238, 242, 245)', page: 'rgb(255, 255, 255)' };
+const DARK = { tint: 'rgb(34, 45, 56)', page: 'rgb(22, 30, 38)' };
+
+for (const [scheme, colours] of [
+  ['light', LIGHT],
+  ['dark', DARK],
+] as const) {
+  test(`Customers and a new goods receipt's lines, ${scheme}: the heading filled to the box's edges`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signInAsOwner(page);
+    expect(await theme(page)).toBe(scheme);
+
+    await menu(page, bo.nav.customers);
+    await settled(page);
+    const customers = page.getByRole('table', { name: bo.customers.title });
+    await expect(customers).toBeVisible();
+    await expectTableView(page, customers, colours, false);
+
+    // The lines table is at least 980 px wide (W2-16), so at 1280 px with the menu open it scrolls sideways a little,
+    // as it did before; measured on a window it fits.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await menu(page, bo.nav.receipts);
+    await page.getByRole('link', { name: bo.purchasing.receipts.add }).click();
+    await expect(
+      page.getByRole('heading', { name: bo.purchasing.receipts.new, level: 1, exact: true }),
+    ).toBeVisible();
+    const lines = page.getByRole('table', { name: bo.purchasing.receipts.lines });
+    await expect(lines).toBeVisible();
+    await expectTableView(page, lines, colours, false);
+    // The title stays where it was: 14 px in from the box's border.
+    const box = (await lines.locator('xpath=ancestor::*[@data-slot="table-box"][1]').boundingBox())!;
+    const title = (await page
+      .getByRole('region', { name: bo.purchasing.receipts.lines })
+      .getByRole('heading', { name: bo.purchasing.receipts.lines })
+      .boundingBox())!;
+    expect(Math.abs(title.x - (box.x + 1 + 14))).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.emulateMedia({ colorScheme: 'light' });
+  });
+}

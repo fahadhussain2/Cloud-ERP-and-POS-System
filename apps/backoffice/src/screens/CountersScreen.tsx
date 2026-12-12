@@ -1,15 +1,4 @@
-import {
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { PageHeader, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { Ban, Download, KeyRound, RotateCcw, Stethoscope } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +7,25 @@ import type { DiagnosticsRow } from '@erp/contracts';
 
 import type { Api } from '../api';
 import { ConfirmDialog } from '../staff/dialogs';
-import { Button, IconButton, ListLoad, loadState, notify, Select, TextInput, useDates, useLoad } from '../ui';
+import {
+  Button,
+  IconButton,
+  ListLoad,
+  loadState,
+  notify,
+  Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  useDates,
+  useLoad,
+} from '../ui';
 
 interface Branch {
   id: string;
@@ -153,72 +160,75 @@ export function CountersScreen({ api }: { api: Api }) {
           </div>
         )}
       </Panel>
-      <Panel title={t('counters.list')}>
+      <TableBox>
+        <TableBoxTop className="pt-2.5 pb-1.5">
+          <h2 className="m-0 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
+            {t('counters.list')}
+          </h2>
+        </TableBoxTop>
         <ListLoad state={state} what={t('counters.title')} columns={8}>
           {devices && (
-            <div className="overflow-x-auto px-1.5 pb-2.5">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('counters.code')}</TableHead>
-                    <TableHead>{t('counters.kind')}</TableHead>
-                    <TableHead>{t('counters.enrolled')}</TableHead>
-                    <TableHead>{t('counters.status')}</TableHead>
-                    <TableHead>{t('counters.lastSeen')}</TableHead>
-                    <TableHead>{t('counters.waiting')}</TableHead>
-                    <TableHead>{t('counters.app')}</TableHead>
-                    <TableHead>{t('counters.clock')}</TableHead>
-                    <TableHead>{t('counters.storage')}</TableHead>
-                    <TableHead>{t('counters.gaps')}</TableHead>
-                    <TableHead>
-                      <span className="sr-only">{t('staff.actions')}</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {devices.map((d) => (
-                    <TableRow key={d.id}>
-                      <TableCell className="font-mono font-semibold">{d.code}</TableCell>
-                      <TableCell>{t(`counters.kinds.${d.kind}`)}</TableCell>
-                      <TableCell>{time(d.enrolledAt)}</TableCell>
-                      <TableCell>
-                        <StatusChip tone={d.status === 'active' ? 'ok' : 'bad'}>
-                          {t(`counters.statuses.${d.status}`)}
-                        </StatusChip>
-                      </TableCell>
-                      <HealthCells health={d.health ?? null} time={time} nowMs={loadedAt} />
-                      <TableCell className="w-0">
-                        <span className="flex justify-end gap-0.5">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('counters.code')}</TableHead>
+                  <TableHead>{t('counters.kind')}</TableHead>
+                  <TableHead>{t('counters.enrolled')}</TableHead>
+                  <TableHead>{t('counters.status')}</TableHead>
+                  <TableHead>{t('counters.lastSeen')}</TableHead>
+                  <TableHead>{t('counters.waiting')}</TableHead>
+                  <TableHead>{t('counters.app')}</TableHead>
+                  <TableHead>{t('counters.clock')}</TableHead>
+                  <TableHead>{t('counters.storage')}</TableHead>
+                  <TableHead>{t('counters.gaps')}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t('staff.actions')}</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {devices.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="font-mono font-semibold">{d.code}</TableCell>
+                    <TableCell>{t(`counters.kinds.${d.kind}`)}</TableCell>
+                    <TableCell>{time(d.enrolledAt)}</TableCell>
+                    <TableCell>
+                      <StatusChip tone={d.status === 'active' ? 'ok' : 'bad'}>
+                        {t(`counters.statuses.${d.status}`)}
+                      </StatusChip>
+                    </TableCell>
+                    <HealthCells health={d.health ?? null} time={time} nowMs={loadedAt} />
+                    <TableCell className="w-0">
+                      <span className="flex justify-end gap-0.5">
+                        <IconButton
+                          icon={Stethoscope}
+                          label={`${t('counters.diagnostics.show')} ${d.code}`}
+                          aria-pressed={looking?.id === d.id}
+                          onClick={() => setLooking(looking?.id === d.id ? null : d)}
+                        />
+                        {d.status === 'active' ? (
                           <IconButton
-                            icon={Stethoscope}
-                            label={`${t('counters.diagnostics.show')} ${d.code}`}
-                            aria-pressed={looking?.id === d.id}
-                            onClick={() => setLooking(looking?.id === d.id ? null : d)}
+                            icon={Ban}
+                            tone="danger"
+                            label={`${t('counters.revoke')} ${d.code}`}
+                            onClick={() => setRevoking(d)}
                           />
-                          {d.status === 'active' ? (
-                            <IconButton
-                              icon={Ban}
-                              tone="danger"
-                              label={`${t('counters.revoke')} ${d.code}`}
-                              onClick={() => setRevoking(d)}
-                            />
-                          ) : (
-                            <IconButton
-                              icon={RotateCcw}
-                              label={`${t('counters.reenable')} ${d.code}`}
-                              onClick={() => setReenabling(d)}
-                            />
-                          )}
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        ) : (
+                          <IconButton
+                            icon={RotateCcw}
+                            label={`${t('counters.reenable')} ${d.code}`}
+                            onClick={() => setReenabling(d)}
+                          />
+                        )}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
       {looking && <DiagnosticsPanel key={looking.id} api={api} device={looking} time={time} />}
       {revoking && (
         <ConfirmDialog
@@ -297,10 +307,13 @@ function DiagnosticsPanel({
     URL.revokeObjectURL(url);
   };
   return (
-    <Panel title={`${t('counters.diagnostics.title')} · ${device.code}`} className="pb-2">
-      <p className="m-0 px-3.5 text-sm text-muted-foreground">{t('counters.diagnostics.help')}</p>
+    <TableBox>
+      <TableBoxTop className="pt-2.5">
+        <h2 className="m-0 pb-1.5 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">{`${t('counters.diagnostics.title')} · ${device.code}`}</h2>
+        <p className="m-0 text-sm text-muted-foreground">{t('counters.diagnostics.help')}</p>
+      </TableBoxTop>
       {rows === null ? null : rows.length === 0 ? (
-        <p className="m-0 px-3.5 pt-2 text-muted-foreground">{t('counters.diagnostics.none')}</p>
+        <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('counters.diagnostics.none')}</p>
       ) : (
         <Table aria-label={t('counters.diagnostics.title')}>
           <TableBody>
@@ -321,7 +334,7 @@ function DiagnosticsPanel({
           </TableBody>
         </Table>
       )}
-    </Panel>
+    </TableBox>
   );
 }
 

@@ -1,21 +1,26 @@
 import type { BankAccountRow, PaymentMethodRow } from '@erp/contracts';
-import {
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { PageHeader, StatusChip } from '@erp/ui';
 import { ArrowUp, Pencil, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Checkbox, FormDialog, IconButton, ListLoad, loadState, notify, useLoad } from '../ui';
+import {
+  Checkbox,
+  FormDialog,
+  IconButton,
+  ListLoad,
+  loadState,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useLoad,
+} from '../ui';
 import { accountingRefusal, useAccountingLookups } from './data';
 
 // Payment methods (W2-23 part B, D-131): the banks each non-cash method takes money into, in the order the cashier sees
@@ -37,7 +42,7 @@ export function PaymentMethodsScreen({ api }: { api: Api }) {
   return (
     <>
       <PageHeader title={t('accounting.paymentMethods.title')} help={t('accounting.paymentMethods.help')} />
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad
           state={loadState(lookupsLoad, methodsLoad, banksLoad)}
           what={t('accounting.paymentMethods.title')}
@@ -83,7 +88,7 @@ export function PaymentMethodsScreen({ api }: { api: Api }) {
             </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
       {editing !== null && (
         <BanksDialog
           api={api}

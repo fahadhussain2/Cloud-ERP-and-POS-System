@@ -14,20 +14,7 @@ import type {
   VoidRow,
   VoidsReturnsView,
 } from '@erp/contracts';
-import {
-  Alert,
-  AlertDescription,
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { Alert, AlertDescription, formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +23,21 @@ import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href, navigate } from '../router';
 import { useShopToday } from '../shopDay';
-import { Button, FIELD_LABEL, FormDialog, notify, TextInput, useDates } from '../ui';
+import {
+  Button,
+  FIELD_LABEL,
+  FormDialog,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextInput,
+  useDates,
+} from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from './frame/filters';
 import {
   ChoiceFilter,
@@ -87,7 +88,7 @@ function Totals({
 }) {
   const { t } = useTranslation();
   return (
-    <Panel className="min-w-64 flex-1 px-1.5 pb-1.5 break-inside-avoid">
+    <TableBox className="min-w-64 flex-1 break-inside-avoid">
       <Table aria-label={title}>
         <TableHeader>
           <TableRow>
@@ -117,7 +118,7 @@ function Totals({
           )}
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 

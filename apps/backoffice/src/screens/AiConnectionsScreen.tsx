@@ -1,14 +1,4 @@
-import {
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Copy, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +12,13 @@ import {
   loadState,
   notify,
   Skeleton,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   useDates,
   useLoad,
 } from '../ui';
@@ -120,11 +117,11 @@ export function AiConnectionsScreen({ api, permissions }: { api: Api; permission
           )}
         </div>
       </Panel>
-      <Panel>
+      <TableBox>
         <ListLoad state={state} what={t('ai.title')} columns={owner ? 6 : 5} rows={3}>
           {connections &&
             (connections.length === 0 ? (
-              <p className="m-0 text-muted-foreground">{t('ai.none')}</p>
+              <p className="m-0 p-3.5 text-muted-foreground">{t('ai.none')}</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -166,7 +163,7 @@ export function AiConnectionsScreen({ api, permissions }: { api: Api; permission
               </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
       <ConfirmDialog
         open={ending !== null}
         onOpenChange={(open) => !open && setEnding(null)}

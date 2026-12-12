@@ -1,16 +1,5 @@
 import type { AccountBalanceRow, AccountingLookups, LedgerView } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Archive, ArchiveRestore, Pencil, Plus, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -39,6 +28,13 @@ import {
   ListLoad,
   loadState,
   notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   UpdatingNote,
   useLoad,
@@ -103,7 +99,7 @@ export function AccountsScreen({ api }: { api: Api }) {
         />
         {state.updating && <UpdatingNote className="pb-2.5" />}
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad state={state} what={t('accounting.accounts.title')} columns={3}>
           {rows && lookups && (
             <Table aria-label={t('accounting.accounts.title')}>
@@ -156,7 +152,7 @@ export function AccountsScreen({ api }: { api: Api }) {
             </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
       {adding && (
         <NewAccountDialog
           api={api}
@@ -368,7 +364,7 @@ export function ExpenseCategoriesScreen({ api }: { api: Api }) {
       />
       {/* Loading (W2-44 part C, D-153): grey rows until the categories are in, dimmed while they load again after a
           change, and a failure with Try again. */}
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad state={loadState(load)} what={t('accounting.categories.title')} columns={4}>
           {lookups && (
             <Table aria-label={t('accounting.categories.title')}>
@@ -406,7 +402,7 @@ export function ExpenseCategoriesScreen({ api }: { api: Api }) {
             </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
       {editing !== null && lookups && (
         <CategoryDialog
           api={api}

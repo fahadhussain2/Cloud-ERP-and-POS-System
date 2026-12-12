@@ -1,16 +1,5 @@
 import type { PartyHit, PurchasingLookups, SupplierDetail, SupplierRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Banknote, Pencil, Plus, Save, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +22,14 @@ import {
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   UpdatingNote,
   useLoad,
@@ -93,7 +90,7 @@ export function SuppliersScreen({ api }: { api: Api }) {
           if (id) navigate(href.supplier(id));
         }}
       />
-      <Panel className="overflow-hidden p-0">
+      <TableBox className="overflow-hidden">
         <ListToolbar
           search={{ label: t('purchasing.suppliers.search'), value: text, onChange: setText }}
           count={
@@ -110,61 +107,57 @@ export function SuppliersScreen({ api }: { api: Api }) {
             (list.length === 0 ? (
               <p className="m-0 p-4 text-muted-foreground">{t('purchasing.suppliers.empty')}</p>
             ) : (
-              <div className="overflow-x-auto px-1.5 pb-1.5">
-                <Table aria-label={t('purchasing.suppliers.title')}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('purchasing.fields.code')}</TableHead>
-                      <TableHead>{t('purchasing.fields.name')}</TableHead>
-                      <TableHead>{t('purchasing.fields.terms')}</TableHead>
-                      <TableHead>{t('purchasing.fields.labelAbbr')}</TableHead>
-                      <TableHead className="text-end">{t('purchasing.suppliers.owed')}</TableHead>
+              <Table aria-label={t('purchasing.suppliers.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('purchasing.fields.code')}</TableHead>
+                    <TableHead>{t('purchasing.fields.name')}</TableHead>
+                    <TableHead>{t('purchasing.fields.terms')}</TableHead>
+                    <TableHead>{t('purchasing.fields.labelAbbr')}</TableHead>
+                    <TableHead className="text-end">{t('purchasing.suppliers.owed')}</TableHead>
+                    {canAct && (
+                      <TableHead>
+                        <span className="sr-only">{t('purchasing.suppliers.actions')}</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-mono">{s.code}</TableCell>
+                      <TableCell className="min-w-44">
+                        <a
+                          href={href.supplier(s.id)}
+                          className="font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {s.name}
+                        </a>
+                        {s.status === 'inactive' && (
+                          <span className="ms-2 inline-block">
+                            <StatusChip tone="neutral">{t('purchasing.suppliers.inactive')}</StatusChip>
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {s.termsDays === null ? '—' : t('purchasing.suppliers.days', { count: s.termsDays })}
+                      </TableCell>
+                      <TableCell className="font-mono">{s.labelAbbr ?? '—'}</TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {formatMoney(s.balance, lookups.money)}
+                      </TableCell>
                       {canAct && (
-                        <TableHead>
-                          <span className="sr-only">{t('purchasing.suppliers.actions')}</span>
-                        </TableHead>
+                        <TableCell className="w-0 text-end">
+                          <SupplierActions api={api} row={s} money={lookups.money} onDone={reload} />
+                        </TableCell>
                       )}
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {list.map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-mono">{s.code}</TableCell>
-                        <TableCell className="min-w-44">
-                          <a
-                            href={href.supplier(s.id)}
-                            className="font-semibold text-ink underline-offset-4 hover:underline"
-                          >
-                            {s.name}
-                          </a>
-                          {s.status === 'inactive' && (
-                            <span className="ms-2 inline-block">
-                              <StatusChip tone="neutral">{t('purchasing.suppliers.inactive')}</StatusChip>
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {s.termsDays === null
-                            ? '—'
-                            : t('purchasing.suppliers.days', { count: s.termsDays })}
-                        </TableCell>
-                        <TableCell className="font-mono">{s.labelAbbr ?? '—'}</TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatMoney(s.balance, lookups.money)}
-                        </TableCell>
-                        {canAct && (
-                          <TableCell className="w-0 text-end">
-                            <SupplierActions api={api} row={s} money={lookups.money} onDone={reload} />
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                  ))}
+                </TableBody>
+              </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -564,63 +557,61 @@ export function SupplierScreen({ api, id, reports = false }: { api: Api; id: str
         <Fact label={t('purchasing.fields.labelAbbr')}>{s.labelAbbr ?? '—'}</Fact>
         <Fact label={t('purchasing.fields.phones')}>{s.phones.join(', ') || '—'}</Fact>
       </Panel>
-      <Panel className="px-1.5 pb-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-2 pt-3">
+      <TableBox>
+        <TableBoxTop className="flex flex-wrap items-baseline justify-between gap-2 pt-3">
           <h2 className="m-0 font-display text-lg font-semibold">{t('purchasing.ledger.title')}</h2>
           {reports && (
             <a href={withQuery(href.partnerLedger, { role: 'supplier', partyId: s.id, statement: '1' })}>
               {t('purchasing.ledger.report')}
             </a>
           )}
-        </div>
+        </TableBoxTop>
         {detail.ledger.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('purchasing.ledger.empty')}</p>
+          <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('purchasing.ledger.empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table aria-label={t('purchasing.ledger.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('purchasing.ledger.date')}</TableHead>
-                  <TableHead>{t('purchasing.ledger.document')}</TableHead>
-                  <TableHead>{t('purchasing.ledger.due')}</TableHead>
-                  <TableHead className="text-end">{t('purchasing.ledger.amount')}</TableHead>
-                  <TableHead className="text-end">{t('purchasing.ledger.balance')}</TableHead>
+          <Table aria-label={t('purchasing.ledger.title')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('purchasing.ledger.date')}</TableHead>
+                <TableHead>{t('purchasing.ledger.document')}</TableHead>
+                <TableHead>{t('purchasing.ledger.due')}</TableHead>
+                <TableHead className="text-end">{t('purchasing.ledger.amount')}</TableHead>
+                <TableHead className="text-end">{t('purchasing.ledger.balance')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.ledger.map((e, n) => (
+                <TableRow key={n}>
+                  <TableCell>{e.entryDate}</TableCell>
+                  <TableCell>
+                    {t(KIND_KEYS[e.kind] ?? 'purchasing.ledger.other')}{' '}
+                    {e.kind === 'goods_receipt' || e.kind === 'receipt_amendment' ? (
+                      <a
+                        href={href.receipt(e.sourceId)}
+                        className="font-mono underline-offset-4 hover:underline"
+                      >
+                        {e.number}
+                      </a>
+                    ) : e.kind === 'purchase_return' || e.kind === 'return_amendment' ? (
+                      <a
+                        href={href.purchaseReturn(e.sourceId)}
+                        className="font-mono underline-offset-4 hover:underline"
+                      >
+                        {e.number}
+                      </a>
+                    ) : (
+                      <span className="font-mono">{e.number}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.ledger.map((e, n) => (
-                  <TableRow key={n}>
-                    <TableCell>{e.entryDate}</TableCell>
-                    <TableCell>
-                      {t(KIND_KEYS[e.kind] ?? 'purchasing.ledger.other')}{' '}
-                      {e.kind === 'goods_receipt' || e.kind === 'receipt_amendment' ? (
-                        <a
-                          href={href.receipt(e.sourceId)}
-                          className="font-mono underline-offset-4 hover:underline"
-                        >
-                          {e.number}
-                        </a>
-                      ) : e.kind === 'purchase_return' || e.kind === 'return_amendment' ? (
-                        <a
-                          href={href.purchaseReturn(e.sourceId)}
-                          className="font-mono underline-offset-4 hover:underline"
-                        >
-                          {e.number}
-                        </a>
-                      ) : (
-                        <span className="font-mono">{e.number}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </Panel>
+      </TableBox>
     </>
   );
 }

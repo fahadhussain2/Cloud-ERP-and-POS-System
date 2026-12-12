@@ -1,11 +1,24 @@
 import type { CatalogLookups } from '@erp/contracts';
-import { PageHeader, Panel, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+import { PageHeader } from '@erp/ui';
 import { Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, ListLoad, loadState, notify, TextBox } from '../ui';
+import {
+  Button,
+  ListLoad,
+  loadState,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TextBox,
+} from '../ui';
 import { catalogRefusal, useLookups } from './data';
 
 // Categories (W1-15, CAT-05): each category's floor margin, the "+ 5 %" of floor = cost + margin (PRD Q2). Changing it
@@ -32,7 +45,7 @@ export function CategoriesScreen({ api }: { api: Api }) {
   return (
     <>
       <PageHeader title={t('catalog.categories.title')} help={t('catalog.categories.help')} />
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad state={loadState(load)} what={t('catalog.categories.title')} columns={3}>
           {lookups && (
             <Table aria-label={t('catalog.categories.title')}>
@@ -65,7 +78,7 @@ export function CategoriesScreen({ api }: { api: Api }) {
             </Table>
           )}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }

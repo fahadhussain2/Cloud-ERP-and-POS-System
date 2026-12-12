@@ -1,16 +1,5 @@
 import type { LockChecklist, PeriodsView } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, StatusChip } from '@erp/ui';
 import { Lock, LockOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +13,13 @@ import {
   loadState,
   notify,
   Skeleton,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useLoad,
 } from '../ui';
@@ -49,11 +45,11 @@ export function PeriodsScreen({ api }: { api: Api }) {
     return (
       <>
         <PageHeader title={t('accounting.periods.title')} />
-        <Panel className="overflow-hidden p-0">
+        <TableBox>
           <ListLoad state={state} what={t('accounting.periods.title')} columns={3}>
             {null}
           </ListLoad>
-        </Panel>
+        </TableBox>
       </>
     );
   const done = () => {
@@ -83,10 +79,7 @@ export function PeriodsScreen({ api }: { api: Api }) {
             .slice()
             .reverse()
             .map((y) => (
-              <Panel key={y.start} className="overflow-x-auto px-1.5 pb-2.5">
-                <h2 className="m-0 px-2 pt-2 text-base font-semibold">
-                  {t('accounting.periods.year', { label: y.label })}
-                </h2>
+              <TableBox key={y.start} title={t('accounting.periods.year', { label: y.label })}>
                 <Table aria-label={t('accounting.periods.year', { label: y.label })}>
                   <TableHeader>
                     <TableRow>
@@ -129,11 +122,10 @@ export function PeriodsScreen({ api }: { api: Api }) {
                     })}
                   </TableBody>
                 </Table>
-              </Panel>
+              </TableBox>
             ))}
           {periods.history.length > 0 && (
-            <Panel className="px-1.5 pb-2.5">
-              <h2 className="m-0 px-2 pt-2 text-base font-semibold">{t('accounting.periods.history')}</h2>
+            <TableBox title={t('accounting.periods.history')}>
               <Table aria-label={t('accounting.periods.history')}>
                 <TableHeader>
                   <TableRow>
@@ -154,7 +146,7 @@ export function PeriodsScreen({ api }: { api: Api }) {
                   ))}
                 </TableBody>
               </Table>
-            </Panel>
+            </TableBox>
           )}
         </div>
       </ListLoad>

@@ -1,16 +1,5 @@
 import type { FitterDetail, FitterLookups, FitterRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Pencil, Plus, Save, UserCheck, UserX } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +18,14 @@ import {
   loadState,
   notify,
   RecordWait,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   UpdatingNote,
   useLoad,
@@ -81,7 +78,7 @@ export function FittersScreen({ api }: { api: Api }) {
           if (id) navigate(href.fitter(id));
         }}
       />
-      <Panel className="overflow-hidden p-0">
+      <TableBox className="overflow-hidden">
         <ListToolbar
           search={{ label: t('fitters.search'), value: text, onChange: setText }}
           count={
@@ -100,62 +97,60 @@ export function FittersScreen({ api }: { api: Api }) {
                 {t(words.length ? 'fitters.noMatch' : 'fitters.empty')}
               </p>
             ) : (
-              <div className="overflow-x-auto px-1.5 pb-1.5">
-                <Table aria-label={t('fitters.title')}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('fitters.fields.code')}</TableHead>
-                      <TableHead>{t('fitters.fields.name')}</TableHead>
-                      <TableHead>{t('fitters.fields.phones')}</TableHead>
-                      <TableHead className="text-end">{t('fitters.jobs')}</TableHead>
-                      <TableHead className="text-end">{t('fitters.paidToday')}</TableHead>
-                      <TableHead className="text-end">{t('fitters.owed')}</TableHead>
-                      <TableHead>
-                        <span className="sr-only">{t('fitters.actions')}</span>
-                      </TableHead>
+              <Table aria-label={t('fitters.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('fitters.fields.code')}</TableHead>
+                    <TableHead>{t('fitters.fields.name')}</TableHead>
+                    <TableHead>{t('fitters.fields.phones')}</TableHead>
+                    <TableHead className="text-end">{t('fitters.jobs')}</TableHead>
+                    <TableHead className="text-end">{t('fitters.paidToday')}</TableHead>
+                    <TableHead className="text-end">{t('fitters.owed')}</TableHead>
+                    <TableHead>
+                      <span className="sr-only">{t('fitters.actions')}</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((f) => (
+                    <TableRow key={f.id}>
+                      <TableCell className="font-mono">{f.code}</TableCell>
+                      <TableCell className="min-w-44">
+                        <a
+                          href={href.fitter(f.id)}
+                          className="font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {f.name}
+                        </a>
+                        {f.status === 'inactive' && (
+                          <span className="ms-2 inline-block">
+                            <StatusChip tone="neutral">{t('fitters.inactive')}</StatusChip>
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>{f.phones.join(', ') || '—'}</TableCell>
+                      <TableCell className="text-end tabular-nums">{f.jobs}</TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {f.paidToday === 0 ? '—' : formatMoney(f.paidToday, lookups.money)}
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {formatMoney(f.owed, lookups.money)}
+                        {f.waiting > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('fitters.waiting', { amount: formatMoney(f.waiting, lookups.money) })}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="w-0 text-end">
+                        <FitterActions api={api} row={f} money={lookups.money} onDone={reload} />
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {shown.map((f) => (
-                      <TableRow key={f.id}>
-                        <TableCell className="font-mono">{f.code}</TableCell>
-                        <TableCell className="min-w-44">
-                          <a
-                            href={href.fitter(f.id)}
-                            className="font-semibold text-ink underline-offset-4 hover:underline"
-                          >
-                            {f.name}
-                          </a>
-                          {f.status === 'inactive' && (
-                            <span className="ms-2 inline-block">
-                              <StatusChip tone="neutral">{t('fitters.inactive')}</StatusChip>
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>{f.phones.join(', ') || '—'}</TableCell>
-                        <TableCell className="text-end tabular-nums">{f.jobs}</TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {f.paidToday === 0 ? '—' : formatMoney(f.paidToday, lookups.money)}
-                        </TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatMoney(f.owed, lookups.money)}
-                          {f.waiting > 0 && (
-                            <span className="block text-xs text-muted-foreground">
-                              {t('fitters.waiting', { amount: formatMoney(f.waiting, lookups.money) })}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="w-0 text-end">
-                          <FitterActions api={api} row={f} money={lookups.money} onDone={reload} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                  ))}
+                </TableBody>
+              </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -448,47 +443,44 @@ export function FitterScreen({ api, id }: { api: Api; id: string }) {
         {f.status === 'inactive' && <StatusChip tone="neutral">{t('fitters.inactive')}</StatusChip>}
         {f.notes && <Fact label={t('fitters.fields.notes')}>{f.notes}</Fact>}
       </Panel>
-      <Panel className="px-1.5 pb-2.5">
-        <h2 className="m-0 px-2 pt-3 font-display text-lg font-semibold">{t('fitters.ledger.title')}</h2>
+      <TableBox>
+        <TableBoxTop className="pt-3">
+          <h2 className="m-0 font-display text-lg font-semibold">{t('fitters.ledger.title')}</h2>
+        </TableBoxTop>
         {detail.ledger.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('fitters.ledger.empty')}</p>
+          <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('fitters.ledger.empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table aria-label={t('fitters.ledger.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('fitters.ledger.date')}</TableHead>
-                  <TableHead>{t('fitters.ledger.document')}</TableHead>
-                  <TableHead className="text-end">{t('fitters.ledger.amount')}</TableHead>
-                  <TableHead className="text-end">{t('fitters.ledger.balance')}</TableHead>
+          <Table aria-label={t('fitters.ledger.title')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('fitters.ledger.date')}</TableHead>
+                <TableHead>{t('fitters.ledger.document')}</TableHead>
+                <TableHead className="text-end">{t('fitters.ledger.amount')}</TableHead>
+                <TableHead className="text-end">{t('fitters.ledger.balance')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.ledger.map((e, n) => (
+                <TableRow key={n}>
+                  <TableCell>{date(e.entryDate)}</TableCell>
+                  <TableCell>
+                    {t(KIND_KEYS[e.kind] ?? 'fitters.ledger.other')}{' '}
+                    {e.kind === 'sale' ? (
+                      <a href={href.bill(e.number)} className="font-mono underline-offset-4 hover:underline">
+                        {e.number}
+                      </a>
+                    ) : (
+                      <span className="font-mono">{e.number}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.ledger.map((e, n) => (
-                  <TableRow key={n}>
-                    <TableCell>{date(e.entryDate)}</TableCell>
-                    <TableCell>
-                      {t(KIND_KEYS[e.kind] ?? 'fitters.ledger.other')}{' '}
-                      {e.kind === 'sale' ? (
-                        <a
-                          href={href.bill(e.number)}
-                          className="font-mono underline-offset-4 hover:underline"
-                        >
-                          {e.number}
-                        </a>
-                      ) : (
-                        <span className="font-mono">{e.number}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </Panel>
+      </TableBox>
     </>
   );
 }
