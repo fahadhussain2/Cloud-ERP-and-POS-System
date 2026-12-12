@@ -882,6 +882,19 @@ export const itemFloors = erp.table('item_floors', {
   ...syncColumns,
 });
 
+/**
+ * The cost price on the counter (W2-48, D-157): each item's last purchase price and when, kept by the posting layer
+ * with `item_costs.last_cost`; pulled by the counters. Never the average.
+ */
+export const itemCostPrices = erp.table('item_cost_prices', {
+  tenantId: uuid('tenant_id').notNull(),
+  itemId: uuid('item_id').notNull(),
+  costPrice: bigint('cost_price', { mode: 'number' }).notNull(),
+  boughtAt: timestamp('bought_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  ...syncColumns,
+});
+
 /** The next number per document family, taken when a back-office document is posted (W1-16). */
 export const documentCounters = erp.table('document_counters', {
   tenantId: uuid('tenant_id').notNull(),

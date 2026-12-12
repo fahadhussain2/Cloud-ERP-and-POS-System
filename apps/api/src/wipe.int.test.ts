@@ -301,6 +301,9 @@ describe('the pilot wipe', () => {
       'exceptions',
     ])
       expect(await count(table), table).toBe(0);
+    // Synced: the counter's cost prices are marked deleted, so the counters drop them too (W2-48).
+    const prices = await admin.query('SELECT 1 FROM erp.item_cost_prices WHERE deleted_at IS NULL');
+    expect(prices.rowCount).toBe(0);
     expect(report.removed['sales_documents']).toBe(2);
     // Every counter is removed, the revoked one too (D-123): no Re-enable, no token, and its code is never reused.
     expect(report.devicesRemoved).toEqual([counter.code, old.code].sort());

@@ -132,6 +132,8 @@ Built in migration `0006` (W0-13). Every catalog table has `legacy jsonb`: the o
 
 **item_floors**† (synced, W1-14, D-092): `item_id, floor` = avg_cost × (1 + the category's `floor_min_margin_bp`), kept by the posting layer; deleted when the item has no cost. The counter's floor: `items.floor_price`, else this, else the list price.
 
+**item_cost_prices**† (synced, W2-48, D-157, migration 0034): `item_id, cost_price, bought_at` = `item_costs.last_cost` and `last_receipt_at`, copied by the posting layer in the same step that sets them (receipts, their amendments and cancellations, the opening), written again by the rebuild, marked deleted by the pilot wipe or when the item has no last purchase. The counter's Stock position shows it as the *Cost price*.
+
 **opening_balances** (W1-14, D-101): `label` (unique), `branch_id`, `as_of`, `business_date`, `status` (draft → posted), `posted_at`, `legacy` (run totals, no personal data). **opening_balance_lines**: `line_no`, `kind` (stock · cost · customer · supplier · account), `item_id, location_id, qty, unit_cost (null = none known), last_cost, last_supplier_id, last_receipt_at` or, for a `cost` line (W2-38, D-148: an item with no stock, its legacy cost), `item_id, unit_cost` and the last purchase with no quantity, or `party_id, amount` or `account_id, amount`. A posted opening is never changed.
 
 **price_history** (built in W1-15, migration 0016, D-104): `item_id, tier_id (null = the item's own floor), old_value, new_value, source (manual|import|repricing), reason_code (when a price went down), note, user_id, at`. Added to only; not synced.

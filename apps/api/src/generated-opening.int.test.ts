@@ -56,5 +56,12 @@ describe('a generated opening', () => {
     expect(Number(rows[0]!.n)).toBe(r.items);
     expect(rows[0]!.wrong).toBe('0');
     expect((await checkRebuild(pool, tenantId)).differences).toEqual([]);
+    // The opening's last purchases are the counter's cost prices (W2-48, D-157).
+    const off = await admin.query(
+      `SELECT 1 FROM erp.item_costs k
+       FULL JOIN (SELECT * FROM erp.item_cost_prices WHERE deleted_at IS NULL) p ON p.item_id = k.item_id
+       WHERE k.last_cost IS DISTINCT FROM p.cost_price OR k.last_receipt_at IS DISTINCT FROM p.bought_at`,
+    );
+    expect(off.rowCount).toBe(0);
   });
 });

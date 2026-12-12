@@ -136,6 +136,18 @@ describe('role templates', () => {
     }
   });
 
+  it('let every role see the cost price on the counter (W2-48, D-157, owner answer 6)', () => {
+    const holders = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
+      can([grant(k)], 'pos.cost.view', 'b1'),
+    );
+    expect(holders).toEqual(Object.keys(ROLE_TEMPLATES));
+    // The back office's costs, profit and stock value stay where they were (W1-15).
+    const backOffice = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
+      can([grant(k)], 'cost.view', 'b1'),
+    );
+    expect(backOffice).toEqual(['owner', 'manager', 'purchaser', 'accountant']);
+  });
+
   it('let only the owner and a manager amend or cancel a posted purchase return (W2-34, owner answer 1)', () => {
     const amend = (Object.keys(ROLE_TEMPLATES) as RoleTemplateKey[]).filter((k) =>
       can([grant(k)], 'pur.return.amend', 'b1'),
