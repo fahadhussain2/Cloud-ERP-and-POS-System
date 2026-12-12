@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { Plus, Save } from 'lucide-react';
+import { Download, Plus, Save } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,13 @@ import {
   ScreenGuard,
   SearchBox,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   Toaster,
   useOneAtATime,
@@ -609,5 +616,97 @@ describe('loading pieces', () => {
     expect(within(alert).getByRole('heading', { name: 'Bills could not be loaded.' })).toBeDefined();
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+// W2-45 (D-156): the back office's tables. The heading row has a light fill (screen only) and semibold names over a
+// stronger line; the box has no gap inside, so the heading and the row lines run to its border, and the first and last
+// columns keep their text 14 px in. CSV and Print are outline icon buttons; Download CSV is a link.
+describe('tables', () => {
+  function Bills() {
+    return (
+      <TableBox title="Bills">
+        <Table aria-label="Bills">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Bill number</TableHead>
+              <TableHead>Customer</TableHead>
+              <TableHead className="text-end">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>C03-S000436</TableCell>
+              <TableCell>Khan Motors</TableCell>
+              <TableCell className="text-end">Rs 11,190</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableBox>
+    );
+  }
+
+  it('fills the heading row, its names semibold over a stronger line', () => {
+    show(<Bills />);
+    const heads = screen.getAllByRole('columnheader');
+    for (const h of heads) {
+      expect(h.className).toContain('bg-head-tint');
+      expect(h.className).toContain('font-semibold');
+      expect(h.className).not.toMatch(/(^|\s)font-medium(\s|$)/);
+    }
+    // A heading keeps its own classes (a money column on the end side).
+    expect(heads[2]!.className).toContain('text-end');
+    expect(screen.getByRole('table', { name: 'Bills' }).querySelector('thead')?.className).toContain(
+      'border-head-line',
+    );
+  });
+
+  it('keeps the first and last columns 14 px in, and rounds the heading with the box', () => {
+    show(<Bills />);
+    for (const cell of [...screen.getAllByRole('columnheader'), ...screen.getAllByRole('cell')]) {
+      expect(cell.className).toContain('first:ps-3.5');
+      expect(cell.className).toContain('last:pe-3.5');
+    }
+    expect(screen.getAllByRole('columnheader')[0]!.className).toContain('clip-path');
+  });
+
+  it('draws the box with no gap inside, its title above the table', () => {
+    show(<Bills />);
+    const box = screen.getByRole('table', { name: 'Bills' }).closest('[data-slot="table-box"]');
+    expect(box).not.toBeNull();
+    expect(box!.className).toMatch(/\bborder\b/);
+    expect(box!.className).not.toMatch(/(^|\s)(p|px|py|pb|pt)-/);
+    expect(within(box as HTMLElement).getByText('Bills')).toBeDefined();
+  });
+});
+
+describe('IconButton, outline', () => {
+  it("is 36 px with a border, the filters' height", () => {
+    show(<IconButton variant="outline" icon={Save} label="Print" />);
+    const button = screen.getByRole('button', { name: 'Print' });
+    expect(button.className).toContain('size-9');
+    expect(button.className).toContain('border-field-line');
+    expect(button.textContent).toBe('');
+  });
+
+  it('with an address is a link, named by its label, with the label as a tooltip on focus', async () => {
+    show(<IconButton variant="outline" icon={Download} label="Download CSV" href="/api/r?format=csv" />);
+    const link = screen.getByRole('link', { name: 'Download CSV' });
+    expect(link.getAttribute('href')).toBe('/api/r?format=csv');
+    expect(link.textContent).toBe('');
+    expect(link.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    act(() => {
+      link.focus();
+    });
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Download CSV');
+  });
+});
+
+describe('the grey table while a page loads', () => {
+  it('has the heading fill and no gap inside its box, as the table that replaces it', () => {
+    show(<TableSkeleton />);
+    const grey = document.querySelector<HTMLElement>('[data-skeleton="table"]')!;
+    expect(grey.className).not.toMatch(/(^|\s)(p|px|py)-1\.5/);
+    expect(grey.firstElementChild?.className).toContain('bg-head-tint');
   });
 });

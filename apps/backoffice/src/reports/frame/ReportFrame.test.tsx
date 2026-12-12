@@ -464,6 +464,32 @@ describe('loading', () => {
     expect(printButton()).toHaveProperty('disabled', false);
   });
 
+  // W2-45 (D-156): CSV and Print are icons at the end of the search and filters row, which stays as it was.
+  it('draws CSV and Print as icons named by their words, at the end of the filter row, not in the page head', async () => {
+    const { api, calls } = deferredApi();
+    show(<Loader api={api} url="/api/r?x=1" />);
+    await settle(() => calls[0]!.answer({ status: 200, body: { rows: ROWS } }));
+    const row = screen.getByRole('search', { name: f.filters });
+    const csv = within(row).getByRole('link', { name: en.reports.csv });
+    const print = within(row).getByRole('button', { name: f.print });
+    for (const icon of [csv, print]) {
+      expect(icon.textContent).toBe('');
+      expect(icon.className).toContain('size-9');
+    }
+    // The search first and the filters after it, as before; the icons last, CSV then Print.
+    const search = within(row).getByRole('searchbox', { name: f.search });
+    const filter = within(row).getByRole('checkbox', { name: 'Below reorder level' });
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(search, filter)).toBe(true);
+    expect(follows(filter, csv)).toBe(true);
+    expect(follows(csv, print)).toBe(true);
+    expect(csv.closest('.ms-auto')).not.toBeNull();
+    const head = screen.getByRole('heading', { name: 'Bills', level: 1 }).closest('header')!;
+    expect(within(head).queryByRole('link', { name: en.reports.csv })).toBeNull();
+    expect(within(head).queryByRole('button', { name: f.print })).toBeNull();
+  });
+
   it('loading again: the old rows stay, dimmed, with a bar and Updating…; CSV and Print off until the answer', async () => {
     const { api, calls } = deferredApi();
     const view = show(<Loader api={api} url="/api/r?x=1" />);
@@ -597,5 +623,57 @@ describe('a list while it loads', () => {
     await settle(() => calls[0]!.answer({ status: 500, body: null }));
     expect(screen.queryByRole('table', { name: 'Bills' })).toBeNull();
     expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});
+
+// W2-45 (D-156): a page with no search or filters keeps CSV and Print at the top right; the lists sit in a box with no
+// gap inside, under a filled heading row, their text where it was.
+describe('the table view', () => {
+  it('keeps CSV and Print, as icons, in the page head when the page has no search or filters', () => {
+    show(
+      <ReportPage
+        title="Trial balance"
+        help=""
+        filters={null}
+        printFilters=""
+        csv="/api/tb?format=csv"
+        error={null}
+        loading={false}
+      >
+        <p>Rows</p>
+      </ReportPage>,
+    );
+    expect(screen.queryByRole('search', { name: f.filters })).toBeNull();
+    const head = screen.getByRole('heading', { name: 'Trial balance', level: 1 }).closest('header')!;
+    expect(within(head).getByRole('link', { name: en.reports.csv }).textContent).toBe('');
+    expect(within(head).getByRole('button', { name: f.print }).textContent).toBe('');
+  });
+
+  it('draws a list in a box with no gap inside, under a filled heading row', () => {
+    show(<Probe />);
+    const table = screen.getByRole('table', { name: 'Bills' });
+    const box = table.closest<HTMLElement>('[data-slot="table-box"]');
+    expect(box).not.toBeNull();
+    expect(box!.className).not.toMatch(/(^|\s)(p|px|py)-1\.5/);
+    for (const h of within(table).getAllByRole('columnheader')) expect(h.className).toContain('bg-head-tint');
+    for (const c of within(table).getAllByRole('cell')) expect(c.className).toContain('first:ps-3.5');
+  });
+
+  it("draws a statement the same way, its first column's text where it was (18 px in at the top level)", () => {
+    const LINES: StatementLine[] = [
+      { key: 'a', kind: 'group', depth: 0, name: 'Income', cells: [100] },
+      { key: 'b', kind: 'account', depth: 1, code: '4000', name: 'Sales', cells: [100] },
+    ];
+    show(
+      <ReportPage title="P&L" help="" filters={null} printFilters="" csv={null} error={null} loading={false}>
+        <StatementTable label="P&L" columns={['This month']} lines={LINES} money={MONEY} totals={false} />
+      </ReportPage>,
+    );
+    const table = screen.getByRole('table', { name: 'P&L' });
+    expect(table.closest('[data-slot="table-box"]')).not.toBeNull();
+    for (const h of within(table).getAllByRole('columnheader')) expect(h.className).toContain('bg-head-tint');
+    const first = (name: string) => within(table).getByText(name).closest('td')!;
+    expect(first('Income').style.paddingInlineStart).toBe('calc(0.75rem + 6px)');
+    expect(first('Sales').style.paddingInlineStart).toBe('calc(2rem + 6px)');
   });
 });
