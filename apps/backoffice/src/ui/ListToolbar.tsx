@@ -20,7 +20,11 @@ export function ListToolbar({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5', className)}>
+    // Above a list's table in its box (W2-45): its heading then has square corners.
+    <div
+      data-slot="box-top"
+      className={cn('flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5', className)}
+    >
       {search && (
         <div className="relative min-w-0 basis-full sm:basis-72">
           <Search

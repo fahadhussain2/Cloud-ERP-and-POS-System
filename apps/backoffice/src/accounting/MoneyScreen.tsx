@@ -1,16 +1,5 @@
 import type { AccountingDocumentView, AccountingLookups, PartyHit } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Save, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -29,6 +18,13 @@ import {
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useDates,
   useLoad,
@@ -404,10 +400,7 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
         )}
       </Panel>
       {doc.journal.lines.length > 0 && (
-        <Panel className="overflow-x-auto px-1.5 pb-2.5">
-          <h2 className="m-0 px-2 pt-2 text-base font-semibold">
-            {t('accounting.document.journal', { number: doc.journal.number ?? '' })}
-          </h2>
+        <TableBox title={t('accounting.document.journal', { number: doc.journal.number ?? '' })}>
           <Table aria-label={t('accounting.document.journal', { number: doc.journal.number ?? '' })}>
             <TableHeader>
               <TableRow>
@@ -443,7 +436,7 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
               ))}
             </TableBody>
           </Table>
-        </Panel>
+        </TableBox>
       )}
       {reversing && (
         <ReverseDialog

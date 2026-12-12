@@ -670,6 +670,28 @@ describe('tables', () => {
     expect(screen.getAllByRole('columnheader')[0]!.className).toContain('clip-path');
   });
 
+  // Part B: a table under a title or a search bar keeps square heading corners; the corners come from CSS that looks
+  // for what sits above the table (a box top), measured in e2e/table-view.spec.ts.
+  it('marks what sits above the table: a title, a help line, a list toolbar', () => {
+    show(
+      <>
+        <TableBox aria-label="titled" title="Lines" help="What came in.">
+          <p>table</p>
+        </TableBox>
+        <TableBox aria-label="toolbar">
+          <ListToolbar search={{ label: 'Search', value: '', onChange: () => undefined }} />
+        </TableBox>
+        <TableBox aria-label="bare">
+          <p>table</p>
+        </TableBox>
+      </>,
+    );
+    const top = (name: string) => screen.getByRole('region', { name }).querySelector('[data-slot="box-top"]');
+    expect(top('titled')?.textContent).toBe('LinesWhat came in.');
+    expect(top('toolbar')).not.toBeNull();
+    expect(top('bare')).toBeNull();
+  });
+
   it('draws the box with no gap inside, its title above the table', () => {
     show(<Bills />);
     const box = screen.getByRole('table', { name: 'Bills' }).closest('[data-slot="table-box"]');

@@ -1,17 +1,5 @@
 import type { CustomerDetail, CustomerLookups, CustomerRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  plainAmount,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, plainAmount, StatusChip } from '@erp/ui';
 import { Pencil, Plus, Save, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +22,14 @@ import {
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   UpdatingNote,
   useLoad,
@@ -100,7 +96,7 @@ export function CustomersScreen({ api }: { api: Api }) {
           }}
         />
       )}
-      <Panel className="overflow-hidden p-0">
+      <TableBox className="overflow-hidden">
         <ListToolbar
           search={{ label: t('customers.search'), value: text, onChange: setText }}
           count={
@@ -130,63 +126,61 @@ export function CustomersScreen({ api }: { api: Api }) {
               <p className="m-0 p-4 text-muted-foreground">{t('customers.empty')}</p>
             ) : (
               // Wide tables scroll sideways inside their panel, never the whole page.
-              <div className="overflow-x-auto px-1.5 pb-1.5">
-                <Table aria-label={t('customers.title')}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('customers.fields.code')}</TableHead>
-                      <TableHead>{t('customers.fields.name')}</TableHead>
-                      <TableHead>{t('customers.fields.city')}</TableHead>
-                      <TableHead>{t('customers.fields.phone')}</TableHead>
-                      <TableHead>{t('customers.fields.tier')}</TableHead>
-                      <TableHead>{t('customers.fields.credit')}</TableHead>
-                      <TableHead className="text-end">{t('customers.owed')}</TableHead>
+              <Table aria-label={t('customers.title')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('customers.fields.code')}</TableHead>
+                    <TableHead>{t('customers.fields.name')}</TableHead>
+                    <TableHead>{t('customers.fields.city')}</TableHead>
+                    <TableHead>{t('customers.fields.phone')}</TableHead>
+                    <TableHead>{t('customers.fields.tier')}</TableHead>
+                    <TableHead>{t('customers.fields.credit')}</TableHead>
+                    <TableHead className="text-end">{t('customers.owed')}</TableHead>
+                    {canEdit && (
+                      <TableHead>
+                        <span className="sr-only">{t('customers.actions')}</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-mono">{c.code}</TableCell>
+                      <TableCell className="min-w-44">
+                        <a
+                          href={href.customer(c.id)}
+                          className="font-semibold text-ink underline-offset-4 hover:underline"
+                        >
+                          {c.name}
+                        </a>
+                        {c.status === 'inactive' && (
+                          <span className="ms-2 inline-block">
+                            <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>{c.city ?? '—'}</TableCell>
+                      <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
+                      <TableCell>{c.tierName}</TableCell>
+                      <TableCell>
+                        <CreditText row={c} money={lookups.money} />
+                      </TableCell>
+                      <TableCell className="text-end tabular-nums">
+                        {formatMoney(c.balance, lookups.money)}
+                      </TableCell>
                       {canEdit && (
-                        <TableHead>
-                          <span className="sr-only">{t('customers.actions')}</span>
-                        </TableHead>
+                        <TableCell className="w-0 text-end">
+                          <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
+                        </TableCell>
                       )}
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {list.map((c) => (
-                      <TableRow key={c.id}>
-                        <TableCell className="font-mono">{c.code}</TableCell>
-                        <TableCell className="min-w-44">
-                          <a
-                            href={href.customer(c.id)}
-                            className="font-semibold text-ink underline-offset-4 hover:underline"
-                          >
-                            {c.name}
-                          </a>
-                          {c.status === 'inactive' && (
-                            <span className="ms-2 inline-block">
-                              <StatusChip tone="neutral">{t('customers.inactive')}</StatusChip>
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>{c.city ?? '—'}</TableCell>
-                        <TableCell className="tabular-nums">{c.phones[0] ?? '—'}</TableCell>
-                        <TableCell>{c.tierName}</TableCell>
-                        <TableCell>
-                          <CreditText row={c} money={lookups.money} />
-                        </TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatMoney(c.balance, lookups.money)}
-                        </TableCell>
-                        {canEdit && (
-                          <TableCell className="w-0 text-end">
-                            <CustomerActions api={api} lookups={lookups} row={c} onDone={reload} />
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                  ))}
+                </TableBody>
+              </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -747,56 +741,54 @@ export function CustomerScreen({ api, id, reports = false }: { api: Api; id: str
         {c.address && <Fact label={t('customers.fields.address')}>{c.address}</Fact>}
         {c.notes && <Fact label={t('customers.fields.notes')}>{c.notes}</Fact>}
       </Panel>
-      <Panel className="px-1.5 pb-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-2 pt-3">
+      <TableBox>
+        <TableBoxTop className="flex flex-wrap items-baseline justify-between gap-2 pt-3">
           <h2 className="m-0 font-display text-lg font-semibold">{t('customers.ledger.title')}</h2>
           {reports && (
             <a href={withQuery(href.partnerLedger, { role: 'customer', partyId: c.id, statement: '1' })}>
               {t('customers.ledger.report')}
             </a>
           )}
-        </div>
+        </TableBoxTop>
         {detail.ledger.length === 0 ? (
-          <p className="p-2 text-muted-foreground">{t('customers.ledger.empty')}</p>
+          <p className="m-0 px-3.5 pb-3.5 text-muted-foreground">{t('customers.ledger.empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table aria-label={t('customers.ledger.title')}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('customers.ledger.date')}</TableHead>
-                  <TableHead>{t('customers.ledger.document')}</TableHead>
-                  <TableHead>{t('customers.ledger.due')}</TableHead>
-                  <TableHead className="text-end">{t('customers.ledger.amount')}</TableHead>
-                  <TableHead className="text-end">{t('customers.ledger.balance')}</TableHead>
+          <Table aria-label={t('customers.ledger.title')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('customers.ledger.date')}</TableHead>
+                <TableHead>{t('customers.ledger.document')}</TableHead>
+                <TableHead>{t('customers.ledger.due')}</TableHead>
+                <TableHead className="text-end">{t('customers.ledger.amount')}</TableHead>
+                <TableHead className="text-end">{t('customers.ledger.balance')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.ledger.map((e, n) => (
+                <TableRow key={n}>
+                  <TableCell>{e.entryDate}</TableCell>
+                  <TableCell>
+                    {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`)}{' '}
+                    {e.kind === 'customer_receipt' || e.kind === 'journal_voucher' ? (
+                      <a
+                        href={href.accountingDocument(e.kind, e.sourceId)}
+                        className="font-mono underline-offset-4 hover:underline"
+                      >
+                        {e.number}
+                      </a>
+                    ) : (
+                      <span className="font-mono">{e.number}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.ledger.map((e, n) => (
-                  <TableRow key={n}>
-                    <TableCell>{e.entryDate}</TableCell>
-                    <TableCell>
-                      {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`)}{' '}
-                      {e.kind === 'customer_receipt' || e.kind === 'journal_voucher' ? (
-                        <a
-                          href={href.accountingDocument(e.kind, e.sourceId)}
-                          className="font-mono underline-offset-4 hover:underline"
-                        >
-                          {e.number}
-                        </a>
-                      ) : (
-                        <span className="font-mono">{e.number}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{e.amount > 0 ? e.dueDate : '—'}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.amount, m)}</TableCell>
-                    <TableCell className="text-end tabular-nums">{formatMoney(e.balance, m)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </Panel>
+      </TableBox>
     </>
   );
 }

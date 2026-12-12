@@ -1,21 +1,21 @@
 import type { AcknowledgementStatus, CashVarianceResponse, DayReconciliationResponse } from '@erp/contracts';
-import {
-  formatMoney,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { formatMoney, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { Button, notify, useDates } from '../ui';
+import {
+  Button,
+  notify,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useDates,
+} from '../ui';
 import { apiQuery, current, only, useFilters, type Filters } from '../reports/frame/filters';
 import {
   ChoiceFilter,
@@ -459,7 +459,7 @@ export function CashVarianceScreen({ api }: { api: Api }) {
     >
       {report && m && (
         <>
-          <Panel className="px-1.5 pb-1.5 break-inside-avoid">
+          <TableBox className="break-inside-avoid">
             <Table aria-label={t('reports.variance.byCashier')}>
               <TableHeader>
                 <TableRow>
@@ -489,7 +489,7 @@ export function CashVarianceScreen({ api }: { api: Api }) {
                 )}
               </TableBody>
             </Table>
-          </Panel>
+          </TableBox>
           <h2 className="m-0 text-base font-semibold">{t('reports.variance.sessionsTitle')}</h2>
         </>
       )}

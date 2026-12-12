@@ -26,35 +26,6 @@ const SHARED_TABLE = [
   'TableCell',
   'TableCaption',
 ];
-/** The back-office screens still on packages/ui's table pieces, until W2-45 part B. */
-const TABLES_NOT_YET_MOVED = [
-  'accounting/AccountsScreens.tsx',
-  'accounting/BankAccountsScreen.tsx',
-  'accounting/MoneyScreen.tsx',
-  'accounting/PaymentMethodsScreen.tsx',
-  'accounting/PeriodsScreen.tsx',
-  'accounting/VoucherScreen.tsx',
-  'catalog/CategoriesScreen.tsx',
-  'catalog/ItemForm.tsx',
-  'catalog/ItemPage.tsx',
-  'catalog/ItemsScreen.tsx',
-  'catalog/LabelsScreen.tsx',
-  'customers/CustomersScreen.tsx',
-  'fitters/FittersScreen.tsx',
-  'inventory/AdjustmentScreen.tsx',
-  'inventory/StockScreens.tsx',
-  'inventory/TransferScreen.tsx',
-  'purchasing/ReceiptScreen.tsx',
-  'purchasing/ReturnScreen.tsx',
-  'purchasing/SuppliersScreen.tsx',
-  'reports/PartnerReportScreens.tsx',
-  'reports/ReportViews.tsx',
-  'screens/AiConnectionsScreen.tsx',
-  'screens/CountersScreen.tsx',
-  'screens/ReportsScreens.tsx',
-  'staff/StaffScreen.tsx',
-];
-
 export default defineConfig(
   { ignores: ['**/dist/**', '**/coverage/**', '.claude/**', 'docs/**', 'sql_dump/**'] },
 
@@ -150,7 +121,7 @@ export default defineConfig(
 
   // The back office's own controls (W2-12, D-127): its screens use apps/backoffice/src/ui, not packages/ui's, which
   // stay as the POS has them. Every screen moved by W2-15; only the kit itself composes the shared ones. The table
-  // pieces too (W2-45, D-156): the screens below move to the kit's in part B, which empties the list.
+  // pieces too (W2-45, D-156): every screen's tables have the back office's look.
   {
     files: ['apps/backoffice/src/**/*.{ts,tsx}'],
     ignores: ['apps/backoffice/src/ui/**', '**/*.test.{ts,tsx}'],
@@ -160,10 +131,6 @@ export default defineConfig(
         { paths: [{ ...SHARED_CONTROLS, importNames: [...SHARED_CONTROLS.importNames, ...SHARED_TABLE] }] },
       ],
     },
-  },
-  {
-    files: TABLES_NOT_YET_MOVED.map((f) => `apps/backoffice/src/${f}`),
-    rules: { '@typescript-eslint/no-restricted-imports': ['error', { paths: [SHARED_CONTROLS] }] },
   },
 
   prettier,

@@ -6,20 +6,7 @@ import type {
   TransferView,
 } from '@erp/contracts';
 import { checkTransfer, isEmptyDraft } from '@erp/domain';
-import {
-  Alert,
-  AlertDescription,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  type ChipTone,
-} from '@erp/ui';
+import { Alert, AlertDescription, PageHeader, Panel, StatusChip, type ChipTone } from '@erp/ui';
 import { PackageCheck, Plus, Save, Send } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,6 +25,13 @@ import {
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextBox,
   TextInput,
   UpdatingNote,
@@ -107,12 +101,12 @@ export function TransfersScreen({ api }: { api: Api }) {
         ))}
         {state.updating && <UpdatingNote className="ms-1" />}
       </div>
-      <Panel className="px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad state={state} what={t('inventory.transfers.title')} columns={5}>
           {list &&
             lookups &&
             (list.length === 0 ? (
-              <p className="p-2 text-muted-foreground">{t('inventory.transfers.empty')}</p>
+              <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.transfers.empty')}</p>
             ) : (
               <Table aria-label={t('inventory.transfers.title')}>
                 <TableHeader>
@@ -146,7 +140,7 @@ export function TransfersScreen({ api }: { api: Api }) {
               </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -425,7 +419,7 @@ function TransferForm({
           </p>
         )}
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox className="pb-2.5">
         <Table aria-label={t('inventory.transfers.lines')}>
           <TableHeader>
             <TableRow>
@@ -501,13 +495,13 @@ function TransferForm({
           </TableBody>
         </Table>
         {canEdit && (
-          <div className="px-2 pt-2">
+          <div className="px-3.5 pt-2">
             <Button size="sm" variant="outline" icon={Plus} onClick={() => setLines([...lines, blank()])}>
               {t('inventory.line.add')}
             </Button>
           </div>
         )}
-      </Panel>
+      </TableBox>
       {draft && check.problems.some((p) => p.row === null) && (
         <p className="m-0 text-sm text-muted-foreground">
           {check.problems

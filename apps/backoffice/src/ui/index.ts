@@ -43,6 +43,7 @@ export {
   Table,
   TableBody,
   TableBox,
+  TableBoxTop,
   TableCell,
   TableFooter,
   TableHead,

@@ -1,16 +1,6 @@
 import type { AccountingLookups, VoucherView } from '@erp/contracts';
 import { isEmptyDraft } from '@erp/domain';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel } from '@erp/ui';
 import { Plus, Save, Send, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +16,13 @@ import {
   loadState,
   notify,
   RecordWait,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextBox,
   TextInput,
   useLoad,
@@ -275,7 +272,7 @@ function VoucherForm({
           onChange={(e) => setNarration(e.target.value)}
         />
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
+      <TableBox>
         <Table aria-label={t('accounting.voucher.lines')}>
           <TableHeader>
             <TableRow>
@@ -380,7 +377,7 @@ function VoucherForm({
             </TableRow>
           </TableBody>
         </Table>
-      </Panel>
+      </TableBox>
       {view && view.check.problems.length > 0 && <Problems lookups={lookups} view={view} />}
     </>
   );

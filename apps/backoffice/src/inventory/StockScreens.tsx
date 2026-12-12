@@ -1,15 +1,5 @@
 import type { InventoryItem, InventoryLookups, StockCardView, TransferNeededRow } from '@erp/contracts';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel } from '@erp/ui';
 import { ArrowLeftRight, ChevronDown, NotebookTabs, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +18,13 @@ import {
   loadState,
   notify,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   UpdatingNote,
   useLoad,
@@ -137,12 +134,12 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
         </p>
       )}
       {(itemId !== null || state.failure) && (
-        <Panel className="px-1.5 pb-2.5">
+        <TableBox className="pb-2.5">
           <ListLoad state={state} what={t('inventory.card.what')} columns={8}>
             {pages &&
               lookups &&
               (movements.length === 0 ? (
-                <p className="p-2 text-muted-foreground">{t('inventory.card.empty')}</p>
+                <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.card.empty')}</p>
               ) : (
                 <Table aria-label={t('inventory.card.movements')}>
                   <TableHeader>
@@ -218,13 +215,13 @@ export function StockCardScreen({ api, itemId }: { api: Api; itemId: string | nu
               ))}
           </ListLoad>
           {!state.updating && pages?.at(-1)?.next != null && (
-            <div className="px-2 pt-2">
+            <div className="px-3.5 pt-2">
               <Button size="sm" variant="outline" icon={ChevronDown} onClick={() => void older()}>
                 {t('inventory.card.older')}
               </Button>
             </div>
           )}
-        </Panel>
+        </TableBox>
       )}
     </>
   );
@@ -253,11 +250,11 @@ export function TransferNeededScreen({ api }: { api: Api }) {
           )
         }
       />
-      <Panel className="px-1.5 pb-2.5">
+      <TableBox>
         <ListLoad state={loadState(lookupsLoad, rowsLoad)} what={t('inventory.needed.title')} columns={4}>
           {rows &&
             (rows.length === 0 ? (
-              <p className="p-2 text-muted-foreground">{t('inventory.needed.empty')}</p>
+              <p className="m-0 p-3.5 text-muted-foreground">{t('inventory.needed.empty')}</p>
             ) : (
               <Table aria-label={t('inventory.needed.title')}>
                 <TableHeader>
@@ -293,7 +290,7 @@ export function TransferNeededScreen({ api }: { api: Api }) {
               </Table>
             ))}
         </ListLoad>
-      </Panel>
+      </TableBox>
     </>
   );
 }
@@ -373,8 +370,7 @@ function SettingsForm({
           wrapperClassName="w-full max-w-72"
         />
       </Panel>
-      <Panel className="overflow-x-auto px-1.5 pb-2.5">
-        <p className="m-0 px-2 pt-2 text-sm text-muted-foreground">{t('inventory.settings.routesHelp')}</p>
+      <TableBox help={t('inventory.settings.routesHelp')}>
         <Table aria-label={t('inventory.settings.routes')}>
           <TableHeader>
             <TableRow>
@@ -414,7 +410,7 @@ function SettingsForm({
             ))}
           </TableBody>
         </Table>
-      </Panel>
+      </TableBox>
       <div>
         <Button icon={Save} onClick={() => void save()} disabled={typeof value !== 'number' || value < 0}>
           {t('inventory.settings.save')}

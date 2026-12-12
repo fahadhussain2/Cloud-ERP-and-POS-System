@@ -8,18 +8,7 @@ import {
   PURCHASE_RETURN_REASONS,
   qty as qtyOf,
 } from '@erp/domain';
-import {
-  formatMoney,
-  PageHeader,
-  Panel,
-  StatusChip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@erp/ui';
+import { formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import { Ban, CircleAlert, FilePenLine, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,23 +17,30 @@ import type { Api } from '../api';
 import { moneyText, moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { href, navigate, takeCarried } from '../router';
 import {
-  ACTIONS_END,
   ActionBar,
+  ACTIONS_END,
   Button,
   buttonClass,
   ConfirmDialog,
   DateInput,
+  FieldsSkeleton,
   FormDialog,
   ListPicker,
+  LoadError,
   notify,
   REQUIRED,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextInput,
   useDates,
-  useOneAtATime,
-  FieldsSkeleton,
-  LoadError,
   useLoad,
+  useOneAtATime,
   useShown,
 } from '../ui';
 import { ItemPicker } from './ItemPicker';
@@ -693,7 +689,7 @@ function ReturnForm({
           </Panel>
           {/* The same lines table as a goods receipt's (W2-16): set widths, every cell at the top, each problem under its
           own box, how many can go back under the quantity. */}
-          <Panel className="px-1.5 pb-2.5">
+          <TableBox className="pb-2.5">
             <Table aria-label={t('purchasing.returns.lines')} className="min-w-[760px] table-fixed">
               <colgroup>
                 <col className="w-10" />
@@ -818,12 +814,12 @@ function ReturnForm({
               </TableBody>
             </Table>
             {linesProblem && (
-              <p role="alert" className="m-0 px-2 pt-2 text-xs font-medium text-bad">
+              <p role="alert" className="m-0 px-3.5 pt-2 text-xs font-medium text-bad">
                 {linesProblem}
               </p>
             )}
             {can && free && (
-              <div className="flex flex-wrap items-center gap-3 px-2 pt-2">
+              <div className="flex flex-wrap items-center gap-3 px-3.5 pt-2">
                 <Button size="sm" variant="outline" icon={Plus} onClick={() => addLine(false)}>
                   {t('purchasing.line.add')}
                 </Button>
@@ -831,13 +827,13 @@ function ReturnForm({
               </div>
             )}
             {!can && (
-              <p className="m-0 px-2 pt-2 text-end font-semibold">
+              <p className="m-0 px-3.5 pt-2 text-end font-semibold">
                 {t('purchasing.returns.total', {
                   amount: check.total === null ? '—' : formatMoney(check.total, m),
                 })}
               </p>
             )}
-          </Panel>
+          </TableBox>
         </>
       )}
       {/* Always in view at the bottom of the window (W2-16). Delete sits apart from Post. */}

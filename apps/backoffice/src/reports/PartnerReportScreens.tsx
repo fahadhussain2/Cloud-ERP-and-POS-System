@@ -23,24 +23,23 @@ import {
   type StatementsView,
   type UserActivityView,
 } from '@erp/contracts';
+import { Badge, cn, Panel, type MoneyFormat } from '@erp/ui';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+
+import type { Api } from '../api';
 import {
-  Badge,
-  cn,
-  Panel,
+  FIELD_LABEL,
   Table,
   TableBody,
+  TableBox,
   TableCell,
   TableFooter,
   TableHead,
   TableHeader,
   TableRow,
-  type MoneyFormat,
-} from '@erp/ui';
-import type { TFunction } from 'i18next';
-import { useTranslation } from 'react-i18next';
-
-import type { Api } from '../api';
-import { FIELD_LABEL, useDates } from '../ui';
+  useDates,
+} from '../ui';
 import { qtyText } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
 import { href, queryOf, withQuery } from '../router';
@@ -147,7 +146,7 @@ const BUCKETS = ['notDue', 'days1to30', 'days31to60', 'days61to90', 'over90'] as
 function AgeingStrip({ ageing, money }: { ageing: AgeingBucketsView; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="px-1.5 pb-1.5">
+    <TableBox>
       <Table aria-label={p(t, 'statement.ageing')}>
         <TableHeader>
           <TableRow>
@@ -172,7 +171,7 @@ function AgeingStrip({ ageing, money }: { ageing: AgeingBucketsView; money: Mone
           </TableRow>
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -358,7 +357,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
 function KindTotals({ body, money }: { body: PartnerLedgerBody; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="px-1.5 pb-1.5">
+    <TableBox>
       <Table aria-label={p(t, 'byKind')}>
         <TableHeader>
           <TableRow>
@@ -379,7 +378,7 @@ function KindTotals({ body, money }: { body: PartnerLedgerBody; money: MoneyForm
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -395,7 +394,7 @@ function StatementPage({ report, body }: { report: StatementsView; body: Partner
       className="flex flex-col gap-3 border-t border-line pt-4 first:border-t-0 first:pt-0 print:break-before-page print:border-t-0 print:first:break-before-auto"
     >
       <StatementHeading header={report.header} party={body.party} from={report.from} to={report.to} />
-      <Panel className="px-1.5 pb-1.5">
+      <TableBox>
         <Table aria-label={p(t, 'statement.lines', { name: body.party.name })}>
           <TableHeader>
             <TableRow>
@@ -426,7 +425,7 @@ function StatementPage({ report, body }: { report: StatementsView; body: Partner
             </TableRow>
           </TableFooter>
         </Table>
-      </Panel>
+      </TableBox>
       <AgeingStrip ageing={body.ageing} money={m} />
     </section>
   );
@@ -883,7 +882,7 @@ const REGISTER_QUERY = ['side', 'preset', 'from', 'to'];
 function Totals({ title, rows, money }: { title: string; rows: MoneyRegisterTotal[]; money: MoneyFormat }) {
   const { t } = useTranslation();
   return (
-    <Panel className="min-w-64 flex-1 px-1.5 pb-1.5">
+    <TableBox className="min-w-64 flex-1">
       <Table aria-label={title}>
         <TableHeader>
           <TableRow>
@@ -902,7 +901,7 @@ function Totals({ title, rows, money }: { title: string; rows: MoneyRegisterTota
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </TableBox>
   );
 }
 
@@ -1170,7 +1169,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
       }
     >
       {report && m && (
-        <Panel className="overflow-x-auto px-1.5 pb-1.5">
+        <TableBox>
           <Table aria-label={t('nav.cashFlow')}>
             <TableHeader>
               <TableRow>
@@ -1232,7 +1231,7 @@ export function CashFlowScreen({ api }: { api: Api }) {
               </TableRow>
             </TableFooter>
           </Table>
-        </Panel>
+        </TableBox>
       )}
       {report && <p className="text-sm text-muted-foreground">{p(t, 'flow.note')}</p>}
     </ReportPage>
