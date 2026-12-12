@@ -11,13 +11,13 @@ import {
   type TrialBalanceView,
 } from '@erp/contracts';
 import { changeOf } from '@erp/domain';
-import { Panel, StatusChip, TableCell, TableRow } from '@erp/ui';
+import { Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
-import { TextBox } from '../ui';
+import { TableCell, TableRow, TextBox } from '../ui';
 import type { Badges } from '../layout/Sidebar';
 import { REPORT_SECTIONS, REPORTS, mayOpen } from './catalog';
 import { apiQuery, useFilters } from './frame/filters';

@@ -1656,4 +1656,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Lists keep scrolling, with no pages** (W2-11).
 - **Alternatives:** keeping the grey page with the other changes; a blue or warm heading fill; moving the filters to the right with the icons; the icons in the page head; pages or *Show more* under a list; changing the report pages only.
 - **Why:** the heading reads as a heading, the table reads as one block from edge to edge, the list's actions sit beside the list they act on, and every table in the back office looks the same.
-- **Status:** Proposed (2026-12-12). [Plan](modules/platform/plans/W2-45-table-view.md).
+- **Status:** Accepted (owner, 2026-12-12; plan #325). [Plan](modules/platform/plans/W2-45-table-view.md).

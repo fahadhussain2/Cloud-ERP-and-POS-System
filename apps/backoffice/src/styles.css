@@ -31,9 +31,33 @@ body,
     --field-line: #3b4856;
   }
 }
+/*
+ * Tables (W2-45, D-156): the heading row's light fill and the stronger line under it (grey, owner answer B). For the
+ * screen only: on paper the heading is plain, as before.
+ */
+:root,
+:root[data-theme='dark'] {
+  --head-tint: #eef2f5;
+  --head-line: var(--field-line);
+}
+@media screen {
+  :root[data-theme='dark'] {
+    --head-tint: #222d38;
+    --head-line: var(--line);
+  }
+}
+@media print {
+  :root,
+  :root[data-theme='dark'] {
+    --head-tint: transparent;
+    --head-line: var(--line);
+  }
+}
 @theme inline {
   --color-glow: var(--glow);
   --color-field-line: var(--field-line);
+  --color-head-tint: var(--head-tint);
+  --color-head-line: var(--head-line);
 }
 
 /*
