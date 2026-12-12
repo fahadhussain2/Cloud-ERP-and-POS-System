@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | platform (the back office's kit and frame), with reports (the report frame) and every back-office screen that has a table. **Not** `apps/pos` or `packages/ui` (D-127): each PR shows `git diff --stat` with neither in it |
-| **Status** | Proposed, waiting for the owner. Chosen on the mockup (owner, 2026-12-12, in chat): a white page; the search and the filters stay where they are; CSV and Print as icons at the end of that row; no pages, the list keeps scrolling. The four open points as recommended (owner, in chat: "Write the plan with the recommended answers") |
+| **Status** | Accepted by the owner (2026-12-12: #325 merged, "start implementing"); part A in build. Chosen on the mockup (owner, 2026-12-12, in chat): a white page; the search and the filters stay where they are; CSV and Print as icons at the end of that row; no pages, the list keeps scrolling. The four open points as recommended (owner, in chat: "Write the plan with the recommended answers") |
 | **Refs** | D-156 (proposed here); D-127 (the back office's own controls); D-152 (the filter row and the totals row); D-153 (CSV and Print off while loading); D-120 and PLT-13 (both themes, paper always light); W2-11 (a list loads its whole period, the first 2,000 rows); D-150 and D-151 (the documents drawn as paper); CLAUDE.md rule 10 |
 | **Depends on** | nothing: W2-44 is merged, so the report frame and the screens are in their final form |
 | **Size** | about 1.5 days, in two PRs: A the kit, the report frame and the page (1); B every other screen's tables (0.5) |
