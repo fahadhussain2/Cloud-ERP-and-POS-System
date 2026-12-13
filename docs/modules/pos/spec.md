@@ -378,12 +378,13 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 
 ## 20. Stock position (W2-48)
 
-D-157, POS-02, POS-03, owner answers of 12 Dec 2026 on the mockup. `StockPositionDialog`, opened with **`Alt+I`** from the search or the bill lines; the cash desk's selling screen has it too.
+D-157, POS-02, POS-03, owner answers of 12 Dec 2026 and layout changes of 13 Dec on the mockup. `StockPositionDialog`, opened with **`Alt+I`** from the search or the bill lines; the cash desk's selling screen has it too.
 
-- **It opens on** the counter's search text (without a `2*` quantity) with the selected result highlighted, or, from the bill lines, on the selected line's item code. It nearly fills the window, at the counter's own sizes (D-127).
+- **It opens on** the counter's search text (without a `2*` quantity) with the selected result highlighted, or, from the bill lines, on the selected line's item code. It fills the window less a 16 px margin, at the counter's own sizes (D-127), and **its size is fixed**: only the table scrolls.
 - **The same search as the counter** (§9), at most 50 results, but every price is the **default tier's** (Retail), whatever the bill's tier (answer 4).
-- **The table:** Code · Item (variant, spec, OEM number, vehicle) · Rack · **Stock in hand** (the Shop only, §9's number with this counter's unsynced bills; 0 grey, below zero red) · **Sale price** · **Cost price**.
-- **The cost price** is the item's **last purchase price** (`item_cost_prices`, sync spec §3), not the average. It shows `•••` until **`C`** in the table (after `↑ ↓`; in the search box `C` is a letter); `C` shows the whole column for **10 seconds**, `C` again or closing hides it sooner. An item never bought shows **—**. Under the table, for the selected item: *Last bought 28-Nov-2026* (the shop's date format), or *Not bought yet*.
+- **The count** of items found sits right of its search box. **The table** (framed, its header on a grey band): Code · Item (the name) · Part number (the first OEM number) · Brand · Category · Size (`variant`) · Unit · Origin · Vehicle fitment (the first, and **+N** for the others; the selected row lists them all) · Rack · **Stock in hand** (the Shop only, §9's number with this counter's unsynced bills; 0 grey, below zero red) · **Sale price** · **Cost price**.
+- **The cost price** is the item's **last purchase price** (`item_cost_prices`, sync spec §3), not the average. It shows `•••` until **`C`** in the table (after `↑ ↓`; in the search box `C` is a letter); `C` shows the whole column for **10 seconds**, `C` again or closing hides it sooner. An item never bought shows **—**. Long text is cut with … on one line.
 - **Who sees it:** everyone holding `pos.cost.view`, which every role template has (answer 6); without it there is no Cost price column and `C` does nothing. The back office's `cost.view` (average, profit, stock value) is separate.
+- **No buttons:** a key bar in the counter's style, *Stock position* · `F2` Search · `↑ ↓` Select · `Enter` Add to bill · `C` Show cost · `Esc` Close.
 - **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; `F2` returns to its search box; `Esc` closes.
 - **Offline** it all works from the counter's own copy. Information only: nothing here changes a price, the floor or an approval.

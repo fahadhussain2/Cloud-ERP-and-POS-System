@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with sync (one new dataset), posting (keeps it), `packages/domain` (one permission), `packages/db` (migration 0034), the API (the sync source). **Not** the back office's screens, and the cash desk's own screen doesn't change |
-| **Status** | Accepted by the owner (2026-12-12: #331 merged, "start implementation"), the three questions as recommended. Chosen on the mockup (2026-12-12, in chat): the screen, its columns and the answers under *What the owner agreed*. Part A merged (#332); part B in review |
+| **Status** | Accepted by the owner (2026-12-12: #331 merged, "start implementation"), the three questions as recommended. Chosen on the mockup (2026-12-12, in chat): the screen, its columns and the answers under *What the owner agreed*. Part A merged (#332); part B in review, with the owner's layout changes of 2026-12-13 (below) |
 | **Refs** | POS-02 (search), POS-03 (keyboard first); D-157 (proposed here); W1-27 and its owner answer of 2026-11-15 (*"no cost and no floor on the counter"*), which D-157 changes for the cost price; W1-15 (the back office's `cost.view`, unchanged); D-017 (the average cost), D-092 and W1-14 (`item_floors`, the pattern this follows), D-096 (additive contract fields), D-127 (the POS keeps its own big controls); CLAUDE.md rules 4, 5, 8, 9, 10 |
 | **Depends on** | nothing |
 | **Size** | about 2 days, in two PRs: **A** the server (the permission, the table kept by posting, the dataset: 1); **B** the counter (the local table, the screen, the e2e run: 1) |
 | **Test-first** | Yes: each part's tests are committed before its code |
-| **Mockup** | The private design canvas *POS stock position — mockup*: S1 the key on the counter, S3 the cost price hidden, S4 shown. S2 (no cost column) and S6 (a letter code) were not chosen; S5 (offline) changes with this plan: the cost price works offline too |
+| **Mockup** | The private design canvas *POS stock position — mockup*: S1 the key on the counter, S3 the cost price hidden, S4 shown, S7 the fixed size with two results, S8 several vehicles (13 Dec). S2 (no cost column) and S6 (a letter code) were not chosen; S5 (offline) changes with this plan: the cost price works offline too |
 
 ## The problem
 
@@ -26,6 +26,19 @@ The owner now wants the legacy screen back, with the cost price, for every sales
 6. **Every role sees the cost price**, every salesman included.
 7. **The cost price is hidden until `C` is pressed.**
 
+## The owner's changes on 13 Dec (in chat, on the mockup)
+
+Asked after seeing part B's first build; the mockup was redrawn first (S3, S4, S5, S7, S8) and these replace the matching points below.
+
+1. **The screen fills the window less a small margin**, as the mockup.
+2. **Its size is fixed:** it never grows or shrinks with the results; only the table scrolls.
+3. **No line under the table:** no *Last bought* date and no *Not bought yet* (so question 2 falls away).
+4. **No buttons** (no *Add to bill*, *Cancel* or *Close*): the bottom is a key bar in the counter's style, in this order: **STOCK POSITION · `F2` Search · `↑ ↓` Select · `Enter` Add to bill · `C` Show cost (Hide cost while shown) · `Esc` Close**. No help line under the title.
+5. **Seven more columns**, all from the counter's own copy of the catalog: **Part number** (the first OEM number, the primary one if marked) · **Brand** · **Category** · **Size** (the item's size, `items.variant`, D-137) · **Unit** (its code) · **Origin** · **Vehicle fitment**. The columns are now: Code · Item · Part number · Brand · Category · Size · Unit · Origin · Vehicle fitment · Rack · Stock in hand · Sale price · Cost price. The Item cell is the name only. Long text is cut with … on one line, so every row has the same height.
+6. **Several vehicles:** a row shows the first vehicle and a **+N** chip for the others; the selected row lists every vehicle, one per line (only that row grows).
+7. **The count of items found**, as plain text, right of the search box: *8 items found*.
+8. **The table is framed:** a border with rounded corners, the header on a grey band, a line between rows.
+
 ## What the staff see
 
 - **`Alt+I` opens Stock position** from the search or the bill lines (question 1: `Alt+S` already opens the counter's health page everywhere, POS spec §11). It nearly fills the screen, over the counter, at the counter's own sizes (D-127).
@@ -35,7 +48,7 @@ The owner now wants the legacy screen back, with the cost price, for every sales
   - **Stock in hand** is the number the counter's search shows for the Shop today (the pulled balance less this counter's own bills not yet in it, W1-27). **0 is grey, below zero red.** Fractions only for units that allow them.
   - **Sale price** is the price in the shop's **default tier** (Retail at Delux). *No price* when the item has none.
   - **Cost price** shows `•••` until **`C`** is pressed in the table (after `↑ ↓`; in the search box `C` is a letter). `C` shows the whole column; it **hides again after 10 seconds**, on `C` again, or when the screen closes. An item never bought shows **—**.
-- **Under the table, for the selected item only:** *Last bought 28-Nov-2026*, in the shop's date format (W2-29), or *Not bought yet* (question 2). The average cost and the supplier stay in the back office.
+- **Under the table:** nothing (13 Dec, change 3). The average cost and the supplier stay in the back office.
 - **Keys:** `↑ ↓` select · `Enter` adds the selected item to the bill (at the bill's tier, as from the counter's search) and closes · `C` show or hide the cost price · `F2` back to the search box · `Esc` closes. The key bar shows them.
 - **A person without the permission** (a custom role it is taken from later) sees no Cost price column, and `C` does nothing.
 - **Offline, everything works:** stock, prices and the cost price all come from the counter's own copy.
@@ -93,6 +106,7 @@ The owner now wants the legacy screen back, with the cost price, for every sales
     - the cost price is hidden, `C` shows it, it hides after 10 s and on close;
     - without the permission there is no column and `C` does nothing;
     - — for an item never bought;
+    - (13 Dec) the seven new columns from the catalog; the first vehicle and +N, every vehicle on the selected row; the count beside the search box; no *Last bought* line, no help line and no buttons, but the key bar in the agreed order;
     - `Enter` adds the item at the bill's tier and closes; `Esc` closes.
   - **e2e** (`e2e/sync.spec.ts`, the first counter flow after `purchasing.spec`'s receipts): a salesman presses `Alt+I`, presses `C` and reads the cost price of an item received in an earlier flow, then `Enter` adds it to the bill.
 
