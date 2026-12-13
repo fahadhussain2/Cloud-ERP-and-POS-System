@@ -55,6 +55,11 @@ describe('what a device pulls', () => {
     expect(datasetsFor('counter')).not.toContain('fitter_balances');
     expect(datasetsFor('counter')).toContain('bill_labour');
   });
+
+  it('every counter and desk pulls the cost prices once it stores them (W2-48 part B)', () => {
+    expect(datasetsFor('counter')).toContain('item_cost_prices');
+    expect(datasetsFor('cash_desk')).toContain('item_cost_prices');
+  });
 });
 
 describe('pull', () => {

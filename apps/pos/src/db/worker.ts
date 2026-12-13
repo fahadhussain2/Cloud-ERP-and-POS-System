@@ -11,6 +11,7 @@ import * as desk from './desk';
 import * as held from './held';
 import * as labour from './labour';
 import * as returns from './returns';
+import { costPricesFor } from './cost-prices';
 import { stockFor } from './stock';
 import * as voids from './void';
 import { currentVersion, migrate } from './migrate';
@@ -79,6 +80,8 @@ const ops = {
     return results.map((r) => ({ ...r, stock: stock.get(r.id) ?? [] }));
   },
   /** The bill (POS spec §10): what a line takes from the catalog, the tiers, and each person's open bill. */
+  /** The Stock position's cost prices (W2-48), for the results it shows. */
+  costPrices: (itemIds: string[]) => costPricesFor(open(), itemIds),
   tiers: () => index.tiers(),
   billItem: (itemId: string, tierId: string | null) => index.billItem(itemId, tierId),
   tierPrices: (itemIds: string[], tierId: string) => index.tierPrices(itemIds, tierId),

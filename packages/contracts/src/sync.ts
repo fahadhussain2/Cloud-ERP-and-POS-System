@@ -246,8 +246,8 @@ export type CounterLabourDataset = (typeof COUNTER_LABOUR_DATASETS)[number];
 /**
  * The cost price on the counter (W2-48, D-157): each item's last purchase price and when it was bought, one row per
  * item, keyed by `item_id`. Every role sees it on the Stock position behind C (owner answer 6). Never the average,
- * the supplier or a stock value (`item_costs` stays on the server). Its own group: counters pull it once they store it
- * (part B).
+ * the supplier or a stock value (`item_costs` stays on the server). Its own group, pulled by every counter and desk
+ * from local schema 19 (part B).
  */
 export const COST_COLUMNS = {
   item_cost_prices: { item_id: 'text', cost_price: 'money', bought_at: 'text' },
@@ -273,6 +273,7 @@ export const PULL_DATASETS = [
   ...(Object.keys(RETURN_COLUMNS) as ReturnDataset[]),
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
   ...COUNTER_LABOUR_DATASETS,
+  ...(Object.keys(COST_COLUMNS) as CostDataset[]),
 ] as const;
 
 /**
@@ -282,11 +283,8 @@ export const PULL_DATASETS = [
 export const DESK_LABOUR_DATASETS = ['fitter_balances'] as const satisfies readonly LabourDataset[];
 export type DeskLabourDataset = (typeof DESK_LABOUR_DATASETS)[number];
 
-/**
- * What the server serves: every device dataset, the fitters' balances (W2-39) for whoever asks for them, and the cost
- * prices (W2-48) for the counters that store them.
- */
-export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS, ...COST_DATASETS] as const;
+/** What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them. */
+export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'
