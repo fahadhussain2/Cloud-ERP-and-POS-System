@@ -1715,7 +1715,6 @@ export function CounterScreen({
           initialItemId={dialog.itemId}
           mayViewCost={can(sellerGrants, 'pos.cost.view', branchId)}
           money={money}
-          timeZone={tenantZone()}
           onAdd={(itemId) => void addFromPosition(itemId)}
           onClose={() => setDialog(null)}
         />

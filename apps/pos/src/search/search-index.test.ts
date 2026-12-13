@@ -43,6 +43,12 @@ describe('a search result', () => {
       spec: null,
       oem: '04465-02220',
       vehicle: { make: 'TOYOTA', model: 'COROLLA', yearFrom: 2009, yearTo: 2014 },
+      // The Stock position's columns (W2-48, 13 Dec): the lookups' names, the unit's code and every vehicle.
+      brand: 'KASHIYAMA',
+      category: 'BRAKE PADS',
+      origin: 'JAPAN',
+      unit: null,
+      vehicles: [{ make: 'TOYOTA', model: 'COROLLA', yearFrom: 2009, yearTo: 2014 }],
       bin: 'R3-B2',
       status: 'active',
       price: 450000,
@@ -51,6 +57,27 @@ describe('a search result', () => {
       fraction: false,
       stock: [],
     });
+  });
+
+  it('lists every vehicle in order and gives the unit by its code (the Stock position, W2-48)', () => {
+    const index = loaded();
+    index.apply({
+      units: withSync([{ id: 'u-set', code: 'SET', name: 'Set', allows_fraction: false }]),
+      items: withSync([
+        { ...cases.catalog.items.find((i) => i.id === 'i1')!, unit_id: 'u-set', row_version: '2' },
+      ]),
+      item_compatibility: withSync([
+        { id: 'v1z', item_id: 'i1', make_id: 'm-toyota', model: 'PRIUS', year_from: 2010, year_to: 2015 },
+      ]),
+    });
+    const [r] = index.search('BRPD001');
+    expect(r!.unit).toBe('SET');
+    expect(r!.vehicles).toEqual([
+      { make: 'TOYOTA', model: 'COROLLA', yearFrom: 2009, yearTo: 2014 },
+      { make: 'TOYOTA', model: 'PRIUS', yearFrom: 2010, yearTo: 2015 },
+    ]);
+    // The counter's results still show the first one.
+    expect(r!.vehicle).toEqual(r!.vehicles[0]);
   });
 
   it("shows another tier's price when asked, the default tier's when the item has none there, or none", () => {
