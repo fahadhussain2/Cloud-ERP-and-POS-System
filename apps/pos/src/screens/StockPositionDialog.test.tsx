@@ -89,7 +89,6 @@ function open(over: Partial<Parameters<typeof StockPositionDialog>[0]> = {}) {
         initialItemId={null}
         mayViewCost
         money={MONEY}
-        timeZone="Asia/Karachi"
         onAdd={(id) => added.push(id)}
         onClose={() => closed.n++}
         {...over}
@@ -158,11 +157,11 @@ describe('StockPositionDialog', () => {
     open();
     const [pads, rear] = await screen.findAllByRole('option');
     // Selected: all three, one per line.
-    expect(within(cell(pads!, 'fitment')).getAllByText(/TOYOTA/).map((e) => e.textContent)).toEqual([
-      'TOYOTA COROLLA 2009–2014',
-      'TOYOTA PRIUS 2010–2015',
-      'TOYOTA AURIS to 2018',
-    ]);
+    expect(
+      within(cell(pads!, 'fitment'))
+        .getAllByText(/TOYOTA/)
+        .map((e) => e.textContent),
+    ).toEqual(['TOYOTA COROLLA 2009–2014', 'TOYOTA PRIUS 2010–2015', 'TOYOTA AURIS to 2018']);
     expect(cell(rear!, 'fitment').textContent).toBe('TOYOTA PRIUS 2010–2015+1');
     key('ArrowDown');
     expect(cell(rows()[0]!, 'fitment').textContent).toBe('TOYOTA COROLLA 2009–2014+2');
@@ -179,7 +178,11 @@ describe('StockPositionDialog', () => {
     open();
     await screen.findAllByRole('option');
     const bar = screen.getByRole('contentinfo', { name: en.position.title });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
       `F2${en.position.keys.search}`,
       `↑ ↓${en.position.keys.select}`,
       `Enter${en.position.keys.add}`,

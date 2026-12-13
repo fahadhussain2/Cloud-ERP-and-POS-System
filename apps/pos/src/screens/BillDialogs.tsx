@@ -30,7 +30,6 @@ export function FormDialog({
   busy = false,
   hints,
   wide = false,
-  full = false,
   onSubmit,
   onClose,
   children,
@@ -43,8 +42,6 @@ export function FormDialog({
   hints?: ReactNode;
   /** A list with columns (the recall list): wider, so its bar keeps to one line. */
   wide?: boolean;
-  /** A screen over the counter (the Stock position, W2-48): nearly the whole window. */
-  full?: boolean;
   onSubmit: () => void;
   onClose: () => void;
   children?: ReactNode;
@@ -59,9 +56,7 @@ export function FormDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className={
-          full ? 'bg-surface sm:max-w-[min(94vw,1200px)]' : wide ? 'bg-surface sm:max-w-3xl' : 'bg-surface'
-        }
+        className={wide ? 'bg-surface sm:max-w-3xl' : 'bg-surface'}
         onOpenAutoFocus={() => {
           opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         }}
