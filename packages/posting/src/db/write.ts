@@ -176,6 +176,12 @@ export async function writePosting(
         last.map((p) => (typeof p.when === 'object' ? p.when.was : null)),
       ],
     );
+  await writeCostPrices(
+    c,
+    tenantId,
+    last.map((p) => p.itemId),
+    postedAt,
+  );
   await writeFloors(c, tenantId, posting.state.costs, postedAt);
 
   const balances = Object.entries(posting.state.balances).flatMap(([locationId, items]) =>
@@ -196,6 +202,38 @@ export async function writePosting(
         balances.map((b) => b.qty),
       ],
     );
+}
+
+/**
+ * The counter's cost price (W2-48, D-157) for each item whose last purchase a posting may have set: copied from
+ * `item_costs` just after it changed, so it is always the back office's last purchase, an amendment's or a
+ * cancellation's too. Written only when it changed, so a receipt at the same price doesn't send the item to every
+ * counter again; marked deleted when the item has no last purchase any more.
+ */
+export async function writeCostPrices(
+  c: pg.ClientBase,
+  tenantId: string,
+  itemIds: readonly string[],
+  at: Date,
+): Promise<void> {
+  if (itemIds.length === 0) return;
+  await c.query(
+    `INSERT INTO erp.item_cost_prices (tenant_id, item_id, cost_price, bought_at, updated_at)
+     SELECT $1, k.item_id, k.last_cost, k.last_receipt_at, $2 FROM erp.item_costs k
+     WHERE k.item_id = ANY($3::uuid[]) AND k.last_cost IS NOT NULL
+     ON CONFLICT (tenant_id, item_id) DO UPDATE SET cost_price = EXCLUDED.cost_price, bought_at = EXCLUDED.bought_at,
+       updated_at = EXCLUDED.updated_at, deleted_at = NULL
+     WHERE erp.item_cost_prices.cost_price IS DISTINCT FROM EXCLUDED.cost_price
+        OR erp.item_cost_prices.bought_at IS DISTINCT FROM EXCLUDED.bought_at
+        OR erp.item_cost_prices.deleted_at IS NOT NULL`,
+    [tenantId, at, itemIds],
+  );
+  await c.query(
+    `UPDATE erp.item_cost_prices p SET deleted_at = $1, updated_at = $1
+     WHERE p.item_id = ANY($2::uuid[]) AND p.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM erp.item_costs k WHERE k.item_id = p.item_id AND k.last_cost IS NOT NULL)`,
+    [at, itemIds],
+  );
 }
 
 /**

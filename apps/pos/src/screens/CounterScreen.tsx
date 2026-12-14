@@ -126,6 +126,7 @@ import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
 import { CLIENT_VERSION } from '../version';
 import { ReprintDialog } from './ReprintDialog';
+import { StockPositionDialog } from './StockPositionDialog';
 import { VoidDialog } from './VoidDialog';
 
 // The counter screen (POS spec §9–§11, §15, POS-02, POS-03, POS-04, POS-05, POS-07, PLT-07): search on the left, the bill on the right,
@@ -142,6 +143,7 @@ type Zone = 'search' | 'bill';
 type Answers = Partial<Record<PaymentMethodCode, PaymentAnswer>>;
 
 type DialogState =
+  | { kind: 'position'; text: string; itemId: string | null }
   | { kind: 'qty'; lineId: string }
   | { kind: 'price'; lineId: string }
   | { kind: 'newPrice'; item: BillItem; qty: Qty }
@@ -184,6 +186,7 @@ export type CounterScreenCounter = BillCounter &
   Pick<
     Counter,
     | 'search'
+    | 'costPrices'
     | 'catalog'
     | 'billItem'
     | 'tierPrices'
@@ -489,6 +492,32 @@ export function CounterScreen({
     // Whether the item has a price is the domain's call: without one, the salesman types it (POS spec §10).
     const err = addBillItem(item, qty);
     if (err === 'price_required') setDialog({ kind: 'newPrice', item, qty });
+    else if (err) show(err);
+  };
+
+  /**
+   * Stock position (`Alt+I`, W2-48): opens on the search text and the selected result, or on the selected bill line's
+   * item when the lines have the keys.
+   */
+  const openPosition = () => {
+    const ob = get();
+    const line = zone === 'bill' ? ob?.bill.lines[lineSel] : undefined;
+    if (ob && line)
+      return setDialog({ kind: 'position', text: ob.items[line.itemId]?.code ?? '', itemId: line.itemId });
+    const { results: onScreen, selected: sel } = shown.current;
+    setDialog({ kind: 'position', text: quantityPrefix(text).query, itemId: onScreen[sel]?.id ?? null });
+  };
+
+  /** Enter on the Stock position: one of the item at the bill's tier, as from the search (POS spec §10). */
+  const addFromPosition = async (itemId: string) => {
+    setDialog(null);
+    const ob = get();
+    if (!ob) return;
+    const item = await counter.billItem(itemId, ob.bill.tierId);
+    if (!item) return;
+    const one = 1000 as Qty;
+    const err = addBillItem(item, one);
+    if (err === 'price_required') setDialog({ kind: 'newPrice', item, qty: one });
     else if (err) show(err);
   };
 
@@ -1318,6 +1347,7 @@ export function CounterScreen({
       'Shift+F8': openRecall,
       'Alt+V': openVoid,
       'Alt+B': () => void openLabour(),
+      'Alt+I': openPosition,
       F1: ignore,
       F3: () => {
         returnCleared.current = null;
@@ -1481,6 +1511,7 @@ export function CounterScreen({
     },
     { keys: 'F4', label: t('keys.customer'), run: () => void openCustomer() },
     { keys: 'F7', label: t('keys.tier'), run: openTier },
+    { keys: 'Alt+I', label: t('keys.position'), run: openPosition },
     { keys: 'Alt+B', label: t('keys.labour'), run: () => void openLabour() },
     { keys: 'F8', label: t('keys.hold'), run: openHold },
     {
@@ -1675,6 +1706,19 @@ export function CounterScreen({
         />
       </div>
       <KeyBar title={zone === 'bill' ? t('keys.lines') : t('keys.counter')} hints={hints} />
+
+      {dialog?.kind === 'position' && (
+        <StockPositionDialog
+          search={counter.search}
+          costPrices={counter.costPrices}
+          initialText={dialog.text}
+          initialItemId={dialog.itemId}
+          mayViewCost={can(sellerGrants, 'pos.cost.view', branchId)}
+          money={money}
+          onAdd={(itemId) => void addFromPosition(itemId)}
+          onClose={() => setDialog(null)}
+        />
+      )}
 
       {dialog?.kind === 'qty' && dialogLine && (
         <EntryDialog

@@ -187,6 +187,7 @@ export function browserCounter(): Counter {
     sendDiagnostics: (sentByUserId) =>
       sendDiagnostics({ api, tokens, log: () => db.diagnosticLog(), health }, sentByUserId),
     search: (text, opts) => db.search(text, opts),
+    costPrices: (itemIds) => db.costPrices(itemIds),
     catalog: () => db.catalogStatus(),
     tiers: () => db.tiers(),
     billItem: (itemId, tierId) => db.billItem(itemId, tierId),

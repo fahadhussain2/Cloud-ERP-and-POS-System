@@ -2,7 +2,7 @@ import { TenantSpec } from '@erp/contracts';
 import { setupTenant, withTenant } from '@erp/db';
 import { createTenant, createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
 import { ROLE_TEMPLATES, type RoleTemplateKey } from '@erp/domain';
-import { checkRebuild } from '@erp/posting';
+import { applyRebuild, checkRebuild } from '@erp/posting';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -78,6 +78,13 @@ async function login(username: string, shop = SHOP) {
   cookies[username] = c;
 }
 
+/**
+ * Items whose cost price on the counter (W2-48, D-157) isn't their last purchase: it must always be none, whatever
+ * posted, amended, cancelled or rebuilt it.
+ */
+const COST_PRICES_OFF = `SELECT coalesce(k.item_id, p.item_id) AS item_id FROM erp.item_costs k
+  FULL JOIN (SELECT * FROM erp.item_cost_prices WHERE deleted_at IS NULL) p ON p.item_id = k.item_id
+  WHERE k.last_cost IS DISTINCT FROM p.cost_price OR k.last_receipt_at IS DISTINCT FROM p.bought_at`;
 const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await admin.query<T>(sql, params)).rows;
 
@@ -303,6 +310,13 @@ describe('a goods receipt (PUR-02)', () => {
         [items['ABEA001']],
       ),
     ).toEqual([{ avg_cost: 125000, last_cost: 125000, last_supplier_id: naveed }]);
+    // The counter's cost price is that last purchase (W2-48, D-157).
+    expect(
+      await q('SELECT cost_price::int FROM erp.item_cost_prices WHERE item_id = $1 AND deleted_at IS NULL', [
+        items['ABEA001'],
+      ]),
+    ).toEqual([{ cost_price: 125000 }]);
+    expect(await q(COST_PRICES_OFF)).toEqual([]);
     // Rs 1,250 + 5 % = Rs 1,312.50.
     expect(await q('SELECT floor::int FROM erp.item_floors WHERE item_id = $1', [items['ABEA001']])).toEqual([
       { floor: 131250 },
@@ -650,6 +664,18 @@ describe('deactivating and deleting a supplier', () => {
 describe('the books', () => {
   it('rebuild from the documents without a difference', async () => {
     expect((await checkRebuild(pool, tenant)).differences).toEqual([]);
+  });
+
+  it("a rebuild writes the counter's cost prices again, the same as the last purchases (W2-48)", async () => {
+    const before = await q(
+      'SELECT item_id, cost_price::int FROM erp.item_cost_prices WHERE deleted_at IS NULL',
+    );
+    expect(before.length).toBeGreaterThan(0);
+    await applyRebuild(db.ownerUrl, tenant, { userId: null, now: new Date() });
+    expect(
+      await q('SELECT item_id, cost_price::int FROM erp.item_cost_prices WHERE deleted_at IS NULL'),
+    ).toEqual(expect.arrayContaining(before));
+    expect(await q(COST_PRICES_OFF)).toEqual([]);
   });
 
   it('the lookups say the shop is not live yet, with its locations and banks', async () => {

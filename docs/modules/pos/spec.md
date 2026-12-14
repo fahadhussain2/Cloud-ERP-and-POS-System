@@ -107,7 +107,7 @@ POS-02, CAT-02. One search box (`F2`) on the counter screen; it works the same o
 - **At most 50 results.** Empty text shows a short hint instead of results.
 - A **scan** (characters typed faster than a person types, ending in Enter) adds the item it matches to the bill at once, even before the results are shown (§10).
 
-**Each result shows:** code, name, variant and spec, the first OEM number, the vehicle tag (*Corolla 2009–2014*), bin location, and the price in the bill's tier (§10; the default tier until another is chosen). Dormant and discontinued items carry a chip. **Stock (W1-27):** the Shop and the Godown as `8 · 4`, headed with the locations' names. The Shop's 0 is amber when the Godown has some, below zero is red, none anywhere is grey. It is the pulled balance less this counter's own bills the balance can't include yet (the §15 rule): a sale comes off the Shop at once, offline too; a voided one gives it back; a resellable return adds; a held bill doesn't count. Every salesman sees it; it is information only and never refuses a sale (INV-03). No cost or floor on the counter.
+**Each result shows:** code, name, variant and spec, the first OEM number, the vehicle tag (*Corolla 2009–2014*), bin location, and the price in the bill's tier (§10; the default tier until another is chosen). Dormant and discontinued items carry a chip. **Stock (W1-27):** the Shop and the Godown as `8 · 4`, headed with the locations' names. The Shop's 0 is amber when the Godown has some, below zero is red, none anywhere is grey. It is the pulled balance less this counter's own bills the balance can't include yet (the §15 rule): a sale comes off the Shop at once, offline too; a voided one gives it back; a resellable return adds; a held bill doesn't count. Every salesman sees it; it is information only and never refuses a sale (INV-03). No cost or floor in the results; the last purchase price is on the Stock position only (§20, D-157).
 
 **Keys:** `F2` search · `↑ ↓` select · `Esc` clear · `Alt+L` lock. `Enter` adds the selected item to the bill (§10). Every key also appears in the key bar at the bottom, where it can be clicked (D-053). The full map is §11.
 
@@ -154,9 +154,10 @@ POS-03, D-053, from the prototype. The key bar always shows the keys of the curr
 |---|---|
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
 | **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` set quantity · `P` price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search |
-| **Anywhere** | `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` reprint · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
+| **Anywhere** | `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` reprint · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
 | **Dialogs** | `Enter` the main button · `Esc` cancel · `Tab` next field · `Space` ticks a tick box |
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` recall · `Del` clear · `Alt+K` print its pick list (W2-28) |
+| **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
 | **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
 
 `F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar.
@@ -375,3 +376,15 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 
 **An unpaid bill of today is voided, not returned (W1-23, guard 1):** opening this counter's own cash bill of today whose cash hasn't reached the desk (the server's answer; offline, the paid question) says *The cash for … hasn't been handed over at the cash desk yet. Void it and reissue it without what comes back* and opens the void on it. A bill with a bank, wallet or card part (paid at the counter), a bill of an earlier day, or another counter's bill goes on to the return; its refund then waits at the desk until the bill is paid (cash desk spec §12a).
 
+## 20. Stock position (W2-48)
+
+D-157, POS-02, POS-03, owner answers of 12 Dec 2026 and layout changes of 13 Dec on the mockup. `StockPositionDialog`, opened with **`Alt+I`** from the search or the bill lines; the cash desk's selling screen has it too.
+
+- **It opens on** the counter's search text (without a `2*` quantity) with the selected result highlighted, or, from the bill lines, on the selected line's item code. It fills the window less a 16 px margin, at the counter's own sizes (D-127), and **its size is fixed**: only the table scrolls.
+- **The same search as the counter** (§9), at most 50 results, but every price is the **default tier's** (Retail), whatever the bill's tier (answer 4).
+- **The count** of items found sits right of its search box. **The table** (framed, its header on a grey band): Code · Item (the name) · Part number (the first OEM number) · Brand · Category · Size (`variant`) · Unit · Origin · Vehicle fitment (the first, and **+N** for the others; the selected row lists them all) · Rack · **Stock in hand** (the Shop only, §9's number with this counter's unsynced bills; 0 grey, below zero red) · **Sale price** · **Cost price**.
+- **The cost price** is the item's **last purchase price** (`item_cost_prices`, sync spec §3), not the average. It shows `•••` until **`C`** in the table (after `↑ ↓`; in the search box `C` is a letter); `C` shows the whole column for **10 seconds**, `C` again or closing hides it sooner. An item never bought shows **—**. Long text is cut with … on one line.
+- **Who sees it:** everyone holding `pos.cost.view`, which every role template has (answer 6); without it there is no Cost price column and `C` does nothing. The back office's `cost.view` (average, profit, stock value) is separate.
+- **No buttons:** a key bar in the counter's style, *Stock position* · `F2` Search · `↑ ↓` Select · `Enter` Add to bill · `C` Show cost · `Esc` Close.
+- **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; `F2` returns to its search box; `Esc` closes.
+- **Offline** it all works from the counter's own copy. Information only: nothing here changes a price, the floor or an approval.

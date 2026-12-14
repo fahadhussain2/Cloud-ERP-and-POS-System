@@ -71,7 +71,7 @@ export const DOCUMENT_TABLES = [
 ] as const;
 
 /** Synced balances: zeroed or marked deleted, like the rebuild does, so the change feed stays whole. */
-const BALANCE_TABLES = ['stock_balances', 'party_balances', 'item_floors'] as const;
+const BALANCE_TABLES = ['stock_balances', 'party_balances', 'item_floors', 'item_cost_prices'] as const;
 
 /** What the wipe keeps: everything a shop is set up with, the people, the catalog, the parties and the audit log. */
 export const KEPT_TABLES = [
@@ -220,6 +220,13 @@ export async function wipePilot(
       (
         await c.query(
           'UPDATE erp.item_floors SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
+          [opts.now],
+        )
+      ).rowCount ?? 0;
+    removed['item_cost_prices'] =
+      (
+        await c.query(
+          'UPDATE erp.item_cost_prices SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
           [opts.now],
         )
       ).rowCount ?? 0;

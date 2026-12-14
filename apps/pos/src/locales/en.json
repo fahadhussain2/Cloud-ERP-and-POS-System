@@ -110,6 +110,37 @@
     "yearsFrom": "{{from}} on",
     "yearsTo": "to {{to}}"
   },
+  "position": {
+    "title": "Stock position",
+    "search": "Find an item",
+    "results": "Stock position",
+    "found_one": "{{count}} item found",
+    "found_other": "{{count}} items found",
+    "code": "Code",
+    "item": "Item",
+    "part": "Part number",
+    "brand": "Brand",
+    "category": "Category",
+    "size": "Size",
+    "unit": "Unit",
+    "origin": "Origin",
+    "fitment": "Vehicle fitment",
+    "rack": "Rack",
+    "inHand": "Stock in hand",
+    "sale": "Sale price",
+    "cost": "Cost price",
+    "hidden": "Hidden: press C",
+    "never": "Never bought",
+    "more": "{{count}} more vehicles",
+    "keys": {
+      "search": "Search",
+      "select": "Select",
+      "add": "Add to bill",
+      "show": "Show cost",
+      "hide": "Hide cost",
+      "close": "Close"
+    }
+  },
   "item": {
     "status": {
       "dormant": "Dormant",
@@ -185,7 +216,8 @@
     "void": "Void",
     "refund": "Refund",
     "even": "Finalize",
-    "return": "Return"
+    "return": "Return",
+    "position": "Stock position"
   },
   "dialog": {
     "cancel": "Cancel"

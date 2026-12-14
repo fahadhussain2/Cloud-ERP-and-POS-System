@@ -56,6 +56,7 @@ Each dataset lists its columns explicitly. **A column not listed never leaves th
 | `item_compatibility` | `item_compatibility` | `id, item_id, make_id, model, year_from, year_to, note, row_version, deleted_at` |
 | `item_prices` | `item_prices` | `id, item_id, tier_id, price, row_version, deleted_at` |
 | `item_floors` | `item_floors` | `item_id, floor, row_version, deleted_at` (W1-14: the floor from cost, one row per item with a known cost, keyed by `item_id`; never the cost itself) |
+| `item_cost_prices` | `item_cost_prices` | `item_id, cost_price, bought_at, row_version, deleted_at` (W2-48, D-157: the last purchase price and when, one row per bought item, keyed by `item_id`; shown on the counter's Stock position behind `C`, every role. Its own group, `COST_DATASETS`, pulled by every counter and desk (local schema 19). **Never `item_costs`**: the average, on-hand and supplier stay on the server) |
 
 `legacy` (on every catalog table) never leaves the server.
 

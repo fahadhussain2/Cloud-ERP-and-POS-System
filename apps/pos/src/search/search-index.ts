@@ -34,6 +34,12 @@ export interface SearchResult {
   oem: string | null;
   /** The first vehicle tag. */
   vehicle: Vehicle | null;
+  /** The Stock position's columns (W2-48, owner 13 Dec): the lookups' names, the unit's code, every vehicle tag. */
+  brand: string | null;
+  category: string | null;
+  origin: string | null;
+  unit: string | null;
+  vehicles: Vehicle[];
   bin: string | null;
   status: string;
   /** Minor units in the requested tier (default: the default tier), or the default tier's when it has none there. */
@@ -386,7 +392,13 @@ export class SearchIndex {
     const item = this.rows.items.get(e.id)!;
     const oems = this.related('item_identifiers', e.id).filter((x) => x['kind'] === 'oem');
     const oem = oems.find((x) => x['is_primary']) ?? oems[0];
-    const v = this.related('item_compatibility', e.id)[0];
+    const vehicles = this.related('item_compatibility', e.id).map((v) => ({
+      make: this.lookupName('vehicle_makes', v['make_id']),
+      model: text(v['model']),
+      yearFrom: num(v['year_from']),
+      yearTo: num(v['year_to']),
+    }));
+    const unit = this.rows.units.get(String(item['unit_id']));
     return {
       id: e.id,
       code: e.code,
@@ -394,19 +406,17 @@ export class SearchIndex {
       variant: text(item['variant']),
       spec: text(item['spec']),
       oem: text(oem?.['value']),
-      vehicle: v
-        ? {
-            make: this.lookupName('vehicle_makes', v['make_id']),
-            model: text(v['model']),
-            yearFrom: num(v['year_from']),
-            yearTo: num(v['year_to']),
-          }
-        : null,
+      vehicle: vehicles[0] ?? null,
+      brand: this.lookupName('brands', item['brand_id']),
+      category: this.lookupName('categories', item['category_id']),
+      origin: this.lookupName('origins', item['origin_id']),
+      unit: unit ? text(unit['code']) : null,
+      vehicles,
       bin: text(item['bin_location']),
       status: String(item['status']),
       price: this.priceIn(e.id, tier),
       rank,
-      fraction: Boolean(this.rows.units.get(String(item['unit_id']))?.['allows_fraction']),
+      fraction: Boolean(unit?.['allows_fraction']),
       stock: [],
     };
   }

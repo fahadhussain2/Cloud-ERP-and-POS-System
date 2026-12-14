@@ -141,6 +141,7 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     prune: () => Promise.resolve(0),
     log: () => Promise.resolve(),
     search: () => Promise.resolve([]),
+    costPrices: () => Promise.resolve({}),
     catalog: () => Promise.resolve({ items: 0, ready: true }),
     grants: () => Promise.resolve([]),
     tiers: () => Promise.resolve([{ id: 't-retail', code: 'RETAIL', name: 'Retail', isDefault: true }]),
@@ -504,6 +505,11 @@ describe('the counter screen (W1-03)', () => {
     spec: null,
     oem: null,
     vehicle: null,
+    brand: null,
+    category: null,
+    origin: null,
+    unit: null,
+    vehicles: [],
     bin: null,
     status: 'active',
     price: 450000,
@@ -708,6 +714,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               spec: i.spec,
               oem: null,
               vehicle: null,
+              brand: null,
+              category: null,
+              origin: null,
+              unit: null,
+              vehicles: [],
               bin: null,
               status: 'active',
               price: priceIn(i.itemId, opts?.tierId ?? null),
@@ -1190,6 +1201,81 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('Delete');
       expect(await screen.findByText(en.recall.empty)).toBeDefined();
       expect(f.held).toEqual([]);
+    });
+  });
+
+  describe('Stock position (W2-48, D-157)', () => {
+    const BOUGHT = '2026-11-28T10:15:00.000Z';
+    const costs = (ids: string[]) =>
+      Promise.resolve(
+        ids.includes('BRPD001') ? { BRPD001: { cost: 385000 as Money, boughtAt: BOUGHT } } : {},
+      );
+    const position = () => screen.findByRole('dialog', { name: en.position.title });
+
+    it('Alt+I opens it on the search text: Retail on a Mechanic bill, the cost price behind C, Enter adds at the bill’s tier', async () => {
+      const { counter } = billCounter({ costPrices: costs });
+      show(counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      await add(box, 'hose');
+      key('F7');
+      fireEvent.click(await screen.findByLabelText('Mechanic'));
+      fireEvent.click(action(en.tier.action));
+      await waitFor(() => expect(total()).toBe('Rs 200'));
+      fireEvent.change(box, { target: { value: 'brpd' } });
+      await screen.findAllByRole('option');
+      fireEvent.keyDown(window, { key: 'i', altKey: true });
+      const dialog = await position();
+      expect(within(dialog).getByRole<HTMLInputElement>('combobox', { name: en.position.search }).value).toBe(
+        'brpd',
+      );
+      const [row] = await within(dialog).findAllByRole('option');
+      // Owner answer 4: the sale price is always Retail, whatever the bill's tier.
+      expect(plain(within(row!).getByTestId('sale').textContent)).toBe('Rs 4,500');
+      await waitFor(() => expect(within(row!).getByTestId('cost').textContent).toBe('•••'));
+      key('ArrowDown');
+      key('c');
+      expect(plain(within(row!).getByTestId('cost').textContent)).toBe('Rs 3,850');
+      key('Enter');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // Added at the bill's tier: Mechanic's 4,275 with the hose's 200.
+      await waitFor(() => expect(total()).toBe('Rs 4,475'));
+    });
+
+    it('from a bill line it opens on that line’s item; the key bar shows it', async () => {
+      const { counter } = billCounter({ costPrices: costs });
+      show(counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      expect(screen.getByRole('button', { name: new RegExp(en.keys.position) })).toBeDefined();
+      await add(box, 'brpd');
+      await add(box, 'hose');
+      fireEvent.keyDown(box, { key: 'Tab' });
+      key('ArrowUp');
+      fireEvent.keyDown(window, { key: 'i', altKey: true });
+      const dialog = await position();
+      expect(within(dialog).getByRole<HTMLInputElement>('combobox', { name: en.position.search }).value).toBe(
+        'BRPD001',
+      );
+      const [row] = await within(dialog).findAllByRole('option');
+      expect(row!.getAttribute('aria-selected')).toBe('true');
+      expect(row!.textContent).toContain('BRPD001');
+      key('Escape');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('a role without pos.cost.view has no Cost price column', async () => {
+      const { counter } = billCounter({
+        costPrices: costs,
+        grants: () => Promise.resolve([{ ...role('salesman'), permissions: ['pos.sale.create'] }]),
+      });
+      show(counter);
+      const box = await unlockAs(/Asif Khan/, '4831');
+      fireEvent.change(box, { target: { value: 'brpd' } });
+      await screen.findAllByRole('option');
+      fireEvent.keyDown(window, { key: 'i', altKey: true });
+      const dialog = await position();
+      await within(dialog).findAllByRole('option');
+      expect(within(dialog).queryByText(en.position.cost)).toBeNull();
+      expect(within(dialog).queryByTestId('cost')).toBeNull();
     });
   });
 

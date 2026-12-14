@@ -244,6 +244,19 @@ export const COUNTER_LABOUR_DATASETS = ['fitters', 'bill_labour'] as const satis
 export type CounterLabourDataset = (typeof COUNTER_LABOUR_DATASETS)[number];
 
 /**
+ * The cost price on the counter (W2-48, D-157): each item's last purchase price and when it was bought, one row per
+ * item, keyed by `item_id`. Every role sees it on the Stock position behind C (owner answer 6). Never the average,
+ * the supplier or a stock value (`item_costs` stays on the server). Its own group, pulled by every counter and desk
+ * from local schema 19 (part B).
+ */
+export const COST_COLUMNS = {
+  item_cost_prices: { item_id: 'text', cost_price: 'money', bought_at: 'text' },
+} as const satisfies Record<string, Record<string, ColumnType>>;
+
+export type CostDataset = keyof typeof COST_COLUMNS;
+export const COST_DATASETS = Object.keys(COST_COLUMNS) as CostDataset[];
+
+/**
  * What devices pull. A device ignores a dataset it has no table for while its cursor moves on, so it would never get
  * those rows once it learns them: a dataset joins here only with the device code that stores it.
  */
@@ -260,6 +273,7 @@ export const PULL_DATASETS = [
   ...(Object.keys(RETURN_COLUMNS) as ReturnDataset[]),
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
   ...COUNTER_LABOUR_DATASETS,
+  ...(Object.keys(COST_COLUMNS) as CostDataset[]),
 ] as const;
 
 /**
@@ -283,7 +297,8 @@ export type PullDataset =
   | CashDeskDataset
   | ReturnDataset
   | StockDataset
-  | LabourDataset;
+  | LabourDataset
+  | CostDataset;
 
 export const PULL_LIMIT_DEFAULT = 500;
 export const PULL_LIMIT_MAX = 1000;

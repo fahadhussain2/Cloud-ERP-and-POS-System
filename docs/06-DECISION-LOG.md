@@ -1657,3 +1657,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** keeping the grey page with the other changes; a blue or warm heading fill; moving the filters to the right with the icons; the icons in the page head; pages or *Show more* under a list; changing the report pages only.
 - **Why:** the heading reads as a heading, the table reads as one block from edge to edge, the list's actions sit beside the list they act on, and every table in the back office looks the same.
 - **Status:** Accepted (owner, 2026-12-12; plan #325). [Plan](modules/platform/plans/W2-45-table-view.md).
+
+### D-157 The counter has a Stock position screen; every role sees the cost price there, hidden until C (2026-12-12)
+- **Context:** the legacy system's *Stock position* screen, where a salesman reads an item's stock, price and cost price, mostly to know how far to bargain. On 2026-11-15 (W1-27) the owner said *no cost on the counter*; on 2026-12-12 the owner asked for the legacy screen back, chose from a mockup and answered four questions.
+- **Decision:**
+  - **`Alt+I` opens Stock position** on the counter: its own search box, opened with the counter's search text, the counter's own search, and a table: Code · Item · Rack · **Stock in hand** (the Shop's quantity only) · **Sale price** (always the default tier, Retail) · **Cost price**. `Enter` adds the selected item to the bill; `Esc` closes.
+  - **The cost price is the last purchase price**, not the average cost.
+  - **Every role sees it**, through a new counter-only permission `pos.cost.view` in every role template and on every existing role. **It is hidden until `C`** and hides again after 10 seconds.
+  - **It is kept on every counter** (a synced `item_cost_prices`, kept by posting with `item_costs.last_cost`), so it works offline.
+  - **The back office's `cost.view` doesn't change:** the average cost, profit and stock value stay with the owner, manager, purchaser and accountant, and never leave the server.
+  - This **supersedes W1-27's "no cost on the counter"** for the cost price only. The floor and the average stay off this screen.
+- **Alternatives:** a panel for one item; no cost for salesmen (the floor only); the average cost; both costs; the cost fetched from the server when asked (online only); the cost in the shop's letter code; the Godown, Mechanic, Wholesale and Floor as columns; Stock in hand as Shop and Godown together.
+- **Why:** salesmen bargain with the cost in mind, as they do today; one table compares similar parts at a glance; hidden until a key keeps it off the customer's side of the screen; kept on the counter, it works when the internet doesn't.
+- **Status:** Accepted (owner, 2026-12-12; plan #331, its three questions as recommended: `Alt+I`, only *Last bought* under the table, the cost price kept on every counter). [Plan](modules/pos/plans/W2-48-stock-position.md).

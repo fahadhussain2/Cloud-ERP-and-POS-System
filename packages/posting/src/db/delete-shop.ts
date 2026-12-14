@@ -143,6 +143,7 @@ export async function deleteShop(
       ['stock_balances', 'qty <> 0'],
       ['party_balances', 'balance <> 0'],
       ['item_floors', 'deleted_at IS NULL'],
+      ['item_cost_prices', 'deleted_at IS NULL'],
     ] as const) {
       const r = await c.query(`SELECT 1 FROM erp.${table} WHERE tenant_id = $1 AND ${where} LIMIT 1`, [
         tenantId,

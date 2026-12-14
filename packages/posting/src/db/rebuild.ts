@@ -342,6 +342,11 @@ export async function applyRebuild(
     await c.query('UPDATE erp.item_floors SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [
       opts.now,
     ]);
+    // So do the counter's cost prices, from the last purchases written below (W2-48).
+    await c.query(
+      'UPDATE erp.item_cost_prices SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
+      [opts.now],
+    );
     let journals = 0;
     for (const s of steps) {
       if (!s.posting)

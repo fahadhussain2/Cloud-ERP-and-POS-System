@@ -18,6 +18,9 @@ export const PERMISSIONS = [
   // on a return. Any salesman adds them up to the limit with pos.sale.create (answer 2).
   'pos.labour.over_limit',
   'pos.return.labour',
+  // The cost price (the last purchase price) on the counter's Stock position, hidden until C (W2-48, D-157): every
+  // role (owner answer 6). The back office's costs, profit and stock value stay behind cost.view.
+  'pos.cost.view',
   // Cash desk
   'cash.handover.receive',
   'cash.refund.pay',
@@ -108,6 +111,8 @@ export interface RoleTemplate {
 export type RoleTemplateKey = 'owner' | 'manager' | 'cashier' | 'salesman' | 'purchaser' | 'accountant';
 
 const SELL: Permission[] = ['pos.sale.create', 'pos.sale.hold', 'pos.credit.sell', 'pos.return.create'];
+/** Every role sees the cost price on the counter (W2-48, D-157, owner answer 6). */
+const COUNTER_COST: Permission = 'pos.cost.view';
 
 /** The role templates from PRD §4. Tenants copy them into custom roles (PLT-06). */
 export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
@@ -115,6 +120,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
   manager: {
     permissions: [
       ...SELL,
+      COUNTER_COST,
       'pos.price.below_floor',
       'pos.credit.over_limit',
       'pos.void',
@@ -149,6 +155,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
   cashier: {
     permissions: [
       ...SELL,
+      COUNTER_COST,
       'cash.handover.receive',
       'cash.refund.pay',
       'cash.collection.receive',
@@ -158,7 +165,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
     limits: { maxDiscountBp: 10_000, voidWindow: 'none' },
   },
   // Discount down to the floor; returns on by default (D-051); no voids.
-  salesman: { permissions: SELL, limits: { maxDiscountBp: 10_000, voidWindow: 'none' } },
+  salesman: { permissions: [...SELL, COUNTER_COST], limits: { maxDiscountBp: 10_000, voidWindow: 'none' } },
   purchaser: {
     permissions: [
       'pur.order.create',
@@ -169,6 +176,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'inv.transfer',
       'inv.count',
       'cost.view',
+      COUNTER_COST,
       'reports.view',
       'ai.connect',
     ],
@@ -184,6 +192,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'acc.chart.edit',
       'cust.edit',
       'cost.view',
+      COUNTER_COST,
       'reports.view',
       'reports.financial',
       'ai.connect',

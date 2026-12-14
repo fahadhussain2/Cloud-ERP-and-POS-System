@@ -5,6 +5,7 @@ import {
   CATALOG_DATASETS,
   CHECKOUT_COLUMNS,
   CUSTOMER_COLUMNS,
+  COST_COLUMNS,
   LABOUR_COLUMNS,
 } from '@erp/contracts';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
@@ -401,6 +402,20 @@ describe('migrations', () => {
     expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
     const columns = db.selectObjects('PRAGMA table_info(fitter_balances)').map((r) => String(r['name']));
     expect(columns).toEqual([...Object.keys(LABOUR_COLUMNS.fitter_balances), 'row_version', 'deleted_at']);
+  });
+
+  it("schema 19 adds the counter's cost prices (W2-48, D-157) and keeps unsynced bills", () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 18));
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(19);
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    const columns = db.selectObjects('PRAGMA table_info(item_cost_prices)').map((r) => String(r['name']));
+    expect(columns).toEqual([...Object.keys(COST_COLUMNS.item_cost_prices), 'row_version', 'deleted_at']);
   });
 
   it('roll back a migration that fails and leave the previous schema', () => {
