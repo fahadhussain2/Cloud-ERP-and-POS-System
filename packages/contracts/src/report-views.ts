@@ -361,6 +361,15 @@ export interface BillView {
   };
 }
 
+/**
+ * A bill read by a counter's Find bill (W2-49, D-158): Bill details' answer for a bill of the counter's own branch,
+ * never with cost (`values` false, `cost` and each line's cost and profit null) nor the trace link, and how many
+ * copies have been printed of it on any counter (its `bill.reprinted` events).
+ */
+export interface CounterBillView extends BillView {
+  copies: number;
+}
+
 // ---- Bills and Returns: the sales documents as lists (W2-11, D-126) ----
 
 /** A bill's or return's customer: a customer on file, else none (the walk-in's phone, if given, is beside it). */
