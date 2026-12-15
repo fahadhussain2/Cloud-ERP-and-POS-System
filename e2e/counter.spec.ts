@@ -281,8 +281,11 @@ test('the owner deactivates the new salesman in the back office', async ({ brows
   await expect(page.getByLabel(bo.staff.email)).toHaveValue('newcomer@example.test');
   await page.getByRole('button', { name: bo.staff.deactivate }).click();
   await page.getByRole('dialog').getByRole('button', { name: bo.staff.deactivate }).click();
-  // A toast, found by its words: another may still be showing (W2-15).
-  await expect(page.getByRole('status').filter({ hasText: NEWCOMER.fullName })).toBeVisible();
+  // A toast, found by its words: another may still be showing (W2-15), the Save's with the same name in it too (CI,
+  // 15 Dec, #339), so by the whole sentence.
+  await expect(
+    page.getByRole('status').filter({ hasText: `${NEWCOMER.fullName} is deactivated.` }),
+  ).toBeVisible();
   await office.close();
 });
 
