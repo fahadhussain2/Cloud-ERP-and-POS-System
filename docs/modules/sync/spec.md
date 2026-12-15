@@ -285,7 +285,7 @@ Prices and floors are judged on the **document's own snapshot**: a price changed
 
 D-158, [plan](../pos/plans/W2-49-find-bill.md). The one read a counter makes outside the pull: **`GET /api/sync/bills/:number`** with its device token, for Find bill (POS spec §21) to show another counter's bill whole and print a marked copy of it.
 
-- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void. **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
+- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
 - **Only the device's own branch:** another branch's bill, another shop's (RLS, rule 5), an unknown number or one over 40 characters is **404**. Without a device token, or with a back-office sign-in, **401**.
 - Nothing is written; the counter keeps nothing of the answer. A bill not yet pushed by its counter isn't there: the counter shows what its pull has (the branch's bills, §3).
 
