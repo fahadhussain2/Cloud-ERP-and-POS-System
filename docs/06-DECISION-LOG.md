@@ -1670,3 +1670,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a panel for one item; no cost for salesmen (the floor only); the average cost; both costs; the cost fetched from the server when asked (online only); the cost in the shop's letter code; the Godown, Mechanic, Wholesale and Floor as columns; Stock in hand as Shop and Godown together.
 - **Why:** salesmen bargain with the cost in mind, as they do today; one table compares similar parts at a glance; hidden until a key keeps it off the customer's side of the screen; kept on the counter, it works when the internet doesn't.
 - **Status:** Accepted (owner, 2026-12-12; plan #331, its three questions as recommended: `Alt+I`, only *Last bought* under the table, the cost price kept on every counter). [Plan](modules/pos/plans/W2-48-stock-position.md).
+
+### D-158 The counter finds any counter's bill of the last 90 days, shows it as an invoice and prints a marked copy (2026-12-15)
+- **Context:** a customer comes back about a bill made on another counter. `Alt+P` Reprint lists only this counter's bills; `F3` finds the branch's bills only to build a return; the back office's Bill details (D-150) needs a back-office sign-in. On 2026-12-15 the owner asked for a lookup on the counter, chose from a mockup and answered four questions.
+- **Decision:**
+  - **`Alt+P` opens Find bill**, replacing the Reprint list: one search (`F3`'s: number, scanned code, date, phone, customer) over the branch's bills of the last 90 days and this counter's own; with nothing typed, today's bills of every counter. **Anyone unlocked**, no PIN.
+  - **A bill opens read only as an invoice** filling the window: header, *Bill to* with the customer's phone and balance (shown to every role), a status stamp, ruled lines, totals bottom right. No amount in words.
+  - **Another counter's bill comes whole from the server** through a device read of the back office's bill answer **without cost**, for the device's own branch; offline, the counter shows the summary it keeps.
+  - **`P` prints a copy as today's bill**, with the REPRINT band naming the counter it was printed on; each copy goes to the audit log, as today. A copy of another counter's bill needs the server.
+- **Alternatives:** keep Reprint on `Alt+P` and add a key; view only, no copy; copies offline from the summary; the copy as an A4 invoice; the server's balance; older bills; other branches.
+- **Why:** the customer is served at the counter they walk up to; the lookup works offline from data every counter already has; a copy is always the bill the customer got, and marked as a copy.
+- **Status:** Proposed. [Plan](modules/pos/plans/W2-49-find-bill.md).
