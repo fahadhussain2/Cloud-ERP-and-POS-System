@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with the API (one read for a device) and `packages/contracts` (its answer). **Not** the back office, the printed bill's layout or the sync datasets |
-| **Status** | Accepted by the owner (2026-12-15: #336 merged; the three questions as recommended, in chat). Chosen on the mockup (2026-12-15, in chat): the screens and the answers under *What the owner agreed*. Part A (the server's device read) merged (#337); part B (the counter) in review |
+| **Status** | Accepted by the owner (2026-12-15: #336 merged; the three questions as recommended, in chat). Chosen on the mockup (2026-12-15, in chat): the screens and the answers under *What the owner agreed*. Done: part A (the server's device read) merged (#337); part B (the counter) merged (#338, with the fix #339, 2026-12-15). The owner's staging check (*Verify*, item 2) is left |
 | **Refs** | POS-10 (reprint), POS-12 (finding a bill for a return), PLT-12 (the audit of a reprint); D-158 (proposed here); D-150 (Bill details, whose server answer this reuses); D-146 (the bill code); D-100 and W1-13 (the branch's 90-day bills on every counter, SYN-01); D-127 (the POS keeps its own big controls); POS spec §13 (reprint) and §19 (return); CLAUDE.md rules 3, 5, 6, 7, 10 |
 | **Depends on** | nothing |
 | **Size** | about 2½ days, in two PRs: **A** the server (one device read: ½); **B** the counter (the list, the invoice, the copy, the e2e run: 2) |
