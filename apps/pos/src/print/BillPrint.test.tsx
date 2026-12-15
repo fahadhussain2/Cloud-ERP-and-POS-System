@@ -242,10 +242,10 @@ describe('the printed bill', () => {
     expect(text).not.toContain(en.print.walkIn);
   });
 
-  it('a reprint carries the REPRINT band with when and who', () => {
-    show(job({ reprint: { at: '2026-11-02T11:00:00.000Z', by: 'Asif Khan' } }));
+  it('a reprint carries the REPRINT band with when, who and the counter it was printed on (W2-49)', () => {
+    show(job({ reprint: { at: '2026-11-02T11:00:00.000Z', by: 'Asif Khan', counter: 'C02' } }));
     expect(plain(screen.getByTestId('reprint-band').textContent)).toMatch(
-      /^REPRINT · 02-Nov-2026, 4:00 pm · Asif Khan$/i,
+      /^REPRINT · 02-Nov-2026, 4:00 pm · Asif Khan · printed on C02$/i,
     );
   });
 

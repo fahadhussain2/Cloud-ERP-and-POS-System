@@ -724,7 +724,7 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
 });
 
-test('offline, numbering goes on after a reload, the bill prints, and Alt+P reprints it marked REPRINT', async ({
+test('offline, numbering goes on after a reload, the bill prints, and Alt+P prints a copy marked REPRINT', async ({
   page,
   context,
 }) => {
@@ -743,17 +743,23 @@ test('offline, numbering goes on after a reload, the bill prints, and Alt+P repr
   // Offline it waits; the five bills before it reached the server while online (W1-07).
   await expect(page.getByText('1 bill waiting to sync')).toBeVisible();
 
+  // Find bill (W2-49): this counter's own bills open and print offline, from its own documents.
   await page.keyboard.press('Alt+P');
-  const reprint = page.getByRole('dialog', { name: pos.reprint.title });
-  await expect(reprint.getByRole('option').first()).toContainText('S000006');
-  await reprint.getByLabel(pos.reprint.search).fill('000002');
-  await expect(reprint.getByRole('option')).toHaveCount(1);
-  await reprint.getByLabel(pos.reprint.search).press('Enter');
-  await expect(notice(page)).toHaveText(/S000002 reprinted$/);
+  const find = page.getByRole('dialog', { name: pos.findBill.title });
+  await expect(find.getByRole('option').first()).toContainText('S000006');
+  await find.getByLabel(pos.findBill.search).fill('000002');
+  await expect(find.getByRole('option')).toHaveCount(1);
+  await find.getByLabel(pos.findBill.search).press('Enter');
+  await expect(page.getByTestId('bill-sheet')).toContainText(pos.findBill.sheet.source.counter);
+  await page.keyboard.press('p');
+  await expect(page.getByRole('dialog').getByText(/Copy of C\d+-S000002 printed$/)).toBeVisible();
   const copy = (await printed(page))[1];
-  expect(copy).toMatch(new RegExp(`REPRINT · .* · ${SALESMAN.fullName}`));
+  expect(copy).toMatch(new RegExp(`REPRINT · .* · ${SALESMAN.fullName} · printed on C01`));
   expect(copy).toContain('FAN BELT CULTUS');
   expect(copy).toMatch(/C\d+-S000002 1300/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
   await context.setOffline(false);
 });
 

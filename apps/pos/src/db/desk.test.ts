@@ -11,7 +11,8 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
-import { finalizeSale, recentDocuments, type FinalizeRequest } from './checkout';
+import { finalizeSale, type FinalizeRequest } from './checkout';
+import { findBillList } from './find-bill';
 import {
   closeSession,
   confirmHandover,
@@ -285,9 +286,9 @@ describe('handovers (CSH-02, CSH-03, CSH-04)', () => {
     expect(refused(() => hand())).toBe('already_handed_over');
   });
 
-  it('leaves handovers and sessions out of the reprint list', () => {
+  it("leaves handovers and sessions out of Find bill (W2-49): they aren't bills", () => {
     hand();
-    expect(recentDocuments(db, '2000-01-01T00:00:00.000Z')).toEqual([]);
+    expect(findBillList(db, '', money(100), '2026-11-02')).toEqual([]);
   });
 });
 

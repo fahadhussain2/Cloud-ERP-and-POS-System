@@ -308,6 +308,64 @@ test('a cash sale on the desk itself is handed over by itself', async () => {
   await expect(till.getByText(pos.desk.expected)).toBeVisible();
 });
 
+// W2-49 (D-158): Find bill on a second PC of the branch. The desk's selling screen is the counter's: Alt+P there finds
+// the counter's bill, opens it whole from the server and prints a copy whose band names the desk.
+test("Alt+P on the desk finds the counter's bill, opens it from the server and prints a copy marked on D01", async ({
+  page,
+}) => {
+  await openCounter(page);
+  const bill = await sell(page, 'FNBL002');
+  await expect
+    .poll(async () => (await sql('SELECT 1 FROM erp.sales_documents WHERE number = $1', [bill])).length, {
+      timeout: 15_000,
+    })
+    .toBe(1);
+  // What the desk prints, as text.
+  await till.evaluate(() => {
+    const w = window as unknown as { copies: string[] };
+    const print = window.print.bind(window);
+    w.copies = [];
+    window.print = () => {
+      w.copies.push(document.getElementById('print-root')?.innerText ?? '');
+      print();
+    };
+  });
+
+  await till.keyboard.press('Alt+Q');
+  await expect(till.getByRole('combobox')).toBeVisible();
+  await till.keyboard.press('Alt+P');
+  const find = till.getByRole('dialog', { name: pos.findBill.title });
+  const box = find.getByLabel(pos.findBill.search);
+  // The desk has the bill once its pull brings it (the nudge): search again until it does.
+  await expect(async () => {
+    await box.fill('');
+    await box.fill(bill);
+    await expect(find.getByRole('option', { name: new RegExp(bill) })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(find.getByRole('option', { name: new RegExp(bill) })).toContainText('C01');
+
+  await box.press('Enter');
+  const sheet = till.getByTestId('bill-sheet');
+  await expect(sheet).toContainText(pos.findBill.sheet.source.server);
+  await expect(sheet).toContainText(pos.findBill.sheet.sale);
+  await expect(sheet).toContainText(SALESMAN.fullName);
+  await expect(sheet).toContainText('FAN BELT');
+  await till.keyboard.press('p');
+  await expect(till.getByRole('dialog').getByText(`Copy of ${bill} printed`)).toBeVisible();
+  const copy = (await till.evaluate(() => (window as unknown as { copies: string[] }).copies)).at(-1)!;
+  // Today's print of the bill, with the band naming the desk that printed it.
+  expect(copy).toMatch(new RegExp(`REPRINT · .* · ${CASHIER.fullName} · printed on D01`));
+  expect(copy).toContain(bill);
+  expect(copy).toContain('SALE BILL');
+
+  await till.keyboard.press('Escape');
+  await expect(find.getByLabel(pos.findBill.search)).toBeVisible();
+  await till.keyboard.press('Escape');
+  await expect(till.getByRole('dialog')).toBeHidden();
+  await till.keyboard.press('Alt+Q');
+  await expect(queue()).toBeVisible();
+});
+
 /** How many times the desk has printed (a bill, a receipt, a voucher or a slip). */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 

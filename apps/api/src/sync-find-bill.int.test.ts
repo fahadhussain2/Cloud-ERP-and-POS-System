@@ -17,6 +17,7 @@ import {
   addReturn,
   buildReturnDocument,
   buildSaleDocument,
+  buildVoidDocument,
   emptyBill,
   money,
   qty,
@@ -26,7 +27,9 @@ import {
   type PaymentMethodInfo,
   type Qty,
   type ReturnDocument,
+  type RoleGrant,
   type SaleDocument,
+  type SaleVoidDocument,
 } from '@erp/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -63,6 +66,7 @@ const OTHER = 'fnd-other';
 const HOST = 'app.example.test';
 const ORIGIN = `https://${HOST}`;
 const PASSWORD = 'correct horse battery';
+const MANAGER_GRANTS: RoleGrant[] = [{ ...ROLE_TEMPLATES.manager, branchId: null }];
 const METHODS: PaymentMethodInfo[] = [{ code: 'cash', isCash: true, requiresReference: false }];
 
 let db: TestDatabase;
@@ -294,7 +298,36 @@ function returnOf(d: Device, original: SaleDocument, lineNo: number): ReturnDocu
   });
 }
 
-async function push(d: Device, docs: (SaleDocument | ReturnDocument)[], events: PushEvent[] = []) {
+/** Counter `d` voids its bill: Sara asks, Tariq approves, with a note. */
+const voidOf = (d: Device, bill: SaleDocument): SaleVoidDocument =>
+  buildVoidDocument({
+    bill: {
+      id: bill.id,
+      number: bill.number,
+      deviceId: bill.deviceId,
+      businessDate: bill.businessDate,
+      total: bill.amounts.total,
+      cashDue: bill.cashDue,
+      status: 'finalized',
+      payments: bill.payments,
+    },
+    answers: Object.fromEntries(bill.payments.map((p) => [p.method, 'not_arrived' as const])),
+    deviceId: d.deviceId,
+    branchId: d.branchId,
+    deskStatus: 'pending',
+    approverId: manager,
+    approverGrants: MANAGER_GRANTS,
+    reason: 'wrong_price',
+    note: 'Rang up the wrong pads',
+    userId: d.shop.seller,
+    context: context(d, 'V'),
+  });
+
+async function push(
+  d: Device,
+  docs: (SaleDocument | ReturnDocument | SaleVoidDocument)[],
+  events: PushEvent[] = [],
+) {
   const documents: PushDocument[] = [];
   for (const doc of docs)
     documents.push({
@@ -405,6 +438,9 @@ beforeAll(async () => {
   // On C, in the second branch: a bill of its own.
   const c1 = sale(c, [line('l1', 'OIL001', 1, 120000)]);
   await push(c, [c1]);
+  // On A again: a bill voided, the copy of which carries the void's band.
+  const a2 = sale(a, [line('l1', 'PAD001', 1, 95000)]);
+  await push(a, [a2, voidOf(a, a2)]);
   // The other shop's counter: three bills, so its third number is one the shop's own counter never made.
   otherOil = await withTenant(
     pool,
@@ -418,7 +454,7 @@ beforeAll(async () => {
   );
   const others = [1, 2, 3].map(() => sale(o, [{ ...line('l1', 'OIL001', 1, 120000), itemId: otherOil }]));
   await push(o, others);
-  Object.assign(bills, { a1: a1.number, r1: r1.number, c1: c1.number, o3: others[2]!.number });
+  Object.assign(bills, { a2: a2.number, a1: a1.number, r1: r1.number, c1: c1.number, o3: others[2]!.number });
 }, 180_000);
 
 afterAll(async () => {
@@ -472,6 +508,18 @@ describe("a counter reads any counter's bill of its branch (W2-49, D-158)", () =
       expect(l.cost).toBeNull();
       expect(l.profit).toBeNull();
     }
+  });
+
+  it('names who voided a bill and why, for the VOID band on its copy', async () => {
+    const v = (await read(b, bills['a2']!)).json<CounterBillView>();
+    expect(v.bill.status).toBe('voided');
+    expect(v.void).toMatchObject({
+      reason: 'wrong_price',
+      note: 'Rang up the wrong pads',
+      by: 'Sara',
+      approvedBy: 'Tariq',
+    });
+    expect(v.void!.number).toMatch(/^C\d{2}-V\d{6}$/);
   });
 
   it('reads a return made on another counter, and a bill no copy was printed of', async () => {
