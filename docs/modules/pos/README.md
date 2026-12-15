@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): part A (the server's device read) merged, part B (the counter) in review |
+| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left |
 | **Requirements** | 17 (POS-01…POS-17) |
 | **Feature spec needed** | Yes: checkout screen and keyboard map; local DB and storage guardrails |
 
