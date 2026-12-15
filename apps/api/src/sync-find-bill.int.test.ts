@@ -108,7 +108,12 @@ const read = (d: Device | null, number: string, headers: Record<string, string> 
     headers: d === null ? headers : { authorization: `Device ${d.token}`, ...headers },
   });
 
-async function person(cl: pg.ClientBase, tenantId: string, username: string, permissions: readonly string[] | null) {
+async function person(
+  cl: pg.ClientBase,
+  tenantId: string,
+  username: string,
+  permissions: readonly string[] | null,
+) {
   const id = (
     await cl.query<{ id: string }>(
       `INSERT INTO erp.users (tenant_id, username, full_name, email, password_hash)
