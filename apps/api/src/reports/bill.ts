@@ -50,11 +50,16 @@ function codeOf(number: string, cashDue: string, minorUnits: number): string | n
 /** The approvals with no line other than the bill discount's (PLT-07). */
 const BILL_DISCOUNT_KINDS = ['below_list', 'below_floor'];
 
-async function billOf(
+/**
+ * One bill by its number, as Bill details shows it; null when there is none, or, with `branchId`, when it is another
+ * branch's (a counter's Find bill reads only its own branch's bills, W2-49, D-158).
+ */
+export async function billOf(
   c: Client,
   number: string,
   values: boolean,
   canTrace: boolean,
+  branchId?: string,
 ): Promise<BillView | null> {
   const d = (
     await c.query<{
@@ -105,7 +110,7 @@ async function billOf(
       [number],
     )
   ).rows[0];
-  if (!d) return null;
+  if (!d || (branchId !== undefined && d.branch_id !== branchId)) return null;
 
   const lines = (
     await c.query<{

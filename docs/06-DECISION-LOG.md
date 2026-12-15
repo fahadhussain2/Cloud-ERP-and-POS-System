@@ -1680,4 +1680,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **`P` prints a copy as today's bill**, with the REPRINT band naming the counter it was printed on; each copy goes to the audit log, as today. A copy of another counter's bill needs the server.
 - **Alternatives:** keep Reprint on `Alt+P` and add a key; view only, no copy; copies offline from the summary; the copy as an A4 invoice; the server's balance; older bills; other branches.
 - **Why:** the customer is served at the counter they walk up to; the lookup works offline from data every counter already has; a copy is always the bill the customer got, and marked as a copy.
-- **Status:** Proposed. [Plan](modules/pos/plans/W2-49-find-bill.md).
+- **Status:** Accepted (owner, 2026-12-15; plan #336, its three questions as recommended: `Alt+P` replaces Reprint, the balance as `F4` shows it, every copy's band names the printing counter). [Plan](modules/pos/plans/W2-49-find-bill.md).

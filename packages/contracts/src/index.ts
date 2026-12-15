@@ -135,6 +135,7 @@ export {
   type BillPaymentView,
   type BillTraceView,
   type BillView,
+  type CounterBillView,
   type ReturnListRow,
   type ReturnListView,
   type SalesDocumentCustomer,
