@@ -86,6 +86,22 @@ export function FindBillDialog({
   const page = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
+  /**
+   * Where the focus goes once the next view is drawn: the bill, the list or the search box come and go with `opened`,
+   * so a focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
+   */
+  const focusNext = useRef<'page' | 'table' | 'box' | null>(null);
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === 'page') page.current?.focus();
+    if (target === 'table') table.current?.focus();
+    if (target === 'box') {
+      box.current?.focus();
+      box.current?.select();
+    }
+  });
 
   useEffect(() => {
     const request = ++latest.current;
@@ -125,13 +141,13 @@ export function FindBillDialog({
     setBusy(false);
     if (bill === null) return;
     setSelected(index);
+    focusNext.current = 'page';
     setOpened({ index, bill, sheet: sheetOf(bill) });
-    requestAnimationFrame(() => page.current?.focus());
   };
   const back = () => {
+    focusNext.current = 'table';
     setOpened(null);
     setNotice(null);
-    requestAnimationFrame(() => table.current?.focus());
   };
   const print = async () => {
     if (busy) return;
@@ -160,11 +176,14 @@ export function FindBillDialog({
     if (next >= 0 && next < list.length) void open(next);
   };
   const toSearch = () => {
+    focusNext.current = 'box';
     if (opened) setOpened(null);
-    requestAnimationFrame(() => {
+    // Already on the list: nothing to draw, so focus it now.
+    else {
       box.current?.focus();
       box.current?.select();
-    });
+      focusNext.current = null;
+    }
   };
   const toTable = useCallback(() => table.current?.focus(), []);
 
@@ -241,6 +260,9 @@ export function FindBillDialog({
         // Like Stock position (D-127, the owner's layout of 13 Dec): the window less a margin; only the list or the
         // invoice scrolls.
         className="flex h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-none flex-col gap-3 bg-surface px-5 pt-[18px] pb-4 sm:max-w-none"
+        // The keys are heard on the dialog itself: when the search box or the bill goes away, the dialog's focus guard
+        // puts the focus here (CI, 15 Dec, #338).
+        onKeyDown={onKeyDown}
         onEscapeKeyDown={(e) => {
           if (!opened) return;
           e.preventDefault();
@@ -255,7 +277,7 @@ export function FindBillDialog({
           opener.current.focus();
         }}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3" onKeyDown={onKeyDown}>
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           <DialogTitle className="font-display text-[28px] font-semibold">
             {opened ? t('findBill.billTitle', { number: opened.sheet.number }) : t('findBill.title')}
           </DialogTitle>
