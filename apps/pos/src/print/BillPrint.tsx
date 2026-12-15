@@ -114,7 +114,11 @@ function BillPage({ job }: { job: PrintJob }) {
         )}
         {job.reprint && (
           <p className="bill-reprint" data-testid="reprint-band">
-            {t('print.reprint', { at: time(job.reprint.at), by: job.reprint.by })}
+            {t('print.reprint', {
+              at: time(job.reprint.at),
+              by: job.reprint.by,
+              counter: job.reprint.counter,
+            })}
           </p>
         )}
       </header>

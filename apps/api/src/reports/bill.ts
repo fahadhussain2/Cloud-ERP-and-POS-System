@@ -85,6 +85,8 @@ export async function billOf(
       voided_at: Date | null;
       void_reason: string | null;
       void_approver: string | null;
+      void_note: string | null;
+      void_by: string | null;
       return_of_number: string | null;
       reissue_of_number: string | null;
       cash_due: string;
@@ -97,7 +99,7 @@ export async function billOf(
          v.code AS device, t.name AS tier, u.full_name AS salesman, p.id AS party_id, p.code AS party_code,
          p.name AS party_name, d.walkin_phone, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
          d.void_number, d.voided_at, d.void_reason_code AS void_reason, va.full_name AS void_approver,
-         d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
+         sv.note AS void_note, vb.full_name AS void_by, d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
          o.business_date::text AS return_of_date, d.branch_id, v.print_profile_id
        FROM erp.sales_documents d
        JOIN erp.devices v ON v.id = d.device_id
@@ -106,6 +108,8 @@ export async function billOf(
        JOIN erp.users u ON u.id = d.salesperson_user_id
        LEFT JOIN erp.parties p ON p.id = d.customer_party_id
        LEFT JOIN erp.users va ON va.id = d.void_approved_by_user_id
+       LEFT JOIN erp.sales_voids sv ON sv.id = d.void_document_id
+       LEFT JOIN erp.users vb ON vb.id = sv.voided_by_user_id
        WHERE d.number = $1 AND d.deleted_at IS NULL ORDER BY d.received_at LIMIT 1`,
       [number],
     )
@@ -350,6 +354,8 @@ export async function billOf(
             number: d.void_number,
             at: iso(d.voided_at),
             reason: d.void_reason,
+            note: d.void_note,
+            by: d.void_by,
             approvedBy: d.void_approver,
             reissue,
           }

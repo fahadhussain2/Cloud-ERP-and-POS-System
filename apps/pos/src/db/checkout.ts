@@ -97,16 +97,6 @@ export interface Finalized {
   handover: CashHandoverDocument | null;
 }
 
-export interface DocumentSummary {
-  id: string;
-  number: string;
-  createdAt: string;
-  total: Money;
-  cashDue: Money;
-  /** The number of its void on this counter (W1-12), or null. */
-  voidNumber: string | null;
-}
-
 export interface Reprint {
   id: string;
   documentId: string;
@@ -296,28 +286,6 @@ export function finalizeSale(db: SqlDb, req: FinalizeRequest): Finalized {
 /** Stores the device's signature on the document's outbox row (after the commit). */
 export const setSignature = (db: SqlDb, documentId: string, signature: string): void =>
   db.exec('UPDATE outbox SET signature = ? WHERE id = ?', [signature, documentId]);
-
-/** This counter's bills since `since` (ISO), newest first; `filter` matches part of the number. Bills only: a desk's
- * handovers and sessions (W1-10) aren't reprinted. */
-export const recentDocuments = (db: SqlDb, since: string, filter = ''): DocumentSummary[] =>
-  db
-    .selectObjects(
-      `SELECT d.id, d.number, d.created_at, json_extract(d.payload, '$.amounts.total') AS total,
-         json_extract(d.payload, '$.cashDue') AS cash_due,
-         (SELECT v.number FROM local_documents v
-          WHERE v.family = 'V' AND json_extract(v.payload, '$.saleId') = d.id LIMIT 1) AS void_number
-       FROM local_documents d WHERE d.family = 'S' AND d.created_at >= ? AND instr(d.number, ?) > 0
-       ORDER BY d.created_at DESC, d.seq DESC LIMIT 500`,
-      [since, filter.trim().toUpperCase()],
-    )
-    .map((r) => ({
-      id: String(r['id']),
-      number: String(r['number']),
-      createdAt: String(r['created_at']),
-      total: money(Number(r['total'])),
-      cashDue: money(Number(r['cash_due'])),
-      voidNumber: text(r['void_number']),
-    }));
 
 export const loadDocument = (db: SqlDb, id: string): SaleDocument | ReturnDocument | null =>
   parseDocument(text(db.selectValue('SELECT payload FROM local_documents WHERE id = ?', [id])));

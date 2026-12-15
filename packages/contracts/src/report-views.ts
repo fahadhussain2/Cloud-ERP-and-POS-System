@@ -330,6 +330,10 @@ export interface BillView {
     number: string | null;
     at: string | null;
     reason: string | null;
+    /** The void's note, if any (W2-49): a copy's VOID band prints it in place of the reason. */
+    note: string | null;
+    /** Who asked for the void (W2-49), for a copy's VOID band. */
+    by: string | null;
     approvedBy: string | null;
     reissue: string | null;
   } | null;
