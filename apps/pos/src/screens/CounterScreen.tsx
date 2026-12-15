@@ -92,7 +92,8 @@ import {
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
-import type { CheckoutSettings, DocumentSummary, PaymentMethodRow } from '../db/checkout';
+import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
+import { printJobFromBillView } from '../print/from-bill-view';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';
 import type { HeldBill } from '../db/held';
@@ -125,7 +126,7 @@ import { PaymentPad, type PadMode } from './PaymentPad';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
 import { CLIENT_VERSION } from '../version';
-import { ReprintDialog } from './ReprintDialog';
+import { FindBillDialog, type CopyOutcome, type OpenedBill } from './FindBillDialog';
 import { StockPositionDialog } from './StockPositionDialog';
 import { VoidDialog } from './VoidDialog';
 
@@ -154,7 +155,7 @@ type DialogState =
   | { kind: 'cash' }
   | { kind: 'method'; method: PaymentMethodRow }
   | { kind: 'split' }
-  | { kind: 'reprint' }
+  | { kind: 'findBill'; syncedAt: string | null }
   | { kind: 'hold' }
   | { kind: 'recall' }
   | { kind: 'void' }
@@ -197,7 +198,10 @@ export type CounterScreenCounter = BillCounter &
     | 'recordPinEvent'
     | 'checkout'
     | 'finalize'
-    | 'recentBills'
+    | 'findBillList'
+    | 'findBillDetail'
+    | 'serverBill'
+    | 'status'
     | 'bill'
     | 'recordReprint'
     | 'print'
@@ -799,22 +803,50 @@ export function CounterScreen({
     };
   };
 
-  /** Reprint (POS spec §13): marked REPRINT with when and who, and kept for the audit log; a voided bill as VOID. */
-  const reprintBill = async (summary: DocumentSummary) => {
-    const document = await counter.bill(summary.id);
-    if (!document) return;
+  /** Find bill (`Alt+P`, W2-49, D-158): opens with the last sync's time, which the list and the balance show. */
+  const openFindBill = async () =>
+    setDialog({ kind: 'findBill', syncedAt: (await counter.status()).lastSyncAt });
+
+  /**
+   * A marked copy from Find bill (POS spec §13, §21): REPRINT with when, who and this counter (question 3), kept for the
+   * audit log whichever counter made the bill; a voided bill as VOID. This counter's own bill prints from its document,
+   * online or not; another counter's only from the server's whole bill (owner answer 4).
+   */
+  const printCopy = async ({ detail, view }: OpenedBill): Promise<CopyOutcome> => {
+    const document = detail.document;
+    if (document === null && view === null) return 'needs_connection';
     const at = new Date().toISOString();
-    await counter.recordReprint({ documentId: document.id, number: document.number, userId: user.id, at });
-    const [{ items }, voided, fresh] = await Promise.all([
-      itemsOf(document),
-      counter.voidOf(document.id),
-      counter.checkout(),
-    ]);
+    const reprint = { at, by: user.fullName, counter: deviceCode ?? '' };
+    const number = document?.number ?? view!.bill.number;
+    await counter.recordReprint({ documentId: detail.row.id, number, userId: user.id, at });
+    // A reprint reads the settings fresh: the owner may have changed the bill header since (W1-25, D-112).
+    const fresh = await counter.checkout();
     setSettings(fresh);
-    printDocument(document, items, { at, by: user.fullName }, voided, fresh);
-    setDialog(null);
-    setNotice(t('reprint.done', { number: document.number }));
-    focusSearch();
+    if (document !== null) {
+      const [{ items }, voided] = await Promise.all([itemsOf(document), counter.voidOf(document.id)]);
+      printDocument(document, items, reprint, voided, fresh);
+      return 'printed';
+    }
+    const job = printJobFromBillView(
+      view!,
+      {
+        profile: fresh?.printProfile ?? null,
+        shopName,
+        headerLines: fresh?.receiptHeader ?? [],
+        money,
+        timeZone: fresh?.timeZone ?? tenantZone(),
+        reprint,
+      },
+      (code) => t(`override.reason.${code}`),
+    );
+    // The items as this counter names them on its own bills, where it has them.
+    const { items } = await itemsOf(job.document);
+    try {
+      counter.print({ ...job, items: { ...job.items, ...items } });
+    } catch (err) {
+      void counter.log('bill.print_failed', { number, error: String(err) });
+    }
+    return 'printed';
   };
 
   const openTier = () => tiers.length > 0 && setDialog({ kind: 'tier' });
@@ -1342,7 +1374,7 @@ export function CounterScreen({
       'Alt+L': onLock,
       F9: payOrRefund,
       'Shift+F9': () => void openPay('split'),
-      'Alt+P': () => setDialog({ kind: 'reprint' }),
+      'Alt+P': () => void openFindBill(),
       F8: openHold,
       'Shift+F8': openRecall,
       'Alt+V': openVoid,
@@ -1520,7 +1552,7 @@ export function CounterScreen({
       run: openRecall,
     },
     { keys: 'Alt+C', label: t('keys.clearBill'), run: openClear },
-    { keys: 'Alt+P', label: t('keys.reprint'), run: () => setDialog({ kind: 'reprint' }) },
+    { keys: 'Alt+P', label: t('keys.findBill'), run: () => void openFindBill() },
     { keys: 'Alt+V', label: t('keys.void'), run: openVoid },
     { keys: 'Alt+L', label: t('keys.lock'), run: onLock },
   ];
@@ -1971,13 +2003,33 @@ export function CounterScreen({
           }}
         />
       )}
-      {dialog?.kind === 'reprint' && (
-        <ReprintDialog
-          list={counter.recentBills}
+      {dialog?.kind === 'findBill' && (
+        <FindBillDialog
+          counter={counter}
           money={money}
           timeZone={tenantZone()}
-          onReprint={reprintBill}
-          onClose={() => setDialog(null)}
+          deviceCode={deviceCode}
+          offline={offline}
+          syncedAt={dialog.syncedAt}
+          head={{
+            shopName,
+            headerLines: settings?.receiptHeader ?? [],
+            policy: settings?.printProfile?.policyText ?? null,
+          }}
+          names={{
+            method: methodName,
+            person: nameOf,
+            fitter: (id) => fitterNames[id] ?? null,
+          }}
+          onPrint={printCopy}
+          onReturn={(billId) => {
+            setDialog(null);
+            void openReturn(billId);
+          }}
+          onClose={() => {
+            setDialog(null);
+            focusSearch();
+          }}
         />
       )}
       {dialog?.kind === 'labour' && (

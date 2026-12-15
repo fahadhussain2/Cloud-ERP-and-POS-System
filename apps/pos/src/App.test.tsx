@@ -16,6 +16,7 @@ import type { DeskCheck } from './sync/bills';
 import type { DeviceInfo } from './db/repo';
 import { i18n } from './i18n';
 import type { PickListJob } from './print/PickListPrint';
+import type { FindBillRow } from './db/find-bill';
 import type { PrintJob } from './print/print-job';
 import en from './locales/en.json';
 import {
@@ -166,7 +167,9 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     },
     checkout: () => Promise.resolve(null),
     finalize: () => Promise.reject(new Error('no bill')),
-    recentBills: () => Promise.resolve([]),
+    findBillList: () => Promise.resolve([]),
+    findBillDetail: () => Promise.resolve(null),
+    serverBill: () => Promise.resolve(null),
     bill: () => Promise.resolve(null),
     findBills: () => Promise.resolve([]),
     returnableBill: () => Promise.resolve(null),
@@ -1483,17 +1486,40 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         }
       };
       f.counter.print = (job) => void printed.push(job);
-      f.counter.recentBills = () =>
-        Promise.resolve(
-          [...docs].reverse().map((d) => ({
-            id: d.id,
-            number: d.number,
-            createdAt: d.createdAt,
-            total: d.amounts.total,
-            cashDue: d.cashDue,
-            voidNumber: null,
-          })),
+      // Find bill over this counter's own bills, as db/find-bill.ts lists them (W2-49).
+      const rowOf = (d: AnySaleDocument): FindBillRow => ({
+        id: d.id,
+        number: d.number,
+        counter: d.number.split('-')[0]!,
+        kind: d.kind,
+        businessDate: d.businessDate,
+        createdAt: d.createdAt,
+        customer: null,
+        walkinPhone: d.walkinPhone,
+        lines: d.lines.length,
+        paidBy: d.payments.length === 1 ? d.payments[0]!.method : 'split',
+        total: d.amounts.total,
+        status: 'finalized',
+      });
+      f.counter.findBillList = () => Promise.resolve([...docs].reverse().map(rowOf));
+      f.counter.findBillDetail = (id) => {
+        const d = docs.find((x) => x.id === id);
+        return Promise.resolve(
+          d === undefined
+            ? null
+            : {
+                row: rowOf(d),
+                document: d,
+                voided: null,
+                summary: null,
+                customer: null,
+                since: [],
+                returns: [],
+                copiesHere: 0,
+                items: {},
+              },
         );
+      };
       f.counter.bill = (id) => Promise.resolve(docs.find((d) => d.id === id) ?? null);
       // The return search over this counter's bills, as db/returns.ts finds them (W1-13).
       f.counter.findBills = (q) =>
@@ -2053,7 +2079,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       });
     });
 
-    it('Alt+P reprints a bill of this counter, marked REPRINT and kept for the audit log', async () => {
+    it("Alt+P opens Find bill; P on this counter's bill prints a copy marked REPRINT on C01, kept for the audit log", async () => {
       const f = payCounter();
       const box = await sold(f.counter);
       fireEvent.keyDown(window, { key: 'F9' });
@@ -2061,16 +2087,153 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       await waitFor(() => expect(f.printed).toHaveLength(1));
       await waitFor(() => expect(document.activeElement).toBe(box));
       fireEvent.keyDown(window, { key: 'p', altKey: true });
-      const d = within(await screen.findByRole('dialog'));
+      const d = within(await screen.findByRole('dialog', { name: en.findBill.title }));
       const option = await d.findByRole('option', { name: /C01-S000001/ });
       expect(option.getAttribute('aria-selected')).toBe('true');
-      enter(d.getByLabelText(en.reprint.search));
+      expect(option.textContent).toContain(en.findBill.this);
+      // Enter opens it as an invoice; P prints the copy.
+      fireEvent.keyDown(d.getByLabelText(en.findBill.search), { key: 'Enter' });
+      const sheet = await d.findByTestId('bill-sheet');
+      expect(sheet.textContent).toContain(en.findBill.sheet.source.counter);
+      fireEvent.keyDown(sheet, { key: 'p' });
       await waitFor(() => expect(f.printed).toHaveLength(2));
-      expect(f.printed[1]!.reprint?.by).toBe('Asif Khan');
+      expect(f.printed[1]!.reprint).toMatchObject({ by: 'Asif Khan', counter: 'C01' });
       expect(f.printed[1]!.document).toEqual(f.docs[0]);
       expect(f.printed[1]!.items['BRPD001']?.code).toBe('BRPD001');
       expect(f.reprints).toEqual(['C01-S000001 u1']);
-      await waitFor(() => expect(notice()).toBe('Bill C01-S000001 reprinted'));
+      await d.findByText('Copy of C01-S000001 printed');
+    });
+
+    it('F3 in Find bill opens Return with that bill already chosen (W2-49)', async () => {
+      const f = payCounter();
+      const box = await sold(f.counter);
+      fireEvent.keyDown(window, { key: 'F9' });
+      enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+      await waitFor(() => expect(f.docs).toHaveLength(1));
+      // Paid at the desk: a return (guard 1 sends an unpaid bill of today to the void, W1-23).
+      f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      fireEvent.keyDown(window, { key: 'p', altKey: true });
+      const d = within(await screen.findByRole('dialog', { name: en.findBill.title }));
+      await d.findByRole('option', { name: /C01-S000001/ });
+      fireEvent.keyDown(d.getByLabelText(en.findBill.search), { key: 'F3' });
+      await screen.findByRole('dialog', { name: /Return from C01-S000001/ });
+    });
+
+    it("a copy of another counter's bill prints from the server's bill, kept for the audit log by its id", async () => {
+      const f = payCounter();
+      await sold(f.counter);
+      const kept: string[] = [];
+      f.counter.recordReprint = (r) => {
+        kept.push(`${r.documentId} ${r.number}`);
+        return Promise.resolve({ ...r, id: 'rp1', pushedAt: null });
+      };
+      const other: FindBillRow = {
+        id: 'id-other',
+        number: 'C02-S000412',
+        counter: 'C02',
+        kind: 'sale',
+        businessDate: '2026-11-03',
+        createdAt: '2026-11-03T08:00:00.000Z',
+        customer: null,
+        walkinPhone: null,
+        lines: 1,
+        paidBy: 'cash',
+        total: 450000 as Money,
+        status: 'finalized',
+      };
+      f.counter.findBillList = () => Promise.resolve([other]);
+      f.counter.findBillDetail = () =>
+        Promise.resolve({
+          row: other,
+          document: null,
+          voided: null,
+          summary: null,
+          customer: null,
+          since: [],
+          returns: [],
+          copiesHere: 0,
+          items: {},
+        });
+      f.counter.serverBill = () =>
+        Promise.resolve({
+          money: { locale: 'en-PK', currency: 'PKR', minorUnits: 2 },
+          values: false,
+          canTrace: false,
+          bill: {
+            id: 'id-other',
+            number: 'C02-S000412',
+            kind: 'sale',
+            status: 'finalized',
+            businessDate: '2026-11-03',
+            createdAt: '2026-11-03T08:00:00.000Z',
+            device: 'C02',
+            priceTier: 'Retail',
+            salesman: 'Sara',
+            customer: null,
+            walkinPhone: null,
+            code: 'C02-S000412 4500',
+            returnOfDate: null,
+            noReceiptRef: null,
+          },
+          sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+          handover: { status: 'received', number: null, desk: null, cashier: null, at: null },
+          void: null,
+          lines: [
+            {
+              lineNo: 1,
+              itemId: 'BRPD001',
+              code: 'BRPD001',
+              name: 'BRAKE PADS',
+              location: 'SHOP',
+              unit: 'PCS',
+              qty: 1000,
+              allowsFraction: false,
+              listPrice: 450000,
+              unitPrice: 450000,
+              lineDiscount: 0,
+              amount: 450000,
+              billShare: 0,
+              lineTotal: 450000,
+              approvals: [],
+              returned: null,
+              cost: null,
+              profit: null,
+              noCost: false,
+            },
+          ],
+          labour: [],
+          totals: { lines: 450000, billDiscount: 0, rounding: 0, tax: 0, labour: 0, total: 450000 },
+          billApprovals: [],
+          payments: [
+            {
+              method: 'cash',
+              name: 'Cash',
+              amount: 450000,
+              cashReceived: null,
+              change: 0,
+              reference: null,
+              bank: null,
+            },
+          ],
+          cost: null,
+          related: { returns: [], returnOf: null, reissueOf: null, approvals: [], journal: null },
+          copies: 0,
+        });
+      fireEvent.keyDown(window, { key: 'p', altKey: true });
+      const d = within(await screen.findByRole('dialog', { name: en.findBill.title }));
+      fireEvent.keyDown(await d.findByRole('option', { name: /C02-S000412/ }), { key: 'p' });
+      await d.findByText('Copy of C02-S000412 printed');
+      expect(kept).toEqual(['id-other C02-S000412']);
+      const job = f.printed.at(-1)!;
+      expect([job.document.number, job.document.cashDue, job.sellerName]).toEqual([
+        'C02-S000412',
+        450000,
+        'Sara',
+      ]);
+      expect(job.reprint).toMatchObject({ by: 'Asif Khan', counter: 'C01' });
+      // The item as this counter names it on its own bills (with its size), not the server's bare name.
+      expect(job.items['BRPD001']?.name).toBe('BRAKE PADS FRONT COROLLA FRONT');
     });
 
     describe('void and reissue (POS-11, POS spec §18, W1-12)', () => {

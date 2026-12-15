@@ -5,7 +5,8 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
-import { finalizeSale, recentDocuments } from './checkout';
+import { finalizeSale } from './checkout';
+import { findBillList } from './find-bill';
 import { creditFigures } from './customers';
 import { confirmHandover, deskState, openSession } from './desk';
 import { migrate } from './migrate';
@@ -210,7 +211,7 @@ describe('a void', () => {
     expect(count("SELECT count(*) FROM outbox WHERE family = 'V' AND status = 'pending'")).toBe(1);
     expect(db.selectValue('SELECT payload FROM local_documents WHERE id = ?', [sale.id])).toBe(before);
     expect(voidOf(db, sale.id)).toEqual(v);
-    expect(recentDocuments(db, '2026-11-01T00:00:00Z').map((d) => d.voidNumber)).toEqual(['C03-V000001']);
+    expect(findBillList(db, sale.number, money(100), '2026-11-03').map((d) => d.status)).toEqual(['voided']);
     expect(db.selectValue("SELECT next_seq FROM local_series WHERE family = 'S'")).toBe(2);
   });
 

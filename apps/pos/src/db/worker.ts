@@ -10,6 +10,7 @@ import * as customers from './customers';
 import * as desk from './desk';
 import * as held from './held';
 import * as labour from './labour';
+import * as findBill from './find-bill';
 import * as returns from './returns';
 import { costPricesFor } from './cost-prices';
 import { stockFor } from './stock';
@@ -106,7 +107,6 @@ const ops = {
   finalizeSale: (req: checkout.FinalizeRequest) => checkout.finalizeSale(open(), req),
   setSignature: (documentId: string, signature: string) =>
     checkout.setSignature(open(), documentId, signature),
-  recentDocuments: (since: string, filter: string) => checkout.recentDocuments(open(), since, filter),
   loadDocument: (id: string) => checkout.loadDocument(open(), id),
   recordReprint: (r: Omit<checkout.Reprint, 'id' | 'pushedAt'>) => checkout.recordReprint(open(), r),
   /** Customers and credit (POS spec §15, W1-09). */
@@ -150,6 +150,14 @@ const ops = {
     return returns.findBills(open(), query, money(10 ** (t?.minorUnits ?? 2)));
   },
   returnableBill: (id: string) => returns.returnableBill(open(), id),
+  /** Find bill (W2-49, D-158, POS spec §21): any counter's bill of the branch, and one bill for the invoice. */
+  findBillList: (query: string) => {
+    const s = checkout.checkoutSettings(open());
+    const t = repo.tenantSettings(open());
+    const today = s === null ? '' : businessDate(Date.now(), s.timeZone, s.cutoffHour);
+    return findBill.findBillList(open(), query, money(10 ** (t?.minorUnits ?? 2)), today);
+  },
+  findBillDetail: (id: string) => findBill.findBillDetail(open(), id),
   /** Labour Charges (W2-39 part B): the shop's fitters as pulled. */
   fitters: () => labour.listFitters(open()),
   noReceiptPrice: (itemId: string) => {

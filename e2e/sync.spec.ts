@@ -255,10 +255,12 @@ test('the owner renames the shop and sets the bill header; the counter shows and
     // The nudge makes the counter pull: the status bar has the new name well inside the minute between pulls.
     await expect(page.getByText('E2E City Auto Corner')).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press('Alt+P');
-    const reprint = page.getByRole('dialog', { name: pos.reprint.title });
-    await expect(reprint.getByRole('option').first()).toBeVisible();
-    await reprint.getByLabel(pos.reprint.search).press('Enter');
-    await expect(notice(page)).toHaveText(/reprinted$/);
+    const find = page.getByRole('dialog', { name: pos.findBill.title });
+    await expect(find.getByRole('option').first()).toBeVisible();
+    await find.getByLabel(pos.findBill.search).press('Enter');
+    await expect(page.getByTestId('bill-sheet')).toBeVisible();
+    await page.keyboard.press('p');
+    await expect(page.getByRole('dialog').getByText(/^Copy of .* printed$/)).toBeVisible();
     const copy = (await page.evaluate(() => (window as unknown as { printed: string[] }).printed)).at(-1)!;
     // The print container's text has no line breaks between its lines.
     expect(copy).toMatch(/E2E City Auto Corner\s*021-1234567\s*Dealers in genuine parts\s*SALE BILL/);

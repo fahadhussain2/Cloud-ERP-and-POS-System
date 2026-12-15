@@ -10,7 +10,6 @@ import {
   finalizeSale,
   listReprints,
   loadDocument,
-  recentDocuments,
   recordReprint,
   setSignature,
   type FinalizeRequest,
@@ -421,28 +420,6 @@ describe('after finalizing', () => {
     setSignature(db, request(2).id, 'sig-2');
     expect(db.selectValue('SELECT signature FROM outbox WHERE id = ?', [request(2).id])).toBe('sig-2');
     expect(db.selectValue('SELECT count(*) FROM outbox WHERE signature IS NULL')).toBe(2);
-  });
-
-  it("lists this counter's recent bills, newest first, filtered by number", () => {
-    expect(recentDocuments(db, '2026-11-01T00:00:00Z').map((d) => d.number)).toEqual([
-      'C03-S000003',
-      'C03-S000002',
-      'C03-S000001',
-    ]);
-    expect(recentDocuments(db, '2026-11-01T00:00:00Z', '0002')).toEqual([
-      {
-        id: request(2).id,
-        number: 'C03-S000002',
-        createdAt: new Date(T0 + 2 * 60_000).toISOString(),
-        total: 145000,
-        cashDue: 145000,
-        voidNumber: null,
-      },
-    ]);
-    expect(recentDocuments(db, new Date(T0 + 2 * 60_000).toISOString()).map((d) => d.number)).toEqual([
-      'C03-S000003',
-      'C03-S000002',
-    ]);
   });
 
   it('loads a bill back exactly as finalized', () => {

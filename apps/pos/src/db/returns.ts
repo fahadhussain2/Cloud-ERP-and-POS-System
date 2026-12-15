@@ -88,7 +88,7 @@ const DMY = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
 const NUMBER = /^(?:([A-Z]\d{2,})-)?S?0*(\d{1,6})$/;
 
 /** A typed or scanned search as what it means: a bill number, a date, phone digits, or part of a number. */
-function readQuery(query: string, unit: Money) {
+export function readQuery(query: string, unit: Money) {
   const q = query.trim().toUpperCase();
   try {
     return { number: parseBillCode(q, unit).number };
@@ -178,7 +178,7 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
 }
 
 /** What returns of each original line took (by line number), from the server's returns and this counter's own. */
-function returnedByLine(db: SqlDb, billId: string): Map<number, Returned> {
+export function returnedByLine(db: SqlDb, billId: string): Map<number, Returned> {
   const out = new Map<number, Returned>();
   const take = (lineNo: number, q: number, lineTotal: number) => {
     const r = out.get(lineNo) ?? { qty: qty(0), refund: money(0) };

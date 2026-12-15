@@ -398,6 +398,8 @@ describe('bill details', () => {
         number: 'C03-V000004',
         at: '2026-11-12T10:05:00.000Z',
         reason: 'wrong_price',
+        note: null,
+        by: 'Sara',
         approvedBy: 'Tariq',
         reissue: 'C03-S000416',
       },

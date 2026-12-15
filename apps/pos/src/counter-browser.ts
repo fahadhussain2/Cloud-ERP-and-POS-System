@@ -10,6 +10,7 @@ import { printDeskSlip } from './print/DeskSlipPrint';
 import { printBill } from './print/print-bill';
 import { printPickList } from './print/PickListPrint';
 import { checkDesk } from './sync/bills';
+import { fetchBill } from './sync/find-bill';
 import { browserStorage, runStorageChecks } from './storage/checks';
 import { openEventStream } from './sync/events';
 import { sendDiagnostics } from './sync/diagnostics';
@@ -225,7 +226,9 @@ export function browserCounter(): Counter {
       return r;
     },
     voidOf: (saleId) => db.voidOf(saleId),
-    recentBills: (since, filter) => db.recentDocuments(since, filter),
+    findBillList: (query) => db.findBillList(query),
+    findBillDetail: (id) => db.findBillDetail(id),
+    serverBill: (number) => fetchBill({ api, tokens }, number),
     bill: (id) => db.loadDocument(id),
     findBills: (query) => db.findBills(query),
     returnableBill: (id) => db.returnableBill(id),
