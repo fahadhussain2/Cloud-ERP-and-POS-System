@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with the API (one read for a device) and `packages/contracts` (its answer). **Not** the back office, the printed bill's layout or the sync datasets |
-| **Status** | Proposed. Chosen on the mockup (2026-12-15, in chat): the screens and the answers under *What the owner agreed* |
+| **Status** | Accepted by the owner (2026-12-15: #336 merged; the three questions as recommended, in chat). Chosen on the mockup (2026-12-15, in chat): the screens and the answers under *What the owner agreed*. Part A in progress |
 | **Refs** | POS-10 (reprint), POS-12 (finding a bill for a return), PLT-12 (the audit of a reprint); D-158 (proposed here); D-150 (Bill details, whose server answer this reuses); D-146 (the bill code); D-100 and W1-13 (the branch's 90-day bills on every counter, SYN-01); D-127 (the POS keeps its own big controls); POS spec §13 (reprint) and §19 (return); CLAUDE.md rules 3, 5, 6, 7, 10 |
 | **Depends on** | nothing |
 | **Size** | about 2½ days, in two PRs: **A** the server (one device read: ½); **B** the counter (the list, the invoice, the copy, the e2e run: 2) |
@@ -101,7 +101,7 @@ So the cashier walks to the counter that made the bill, or asks the owner.
 1. `pnpm check`, `pnpm test:integration` and `pnpm e2e`, with their output shown, for each part.
 2. **On staging, by the owner:** on two counters of the `demo` shop, make a bill on one; on the other, `Alt+P`, find it by number, by scanning its code and by the customer; open it; print a copy and read the band; return one line from the first counter, sync, and see *Part returned*; unplug the network and open the bill again.
 
-## Questions for you
+## Questions for you (answered 2026-12-15: all three as recommended)
 
 1. **`Alt+P` becomes Find bill**, replacing the Reprint list? This counter's bills are in the same list, so one key does both. *Recommended: yes.* The other way keeps Reprint on `Alt+P` and gives Find bill its own key.
 2. **The customer's balance is the counter's own** (as `F4` shows it, as of the last sync), not fetched from the server? *Recommended: yes; it works offline and matches `F4`.*
