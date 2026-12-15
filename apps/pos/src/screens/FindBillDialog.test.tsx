@@ -291,15 +291,20 @@ describe('Find bill: the copy and the return', () => {
   it('the keys work wherever the focus is in the dialog, and Enter puts it on the bill', async () => {
     const { dialog, box, printed } = show();
     await dialog.findAllByRole('option');
-    key(box, 'Enter');
+    // The second bill: another counter's, which the server answers whole, so its copy prints.
+    key(box, 'ArrowDown');
+    key(screen.getByRole('dialog'), 'Enter');
     const sheet = await dialog.findByTestId('bill-sheet');
-    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    expect(sheet.getAttribute('aria-label')).toBe('C02-S000412');
+    // The focus is on the bill's panel (it scrolls with ↑ ↓), which holds the sheet.
+    await waitFor(() => expect(document.activeElement?.contains(sheet)).toBe(true));
+    expect(document.activeElement).not.toBe(screen.getByRole('dialog'));
     key(screen.getByRole('dialog'), 'p');
-    await dialog.findByText('Copy of C03-S004512 printed');
+    await dialog.findByText('Copy of C02-S000412 printed');
     expect(printed).toHaveLength(1);
-    key(screen.getByRole('dialog'), 'ArrowRight');
+    key(screen.getByRole('dialog'), 'ArrowLeft');
     await waitFor(() =>
-      expect(dialog.getByTestId('bill-sheet').getAttribute('aria-label')).toBe('C02-S000412'),
+      expect(dialog.getByTestId('bill-sheet').getAttribute('aria-label')).toBe('C03-S004512'),
     );
   });
 
