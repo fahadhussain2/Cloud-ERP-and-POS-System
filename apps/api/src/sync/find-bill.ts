@@ -5,10 +5,10 @@ import type pg from 'pg';
 
 import { billOf } from '../reports/bill';
 
-// Find bill's device read (W2-49 plan part A, D-158; sync spec §6.4): a counter reads a whole bill of its own branch
+// Find bill's device read (W2-49 plan part A, D-158; sync spec §6.3): a counter reads a whole bill of its own branch
 // by number, whichever counter made it, to show it and print a marked copy. The answer is Bill details' (D-150) for
 // someone without cost.view: never cost, profit or margin, nor the trace link. `copies` counts the bill's
-// `bill.reprinted` events from every counter (sync spec §5). Another branch's bill, another shop's (RLS, rule 5) or
+// `bill.reprinted` events from every counter (sync spec §6.2). Another branch's bill, another shop's (RLS, rule 5) or
 // an unknown number is 404; only a device's token is let in.
 
 interface Deps {
