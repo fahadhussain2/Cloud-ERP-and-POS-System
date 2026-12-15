@@ -286,6 +286,28 @@ describe('Find bill: the copy and the return', () => {
     expect(printed).toEqual([]);
   });
 
+  // CI, 15 Dec (PR #338): Enter takes the search box away, and the dialog's focus guard puts the focus on the dialog
+  // itself; P pressed there printed nothing, because the keys were heard only inside it.
+  it('the keys work wherever the focus is in the dialog, and Enter puts it on the bill', async () => {
+    const { dialog, box, printed } = show();
+    await dialog.findAllByRole('option');
+    // The second bill: another counter's, which the server answers whole, so its copy prints.
+    key(box, 'ArrowDown');
+    key(screen.getByRole('dialog'), 'Enter');
+    const sheet = await dialog.findByTestId('bill-sheet');
+    expect(sheet.getAttribute('aria-label')).toBe('C02-S000412');
+    // The focus is on the bill's panel (it scrolls with ↑ ↓), which holds the sheet.
+    await waitFor(() => expect(document.activeElement?.contains(sheet)).toBe(true));
+    expect(document.activeElement).not.toBe(screen.getByRole('dialog'));
+    key(screen.getByRole('dialog'), 'p');
+    await dialog.findByText('Copy of C02-S000412 printed');
+    expect(printed).toHaveLength(1);
+    key(screen.getByRole('dialog'), 'ArrowLeft');
+    await waitFor(() =>
+      expect(dialog.getByTestId('bill-sheet').getAttribute('aria-label')).toBe('C03-S004512'),
+    );
+  });
+
   it('P in the search box is a letter of the search, not a copy', async () => {
     const { dialog, box, printed } = show();
     await dialog.findAllByRole('option');
