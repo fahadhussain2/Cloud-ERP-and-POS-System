@@ -228,6 +228,28 @@ Built as designed, except:
 - **`fitter_payback`** is in the database (migration 0035). Its posting and the desk entry come with part C.
 - **Not in part A** (parts B and C): the bill's view and list, the device read of one bill, and the counters following a replaced bill.
 
+### Part B1 (the reports and the bill's answers, no screens)
+
+Part B is two pull requests: B1 makes the readers count a correction right, B2 adds the screens.
+
+- **Every sales figure counts the difference.** One set of lines feeds sales and profit, sales over time, the dashboard and Discounts (`LINES`, `reports/sales.ts`):
+  - a replaced version stays on its own day, as it was sold;
+  - a correction adds its lines and takes off the lines of the version it replaces, on its own day, with that version's salesman and customer;
+  - a line's cost is what its stock movements name (`sale` or `sale_correction`), so the figures agree with Sales and Cost of sales in the books for any dates;
+  - a correction is no new bill (`bill_id` is null on its rows).
+  - Where a correction changes the customer, the old customer's lines and the new one's carry their own pieces' cost; the total is exact.
+- **The stock reports** (slow movers, reorder, inventory analysis) take what was sold the same way.
+- **The register** lists both versions: the replaced one as `replaced`, the correction with the number it replaces and its difference. Its totals count each correction as the difference (`registerTotals` takes the version replaced as `previous`), so the bill is counted once. The CSV gains a `corrects` column.
+- **The bills list** shows the current version. A replaced one appears only when its number is searched, and a correction names the version it replaces.
+- **Bill details** gains:
+  - `correction`: the versions it replaces and is replaced by, the reason, the note, who and when, what the version before totalled and was paid with, and the cash due;
+  - `handovers`: every cash handover of the bill's versions, in order;
+  - `canCorrect`: the problems for someone with `sales.bill.correct`, null for anyone else and for a counter's Find bill (whose answer stays equal to Bill details' for the same person);
+  - a corrected version's line costs: its share of what the bill's versions took out of the item.
+- **Voids and returns** gains `corrections`: the bill, the version replaced, the reason, the note, who, the totals before and after, the cash due and each bank answer. The CSV lists them as `correction` rows.
+- **Ledgers by name.** The customer, supplier and fitter ledgers, the statements, the stock card and the stock ledger name a correction's rows by the new number. The trace lists the correction's journal entry, and User activity puts a correction on the person who made it.
+- **Fitters.** A correction's Labour Charges count less the version replaced, per fitter. Only what the correction added waits for its cash, and a correction is no new job.
+
 
 - Correcting a bill while its cash still waits for the desk (point 12; possible later: the desk collects what the latest version still owes).
 - Correcting a return or an exchange document.

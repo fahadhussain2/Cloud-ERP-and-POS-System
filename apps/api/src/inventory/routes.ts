@@ -918,7 +918,7 @@ export function registerInventory(scope: FastifyInstance, { pool, now, requireAu
            CASE WHEN m.source_type = 'stock_transfer_receipt' THEN tr.id ELSE m.source_id END AS document_id,
            coalesce(s.number, g.number, pr.number, t.number, tr.number, a.number, v.number, o.label) AS number
          FROM m
-         LEFT JOIN erp.sales_documents s ON m.source_type = 'sale' AND s.id = m.source_id
+         LEFT JOIN erp.sales_documents s ON m.source_type IN ('sale', 'sale_correction') AND s.id = m.source_id
          LEFT JOIN erp.goods_receipts g
            ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
          LEFT JOIN erp.purchase_returns pr

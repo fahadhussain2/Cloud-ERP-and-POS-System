@@ -10,6 +10,7 @@ import {
   type PushResponse,
   type BillListView,
   type BillView,
+  type FitterRow,
   type SaleCorrectionRequest,
   type SalesProfitView,
   type SalesRegisterView,
@@ -543,6 +544,24 @@ describe('a corrected bill in the reports and on its pages (W2-50 part B, D-159)
         answers: [],
       }),
     ]);
+  });
+
+  it('a fitter’s charge added by a correction waits for its cash once, and is no new job', async () => {
+    const add = await httpPost('/api/fitters', { code: 'F01', name: 'Fitter one' }, cookies['fahad']);
+    expect(add.statusCode, add.body).toBe(201);
+    const fitterId = add.json<{ id: string }>().id;
+    const bill = await soldAndHandedOver(1);
+    const body = cashCorrection([{ item: 'OIL001', units: 1 }], {
+      reason: 'wrong_labour',
+      labour: [{ fitterId, amount: 50000 }],
+    });
+    body.payments = [{ method: 'cash', amount: 170000, bankAccountId: null, reference: null }];
+    const res = await correct(bill.id, body);
+    expect(res.statusCode, res.body).toBe(201);
+    const list = await httpGet('/api/fitters', cookies['fahad']!);
+    expect(list.statusCode, list.body).toBe(200);
+    const row = list.json<{ fitters: FitterRow[] }>().fitters.find((f) => f.id === fitterId);
+    expect(row).toMatchObject({ owed: 50000, waiting: 50000, payableNow: 0, jobs: 0 });
   });
 
   it('the stock ledger names the correction’s movements by the new number', async () => {

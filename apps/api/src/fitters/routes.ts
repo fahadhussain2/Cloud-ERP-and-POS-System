@@ -89,19 +89,35 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
       "SELECT party_id, balance::text FROM erp.party_balances WHERE role = 'fitter' AND party_id = ANY ($1)",
       [ids],
     );
-    // Today's labour lines, and older ones whose bill's cash is still to reach a desk.
+    // Today's labour lines, and older ones whose bill's cash is still to reach a desk. A bill corrected in the back
+    // office (W2-50, D-159) counts once: its correction's charge less the version it replaces, per fitter, so only
+    // what the correction added waits for its cash, and a correction is no new job.
     const labour = await c.query<{
       fitter: string;
       document: string;
       amount: string;
       waiting: boolean;
       today: boolean;
+      correction: boolean;
     }>(
-      `SELECT l.fitter_party_id AS fitter, l.document_id AS document, l.amount::text,
-         d.status = 'finalized' AND d.handover_status = 'pending' AS waiting, d.business_date = $2 AS today
-       FROM erp.sales_labour_lines l JOIN erp.sales_documents d ON d.id = l.document_id
-       WHERE l.fitter_party_id = ANY ($1)
-         AND (d.business_date = $2 OR (d.status = 'finalized' AND d.handover_status = 'pending'))`,
+      `WITH docs AS (
+         SELECT d.id, d.replaces_id, d.status = 'finalized' AND d.handover_status = 'pending' AS waiting,
+           d.business_date = $2 AS today
+         FROM erp.sales_documents d
+         WHERE d.business_date = $2 OR (d.status = 'finalized' AND d.handover_status = 'pending')
+       ),
+       lab AS (
+         SELECT l.fitter_party_id AS fitter, d.id AS document, l.amount, d.waiting, d.today, d.replaces_id
+         FROM erp.sales_labour_lines l JOIN docs d ON d.id = l.document_id
+         WHERE l.fitter_party_id = ANY ($1)
+         UNION ALL
+         SELECT l.fitter_party_id, d.id, -l.amount, d.waiting, d.today, d.replaces_id
+         FROM erp.sales_labour_lines l JOIN docs d ON d.replaces_id = l.document_id
+         WHERE l.fitter_party_id = ANY ($1)
+       )
+       SELECT fitter, document, sum(amount)::text AS amount, bool_or(waiting) AS waiting, bool_or(today) AS today,
+         bool_or(replaces_id IS NOT NULL) AS correction
+       FROM lab GROUP BY fitter, document HAVING sum(amount) <> 0`,
       [ids, today],
     );
     const paid = await c.query<{ fitter: string; amount: string; at: Date }>(
@@ -136,7 +152,7 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
     // Jobs are today's bills only; an older bill still waiting for its cash counts in `waiting`, not as a job.
     const jobs = new Map<string, Set<string>>();
     for (const l of labour.rows)
-      if (l.today && Number(l.amount) > 0)
+      if (l.today && !l.correction && Number(l.amount) > 0)
         (jobs.get(l.fitter) ?? jobs.set(l.fitter, new Set()).get(l.fitter)!).add(l.document);
     return fitters.map((f) => {
       const id = f['id'] as string;
@@ -198,7 +214,7 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
         `SELECT e.entry_date::text, e.source_type, e.source_id, e.amount,
            coalesce(d.number, v.number, m.number, e.source_type) AS number
          FROM erp.party_ledger_entries e
-         LEFT JOIN erp.sales_documents d ON e.source_type = 'sale' AND d.id = e.source_id
+         LEFT JOIN erp.sales_documents d ON e.source_type IN ('sale', 'sale_correction') AND d.id = e.source_id
          LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
          LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
          WHERE e.party_id = $1 AND e.role = 'fitter'

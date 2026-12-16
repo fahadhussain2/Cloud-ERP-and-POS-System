@@ -222,15 +222,28 @@ export async function stockAt(
   }));
 }
 
-/** Per item: net quantity sold and its amount, and the last day sold, on finalized bills between two dates. */
+/**
+ * Per item: net quantity sold and its amount, and the last day sold, on the bills between two dates. A bill corrected
+ * in the back office counts on its own day, its correction on its own as the difference (W2-50, D-159), as the sales
+ * reports count it.
+ */
 async function salesOf(c: Client, from: string, to: string, ids: string[] | null) {
   const { rows } = await c.query<{ item_id: string; qty: string; amount: string; last: string | null }>(
-    `SELECT l.item_id, (sum(l.qty) * 1000)::bigint::text AS qty, sum(l.line_total)::text AS amount,
-       max(d.business_date) FILTER (WHERE l.qty > 0)::text AS last
-     FROM erp.sales_lines l JOIN erp.sales_documents d ON d.id = l.document_id
-     WHERE d.status = 'finalized' AND d.deleted_at IS NULL AND l.deleted_at IS NULL
-       AND d.business_date BETWEEN $1 AND $2 AND ($3::uuid[] IS NULL OR l.item_id = ANY($3::uuid[]))
-     GROUP BY l.item_id`,
+    `WITH docs AS (
+       SELECT d.id, d.replaces_id, d.business_date FROM erp.sales_documents d
+       WHERE d.status IN ('finalized', 'replaced') AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
+     ),
+     own AS (
+       SELECT d.business_date, l.item_id, l.qty, l.line_total, 1 AS sign
+       FROM docs d JOIN erp.sales_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
+       UNION ALL
+       SELECT d.business_date, l.item_id, -l.qty, -l.line_total, -1
+       FROM docs d JOIN erp.sales_lines l ON l.document_id = d.replaces_id AND l.deleted_at IS NULL
+     )
+     SELECT item_id, (sum(qty) * 1000)::bigint::text AS qty, sum(line_total)::text AS amount,
+       max(business_date) FILTER (WHERE qty > 0 AND sign = 1)::text AS last
+     FROM own WHERE ($3::uuid[] IS NULL OR item_id = ANY($3::uuid[]))
+     GROUP BY item_id`,
     [from, to, ids],
   );
   return new Map(
@@ -709,7 +722,7 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
            l.code AS location, (m.qty_delta * 1000)::bigint::text AS qty, m.value_delta::text AS value
          FROM erp.stock_movements m
          JOIN erp.locations l ON l.id = m.location_id
-         LEFT JOIN erp.sales_documents sd ON m.source_type = 'sale' AND sd.id = m.source_id
+         LEFT JOIN erp.sales_documents sd ON m.source_type IN ('sale', 'sale_correction') AND sd.id = m.source_id
          LEFT JOIN erp.goods_receipts g
            ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
          LEFT JOIN erp.purchase_returns pr
@@ -988,8 +1001,9 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
         (
           await c.query<{ item_id: string; cost: string }>(
             `SELECT m.item_id, (-sum(m.value_delta))::text AS cost FROM erp.stock_movements m
-             JOIN erp.sales_documents d ON d.id = m.source_id AND d.status = 'finalized'
-             WHERE m.source_type = 'sale' AND d.business_date BETWEEN $1 AND $2 GROUP BY m.item_id`,
+             JOIN erp.sales_documents d ON d.id = m.source_id AND d.status IN ('finalized', 'replaced')
+             WHERE m.source_type IN ('sale', 'sale_correction') AND d.business_date BETWEEN $1 AND $2
+             GROUP BY m.item_id`,
             [p.from, p.to],
           )
         ).rows.map((r) => [r.item_id, Number(r.cost)]),
