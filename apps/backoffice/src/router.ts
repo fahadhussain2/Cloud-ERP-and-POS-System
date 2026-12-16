@@ -51,6 +51,8 @@ export type Route =
   | { screen: 'bills' }
   | { screen: 'returns' }
   | { screen: 'bill'; number: string }
+  /** Correct a bill (W2-50, D-159): a new version of a settled bill, by the owner or a manager. */
+  | { screen: 'correctBill'; number: string }
   | { screen: 'items' }
   | { screen: 'item'; id: string }
   /** The item's edit page (W2-24): every field, one Save. */
@@ -156,6 +158,7 @@ export const href = {
   returns: '#/sales/returns',
   /** A bill's or a return's details (W2-10, D-125), by its number. */
   bill: (number: string) => `#/sales/bills/${encodeURIComponent(number)}`,
+  correctBill: (number: string) => `#/sales/bills/${encodeURIComponent(number)}/correct`,
   customer: (id: string) => `#/sales/customers/${encodeURIComponent(id)}`,
   fitters: '#/sales/fitters',
   fitter: (id: string) => `#/sales/fitters/${encodeURIComponent(id)}`,
@@ -284,6 +287,8 @@ export function parseHash(hash: string): Route {
     return { screen: 'labels', source: null };
   }
   if (parts[0] === 'catalog') return { screen: 'items' };
+  if (parts[0] === 'sales' && parts[1] === 'bills' && parts[2] && parts[3] === 'correct')
+    return { screen: 'correctBill', number: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'bills' && parts[2])
     return { screen: 'bill', number: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'bills') return { screen: 'bills' };
