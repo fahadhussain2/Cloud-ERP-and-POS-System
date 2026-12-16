@@ -1,6 +1,10 @@
 import {
   SaleCorrectionRequest,
+  type CorrectionCustomer,
+  type CorrectionItem,
+  type CorrectionLookups,
   type CorrectionProblemCode,
+  type TierPrice,
   type SaleCorrectionResult,
   type SaleCorrectionView,
 } from '@erp/contracts';
@@ -12,6 +16,7 @@ import {
   correctionProblems,
   correctionReasonProblem,
   money,
+  normalizeIdentifier,
   paymentBank,
   qty,
   saleVersionChanges,
@@ -27,6 +32,7 @@ import type pg from 'pg';
 
 import { requirePermission } from '../auth/routes';
 import { shopDay } from '../lock';
+import { IS_CUSTOMER } from '../parties';
 import { moneyOf } from '../reports/routes';
 import { holdBill } from '../sync/push';
 
@@ -259,6 +265,61 @@ export async function correctionProblemsOf(
   return bill ? (await problemsOf(c, bill, now, true)).problems : [];
 }
 
+const likeEscape = (text: string) => text.replace(/[\\%_]/g, (x) => `\\${x}`);
+
+/** Each item's price in every tier, by item. */
+async function pricesOf(c: Client, itemIds: readonly string[]): Promise<Map<string, TierPrice[]>> {
+  const out = new Map<string, TierPrice[]>();
+  const { rows } = await c.query<{ item_id: string; tier_id: string; price: string }>(
+    `SELECT p.item_id, p.tier_id, p.price::text FROM erp.item_prices p JOIN erp.price_tiers t ON t.id = p.tier_id
+     WHERE p.item_id = ANY($1::uuid[]) AND p.deleted_at IS NULL AND t.deleted_at IS NULL
+     ORDER BY p.item_id, t.sort, t.name`,
+    [itemIds],
+  );
+  for (const r of rows)
+    out.set(r.item_id, [...(out.get(r.item_id) ?? []), { tierId: r.tier_id, price: Number(r.price) }]);
+  return out;
+}
+
+/** The correction page's choices: the default tier, the methods with their banks, the fitters (and any on the bill). */
+async function lookupsOf(c: Client, billFitters: readonly string[]): Promise<CorrectionLookups> {
+  const methods = (
+    await c.query<{ id: string; code: PaymentMethodCode; name: string; requires_reference: boolean }>(
+      `SELECT id, code, name, requires_reference FROM erp.payment_methods
+       WHERE is_active AND deleted_at IS NULL ORDER BY sort, code`,
+    )
+  ).rows;
+  const banks = (
+    await c.query<{ method: string; id: string; name: string }>(
+      `SELECT mb.payment_method_id AS method, mb.bank_account_id AS id, mb.bank_name AS name
+       FROM erp.payment_method_banks mb
+       WHERE mb.is_active AND mb.deleted_at IS NULL ORDER BY mb.payment_method_id, mb.sort, mb.bank_name`,
+    )
+  ).rows;
+  return {
+    defaultTierId:
+      (
+        await c.query<{ id: string }>(
+          'SELECT id FROM erp.price_tiers WHERE is_default AND deleted_at IS NULL LIMIT 1',
+        )
+      ).rows[0]?.id ?? null,
+    methods: methods.map((m) => ({
+      code: m.code,
+      name: m.name,
+      requiresReference: m.requires_reference,
+      banks: banks.filter((b) => b.method === m.id).map((b) => ({ id: b.id, name: b.name })),
+    })),
+    fitters: (
+      await c.query<{ id: string; code: string; name: string }>(
+        `SELECT p.id, p.code, p.name FROM erp.parties p JOIN erp.fitter_accounts a ON a.party_id = p.id
+         WHERE a.deleted_at IS NULL AND p.deleted_at IS NULL AND (p.status = 'active' OR p.id = ANY($1::uuid[]))
+         ORDER BY p.code`,
+        [billFitters],
+      )
+    ).rows,
+  };
+}
+
 /** A version as the rules compare it: the same keys in the same order for both. */
 const versionOf = (v: {
   customerId: string | null;
@@ -298,14 +359,37 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
     }
   };
 
+  // By the bill's id or its number (the page's address carries the number, W2-50 part B).
   scope.get<{ Params: { id: string } }>(
     '/sales/bills/:id/correction',
     { preHandler: correct },
     async (req, reply) => {
-      if (!UUID.test(req.params.id)) return reply.code(404).send({ error: 'not_found' });
+      const ref = req.params.id.trim();
+      if (ref === '' || ref.length > 40) return reply.code(404).send({ error: 'not_found' });
       return run(req, reply, async (c) => {
-        const bill = await loadBill(c, req.params.id);
+        const id = UUID.test(ref)
+          ? ref
+          : (
+              await c.query<{ id: string }>(
+                `SELECT id FROM erp.sales_documents WHERE number = $1 AND deleted_at IS NULL
+                 ORDER BY received_at LIMIT 1`,
+                [ref],
+              )
+            ).rows[0]?.id;
+        const bill = id === undefined ? null : await loadBill(c, id);
         if (!bill) throw new Refusal(404, { error: 'not_found' });
+        const prices = await pricesOf(
+          c,
+          bill.lines.map((l) => l.itemId),
+        );
+        const handoverAt =
+          (
+            await c.query<{ at: Date }>(
+              `SELECT at_device AS at FROM erp.cash_handovers
+               WHERE sales_document_id = $1 AND duplicate_of_id IS NULL ORDER BY at_device LIMIT 1`,
+              [bill.id],
+            )
+          ).rows[0]?.at.toISOString() ?? null;
         const { problems, today, windowDays } = await problemsOf(c, bill, now(), true);
         const customer = bill.customerId
           ? ((
@@ -334,6 +418,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
               unitPrice: l.unitPrice,
               listPrice: l.listPrice,
               allowsFraction: l.allowsFraction,
+              prices: prices.get(l.itemId) ?? [],
             })),
             billDiscount: bill.billDiscount,
             labour: bill.labour,
@@ -341,9 +426,14 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             total: bill.total,
             cashDue: bill.cashDue,
             handoverStatus: bill.handoverStatus,
+            handoverAt,
             replacedBy: bill.replacedBy,
           },
           problems,
+          lookups: await lookupsOf(
+            c,
+            bill.labour.map((l) => l.fitterId),
+          ),
           can: {
             correct: true,
             giveBackByTransfer: can(req.auth!.grants, 'sales.bill.correct_transfer', null),
@@ -356,6 +446,63 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
       });
     },
   );
+
+  // An item for a new line: a code, name words, a barcode or an OEM number, as the purchasing search finds it.
+  scope.get('/sales/correction/items', { preHandler: correct }, async (req, reply) => {
+    const text = ((req.query as Record<string, string | undefined>)['q'] ?? '').trim();
+    if (text === '' || text.length > 80) return { items: [] };
+    const words = text.split(/\s+/).map((w) => `%${likeEscape(w)}%`);
+    const normalized = likeEscape(normalizeIdentifier(text));
+    return run(req, reply, async (c) => {
+      const { rows } = await c.query<{ id: string; code: string; name: string; allows_fraction: boolean }>(
+        `SELECT i.id, i.code, i.name, u.allows_fraction FROM erp.items i JOIN erp.units u ON u.id = i.unit_id
+         WHERE i.deleted_at IS NULL AND i.status <> 'discontinued'
+           AND (NOT EXISTS (SELECT 1 FROM unnest($1::text[]) w WHERE NOT (i.code ILIKE w OR i.name ILIKE w))
+             OR EXISTS (SELECT 1 FROM erp.item_identifiers x WHERE x.item_id = i.id AND x.deleted_at IS NULL
+                        AND x.normalized_value LIKE $2 || '%'))
+         ORDER BY i.code LIMIT 20`,
+        [words, normalized],
+      );
+      const prices = await pricesOf(
+        c,
+        rows.map((r) => r.id),
+      );
+      const items: CorrectionItem[] = rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        allowsFraction: r.allows_fraction,
+        prices: prices.get(r.id) ?? [],
+      }));
+      return { items };
+    });
+  });
+
+  // A customer for the bill: by code, name or phone, with the tier his prices come from.
+  scope.get('/sales/correction/customers', { preHandler: correct }, async (req, reply) => {
+    const text = ((req.query as Record<string, string | undefined>)['q'] ?? '').trim();
+    if (text === '' || text.length > 80) return { items: [] };
+    return run(req, reply, async (c) => {
+      const like = `%${likeEscape(text)}%`;
+      const { rows } = await c.query<{ id: string; code: string; name: string; tier: string | null }>(
+        `SELECT p.id, p.code, p.name,
+           (SELECT a.price_tier_id FROM erp.customer_accounts a WHERE a.party_id = p.id AND a.deleted_at IS NULL)
+             AS tier
+         FROM erp.parties p
+         WHERE p.deleted_at IS NULL AND p.status = 'active' AND ${IS_CUSTOMER}
+           AND (p.code ILIKE $1 OR p.name ILIKE $1 OR array_to_string(p.phones, ' ') ILIKE $1)
+         ORDER BY lower(p.name), p.code LIMIT 20`,
+        [like],
+      );
+      const items: CorrectionCustomer[] = rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        tierId: r.tier,
+      }));
+      return { items };
+    });
+  });
 
   scope.post<{ Params: { id: string } }>(
     '/sales/bills/:id/correct',

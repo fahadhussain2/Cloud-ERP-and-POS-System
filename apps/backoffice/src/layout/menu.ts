@@ -101,7 +101,7 @@ export const MENU: readonly MenuGroup[] = [
       // The fitters whose Labour Charges go on bills (W2-39, D-149): the owner and the manager (answer 3).
       { key: 'fitters', href: href.fitters, needs: ['fitters.edit'], screens: ['fitters', 'fitter'] },
       // The sales documents as lists (W2-11, D-126), each row opening its details (W2-10): anyone who reads the reports.
-      { key: 'bills', href: href.bills, needs: ['reports.view'], screens: ['bills', 'bill'] },
+      { key: 'bills', href: href.bills, needs: ['reports.view'], screens: ['bills', 'bill', 'correctBill'] },
       { key: 'returns', href: href.returns, needs: ['reports.view'], screens: ['returns'] },
       // Money in from customers, the bank's and the desk's (W2-21, D-129).
       {

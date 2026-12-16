@@ -306,9 +306,13 @@ export {
 export {
   CorrectionReason,
   SaleCorrectionRequest,
+  type CorrectionCustomer,
+  type CorrectionItem,
+  type CorrectionLookups,
   type CorrectionProblemCode,
   type SaleCorrectionResult,
   type SaleCorrectionView,
+  type TierPrice,
 } from './sale-correction';
 export {
   CreateFitterRequest,

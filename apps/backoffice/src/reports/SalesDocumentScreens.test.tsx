@@ -172,6 +172,22 @@ describe('Bills', () => {
     expect(untranslated()).toEqual([]);
   });
 
+  it('marks a correction with what it corrects, and an old version found by its number Not current (W2-50)', async () => {
+    window.location.hash = href.bills;
+    const rows = [
+      { ...BILLS.rows[0]!, id: 'd3', number: 'C03-S000416-1', replacesNumber: 'C03-S000416' },
+      { ...BILLS.rows[0]!, status: 'replaced' as const },
+    ];
+    const { api } = fakeApi({ 'GET /api/sales/bills': { ...BILLS, rows }, ...CHOICES });
+    show(<BillsScreen api={api} />);
+    const table = await screen.findByRole('table', { name: en.nav.bills });
+    expect(plain(within(table).getByText('C03-S000416-1').closest('tr')!.textContent)).toContain(
+      'Corrects C03-S000416',
+    );
+    expect(plain(within(table).getByText('C03-S000416').closest('tr')!.textContent)).toContain(d.replaced);
+    expect(untranslated()).toEqual([]);
+  });
+
   it('puts the search, the method and the status in the address; no salesman filter (owner, 11 Dec)', async () => {
     window.location.hash = href.bills;
     const { api } = fakeApi({ 'GET /api/sales/bills': BILLS, ...CHOICES });

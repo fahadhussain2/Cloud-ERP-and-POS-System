@@ -1,0 +1,233 @@
+import type { SaleCorrectionView } from '@erp/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { draftOf, lineOf, work, withCustomer, type Draft } from './correction';
+
+// The correction page's working (W2-50 part B): the owner's cases from the mockups, B2 to B4, B8.
+
+const RETAIL = 'tier-retail';
+const TRADE = 'tier-trade';
+const MEEZAN = 'bank-meezan';
+
+function viewOf(over: Partial<SaleCorrectionView['bill']> = {}): SaleCorrectionView {
+  return {
+    bill: {
+      id: 'bill-1',
+      number: 'C02-S000412',
+      nextNumber: 'C02-S000412-1',
+      soldOn: '2026-12-16',
+      businessDate: '2026-12-16',
+      version: 0,
+      customer: null,
+      tierId: RETAIL,
+      lines: [
+        {
+          lineNo: 1,
+          itemId: 'brake',
+          code: 'BRPD001',
+          name: 'BRAKE PADS',
+          qty: 1000,
+          unitPrice: 450000,
+          listPrice: 450000,
+          allowsFraction: false,
+          prices: [
+            { tierId: RETAIL, price: 450000 },
+            { tierId: TRADE, price: 410000 },
+          ],
+        },
+        {
+          lineNo: 2,
+          itemId: 'filter',
+          code: 'OILF003',
+          name: 'OIL FILTER',
+          qty: 2000,
+          unitPrice: 60000,
+          listPrice: 65000,
+          allowsFraction: false,
+          prices: [
+            { tierId: RETAIL, price: 65000 },
+            { tierId: TRADE, price: 62000 },
+          ],
+        },
+      ],
+      billDiscount: 0,
+      labour: [],
+      payments: [
+        {
+          method: 'cash',
+          methodName: 'Cash',
+          bankAccountId: null,
+          bankName: null,
+          amount: 570000,
+          reference: null,
+        },
+      ],
+      total: 570000,
+      cashDue: 570000,
+      handoverStatus: 'received',
+      handoverAt: '2026-12-16T06:44:00.000Z',
+      replacedBy: null,
+      ...over,
+    },
+    problems: [],
+    lookups: {
+      defaultTierId: RETAIL,
+      methods: [
+        { code: 'cash', name: 'Cash', requiresReference: false, banks: [] },
+        {
+          code: 'bank_transfer',
+          name: 'Bank transfer',
+          requiresReference: true,
+          banks: [{ id: MEEZAN, name: 'Meezan 1' }],
+        },
+      ],
+      fitters: [],
+    },
+    can: { correct: true, giveBackByTransfer: true },
+    windowDays: 90,
+    today: '2026-12-16',
+    money: { locale: 'en-PK', currency: 'PKR', minorUnits: 2 },
+  };
+}
+
+const owner = { giveBackByTransfer: true };
+const ready = (d: Draft): Draft => ({ ...d, reason: 'wrong_item' });
+
+describe('the correction page’s working', () => {
+  it('opens as the bill is: unchanged, nothing to save', () => {
+    const v = viewOf();
+    const w = work(v, ready(draftOf(v)), owner);
+    expect(w.total).toBe(570000);
+    expect(w.blocker).toBe('unchanged');
+    expect(w.request).toBeNull();
+  });
+
+  it('B2: a line changed and paid again in cash: the desk collects the difference', () => {
+    const v = viewOf();
+    const d = ready(draftOf(v));
+    d.lines[1] = { ...d.lines[1]!, qty: '3' };
+    d.payments[0] = { ...d.payments[0]!, amount: '6300' };
+    const w = work(v, d, owner);
+    expect(w.total).toBe(630000);
+    expect(w.asked).toEqual([]);
+    expect(w.cashDue).toBe(60000);
+    expect(w.blocker).toBeNull();
+    expect(w.request).toMatchObject({
+      lines: [
+        { itemId: 'brake', qty: 1000, unitPrice: 450000 },
+        { itemId: 'filter', qty: 3000, unitPrice: 60000 },
+      ],
+      payments: [{ method: 'cash', amount: 630000, bankAccountId: null, reference: null }],
+      answers: [],
+      reason: 'wrong_item',
+    });
+  });
+
+  it('a payment that doesn’t cover the new total stops it', () => {
+    const v = viewOf();
+    const d = ready(draftOf(v));
+    d.lines[1] = { ...d.lines[1]!, qty: '3' };
+    expect(work(v, d, owner).blocker).toBe('payments_mismatch');
+  });
+
+  it('B3: a bank part removed asks whether the bank received it; yes opens the give-back', () => {
+    const v = viewOf({
+      payments: [
+        {
+          method: 'cash',
+          methodName: 'Cash',
+          bankAccountId: null,
+          bankName: null,
+          amount: 90000,
+          reference: null,
+        },
+        {
+          method: 'bank_transfer',
+          methodName: 'Bank transfer',
+          bankAccountId: MEEZAN,
+          bankName: 'Meezan 1',
+          amount: 480000,
+          reference: '4471',
+        },
+      ],
+      cashDue: 90000,
+    });
+    const d = { ...ready(draftOf(v)), reason: 'wrong_payment' as const };
+    d.payments[0] = { ...d.payments[0]!, amount: '5700' };
+    d.payments[1] = { ...d.payments[1]!, removed: true };
+    let w = work(v, d, owner);
+    expect(w.asked).toEqual([{ method: 'bank_transfer', bankAccountId: MEEZAN, amount: 480000 }]);
+    expect(w.blocker).toBe('answer');
+    expect(w.cashDue).toBeNull();
+
+    // No: it drops out, and the desk collects it in cash.
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: false, via: null, reference: '' };
+    w = work(v, d, owner);
+    expect(w.cashDue).toBe(480000);
+    expect(w.request?.answers).toEqual([
+      { method: 'bank_transfer', bankAccountId: MEEZAN, received: false, giveBack: null },
+    ]);
+
+    // Yes, given back in cash at the desk: the shop keeps the bank's and the cash, then hands it back.
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: null, reference: '' };
+    expect(work(v, d, owner).blocker).toBe('give_back');
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'cash', reference: '' };
+    expect(work(v, d, owner).cashDue).toBe(0);
+
+    // By transfer: the owner only, with the reference sent.
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'transfer', reference: '' };
+    expect(work(v, d, owner).blocker).toBe('give_back_reference');
+    expect(work(v, d, { giveBackByTransfer: false }).blocker).toBe('transfer_owner');
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'transfer', reference: 'TR-9' };
+    w = work(v, d, owner);
+    expect(w.cashDue).toBe(480000);
+    expect(w.request?.answers[0]?.giveBack).toEqual({ via: 'transfer', reference: 'TR-9' });
+  });
+
+  it('B8: a new customer moves list-price lines to his tier and keeps a bargained price', () => {
+    const v = viewOf();
+    const d = withCustomer(v, ready(draftOf(v)), {
+      id: 'khan',
+      code: 'C0042',
+      name: 'Khan Motors',
+      tierId: TRADE,
+    });
+    expect(d.lines.map((l) => [l.price, l.bargained])).toEqual([
+      ['4100', false],
+      ['600', true],
+    ]);
+    d.payments[0] = { ...d.payments[0]!, amount: '5300' };
+    const w = work(v, { ...d, reason: 'wrong_customer' }, owner);
+    expect(w.total).toBe(530000);
+    expect(w.cashDue).toBe(-40000);
+    expect(w.request?.customerId).toBe('khan');
+  });
+
+  it('an added line takes the tier’s price; a broken quantity is shown at its field', () => {
+    const v = viewOf();
+    const d = ready(draftOf(v));
+    d.lines.push(
+      lineOf(v, d, {
+        id: 'plug',
+        code: 'SPRK010',
+        name: 'SPARK PLUG',
+        allowsFraction: false,
+        prices: [{ tierId: RETAIL, price: 10000 }],
+      }),
+    );
+    expect(d.lines[2]).toMatchObject({ qty: '1', price: '100', was: null });
+    d.lines[2] = { ...d.lines[2]!, qty: '1.5' };
+    const w = work(v, d, owner);
+    expect(w.fields[`${d.lines[2].key}:qty`]).toBe('qty_whole');
+    expect(w.blocker).toBe('qty_whole');
+  });
+
+  it('Other needs a note', () => {
+    const v = viewOf();
+    const d = { ...draftOf(v), reason: 'other' as const };
+    d.lines[1] = { ...d.lines[1]!, qty: '1' };
+    d.payments[0] = { ...d.payments[0]!, amount: '5100' };
+    expect(work(v, d, owner).blocker).toBe('note');
+    expect(work(v, { ...d, note: 'Customer asked' }, owner).blocker).toBeNull();
+  });
+});

@@ -111,6 +111,8 @@ export interface SaleCorrectionView {
       unitPrice: number;
       listPrice: number | null;
       allowsFraction: boolean;
+      /** The item's price in each tier now, for a customer change (the counter's rule: list-price lines follow). */
+      prices: TierPrice[];
     }[];
     billDiscount: number;
     labour: { fitterId: string; name: string; amount: number }[];
@@ -125,15 +127,57 @@ export interface SaleCorrectionView {
     total: number;
     cashDue: number;
     handoverStatus: 'not_applicable' | 'pending' | 'received' | 'paid_out';
+    /** When the desk took its cash (W2-50 part B), for "at the desk since 11:44"; null when it took none. */
+    handoverAt: string | null;
     /** The version that replaces it, when one does. */
     replacedBy: { id: string; number: string } | null;
   };
   /** Why it can't be corrected, in order; empty = it can. */
   problems: CorrectionProblemCode[];
+  /** The page's choices (W2-50 part B). */
+  lookups: CorrectionLookups;
   /** What the signed-in person may do on the page. */
   can: { correct: boolean; giveBackByTransfer: boolean };
   /** The shop's window, today, and its money format. */
   windowDays: number;
   today: string;
   money: ReportMoney;
+}
+
+/** An item's price in one price tier. */
+export interface TierPrice {
+  tierId: string;
+  price: number;
+}
+
+/** What the correction page offers: the default tier, the payment methods with their banks, the fitters. */
+export interface CorrectionLookups {
+  /** A walk-in's tier, and a customer's with none of his own. */
+  defaultTierId: string | null;
+  /** The shop's methods in the counter's order; `banks` in the cashier's order, the first taken when none is named. */
+  methods: {
+    code: PaymentMethod;
+    name: string;
+    requiresReference: boolean;
+    banks: { id: string; name: string }[];
+  }[];
+  /** Active fitters, and any on the bill. */
+  fitters: { id: string; code: string; name: string }[];
+}
+
+/** An item found for a new line (`GET /sales/correction/items?q=`). */
+export interface CorrectionItem {
+  id: string;
+  code: string;
+  name: string;
+  allowsFraction: boolean;
+  prices: TierPrice[];
+}
+
+/** A customer found for the bill (`GET /sales/correction/customers?q=`), with the tier his prices come from. */
+export interface CorrectionCustomer {
+  id: string;
+  code: string;
+  name: string;
+  tierId: string | null;
 }

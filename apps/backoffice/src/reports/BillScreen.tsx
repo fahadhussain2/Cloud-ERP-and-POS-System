@@ -2,7 +2,7 @@ import type { BillApprovalView, BillView } from '@erp/contracts';
 import { code128Svg } from '@erp/print';
 import { Alert, AlertDescription, cn, formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { Activity, Ban, FileText, Printer, TrendingUp } from 'lucide-react';
+import { Activity, Ban, FileText, PencilLine, Printer, TrendingUp } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -94,7 +94,11 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
                   <span className="font-mono text-[24px] font-semibold">{bill.bill.number}</span>
                 </span>
                 <span className="flex items-center gap-2 font-sans text-sm">
-                  <StatusChip tone={bill.bill.status === 'voided' ? 'bad' : 'ok'}>
+                  <StatusChip
+                    tone={
+                      bill.bill.status === 'voided' ? 'bad' : bill.bill.status === 'replaced' ? 'warn' : 'ok'
+                    }
+                  >
                     {s(t, `status.${bill.bill.status}`)}
                   </StatusChip>
                   <StatusChip tone="neutral">{s(t, `kind.${bill.bill.kind}`)}</StatusChip>
@@ -114,6 +118,7 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
                   </a>
                 </Button>
               )}
+              {bill && <CorrectButton view={bill} />}
               <Button onClick={() => window.print()} disabled={bill === null}>
                 <Printer aria-hidden="true" className="size-4" />
                 {s(t, 'print')}
@@ -251,6 +256,8 @@ function Bill({ view }: { view: BillView }) {
         </div>
       )}
 
+      {view.correction && <CorrectionBanner view={view} />}
+
       <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] print:block">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 print:hidden">
@@ -365,6 +372,12 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
         {r.reissueOf && (
           <p className="m-0 mt-1 text-[13px] text-paper-muted">
             {s(t, 'sheet.reissueOf')} <BillLink number={r.reissueOf} className={link} />
+          </p>
+        )}
+        {view.correction?.replaces && (
+          <p className="m-0 mt-1 text-[13px] font-bold tracking-[.08em] uppercase">
+            {s(t, 'sheet.correctedBand')}{' '}
+            <BillLink number={view.correction.replaces.number} className={cn(link, 'normal-case')} />
           </p>
         )}
       </header>
@@ -529,6 +542,26 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
               value={money(p.amount)}
             />
           ))}
+          {view.correction?.paidBefore && (
+            <>
+              <Total
+                label={`${s(t, 'sheet.paidOn', { number: view.correction.paidBefore.number })} (${view.correction.paidBefore.payments.map((p) => p.name).join(', ')})`}
+                value={money(view.correction.paidBefore.total)}
+                className="mt-1.5 border-t border-dashed border-paper-hair pt-2.5"
+              />
+              {view.correction.cashDue !== 0 && (
+                <Total
+                  label={
+                    <span className="font-bold text-paper-ink">
+                      {s(t, view.correction.cashDue > 0 ? 'sheet.toPayNow' : 'sheet.givenBack')}
+                    </span>
+                  }
+                  value={money(Math.abs(view.correction.cashDue))}
+                  className="font-bold"
+                />
+              )}
+            </>
+          )}
           {refund && (
             <Total
               label={
@@ -644,6 +677,34 @@ function HandoverPanel({ view }: { view: BillView }) {
   const dates = useDates();
   const { t } = useTranslation();
   const h = view.handover;
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const chain = view.handovers ?? [];
+  // A corrected bill (W2-50): every handover of its versions, the first the bill's, each later one a difference.
+  if (view.correction && chain.length > 0)
+    return (
+      <SidePanel label={s(t, 'handover')}>
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {chain.map((x, i) => (
+            <li key={x.number} className="flex flex-col gap-0.5">
+              <span className="flex justify-between gap-3">
+                <span>
+                  <span className="font-mono">{x.number}</span>
+                  {i > 0 && <span className="ms-2 text-muted-foreground">{s(t, 'sheet.difference')}</span>}
+                </span>
+                <span className="tabular-nums">{money(x.kind === 'payout' ? -x.amount : x.amount)}</span>
+              </span>
+              <span className="text-[12.5px] text-muted-foreground">
+                {x.billNumber} · {s(t, 'sheet.deskBy', { desk: x.desk, cashier: x.cashier })} ·{' '}
+                {dates.dateTime(x.at)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {h.status === 'pending' && (
+          <p className="m-0 mt-2 text-muted-foreground">{s(t, 'handoverStates.pending')}</p>
+        )}
+      </SidePanel>
+    );
   return (
     <SidePanel label={s(t, 'handover')}>
       {h.status === 'received' || h.status === 'paid_out' ? (
@@ -741,6 +802,21 @@ function HistoryPanel({ view }: { view: BillView }) {
             }
           />
         )}
+        {view.correction?.replaces && (
+          <TimelineEvent
+            title={
+              <>
+                {s(t, 'sheet.events.correctedFrom')}{' '}
+                <BillLink number={view.correction.replaces.number} className={link} />
+              </>
+            }
+            detail={s(t, 'sheet.events.correctedFromDetail', {
+              at: view.correction.at === null ? '' : dates.dateTime(view.correction.at),
+              reason: reasonWords(t, view.correction.reason),
+              by: view.correction.by ?? '',
+            })}
+          />
+        )}
         {(h.status === 'received' || h.status === 'paid_out') && (
           <TimelineEvent
             tone="ok"
@@ -794,6 +870,16 @@ function HistoryPanel({ view }: { view: BillView }) {
             })}
           />
         )}
+        {view.correction?.replacedBy && (
+          <TimelineEvent
+            title={
+              <>
+                {s(t, 'sheet.events.correctedAs')}{' '}
+                <BillLink number={view.correction.replacedBy.number} className={link} />
+              </>
+            }
+          />
+        )}
         {v?.reissue && (
           <TimelineEvent
             title={
@@ -805,5 +891,73 @@ function HistoryPanel({ view }: { view: BillView }) {
         )}
       </Timeline>
     </SidePanel>
+  );
+}
+
+const reasonWords = (t: TFunction, reason: string | null) =>
+  reason ? t(`correctBill.reasons.${reason}`, { defaultValue: reason }) : '';
+
+/** Problems that make "Correct this bill" no question at all: the button isn't shown. */
+const NOT_OFFERED = new Set(['not_permitted', 'not_current', 'voided', 'kind']);
+
+/**
+ * Correct this bill (W2-50, D-159): for the owner and managers (canCorrect is null for anyone else). A bill that
+ * can't be corrected for now (a return from it, its cash not at the desk yet, too old) shows the button greyed with
+ * the reason beside it.
+ */
+function CorrectButton({ view }: { view: BillView }) {
+  const { t } = useTranslation();
+  const can = view.canCorrect;
+  if (!can || can.problems.some((p) => NOT_OFFERED.has(p))) return null;
+  if (can.problems.length === 0)
+    return (
+      <Button asChild variant="outline">
+        <a href={href.correctBill(view.bill.number)}>
+          <PencilLine aria-hidden="true" className="size-4" />
+          {s(t, 'correct')}
+        </a>
+      </Button>
+    );
+  const why = can.problems.map((p) => t(`correctBill.problems.${p}`, { days: '', number: '' })).join(' ');
+  return (
+    <span className="flex items-center gap-2">
+      <span className="max-w-[40ch] text-[12.5px] text-muted-foreground">
+        {s(t, 'cannotCorrect', { why })}
+      </span>
+      <Button variant="outline" disabled icon={PencilLine}>
+        {s(t, 'correct')}
+      </Button>
+    </span>
+  );
+}
+
+/** The amber line above a corrected bill, or above the version a correction replaced. */
+function CorrectionBanner({ view }: { view: BillView }) {
+  const dates = useDates();
+  const { t } = useTranslation();
+  const c = view.correction!;
+  const link = 'font-mono font-semibold text-warn underline underline-offset-[3px]';
+  if (c.replacedBy)
+    return (
+      <div role="status" className="rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm">
+        <p className="m-0">
+          <strong>{s(t, 'replacedBy')}</strong> <BillLink number={c.replacedBy.number} className={link} />.{' '}
+          <span className="text-muted-foreground">{s(t, 'replacedByRest')}</span>
+        </p>
+      </div>
+    );
+  if (!c.replaces) return null;
+  return (
+    <div role="status" className="rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm">
+      <p className="m-0">
+        <strong>{s(t, 'correctionOf')}</strong> <BillLink number={c.replaces.number} className={link} />{' '}
+        {s(t, c.note ? 'correctionOfRestNote' : 'correctionOfRest', {
+          at: c.at === null ? '' : dates.dateTime(c.at),
+          reason: reasonWords(t, c.reason),
+          note: c.note ?? '',
+          by: c.by ?? '',
+        })}
+      </p>
+    </div>
   );
 }

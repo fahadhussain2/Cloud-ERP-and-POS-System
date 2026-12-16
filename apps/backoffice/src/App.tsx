@@ -44,6 +44,7 @@ import {
   TraceScreen,
   VoidsReturnsScreen,
 } from './reports/ReportViews';
+import { CorrectBillScreen } from './reports/CorrectBillScreen';
 import { BillScreen } from './reports/BillScreen';
 import { BillsScreen, SalesReturnsScreen } from './reports/SalesDocumentScreens';
 import {
@@ -327,6 +328,8 @@ export function App({ api: rawApi }: { api: Api }) {
               <SalesReturnsScreen api={api} />
             ) : shown.screen === 'bill' ? (
               <BillScreen key={shown.number} api={api} number={shown.number} />
+            ) : shown.screen === 'correctBill' ? (
+              <CorrectBillScreen key={shown.number} api={api} number={shown.number} />
             ) : shown.screen === 'customers' ? (
               <CustomersScreen api={api} />
             ) : shown.screen === 'customer' ? (
