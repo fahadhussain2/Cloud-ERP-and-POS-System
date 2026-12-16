@@ -276,6 +276,27 @@ const payFitter = (fitterId: string, amount: number, payableNow: number): CashMo
     context: context(desk),
   });
 
+/** The desk takes back cash a fitter owes the shop (W2-50, D-159), as far as it believes they owe it. */
+const payBack = (fitterId: string, amount: number, owes: number): CashMovementDocument =>
+  buildCashMovementDocument({
+    session,
+    cashierId: cashier,
+    grants: DESK_GRANTS,
+    branchId,
+    increment: money(100),
+    kind: 'fitter_payback',
+    amount: money(amount),
+    expenseCategory: null,
+    supplier: null,
+    fitter: { partyId: fitterId, code: 'F01', name: 'Akram', payableNow: money(0), owesShop: money(owes) },
+    bankAccount: null,
+    note: null,
+    reference: null,
+    expected: money(100_000_000),
+    overDrawerConfirmed: false,
+    context: context(desk),
+  });
+
 async function push(
   device: Device,
   docs: { id: string; family: string; seq: number }[],
@@ -703,6 +724,41 @@ describe('a return refunds Labour Charges (W2-39 part B, owner rule 7)', () => {
         details: expect.objectContaining({ cause: 'labour', expected: 0, refund: 120000 }) as object,
       },
     ]);
+  });
+});
+
+// W2-50 (D-159): a charge taken off a corrected bill after the fitter was paid leaves the fitter owing the shop.
+describe('a fitter pays back (W2-50)', () => {
+  it('paid more than owed, then pays back: Dr cash drawer / Cr 2150 on the fitter, owing nothing', async () => {
+    const owed = await balanceOf(akram);
+    const over = payFitter(akram, owed + 50000, owed + 50000);
+    expect((await push(desk, [over])).results.map((r) => r.status)).toEqual(['accepted']);
+    expect(await balanceOf(akram)).toBe(-50000);
+    const back = payBack(akram, 50000, 50000);
+    expect((await push(desk, [back])).results.map((r) => r.status)).toEqual(['accepted']);
+    expect(await labourJournal(back.id)).toEqual([
+      { code: '1110', debit: 50000, credit: 0, party: null },
+      { code: '2150', debit: 0, credit: 50000, party: 'F01' },
+    ]);
+    expect(await balanceOf(akram)).toBe(0);
+    expect(await exceptionsOf(back.id)).toEqual([]);
+    const page = (await send('GET', `/api/fitters/${akram}`, 'maria')).json<{
+      ledger: { kind: string; number: string; amount: number; balance: number }[];
+    }>();
+    expect(page.ledger.at(-1)).toMatchObject({
+      kind: 'cash_movement',
+      number: back.number,
+      amount: 50000,
+      balance: 0,
+    });
+  });
+
+  it('pushed again is a duplicate; one above what is owed (a second desk, offline) is still taken', async () => {
+    const back = payBack(akram, 10000, 10000);
+    expect((await push(desk, [back])).results.map((r) => r.status)).toEqual(['accepted']);
+    expect((await push(desk, [back])).results.map((r) => r.status)).toEqual(['duplicate']);
+    // More than owed (a second desk, offline) is still taken: the shop then owes the fitter the extra.
+    expect(await balanceOf(akram)).toBe(10000);
   });
 });
 

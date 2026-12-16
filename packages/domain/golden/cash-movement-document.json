@@ -123,6 +123,38 @@
         "businessDate": "2026-11-02",
         "clientVersion": "0.8.0"
       }
+    },
+    {
+      "name": "W2-50: a fitter paying back, as version 2",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 250000,
+        "fitterOwes": 250000,
+        "seq": 10,
+        "createdAt": "2026-11-02T14:00:00.000Z"
+      },
+      "expected": {
+        "version": 2,
+        "id": "019a7000-0000-7000-8000-000000000071",
+        "family": "M",
+        "seq": 10,
+        "number": "D01-M000010",
+        "kind": "fitter_payback",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d9",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "sessionId": "019a6000-0000-7000-8000-000000000051",
+        "cashierId": "019a0000-0000-7000-8000-0000000000a5",
+        "amount": 250000,
+        "expenseCategoryId": null,
+        "partyId": "019a3000-0000-7000-8000-0000000000f1",
+        "bankAccountId": null,
+        "targetName": "Akram",
+        "note": null,
+        "reference": null,
+        "createdAt": "2026-11-02T14:00:00.000Z",
+        "businessDate": "2026-11-02",
+        "clientVersion": "0.8.0"
+      }
     }
   ]
 }

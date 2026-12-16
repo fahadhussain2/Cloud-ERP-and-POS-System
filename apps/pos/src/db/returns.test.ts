@@ -289,6 +289,66 @@ describe('finding the bill (POS spec §19)', () => {
   });
 });
 
+// W2-50 (D-159): a bill corrected in the back office comes as a new version (-1) replacing the old one, which a
+// customer may still bring; the return is made of the current version.
+describe('a corrected bill', () => {
+  const CORRECTED = '019a5000-0000-7000-8000-000000000412';
+  beforeEach(() => {
+    ready();
+    applyPull(
+      db,
+      {
+        bills: [
+          row({
+            id: PULLED.id,
+            number: PULLED.number,
+            device_id: OTHER,
+            kind: 'sale',
+            status: 'replaced',
+            business_date: '2026-11-02',
+            created_at_device: '2026-11-02T08:00:00.000Z',
+            customer_party_id: null,
+            walkin_phone: '03219876543',
+            total: '860000',
+            return_of_id: null,
+          }),
+          row({
+            id: CORRECTED,
+            number: `${PULLED.number}-1`,
+            device_id: OTHER,
+            kind: 'sale',
+            status: 'finalized',
+            business_date: '2026-11-02',
+            created_at_device: '2026-11-02T11:00:00.000Z',
+            customer_party_id: null,
+            walkin_phone: '03219876543',
+            total: '920000',
+            return_of_id: null,
+            replaces_id: PULLED.id,
+          }),
+        ],
+      },
+      'cursor-c',
+    );
+  });
+
+  it('is found by its old number, scanned code or phone as its current version, saying so', () => {
+    for (const q of ['C02-S000412 8600', 'C02-S000412', 'S412', '9876']) {
+      expect(findBills(db, q, RS).map((b) => [b.number, b.replacedNumber])).toEqual([
+        ['C02-S000412-1', 'C02-S000412'],
+      ]);
+    }
+  });
+
+  it('is found by its own number and code, the old version left out', () => {
+    expect(findBills(db, 'C02-S000412-1', RS).map((b) => [b.number, b.replacedNumber])).toEqual([
+      ['C02-S000412-1', null],
+    ]);
+    expect(findBills(db, 'C02-S000412-1 600', RS).map((b) => b.number)).toEqual(['C02-S000412-1']);
+    expect(findBills(db, '2026-11-02', RS).map((b) => b.number)).toEqual(['C02-S000412-1']);
+  });
+});
+
 describe('what a bill can still give back', () => {
   beforeEach(() => ready());
 

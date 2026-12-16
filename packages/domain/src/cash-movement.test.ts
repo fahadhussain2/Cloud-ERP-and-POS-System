@@ -35,6 +35,8 @@ interface Case {
   supplier?: boolean;
   /** The fitter, with what he can be paid now (Rs). */
   fitterPayable?: Money;
+  /** The fitter, with what he owes the shop (W2-50): a pay back. */
+  fitterOwes?: Money;
   bank?: string;
   note?: string;
   reference?: string;
@@ -54,7 +56,10 @@ const inputOf = (i: Case): CashMovementInput => {
     amount: i.amount,
     expenseCategory: i.category === undefined ? null : CATEGORIES[i.category]!,
     supplier: i.supplier === true ? SUPPLIER : null,
-    fitter: i.fitterPayable === undefined ? null : { ...FITTER, payableNow: i.fitterPayable },
+    fitter:
+      i.fitterPayable === undefined && i.fitterOwes === undefined
+        ? null
+        : { ...FITTER, payableNow: i.fitterPayable ?? money(0), owesShop: i.fitterOwes ?? money(0) },
     bankAccount: i.bank === undefined ? null : BANKS[i.bank]!,
     note: i.note ?? null,
     reference: i.reference ?? null,

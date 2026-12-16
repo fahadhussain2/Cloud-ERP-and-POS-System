@@ -574,6 +574,76 @@
           "lastPaidAt": "2026-12-10T09:00:00.000Z"
         }
       ]
+    },
+    {
+      "name": "W2-50 (D-159): a correction's Labour Charges are no new job; what it added waits for its cash, what it took off never does",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-akram",
+            "code": "F01",
+            "name": "Akram",
+            "active": true
+          },
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-akram": 300000,
+          "fitter-sajid": -100000
+        },
+        "labour": [
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-412",
+            "amount": 250000,
+            "waiting": false
+          },
+          {
+            "fitterId": "fitter-akram",
+            "documentId": "bill-412-1",
+            "amount": 50000,
+            "waiting": true,
+            "correction": true
+          },
+          {
+            "fitterId": "fitter-sajid",
+            "documentId": "bill-412-1",
+            "amount": -100000,
+            "waiting": true,
+            "correction": true
+          }
+        ],
+        "payments": []
+      },
+      "expected": [
+        {
+          "partyId": "fitter-akram",
+          "code": "F01",
+          "name": "Akram",
+          "owed": 300000,
+          "waiting": 50000,
+          "payableNow": 250000,
+          "jobs": 1,
+          "paidToday": 0,
+          "lastPaidAt": null
+        },
+        {
+          "partyId": "fitter-sajid",
+          "code": "F02",
+          "name": "Sajid",
+          "owed": -100000,
+          "waiting": 0,
+          "payableNow": 0,
+          "jobs": 0,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
     }
   ]
 }

@@ -460,6 +460,82 @@
         "ok": false,
         "problem": "extra_target"
       }
+    },
+    {
+      "name": "W2-50 (D-159): a fitter pays back the Rs 2,500 they owe the shop; cash in, no note needed",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 250000,
+        "fitterOwes": 250000
+      },
+      "expected": {
+        "ok": true,
+        "kind": "fitter_payback",
+        "amount": 250000,
+        "expenseCategoryId": null,
+        "partyId": "019a3000-0000-7000-8000-0000000000f1",
+        "bankAccountId": null,
+        "targetName": "Akram",
+        "note": null,
+        "reference": null
+      }
+    },
+    {
+      "name": "W2-50: part of what they owe, above what the drawer holds (cash comes in: never over the drawer)",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 100000,
+        "fitterOwes": 250000,
+        "expected": 0
+      },
+      "expected": {
+        "ok": true,
+        "kind": "fitter_payback",
+        "amount": 100000,
+        "expenseCategoryId": null,
+        "partyId": "019a3000-0000-7000-8000-0000000000f1",
+        "bankAccountId": null,
+        "targetName": "Akram",
+        "note": null,
+        "reference": null
+      }
+    },
+    {
+      "name": "W2-50: more than a fitter owes the shop is refused, saying what they owe",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 300000,
+        "fitterOwes": 250000
+      },
+      "expected": {
+        "ok": false,
+        "problem": "over_owed",
+        "owes": 250000
+      }
+    },
+    {
+      "name": "W2-50: a fitter who owes nothing can't pay back",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 100000,
+        "fitterOwes": 0
+      },
+      "expected": {
+        "ok": false,
+        "problem": "over_owed",
+        "owes": 0
+      }
+    },
+    {
+      "name": "W2-50: a pay back names a fitter",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 100000
+      },
+      "expected": {
+        "ok": false,
+        "problem": "missing_target"
+      }
     }
   ]
 }

@@ -226,3 +226,26 @@ describe('CashMovementV2 fitter payment (W2-39)', () => {
     expect(CashMovementV1.safeParse({ ...pay(), version: 1 }).success).toBe(false);
   });
 });
+
+// W2-50 (D-159): a fitter who owes the shop (a charge taken off a corrected bill after they were paid) hands the cash back.
+describe('CashMovementV2 fitter pay back (W2-50)', () => {
+  const back = () => ({
+    ...movement(),
+    version: 2,
+    kind: 'fitter_payback',
+    expenseCategoryId: null,
+    partyId: '019a3000-0000-7000-8000-0000000000f1',
+    targetName: 'Akram',
+    note: null,
+  });
+
+  it('takes a pay back naming the fitter, with or without a note', () => {
+    expect(CashMovementV2.safeParse(back()).success).toBe(true);
+    expect(CashMovementV2.safeParse({ ...back(), note: 'the rest on Friday' }).success).toBe(true);
+  });
+
+  it('refuses one without the fitter, or as version 1', () => {
+    expect(CashMovementV2.safeParse({ ...back(), partyId: null }).success).toBe(false);
+    expect(CashMovementV1.safeParse({ ...back(), version: 1 }).success).toBe(false);
+  });
+});
