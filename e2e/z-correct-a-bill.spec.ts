@@ -174,13 +174,17 @@ test('a cash desk collects the difference, tagged Correction, and prints the cor
   // The corrected bill printed (the desk's handover prints nothing else).
   await expect.poll(prints).toBe(before + 1);
   await expect(queue.getByText(next)).toBeHidden();
-  const [settled] = await sql<{ status: string; amount: string }>(
-    `SELECT d.handover_status AS status, h.amount::text AS amount FROM erp.sales_documents d
-     JOIN erp.cash_handovers h ON h.sales_document_id = d.id AND h.duplicate_of_id IS NULL
-     JOIN erp.tenant_directory x ON x.tenant_id = d.tenant_id WHERE x.code = $1 AND d.number = $2`,
-    [SHOP, next],
-  );
-  expect(settled).toEqual({ status: 'received', amount: String(difference) });
+  // The desk pushes the handover after writing and printing it: wait for the server to have it.
+  const settled = async () =>
+    (
+      await sql<{ status: string; amount: string }>(
+        `SELECT d.handover_status AS status, h.amount::text AS amount FROM erp.sales_documents d
+         JOIN erp.cash_handovers h ON h.sales_document_id = d.id AND h.duplicate_of_id IS NULL
+         JOIN erp.tenant_directory x ON x.tenant_id = d.tenant_id WHERE x.code = $1 AND d.number = $2`,
+        [SHOP, next],
+      )
+    )[0] ?? null;
+  await expect.poll(settled).toEqual({ status: 'received', amount: String(difference) });
 });
 
 test("the counter's Return on the old number opens the current version, saying so", async ({ page }) => {
