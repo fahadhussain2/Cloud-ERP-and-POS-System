@@ -182,24 +182,6 @@ export function withReturnCosts(
 }
 
 /**
- * How much of an item a bill's versions took out, as one cost (W2-50): the net value out over the net pieces out, from
- * the sale's and its corrections' movements. Undefined while none of them is posted; avgCostAfter null when nothing
- * is out or none of it had a cost.
- */
-export function correctedLineCost(
-  itemId: string,
-  movements: readonly { itemId: string; qtyDelta: number; valueDelta: number; avgCostAfter: Money | null }[],
-): LineCost | undefined {
-  const own = movements.filter((m) => m.itemId === itemId && m.qtyDelta !== 0);
-  if (own.length === 0) return undefined;
-  const out = saleOut(own)[itemId] ?? { qty: qty(0), value: money(0) };
-  if (out.qty <= 0 || own.every((m) => m.avgCostAfter === null))
-    return { unitCost: money(0), avgCostAfter: null };
-  const unit = money(Math.round((out.value * 1000) / out.qty));
-  return { unitCost: unit, avgCostAfter: unit };
-}
-
-/**
  * The lines among these that belong to a version made in the back office (W2-50): each one's item and the ids of its
  * bill's versions up to and including its own, whose movements give its cost.
  */
@@ -225,7 +207,12 @@ export async function loadCorrectedLines(
 /** The stored stock movements of a bill's versions (sale and corrections), for `correctedLineCost`. */
 export async function loadVersionMovements(c: pg.ClientBase, docIds: readonly string[]) {
   if (docIds.length === 0) return [];
-  const { rows } = await c.query<{ item_id: string; qty: string; value: string; avg_cost_after: string | null }>(
+  const { rows } = await c.query<{
+    item_id: string;
+    qty: string;
+    value: string;
+    avg_cost_after: string | null;
+  }>(
     `SELECT item_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value, avg_cost_after::text
      FROM erp.stock_movements
      WHERE source_type IN ('sale', 'sale_correction') AND source_id = ANY($1::uuid[])`,

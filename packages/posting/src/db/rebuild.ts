@@ -20,12 +20,11 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
-import { postSaleCorrection, saleOut } from '../sale-correction';
+import { correctedLineCost, postSaleCorrection, saleOut } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
 import type { LedgerState, Posting, PostingContext, PostingResult } from '../types';
 import {
-  correctedLineCost,
   loadCashMovement,
   loadCollection,
   loadCorrectedLines,
@@ -174,13 +173,15 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
       const loaded = await loadSale(c, r.source_id);
       // A return takes its original lines' costs from their replayed movements (W1-13); a line of a corrected
       // version, what its bill's versions took out of the item (W2-50).
-      const corrected = loaded ? await loadCorrectedLines(c, [...loaded.originals.values()]) : new Map();
+      const corrected = loaded
+        ? await loadCorrectedLines(c, [...loaded.originals.values()])
+        : new Map<string, { itemId: string; chain: string[] }>();
       const costOf = (line: string): LineCost | undefined => {
         const v = corrected.get(line);
         if (v === undefined) return lineCosts.get(line);
         return correctedLineCost(
           v.itemId,
-          v.chain.flatMap((id: string) => sold.get(id) ?? []),
+          v.chain.flatMap((id) => sold.get(id) ?? []),
         );
       };
       const sale = loaded && withReturnCosts(loaded.sale, loaded.originals, costOf);

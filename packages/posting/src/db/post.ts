@@ -19,14 +19,13 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
-import { postSaleCorrection } from '../sale-correction';
+import { correctedLineCost, postSaleCorrection } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
 import type { PostingContext, PostingException, PostingResult } from '../types';
 import {
   loadCashMovement,
   loadCollection,
-  correctedLineCost,
   loadContext,
   loadCorrectedLines,
   loadCustomerReceipt,

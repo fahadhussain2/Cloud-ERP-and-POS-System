@@ -207,9 +207,7 @@ const ReturnedLine = z.strictObject({
   billShare: z.literal(0),
   lineTotal: z.int().negative(),
   /** The original bill's line; null without a receipt. */
-  returnOf: z
-    .strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() })
-    .nullable(),
+  returnOf: z.strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() }).nullable(),
   reason: ReturnReason,
   condition: z.enum(['resellable', 'defective']),
   note: z.string().min(1).max(200).nullable(),

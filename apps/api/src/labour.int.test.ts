@@ -445,8 +445,10 @@ describe('Sales › Fitters (answer 3)', () => {
 
 describe('Settings › Sales settings (answer 5)', () => {
   it('starts at Rs 10,000; only the owner changes it; counters get it on the shop row', async () => {
+    // W2-50 added the correction window (90 days unless changed).
     expect((await send('GET', '/api/settings/sales', 'fahad')).json()).toEqual({
       labourApprovalLimit: 1000000,
+      correctionWindowDays: 90,
     });
     expect(
       (await send('PUT', '/api/settings/sales', 'maria', { labourApprovalLimit: 500000 })).statusCode,
@@ -459,6 +461,7 @@ describe('Settings › Sales settings (answer 5)', () => {
     expect(put.statusCode, put.body).toBe(200);
     expect((await send('GET', '/api/settings/sales', 'fahad')).json()).toEqual({
       labourApprovalLimit: 500000,
+      correctionWindowDays: 90,
     });
     const tenant = (await pull(counter, 'tenant'))['tenant']!;
     expect(tenant[0]!['labour_approval_limit']).toBe('500000');

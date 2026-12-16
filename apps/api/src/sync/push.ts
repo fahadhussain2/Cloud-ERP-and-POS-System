@@ -176,6 +176,9 @@ const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>
   unknown_fitter: 'high',
   labour_over_limit: 'medium',
   fitter_overpaid: 'high',
+  // W2-50 (D-159): the counter didn't know the bill was corrected; the owner sorts it out with the customer.
+  void_of_corrected_bill: 'high',
+  return_of_corrected_bill: 'high',
 };
 
 const sha256 = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest();
@@ -716,6 +719,10 @@ async function accept(
   const recorded: { kind: RecordedExceptionKind; details: object }[] = [
     ...banked.flatMap((b) => (b.exception === null ? [] : [b.exception])),
     ...reviewed.filter(isLabour).map(({ kind, ...details }) => ({ kind, details })),
+    // A return of a bill the back office corrected since (W2-50, D-159): accepted as the counter made it, for review.
+    ...(ret?.replacedBy
+      ? [{ kind: 'return_of_corrected_bill' as const, details: { replacedBy: ret.replacedBy } }]
+      : []),
   ];
   const cash = d.payments.find((p) => p.method === 'cash');
   const returnOf = d.version === 2 ? (d.returnOf ?? null) : null;
@@ -898,26 +905,37 @@ async function returnReview(
   c: pg.ClientBase,
   s: Setting,
   d: ReturnDocument,
-): Promise<{ findings: ReturnFinding[]; links: Map<number, string>; originalPosted: boolean }> {
+): Promise<{
+  findings: ReturnFinding[];
+  links: Map<number, string>;
+  originalPosted: boolean;
+  /** The number of the version that replaces the original, when the back office corrected it (W2-50). */
+  replacedBy: string | null;
+}> {
   if (d.returnOf !== undefined) await holdBill(c, d.returnOf.number);
   let original: ReturnReviewOriginal | null = null;
   const lineIds = new Map<number, string>();
   let originalPosted = true;
+  let replacedBy: string | null = null;
   if (d.returnOf !== undefined) {
     const doc = await c.query<{
-      status: 'finalized' | 'voided';
+      status: 'finalized' | 'voided' | 'replaced';
       business_date: string;
       number: string;
       posted: boolean;
+      replaced_by: string | null;
     }>(
       `SELECT status, business_date::text, number,
-         EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sale' AND p.source_id = d.id) AS posted
+         EXISTS (SELECT 1 FROM erp.postings p
+                 WHERE p.source_type IN ('sale', 'sale_correction') AND p.source_id = d.id) AS posted,
+         (SELECT r.number FROM erp.sales_documents r WHERE r.replaces_id = d.id) AS replaced_by
        FROM erp.sales_documents d WHERE id = $1`,
       [d.returnOf.id],
     );
     const o = doc.rows[0];
     if (o) {
       originalPosted = o.posted;
+      replacedBy = o.replaced_by;
       const lines = await c.query<{
         id: string;
         line_no: number;
@@ -951,7 +969,8 @@ async function returnReview(
       original = {
         id: d.returnOf.id,
         number: o.number,
-        status: o.status,
+        // A replaced version's lines were sold and posted: judged as a finalized bill, and flagged (W2-50).
+        status: o.status === 'voided' ? 'voided' : 'finalized',
         businessDate: o.business_date,
         ...(labour.rows.length > 0
           ? {
@@ -995,7 +1014,7 @@ async function returnReview(
       const id = lineIds.get(l.returnOf.lineNo);
       if (sold && id && sold.itemId === l.itemId && !sold.isReturn) links.set(l.lineNo, id);
     }
-  return { findings, links, originalPosted: originalPosted || links.size === 0 };
+  return { findings, links, originalPosted: originalPosted || links.size === 0, replacedBy };
 }
 
 /**
@@ -1081,13 +1100,23 @@ async function acceptVoid(
 ): Promise<{ result: PushResult; post: boolean }> {
   await holdBill(c, v.saleNumber);
   const bill = (
-    await c.query<{ id: string; business_date: string; cash_due: string; posted: boolean }>(
+    await c.query<{
+      id: string;
+      business_date: string;
+      cash_due: string;
+      posted: boolean;
+      replaced_by: string | null;
+    }>(
       `SELECT d.id, d.business_date::text, d.cash_due,
-         EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sale' AND p.source_id = d.id) AS posted
+         EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sale' AND p.source_id = d.id) AS posted,
+         (SELECT r.number FROM erp.sales_documents r WHERE r.replaces_id = d.id) AS replaced_by
        FROM erp.sales_documents d WHERE d.number = $1 ORDER BY d.received_at, d.id LIMIT 1`,
       [v.saleNumber],
     )
   ).rows[0];
+  // The back office corrected the bill since (W2-50, D-159): the void is kept and flagged, the bill stays replaced
+  // and nothing posts. Recorded only: a counter from before would refuse the kind in its push result.
+  const corrected = bill?.replaced_by ?? null;
   const existing = (
     await c.query<{ id: string; number: string }>(
       `SELECT id, number FROM erp.sales_voids
@@ -1141,13 +1170,22 @@ async function acceptVoid(
       sha256(doc.payload),
       Buffer.from(fromBase64Url(doc.signature!)),
       v.clientVersion,
-      findings.length,
+      findings.length + (corrected === null ? 0 : 1),
       v.paymentChecks === undefined ? null : JSON.stringify(v.paymentChecks),
     ],
   );
   const duplicate = existing !== undefined;
   if (bill && !duplicate) await markVoided(c, device, bill.id, v);
   for (const f of findings) await addVoidException(c, device, v, f);
+  if (corrected !== null)
+    await addException(c, device, {
+      kind: 'void_of_corrected_bill',
+      documentType: 'sales_void',
+      documentId: v.id,
+      userId: v.userId,
+      businessDate: v.businessDate,
+      details: { billNumber: v.saleNumber, voidNumber: v.number, replacedBy: corrected },
+    });
   return {
     result: {
       id: v.id,
@@ -1155,7 +1193,7 @@ async function acceptVoid(
       exceptions: [...new Set(findings.map((f) => f.kind))],
       error: null,
     },
-    post: bill !== undefined && bill.posted && !duplicate,
+    post: bill !== undefined && bill.posted && !duplicate && corrected === null,
   };
 }
 
@@ -1177,7 +1215,7 @@ async function addVoidException(c: pg.ClientBase, device: Device, v: SaleVoidDoc
  * arrive together (both reconnect), and each looks for the other. Held until the transaction ends; the tenant is in
  * the key because a bill number is unique only within a tenant. Taken before any other lock, by both paths.
  */
-async function holdBill(c: pg.ClientBase, billNumber: string) {
+export async function holdBill(c: pg.ClientBase, billNumber: string) {
   await c.query(
     `SELECT pg_advisory_xact_lock(hashtextextended('erp.bill:' || current_setting('app.tenant_id') || ':' || $1, 0))`,
     [billNumber],

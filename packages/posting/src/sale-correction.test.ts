@@ -1,11 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Money, PaymentMethodCode, Qty } from '@erp/domain';
+import { money, type Money, type PaymentMethodCode, type Qty } from '@erp/domain';
 
 import correctionCases from '../golden/post-sale-correction.json';
 import { postSale } from './sale';
-import { postSaleCorrection, saleOut } from './sale-correction';
+import { correctedLineCost, postSaleCorrection, saleOut } from './sale-correction';
 import { runGolden, type GoldenFile } from './testing/golden';
 import type {
   JournalLine,
@@ -171,5 +171,35 @@ describe('correction properties', () => {
         expect(new Map([...both].filter(([, v]) => v !== 0))).toEqual(nets(right.posting.journal.lines));
       }),
     );
+  });
+});
+
+describe('correctedLineCost (W2-50: a return of a corrected version)', () => {
+  const m = (itemId: string, qtyDelta: number, valueDelta: number, avgCostAfter: number | null = 1) => ({
+    itemId,
+    qtyDelta,
+    valueDelta,
+    avgCostAfter: avgCostAfter === null ? null : money(avgCostAfter),
+  });
+
+  it('is what the versions took out, value over pieces; cost corrections and other items left out', () => {
+    // Sold 2 at Rs 800, then the correction added a third at Rs 830 and settled a shortfall of Rs 5 (qty 0).
+    expect(
+      correctedLineCost('oil', [
+        m('oil', -2000, -160000),
+        m('oil', -1000, -83000),
+        m('oil', 0, 500),
+        m('flt', -1000, -9),
+      ]),
+    ).toEqual({ unitCost: 81000, avgCostAfter: 81000 });
+  });
+
+  it('is undefined before any version posted, and 0 when nothing had a cost or nothing is out', () => {
+    expect(correctedLineCost('oil', [m('flt', -1000, -9)])).toBeUndefined();
+    expect(correctedLineCost('oil', [m('oil', -1000, 0, null)])).toEqual({ unitCost: 0, avgCostAfter: null });
+    expect(correctedLineCost('oil', [m('oil', -1000, -80000), m('oil', 1000, 80000)])).toEqual({
+      unitCost: 0,
+      avgCostAfter: null,
+    });
   });
 });

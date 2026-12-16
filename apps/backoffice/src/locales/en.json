@@ -633,7 +633,9 @@
         "bank_not_linked": "Payment into a bank the method doesn’t take",
         "unknown_fitter": "Labour Charges for a fitter not on the list",
         "labour_over_limit": "Labour Charges above the limit without approval",
-        "fitter_overpaid": "Fitter paid more than he was owed"
+        "fitter_overpaid": "Fitter paid more than he was owed",
+        "void_of_corrected_bill": "Counter voided a bill already corrected in the back office",
+        "return_of_corrected_bill": "Return of a bill already corrected in the back office"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",

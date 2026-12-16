@@ -406,7 +406,8 @@ export function registerSync(scope: FastifyInstance, { pool, now, requireAuth, r
       const d = req.device!;
       const number = req.query.number ?? '';
       // A counter's bill, or a version the back office made of it (W2-50).
-      if (!/^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/.test(number)) return reply.code(400).send({ error: 'invalid_request' });
+      if (!/^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/.test(number))
+        return reply.code(400).send({ error: 'invalid_request' });
       if (!number.startsWith(`${d.code}-`)) return reply.code(403).send({ error: 'not_own_bill' });
       const answer: BillStatusResponse = await withTenant(
         pool,

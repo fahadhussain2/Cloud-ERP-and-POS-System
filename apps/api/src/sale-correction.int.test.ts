@@ -14,11 +14,15 @@ import {
 import { setupTenant, withTenant } from '@erp/db';
 import { createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
 import {
+  addReturn,
   buildHandoverDocument,
+  buildReturnDocument,
   buildSaleDocument,
   buildSessionDocument,
   buildVoidDocument,
+  emptyBill,
   money,
+  qty,
   ROLE_TEMPLATES,
   type Bill,
   type CashHandoverDocument,
@@ -26,8 +30,10 @@ import {
   type DeskSession,
   type PaymentMethodInfo,
   type Qty,
+  type ReturnDocument,
   type RoleGrant,
   type SaleDocument,
+  type SaleDocumentLine,
   type SaleVoidDocument,
 } from '@erp/domain';
 import { checkRebuild } from '@erp/posting';
@@ -321,7 +327,7 @@ const voidOf = (bill: SaleDocument): SaleVoidDocument =>
 
 async function push(
   device: Device,
-  docs: (SaleDocument | SaleVoidDocument | CashHandoverDocument | CashSessionDocument)[],
+  docs: (SaleDocument | ReturnDocument | SaleVoidDocument | CashHandoverDocument | CashSessionDocument)[],
 ): Promise<PushResponse> {
   const documents: PushDocument[] = await Promise.all(
     docs.map(async (d) => ({
@@ -366,6 +372,48 @@ async function soldAndHandedOver(units: number): Promise<SaleDocument> {
     (await push(desk, [settle({ id: s.id, number: s.number, cashDue: s.cashDue })])).results[0]!.status,
   ).toBe('accepted');
   return s;
+}
+
+/** A counter's return of one can from a bill (`lines` as the counter has them), refunded in cash. */
+function returnOne(bill: { id: string; number: string; businessDate: string; lines: SaleDocumentLine[] }) {
+  const l = bill.lines[0]!;
+  const r = addReturn(emptyBill(shop.seller, shop.retail), {
+    source: {
+      kind: 'bill',
+      id: bill.id,
+      number: bill.number,
+      businessDate: bill.businessDate,
+      customerId: null,
+    },
+    lines: [
+      {
+        id: 'r0',
+        itemId: l.itemId,
+        qty: qty(1000),
+        allowsFraction: false,
+        reason: 'wrong_part',
+        note: null,
+        condition: 'resellable',
+        original: { line: l, returned: { qty: qty(0), refund: money(0) } },
+        price: null,
+        suggested: null,
+      },
+    ],
+    needs: [],
+    approval: null,
+  });
+  const refund = (r.returns?.lines ?? []).reduce((t, x) => t + x.refund, 0);
+  return buildReturnDocument({
+    bill: r,
+    tender: { payments: [{ method: 'cash', amount: money(-refund), reference: null }], cashReceived: null },
+    methods: METHODS,
+    sellerMaxDiscountBp: 0,
+    customer: { id: null, walkinPhone: null },
+    credit: null,
+    creditApproval: null,
+    refundApproval: null,
+    context: { ...context(counter, 'S'), increment: money(100) },
+  });
 }
 
 /** The request for a corrected walk-in cash bill: these lines, paid in cash. */
@@ -746,9 +794,53 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
     const v = voidOf(s);
     const pushed = await push(counter, [v]);
     expect(pushed.results[0]!.status).toBe('accepted');
-    expect(pushed.results[0]!.exceptions).toContain('void_of_corrected_bill');
+    // Recorded only: a counter from before would refuse an unknown kind in its push result (RECORDED_ONLY_KINDS).
+    expect(pushed.results[0]!.exceptions).not.toContain('void_of_corrected_bill');
+    const flagged = await q<{ kind: string }>(
+      "SELECT kind FROM erp.exceptions WHERE document_type = 'sales_void' AND document_id = $1",
+      [v.id],
+    );
+    // The desk had taken the bill's cash too, so the void is also flagged as cash received for a voided bill.
+    expect(flagged.map((f) => f.kind).sort()).toEqual(['cash_received_for_void', 'void_of_corrected_bill']);
     expect(await posted('sales_void', v.id)).toBe(false);
     expect((await row(s.id)).status).toBe('replaced');
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('a return of the corrected version takes its stock back at what the versions took out; one of the old lines is flagged', async () => {
+    const s = await soldAndHandedOver(2);
+    const res = await correct(s.id, cashCorrection([{ item: 'OIL001', units: 3 }], { reason: 'wrong_item' }));
+    expect(res.statusCode, res.body).toBe(201);
+    const made = res.json<{ id: string; number: string; cashDue: number }>();
+    expect((await push(desk, [settle(made)])).results[0]!.status).toBe('accepted');
+
+    // A return of the new version (the number with -1), as a counter that has it would make it.
+    const oil = await shelf('OIL001');
+    const ofNew = returnOne({
+      id: made.id,
+      number: made.number,
+      businessDate: s.businessDate,
+      lines: [{ ...s.lines[0]!, qty: qty(3000), lineTotal: money(360000) }],
+    });
+    const pushed = await push(counter, [ofNew]);
+    expect(pushed.results[0]!.status).toBe('accepted');
+    expect(await posted('sale', ofNew.id)).toBe(true);
+    expect(await shelf('OIL001')).toBe(oil + 1000);
+    const back = await q<{ value: string }>(
+      `SELECT m.value_delta AS value FROM erp.stock_movements m WHERE m.source_type = 'sale' AND m.source_id = $1`,
+      [ofNew.id],
+    );
+    // Seeded oil has no cost, so it comes back at 0, as it went out.
+    expect(back).toEqual([{ value: '0' }]);
+
+    // A counter that didn't know returns a line of the old version: accepted, posted, flagged.
+    const ofOld = returnOne(s);
+    expect((await push(counter, [ofOld])).results[0]!.status).toBe('accepted');
+    const flagged = await q<{ kind: string }>(
+      "SELECT kind FROM erp.exceptions WHERE document_type = 'sales_document' AND document_id = $1",
+      [ofOld.id],
+    );
+    expect(flagged.map((f) => f.kind)).toContain('return_of_corrected_bill');
     expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
   });
 

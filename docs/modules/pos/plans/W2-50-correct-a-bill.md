@@ -203,7 +203,31 @@ None left: the mockup's questions were answered on 16 Dec (above). **Over the cu
 | A fitter's balance stays below zero | *Fitter pays back* at the desk, or it nets against his next jobs |
 | Seven days of work two weeks before go-live | Three parts, each useful alone in order; C can follow go-live if needed (the back office then prints the corrected bill) |
 
-## Out of scope
+## As built
+
+### Part A (data, rules, books, API)
+
+Built as designed, except:
+
+- **The device stays.** A back-office version keeps the counter that sold the bill as its `device_id`. The counters and the desk keep a device on every bill they pull. Only `seq`, `payload_hash` and `signature` are empty, and a check ties them to `origin`.
+- **The payload** holds the correction as sent, plus the version it replaces, not a `SaleDocumentV3`. Nothing reads a sale's stored payload.
+- **The request** is `{ customerId, lines, billDiscount, labour, payments, answers, reason, note }`.
+  - `payments` is what the customer really paid.
+  - Each bank or wallet amount taken off needs an answer: `received`, and a give-back by cash or by transfer with its reference.
+  - The server works out list prices, totals and the difference. It judges again only lines and charges that changed:
+    - below the floor needs `pos.price.below_floor`;
+    - Labour Charges over the limit need `pos.labour.over_limit`;
+    - on account needs a customer allowed credit, and going over the limit needs `pos.credit.over_limit`.
+- **No rounding on a correction.** The payments must add up to the total exactly. A cash difference that isn't whole rupees is refused (`cash_not_whole`). A taxed shop is refused (`tax_not_supported`); tax is 0% everywhere for now.
+- **The lines' cost.** A corrected version's lines don't store a cost. A return of one takes what the bill's versions took out of the item, value over pieces, from their stock movements (`correctedLineCost`), live and in the rebuild.
+- **`sales_correction_payments`** keeps `received` (true or false), `give_back` (`cash` or `transfer`) and the reference. It has RLS but no sync or audit triggers: it is written once on the server and never pulled. The correction itself is in the audit log as `sale.corrected`.
+- **The two new exception kinds are recorded only** (`RECORDED_ONLY_KINDS`), like W2-23's. A counter from before would refuse an unknown kind in its push answer.
+  - A void of a replaced bill is stored and not posted.
+  - A return of a replaced bill's lines posts as before.
+  - The *cash received for a voided bill* flag still applies when the desk had taken the cash.
+- **`fitter_payback`** is in the database (migration 0035). Its posting and the desk entry come with part C.
+- **Not in part A** (parts B and C): the bill's view and list, the device read of one bill, and the counters following a replaced bill.
+
 
 - Correcting a bill while its cash still waits for the desk (point 12; possible later: the desk collects what the latest version still owes).
 - Correcting a return or an exchange document.

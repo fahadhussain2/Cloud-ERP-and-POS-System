@@ -17,6 +17,7 @@ import { registerInventory } from './inventory/routes';
 import { registerCustomers } from './customers/routes';
 import { registerFitters } from './fitters/routes';
 import { registerPurchasing } from './purchasing/routes';
+import { registerSales } from './sales/routes';
 import { registerDevices } from './devices/routes';
 import { registerFindBill } from './sync/find-bill';
 import { registerEvents } from './sync/events';
@@ -134,6 +135,8 @@ export function buildApp({
         registerShopSettings(api, { pool, requireAuth });
         registerPurchasing(api, { pool, now, requireAuth });
         registerFitters(api, { pool, now, requireAuth });
+        // Correcting a bill (W2-50, D-159).
+        registerSales(api, { pool, now, requireAuth });
         registerCustomers(api, { pool, requireAuth });
         registerInventory(api, { pool, now, requireAuth });
         registerAccounting(api, { pool, now, requireAuth });

@@ -1,14 +1,4 @@
-import {
-  add,
-  divRound,
-  money,
-  negate,
-  qty,
-  sum,
-  type Money,
-  type PaymentMethodCode,
-  type Qty,
-} from '@erp/domain';
+import { add, divRound, money, negate, qty, sum, type Money, type PaymentMethodCode } from '@erp/domain';
 
 import { bankAccount, dated, guarded, roleOf, stockState, Unposted } from './build';
 import { costOf, settleShortfall } from './cost';
@@ -55,6 +45,24 @@ export function saleOut(
     out[m.itemId] = { qty: qty(o.qty - m.qtyDelta), value: money(o.value - m.valueDelta) };
   }
   return out;
+}
+
+/**
+ * What a line of a corrected version cost, for a return of it (W2-50, D-044): what the bill's versions took out of
+ * the item, value over pieces, from the sale's and its corrections' movements (stored, or replayed in a rebuild).
+ * Undefined while none of them is posted; at 0 with no average when nothing is out or none of it had a cost.
+ */
+export function correctedLineCost(
+  itemId: string,
+  movements: readonly { itemId: string; qtyDelta: number; valueDelta: number; avgCostAfter: Money | null }[],
+): { unitCost: Money; avgCostAfter: Money | null } | undefined {
+  const own = movements.filter((m) => m.itemId === itemId && m.qtyDelta !== 0);
+  if (own.length === 0) return undefined;
+  const out = saleOut(own)[itemId];
+  if (out === undefined || out.qty <= 0 || own.every((m) => m.avgCostAfter === null))
+    return { unitCost: money(0), avgCostAfter: null };
+  const unit = perPiece(out.value, out.qty);
+  return { unitCost: unit, avgCostAfter: unit };
 }
 
 export function postSaleCorrection(
@@ -237,4 +245,3 @@ export function postSaleCorrection(
     };
   });
 }
-
