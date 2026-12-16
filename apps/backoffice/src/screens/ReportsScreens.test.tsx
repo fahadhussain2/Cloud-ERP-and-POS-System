@@ -33,6 +33,7 @@ const session = (over: Partial<DayReconciliationResponse['sessions'][number]>) =
     from_safe: 0,
     void_cash: 0,
     fitter_payment: 0,
+    fitter_payback: 0,
   },
   expected: 1464700,
   deskExpected: 1464700,

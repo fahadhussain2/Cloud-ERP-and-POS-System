@@ -120,9 +120,11 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
        FROM lab GROUP BY fitter, document HAVING sum(amount) <> 0`,
       [ids, today],
     );
-    const paid = await c.query<{ fitter: string; amount: string; at: Date }>(
-      `SELECT party_id AS fitter, amount::text, at_device AS at FROM erp.cash_movements
-       WHERE kind = 'fitter_payment' AND duplicate_of_id IS NULL AND business_date = $2 AND party_id = ANY ($1)`,
+    // Today's payments, and what fitters paid back (W2-50), which is no payment.
+    const paid = await c.query<{ fitter: string; amount: string; at: Date; back: boolean }>(
+      `SELECT party_id AS fitter, amount::text, at_device AS at, kind = 'fitter_payback' AS back FROM erp.cash_movements
+       WHERE kind IN ('fitter_payment', 'fitter_payback') AND duplicate_of_id IS NULL AND business_date = $2
+         AND party_id = ANY ($1)`,
       [ids, today],
     );
     const lines: FitterLabour[] = labour.rows.map((l) => ({
@@ -130,6 +132,7 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
       documentId: l.document,
       amount: money(l.amount),
       waiting: l.waiting,
+      correction: l.correction,
     }));
     const figures = new Map(
       fittersToPay({
@@ -146,6 +149,7 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
           amount: money(p.amount),
           at: p.at.toISOString(),
           synced: true,
+          back: p.back,
         })),
       }).map((r) => [r.partyId, r]),
     );
@@ -211,7 +215,10 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
       const [f] = await rows(c, id);
       if (!f) throw new Refusal(404, { error: 'not_found' });
       const entries = await c.query<Row>(
-        `SELECT e.entry_date::text, e.source_type, e.source_id, e.amount,
+        // Cash a fitter paid back (W2-50) is its own kind on the page, apart from a payment.
+        `SELECT e.entry_date::text,
+           CASE WHEN m.kind = 'fitter_payback' THEN 'fitter_payback' ELSE e.source_type END AS source_type,
+           e.source_id, e.amount,
            coalesce(d.number, v.number, m.number, e.source_type) AS number
          FROM erp.party_ledger_entries e
          LEFT JOIN erp.sales_documents d ON e.source_type IN ('sale', 'sale_correction') AND d.id = e.source_id

@@ -9,6 +9,7 @@ import {
   correctedPayments,
   correctionProblems,
   correctionReasonProblem,
+  replacedNumber,
   saleVersionChanges,
   type BankAnswer,
   type CorrectionCheckInput,
@@ -123,5 +124,16 @@ describe('version change properties', () => {
           );
       }),
     );
+  });
+});
+
+describe('replacedNumber (part C)', () => {
+  it('reads the version a correction replaces from its number', () => {
+    expect(replacedNumber('C03-S000412-1')).toBe('C03-S000412');
+    expect(replacedNumber('C03-S000412-2')).toBe('C03-S000412-1');
+    expect(replacedNumber('C03-S000412-10')).toBe('C03-S000412-9');
+    expect(replacedNumber('C03-S000412')).toBeNull();
+    expect(replacedNumber('D01-H000004')).toBeNull();
+    expect(replacedNumber('C03-S000412-0')).toBeNull();
   });
 });

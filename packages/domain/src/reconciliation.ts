@@ -144,6 +144,8 @@ const MOVEMENT_KINDS: readonly CashMovementKind[] = [
   'void_cash',
   // A fitter's Labour Charges paid from the drawer (W2-39, D-149).
   'fitter_payment',
+  // Cash a fitter paid back (W2-50, D-159): in, like from_safe.
+  'fitter_payback',
 ];
 
 function summarize(s: DaySession): DaySessionSummary {

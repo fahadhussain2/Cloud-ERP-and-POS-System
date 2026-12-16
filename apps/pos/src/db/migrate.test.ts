@@ -7,6 +7,7 @@ import {
   CUSTOMER_COLUMNS,
   COST_COLUMNS,
   LABOUR_COLUMNS,
+  RETURN_COLUMNS,
 } from '@erp/contracts';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -416,6 +417,25 @@ describe('migrations', () => {
     expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
     const columns = db.selectObjects('PRAGMA table_info(item_cost_prices)').map((r) => String(r['name']));
     expect(columns).toEqual([...Object.keys(COST_COLUMNS.item_cost_prices), 'row_version', 'deleted_at']);
+  });
+
+  it('schema 20 lets a pulled bill name the version it replaces (W2-50, D-159), in place, keeping its rows', () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 19));
+    db.exec(
+      `INSERT INTO bills (id, number, device_id, kind, status, business_date, created_at_device, total, row_version)
+       VALUES ('b1', 'C02-S000412', 'd2', 'sale', 'finalized', '2026-11-02', 'now', 860000, '1')`,
+    );
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(20);
+    expect(db.selectObjects('SELECT id, replaces_id FROM bills')).toEqual([{ id: 'b1', replaces_id: null }]);
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    const columns = db.selectObjects('PRAGMA table_info(bills)').map((r) => String(r['name']));
+    expect(columns).toEqual(expect.arrayContaining([...Object.keys(RETURN_COLUMNS.bills), 'row_version']));
   });
 
   it('roll back a migration that fails and leave the previous schema', () => {

@@ -265,6 +265,7 @@ export {
   correctedPayments,
   correctionProblems,
   correctionReasonProblem,
+  replacedNumber,
   saleVersionChanges,
   type BankAnswer,
   type CorrectionCheckInput,

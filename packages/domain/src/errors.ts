@@ -62,6 +62,8 @@ export type DomainErrorCode =
   | 'over_drawer'
   // W2-39 (answer 1): a fitter paid more than he can be paid now.
   | 'over_payable'
+  // A fitter's pay back above what they owe the shop (W2-50).
+  | 'over_owed'
   | 'invalid_currency'
   | 'invalid_count'
   | 'left_invalid'
@@ -75,6 +77,8 @@ export type DomainErrorCode =
   | 'bill_open'
   | 'other_device'
   | 'already_voided'
+  // A void of a bill corrected in the back office (W2-50): its new version is the bill now.
+  | 'corrected'
   | 'other_day'
   | 'handed_over'
   | 'window_none'

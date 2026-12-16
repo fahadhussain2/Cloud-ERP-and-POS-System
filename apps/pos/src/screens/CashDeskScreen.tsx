@@ -2,7 +2,9 @@ import {
   denominations,
   DomainError,
   money,
+  negate,
   parseBillCode,
+  replacedNumber,
   parseWholeAmount,
   queueGroups,
   type FitterToPay,
@@ -27,6 +29,7 @@ import type { Counter } from '../counter';
 import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import type { DeskSlip } from '../print/DeskSlipPrint';
+import { printJobFromBillView } from '../print/from-bill-view';
 import {
   approversAmong,
   checkVarianceApprover,
@@ -69,6 +72,8 @@ export type CashDeskCounter = Pick<
   | 'recordCashMovement'
   | 'giveBackVoidCash'
   | 'printDesk'
+  | 'print'
+  | 'serverBill'
   | 'customers'
   | 'checkout'
   | 'getPinState'
@@ -197,15 +202,16 @@ export function CashDeskScreen({
     try {
       const doc = await counter.confirmHandover({ userId: user.id, billNumber: number, ...opts });
       const amount = rs(doc.amount);
-      setMessage({
-        tone: 'ok',
-        text:
-          doc.kind === 'payout'
-            ? t('desk.paid', { amount, number })
-            : doc.changeGiven === null
-              ? t('desk.receivedNoChange', { amount, number })
-              : t('desk.received', { amount, number, change: rs(doc.changeGiven) }),
-      });
+      const text =
+        doc.kind === 'payout'
+          ? t('desk.paid', { amount, number })
+          : doc.changeGiven === null
+            ? t('desk.receivedNoChange', { amount, number })
+            : t('desk.received', { amount, number, change: rs(doc.changeGiven) });
+      setMessage({ tone: 'ok', text });
+      // A correction's difference settled (W2-50, D-159): the corrected bill prints for the customer.
+      if (replacedNumber(number) !== null && !(await printCorrected(number)))
+        setMessage({ tone: 'ok', text: `${text} ${t('desk.correctedNoPrint', { number })}` });
       setScanned(null);
       await reload();
       onSaved();
@@ -321,6 +327,36 @@ export function CashDeskScreen({
     }
   };
 
+  /**
+   * The corrected bill, from the server's whole bill (W2-50, D-159): CORRECTED BILL, what was paid on the old number
+   * and the difference. Offline, or when the server doesn't answer, nothing prints: the back office prints it.
+   */
+  const printCorrected = async (number: string): Promise<boolean> => {
+    try {
+      const view = offline ? null : await counter.serverBill(number);
+      if (view === null) return false;
+      const settings = await counter.checkout();
+      counter.print(
+        printJobFromBillView(
+          view,
+          {
+            profile: settings?.printProfile ?? null,
+            shopName,
+            headerLines: settings?.receiptHeader ?? [],
+            money: fmt,
+            timeZone,
+            reprint: null,
+          },
+          (code) => t(`override.reason.${code}`),
+        ),
+      );
+      return true;
+    } catch (err) {
+      await counter.log('desk.print_failed', { kind: 'corrected_bill', number, error: String(err) });
+      return false;
+    }
+  };
+
   /** A refused document's i18n key: `<prefix>.<code>`, or the failure with its message. */
   const problemOf = (prefix: string, err: unknown) =>
     err instanceof DomainError
@@ -363,7 +399,15 @@ export function CashDeskScreen({
   const recordOut = async (input: CashOutInputUi): Promise<string | null> => {
     try {
       const doc = await counter.recordCashMovement({ userId: user.id, ...input });
-      await written(t('desk.cashOut.done', { amount: rs(doc.amount), number: doc.number }));
+      await written(
+        doc.kind === 'fitter_payback'
+          ? t('desk.cashOut.doneBack', {
+              amount: rs(doc.amount),
+              name: doc.targetName ?? '',
+              number: doc.number,
+            })
+          : t('desk.cashOut.done', { amount: rs(doc.amount), number: doc.number }),
+      );
       if (doc.kind !== 'to_safe' && doc.kind !== 'from_safe') await printSlip({ kind: 'cash_out', doc });
       return null;
     } catch (err) {
@@ -483,6 +527,13 @@ export function CashDeskScreen({
       lookups: await counter.deskLookups(),
       start: { kind: 'fitter_payment', target: fitter.partyId, amount: fitter.payableNow },
     });
+  /** Pays back on the panel (W2-50, D-159): a fitter who owes the shop hands the cash in, filled with what they owe. */
+  const fitterPaysBack = async (fitter: FitterToPay) =>
+    setDialog({
+      kind: 'cashOut',
+      lookups: await counter.deskLookups(),
+      start: { kind: 'fitter_payback', target: fitter.partyId, amount: negate(fitter.owed) },
+    });
   const openCount = async () =>
     setDialog({ kind: 'count', currency: (await counter.deskLookups()).currency });
 
@@ -540,7 +591,7 @@ export function CashDeskScreen({
             <Figure label={t('desk.handedIn')} value={rs(open.handedIn)} />
             <Figure label={t('desk.paidOut')} value={rs(open.paidOut)} />
             <Figure label={t('desk.collected')} value={rs(open.collected)} />
-            <Figure label={t('desk.cashOutTotal')} value={rs(open.cashOut - open.fromSafe)} />
+            <Figure label={t('desk.cashOutTotal')} value={rs(open.cashOut - open.fromSafe - open.paidBack)} />
             {/* A blind count (owner answer 2 to W1-11): the figure to reach is hidden while the drawer is counted. */}
             {dialog?.kind !== 'count' && (
               <Figure label={t('desk.expected')} value={rs(open.expected)} strong />
@@ -623,9 +674,16 @@ export function CashDeskScreen({
                 <span className="text-sm text-muted-foreground">
                   {t('desk.fitters.jobs', { count: f.jobs })}
                 </span>
-                <span className="font-semibold tabular-nums">
-                  {t('desk.fitters.payable', { amount: rs(f.payableNow) })}
-                </span>
+                {f.owed < 0 ? (
+                  // A charge came off a corrected bill after they were paid (W2-50): they owe the shop.
+                  <span className="font-semibold text-warn tabular-nums">
+                    {t('desk.fitters.owes', { amount: rs(negate(f.owed)) })}
+                  </span>
+                ) : (
+                  <span className="font-semibold tabular-nums">
+                    {t('desk.fitters.payable', { amount: rs(f.payableNow) })}
+                  </span>
+                )}
                 {f.waiting > 0 && (
                   <span className="text-sm text-warn tabular-nums">
                     {t('desk.fitters.waiting', { amount: rs(f.waiting) })}
@@ -636,14 +694,25 @@ export function CashDeskScreen({
                     {t('desk.fitters.paid', { amount: rs(f.paidToday), time: time(f.lastPaidAt) })}
                   </span>
                 )}
-                <button
-                  type="button"
-                  className="ms-auto cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={open === null || f.payableNow <= 0}
-                  onClick={() => void payFitter(f)}
-                >
-                  {t('desk.fitters.pay', { name: f.name })}
-                </button>
+                {f.owed < 0 ? (
+                  <button
+                    type="button"
+                    className="ms-auto cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={open === null}
+                    onClick={() => void fitterPaysBack(f)}
+                  >
+                    {t('desk.fitters.paysBack', { name: f.name })}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ms-auto cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={open === null || f.payableNow <= 0}
+                    onClick={() => void payFitter(f)}
+                  >
+                    {t('desk.fitters.pay', { name: f.name })}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -703,7 +772,15 @@ export function CashDeskScreen({
                         className={isSelected ? 'bg-select' : 'cursor-pointer'}
                       >
                         <td className="px-3.5 py-1.5 font-mono">{b.number.split('-')[0]}</td>
-                        <td className="px-2 py-1.5 font-mono">{b.number}</td>
+                        <td className="px-2 py-1.5 font-mono">
+                          {b.number}
+                          {b.replaces !== null && (
+                            // A bill corrected in the back office (W2-50): only its difference is collected or given.
+                            <Badge variant="secondary" className="ms-2 font-sans">
+                              {t('desk.correction', { number: b.replaces })}
+                            </Badge>
+                          )}
+                        </td>
                         <td className="px-2 py-1.5">{time(b.createdAt)}</td>
                         <td
                           className={`px-2 py-1.5 text-end text-lg font-semibold ${b.kind === 'in' ? 'text-ok' : 'text-warn'}`}

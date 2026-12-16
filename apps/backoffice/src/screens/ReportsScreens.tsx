@@ -154,6 +154,11 @@ export function DayReconciliationScreen({ api }: { api: Api }) {
               {t('reports.day.fromSafe', { amount: money(s.cashOuts.from_safe) })}
             </span>
           )}
+          {s.cashOuts.fitter_payback > 0 && (
+            <span className="block text-xs text-muted-foreground">
+              {t('reports.day.paidBack', { amount: money(s.cashOuts.fitter_payback) })}
+            </span>
+          )}
         </>
       ),
     },

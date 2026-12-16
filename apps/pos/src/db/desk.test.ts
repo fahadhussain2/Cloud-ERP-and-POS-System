@@ -257,9 +257,10 @@ describe('handovers (CSH-02, CSH-03, CSH-04)', () => {
 
   // W2-50 (D-159): the difference of a bill corrected in the back office, tagged with the version it replaces.
   it('tags a correction in the queue with the bill it corrects', () => {
+    const idOf = (number: string) => (queued(number, 0) as Record<string, unknown>)['id'];
     const bill = (number: string, over: Record<string, unknown> = {}) =>
       row({
-        id: queued(number, 0)['id'],
+        id: idOf(number),
         number,
         device_id: ID('d3'),
         kind: 'sale',
@@ -277,7 +278,7 @@ describe('handovers (CSH-02, CSH-03, CSH-04)', () => {
       {
         bills: [
           bill('C03-S000412', { status: 'replaced' }),
-          bill('C03-S000412-1', { replaces_id: queued('C03-S000412', 0)['id'] }),
+          bill('C03-S000412-1', { replaces_id: idOf('C03-S000412') }),
         ],
         cash_queue: [
           queued('C03-S000412', 432000, { handover_status: 'received', status: 'replaced' }),

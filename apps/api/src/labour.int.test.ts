@@ -746,7 +746,7 @@ describe('a fitter pays back (W2-50)', () => {
       ledger: { kind: string; number: string; amount: number; balance: number }[];
     }>();
     expect(page.ledger.at(-1)).toMatchObject({
-      kind: 'cash_movement',
+      kind: 'fitter_payback',
       number: back.number,
       amount: 50000,
       balance: 0,

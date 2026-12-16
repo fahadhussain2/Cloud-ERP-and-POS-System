@@ -146,6 +146,7 @@ export function printJobFromBillView(
               }),
         } satisfies ReturnDocument);
   const v = view.void;
+  const c = view.correction ?? null;
   return {
     ...base,
     document,
@@ -166,6 +167,15 @@ export function printJobFromBillView(
             by: v.by ?? '',
             approvedBy: v.approvedBy ?? '',
             reason: v.note ?? voidReason(v.reason ?? 'other'),
+          },
+    // A version the back office made (W2-50, D-159): its band, what was paid on the old one, and the difference.
+    corrected:
+      c === null || c.replaces === null
+        ? null
+        : {
+            replaces: c.replaces.number,
+            paidBefore: money(c.paidBefore?.total ?? 0),
+            cashDue: money(c.cashDue),
           },
   };
 }
