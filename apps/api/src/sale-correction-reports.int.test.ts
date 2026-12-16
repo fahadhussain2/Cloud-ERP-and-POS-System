@@ -10,6 +10,9 @@ import {
   type PushResponse,
   type BillListView,
   type BillView,
+  type CorrectionCustomer,
+  type CorrectionItem,
+  type SaleCorrectionView,
   type FitterRow,
   type SaleCorrectionRequest,
   type SalesProfitView,
@@ -562,6 +565,49 @@ describe('a corrected bill in the reports and on its pages (W2-50 part B, D-159)
     expect(list.statusCode, list.body).toBe(200);
     const row = list.json<{ fitters: FitterRow[] }>().fitters.find((f) => f.id === fitterId);
     expect(row).toMatchObject({ owed: 50000, waiting: 50000, payableNow: 0, jobs: 0 });
+  });
+
+  it('the correction page opens a bill by its number, with its choices and the item and customer search', async () => {
+    const bill = await soldAndHandedOver(1);
+    const res = await httpGet(`/api/sales/bills/${bill.number}/correction`, cookies['fahad']!);
+    expect(res.statusCode, res.body).toBe(200);
+    const v = res.json<SaleCorrectionView>();
+    expect(v.bill.id).toBe(bill.id);
+    expect(v.bill.handoverAt).not.toBeNull();
+    expect(v.bill.lines[0]!.prices).toEqual([{ tierId: shop.retail, price: 120000 }]);
+    expect(v.lookups.defaultTierId).toBe(shop.retail);
+    expect(v.lookups.methods.map((m) => m.code)).toContain('cash');
+    expect(v.lookups.fitters.map((f) => f.code)).toContain('F01');
+    // The same page by the bill's id.
+    expect((await httpGet(`/api/sales/bills/${bill.id}/correction`, cookies['fahad']!)).statusCode).toBe(200);
+    expect((await httpGet('/api/sales/bills/C99-S999999/correction', cookies['fahad']!)).statusCode).toBe(
+      404,
+    );
+
+    const items = await httpGet('/api/sales/correction/items?q=filter', cookies['fahad']!);
+    expect(items.statusCode, items.body).toBe(200);
+    expect(items.json<{ items: CorrectionItem[] }>().items).toEqual([
+      {
+        id: shop.items['FLT001'],
+        code: 'FLT001',
+        name: 'OIL FILTER',
+        allowsFraction: false,
+        prices: [{ tierId: shop.retail, price: 60000 }],
+      },
+    ]);
+    const people = await httpGet('/api/sales/correction/customers?q=c0042', cookies['fahad']!);
+    expect(people.statusCode, people.body).toBe(200);
+    expect(people.json<{ items: CorrectionCustomer[] }>().items).toEqual([
+      { id: shop.customers.credit, code: 'C0042', name: 'C0042', tierId: shop.retail },
+    ]);
+    // A fitter or a supplier is no customer.
+    expect(
+      (await httpGet('/api/sales/correction/customers?q=F01', cookies['fahad']!)).json<{ items: unknown[] }>()
+        .items,
+    ).toEqual([]);
+    // Only for those who may correct a bill.
+    expect((await httpGet('/api/sales/correction/items?q=oil', cookies['tariq']!)).statusCode).toBe(200);
+    expect((await httpGet('/api/sales/correction/items?q=oil', cookies['sara']!)).statusCode).toBe(403);
   });
 
   it('the stock ledger names the correction’s movements by the new number', async () => {
