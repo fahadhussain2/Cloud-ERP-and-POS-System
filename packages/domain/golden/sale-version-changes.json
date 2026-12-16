@@ -1,0 +1,335 @@
+{
+  "description": "What changed between two versions of a bill (W2-50, D-159): pieces by item, Labour Charges by fitter, the customer, the payment by method and bank, the banks to ask about, and the cash for the desk",
+  "notes": "Money in paisa, quantities in thousandths. `payments` is the old version's as stored and the new version's tenders as typed (before any give-back). A bank or wallet tender that went down is `asked` (the question on the page); cash and on account never are. `cash` > 0 the desk collects, < 0 it gives back. Items, fitters and payments are listed old version's first, in their order, then the new version's.",
+  "cases": [
+    {
+      "name": "B2: one brake pad set fewer, an air filter added; the desk gives back Rs 3,300",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 2000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 960000 }],
+          "total": 960000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-air", "qty": 1000, "unitPrice": 120000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 630000 }],
+          "total": 630000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [
+          { "itemId": "item-pads", "before": 2000, "after": 1000, "removed": 1000, "added": 0 },
+          { "itemId": "item-air", "before": 0, "after": 1000, "removed": 0, "added": 1000 }
+        ],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": 960000, "after": 630000 }],
+        "asked": [],
+        "total": { "before": 960000, "after": 630000 },
+        "cash": -330000
+      }
+    },
+    {
+      "name": "B3: half by bank, then all in cash; Meezan 1's Rs 4,800 is asked about and the desk collects it",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 980000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 500000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }
+          ],
+          "total": 980000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 980000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+          "total": 980000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "before": 500000, "after": 980000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "before": 480000, "after": 0 }
+        ],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "total": { "before": 980000, "after": 980000 },
+        "cash": 480000
+      }
+    },
+    {
+      "name": "B4: the wrong bank; Meezan 1 is asked about, nothing for the desk",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 300000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 300000 }],
+          "total": 300000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 300000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-2", "amount": 300000 }],
+          "total": 300000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "before": 300000, "after": 0 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-2", "before": 0, "after": 300000 }
+        ],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 300000 }],
+        "total": { "before": 300000, "after": 300000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a bank row lowered: only the part taken off is asked about",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 480000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "jazzcash", "bankAccountId": "wallet-jazz", "amount": 480000 }],
+          "total": 480000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 480000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "jazzcash", "bankAccountId": "wallet-jazz", "amount": 300000 },
+            { "method": "cash", "bankAccountId": null, "amount": 180000 }
+          ],
+          "total": 480000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "jazzcash", "bankAccountId": "wallet-jazz", "before": 480000, "after": 300000 },
+          { "method": "cash", "bankAccountId": null, "before": 0, "after": 180000 }
+        ],
+        "asked": [{ "method": "jazzcash", "bankAccountId": "wallet-jazz", "amount": 180000 }],
+        "total": { "before": 480000, "after": 480000 },
+        "cash": 180000
+      }
+    },
+    {
+      "name": "B9: a credit bill moves to the right customer; on account is never asked about",
+      "input": {
+        "before": {
+          "customerId": "cust-1",
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 500000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "on_account", "bankAccountId": null, "amount": 500000 }],
+          "total": 500000
+        },
+        "after": {
+          "customerId": "cust-2",
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 500000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "on_account", "bankAccountId": null, "amount": 500000 }],
+          "total": 500000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": { "before": "cust-1", "after": "cust-2" },
+        "payments": [],
+        "asked": [],
+        "total": { "before": 500000, "after": 500000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "B8: a new price on the same pieces; the desk gives back Rs 500",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 510000 }],
+          "total": 510000
+        },
+        "after": {
+          "customerId": "cust-2",
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 410000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 470000 }],
+          "total": 470000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": { "before": null, "after": "cust-2" },
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": 510000, "after": 470000 }],
+        "asked": [],
+        "total": { "before": 510000, "after": 470000 },
+        "cash": -40000
+      }
+    },
+    {
+      "name": "Labour Charges moved from one fitter to another",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 }],
+          "billDiscount": 0,
+          "labour": [{ "fitterId": "fitter-a", "amount": 250000 }],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 700000 }],
+          "total": 700000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 }],
+          "billDiscount": 0,
+          "labour": [{ "fitterId": "fitter-b", "amount": 250000 }],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 700000 }],
+          "total": 700000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [
+          { "fitterId": "fitter-a", "before": 250000, "after": 0 },
+          { "fitterId": "fitter-b", "before": 0, "after": 250000 }
+        ],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 700000, "after": 700000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "the same bill with its lines in another order: nothing changed",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 },
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 },
+            { "method": "cash", "bankAccountId": null, "amount": 300000 }
+          ],
+          "total": 550000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a second correction: the first one's give-back nets Meezan 1 to 0, so it isn't asked about again",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 980000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 980000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": -480000 }
+          ],
+          "total": 980000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 950000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": 950000 }],
+          "total": 950000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": 980000, "after": 950000 }],
+        "asked": [],
+        "total": { "before": 980000, "after": 950000 },
+        "cash": -30000
+      }
+    }
+  ]
+}

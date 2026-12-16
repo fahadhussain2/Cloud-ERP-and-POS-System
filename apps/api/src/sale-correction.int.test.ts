@@ -1,0 +1,771 @@
+import {
+  exportPublicKey,
+  generateDeviceKey,
+  signCanonical,
+  TenantSpec,
+  uuidv7,
+  type DocumentFamily,
+  type PushDocument,
+  type PushRequest,
+  type PushResponse,
+  type SaleCorrectionRequest,
+  type SaleCorrectionView,
+} from '@erp/contracts';
+import { setupTenant, withTenant } from '@erp/db';
+import { createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
+import {
+  buildHandoverDocument,
+  buildSaleDocument,
+  buildSessionDocument,
+  buildVoidDocument,
+  money,
+  ROLE_TEMPLATES,
+  type Bill,
+  type CashHandoverDocument,
+  type CashSessionDocument,
+  type DeskSession,
+  type PaymentMethodInfo,
+  type Qty,
+  type RoleGrant,
+  type SaleDocument,
+  type SaleVoidDocument,
+} from '@erp/domain';
+import { checkRebuild } from '@erp/posting';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import deluxSpec from '../../../infra/db/tenants/delux.json';
+import { buildApp } from './app';
+import { hashPassword } from './auth/password';
+
+// Correcting a bill in the back office (W2-50, D-159; posting rules §4.6): the owner or a manager makes a new version
+// of a bill whose cash the desk has; the old one is marked replaced, the books take only the difference, and the desk
+// settles it from its queue. Refused while the cash waits, for someone without the permission, and for the loser of
+// two saves at once. A counter's late void of the replaced bill is kept, not posted, and flagged. The rebuild replays
+// it all.
+
+type DeviceKeys = Awaited<ReturnType<typeof generateDeviceKey>>;
+interface Shop {
+  code: string;
+  tenantId: string;
+  branchId: string;
+  owner: string;
+  seller: string;
+  manager: string;
+  cashier: string;
+  retail: string;
+  items: Record<string, string>;
+  customers: { credit: string; noCredit: string };
+}
+interface Device {
+  token: string;
+  deviceId: string;
+  code: string;
+  keys: DeviceKeys;
+  seq: Partial<Record<DocumentFamily, number>>;
+}
+
+const HOST = 'app.example.test';
+const ORIGIN = `https://${HOST}`;
+const PASSWORD = 'correct horse battery';
+const METHODS: PaymentMethodInfo[] = [
+  { code: 'cash', isCash: true, requiresReference: false },
+  { code: 'raast', isCash: false, requiresReference: true },
+];
+const ITEMS = [
+  { code: 'OIL001', name: 'ENGINE OIL 4L', category: 'OIL', floor: 100000, prices: { RETAIL: 120000 } },
+  { code: 'FLT001', name: 'OIL FILTER', category: 'FILTER', floor: 40000, prices: { RETAIL: 60000 } },
+];
+const MANAGER_GRANTS: RoleGrant[] = [{ ...ROLE_TEMPLATES.manager, branchId: null }];
+const CASHIER_GRANTS: RoleGrant[] = [{ ...ROLE_TEMPLATES.cashier, branchId: null }];
+
+let db: TestDatabase;
+let pool: pg.Pool;
+let shop: Shop;
+let other: Shop;
+let counter: Device;
+let desk: Device;
+let session: DeskSession;
+const cookies: Record<string, string> = {};
+const app = () => buildApp({ pool, now: () => new Date() });
+
+const q = <T extends pg.QueryResultRow>(sql: string, params: unknown[] = [], tenantId = shop.tenantId) =>
+  withTenant(pool, { tenantId }, async (_db, c) => (await c.query<T>(sql, params)).rows);
+
+async function makeShop(code: string): Promise<Shop> {
+  const { tenantId } = await setupTenant(
+    db.ownerUrl,
+    TenantSpec.parse({ ...deluxSpec, code, name: `${code} shop` }),
+    { ownerPasswordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+  );
+  return withTenant(pool, { tenantId }, async (_db, c) => {
+    const one = async (sql: string) => (await c.query<{ id: string }>(sql)).rows[0]!.id;
+    const person = async (username: string, template: string) => {
+      const id = (
+        await c.query<{ id: string }>(
+          `INSERT INTO erp.users (tenant_id, username, full_name, email, password_hash)
+           VALUES ($1, $2, $2, $3, $4) RETURNING id`,
+          [tenantId, username, `${username}@example.test`, await hashPassword(PASSWORD)],
+        )
+      ).rows[0]!.id;
+      await c.query(
+        `INSERT INTO erp.user_roles (tenant_id, user_id, role_id, branch_id)
+         SELECT $1, $2, id, NULL FROM erp.roles WHERE template_key = $3`,
+        [tenantId, id, template],
+      );
+      return id;
+    };
+    const retail = await one("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'");
+    const customer = async (partyCode: string, credit: boolean) => {
+      const id = (
+        await c.query<{ id: string }>(
+          `INSERT INTO erp.parties (tenant_id, code, name) VALUES ($1, $2, $2) RETURNING id`,
+          [tenantId, partyCode],
+        )
+      ).rows[0]!.id;
+      await c.query(
+        `INSERT INTO erp.customer_accounts (tenant_id, party_id, price_tier_id, credit_allowed, credit_limit,
+           offline_daily_cap, payment_terms_days)
+         VALUES ($1, $2, $3, $4, $5, 0, 30)`,
+        [tenantId, id, retail, credit, credit ? 500000 : null],
+      );
+      return id;
+    };
+    return {
+      code,
+      tenantId,
+      branchId: await one('SELECT id FROM erp.branches'),
+      owner: await one("SELECT id FROM erp.users WHERE username = 'fahad'"),
+      seller: await person('sara', 'salesman'),
+      manager: await person('tariq', 'manager'),
+      cashier: await person('ali', 'cashier'),
+      retail,
+      items: await seedCatalog(c, tenantId, ITEMS),
+      customers: { credit: await customer('C0042', true), noCredit: await customer('C0043', false) },
+    };
+  });
+}
+
+const httpPost = (url: string, payload: unknown, cookie?: string) =>
+  app().inject({
+    method: 'POST',
+    url,
+    headers: { origin: ORIGIN, host: HOST },
+    payload: payload as Record<string, unknown>,
+    ...(cookie ? { cookies: { erp_session: cookie } } : {}),
+  });
+const httpGet = (url: string, cookie: string) =>
+  app().inject({
+    method: 'GET',
+    url,
+    headers: { origin: ORIGIN, host: HOST },
+    cookies: { erp_session: cookie },
+  });
+const httpPut = (url: string, payload: unknown, cookie: string) =>
+  app().inject({
+    method: 'PUT',
+    url,
+    headers: { origin: ORIGIN, host: HOST },
+    payload: payload as Record<string, unknown>,
+    cookies: { erp_session: cookie },
+  });
+
+async function signIn(tenantCode: string, username: string): Promise<string> {
+  const login = await httpPost('/api/auth/login', { tenantCode, username, password: PASSWORD });
+  expect(login.statusCode, login.body).toBe(200);
+  return login.cookies.find((x) => x.name === 'erp_session')!.value;
+}
+
+async function enroll(kind: 'counter' | 'cash_desk'): Promise<Device> {
+  const cookie = cookies['fahad']!;
+  const code = (
+    await httpPost('/api/devices/enrollment-codes', { branchId: shop.branchId, kind }, cookie)
+  ).json<{ code: string }>().code;
+  const keys = await generateDeviceKey();
+  const publicKey = await exportPublicKey(keys.publicKey);
+  const signature = await signCanonical(keys.privateKey, { tenantCode: shop.code, code, publicKey });
+  const enrolled = (
+    await httpPost('/api/devices/enroll', { tenantCode: shop.code, code, publicKey, signature })
+  ).json<{ deviceId: string; code: string }>();
+  const { nonce } = (
+    await httpPost('/api/devices/challenge', { tenantId: shop.tenantId, deviceId: enrolled.deviceId })
+  ).json<{ nonce: string }>();
+  const token = (
+    await httpPost('/api/devices/token', {
+      tenantId: shop.tenantId,
+      deviceId: enrolled.deviceId,
+      nonce,
+      signature: await signCanonical(keys.privateKey, {
+        tenantId: shop.tenantId,
+        deviceId: enrolled.deviceId,
+        nonce,
+      }),
+    })
+  ).json<{ accessToken: string }>().accessToken;
+  return { token, deviceId: enrolled.deviceId, code: enrolled.code, keys, seq: {} };
+}
+
+const next = (d: Device, family: DocumentFamily) => (d.seq[family] = (d.seq[family] ?? 0) + 1);
+const context = (d: Device, family: DocumentFamily, atMs = Date.now() - 60_000) => ({
+  id: uuidv7(),
+  seq: next(d, family),
+  deviceId: d.deviceId,
+  deviceCode: d.code,
+  branchId: shop.branchId,
+  createdAtMs: atMs,
+  timeZone: 'Asia/Karachi',
+  cutoffHour: 4,
+  clientVersion: '0.9.0',
+});
+
+/** `units` cans of oil at Rs 1,200 on the counter, paid as `payments` says (all in cash by default). */
+function sale(units: number, payments?: { method: 'cash' | 'raast'; amount: number }[]): SaleDocument {
+  const bill: Bill = {
+    version: 1,
+    sellerId: shop.seller,
+    tierId: shop.retail,
+    lines: [
+      {
+        id: 'l1',
+        itemId: shop.items['OIL001']!,
+        qty: (units * 1000) as Qty,
+        allowsFraction: false,
+        list: money(120000),
+        floor: null,
+        unitPrice: money(120000),
+        approval: null,
+      },
+    ],
+    billDiscount: money(0),
+    billApproval: null,
+  };
+  return buildSaleDocument({
+    bill,
+    tender: {
+      payments: (payments ?? [{ method: 'cash', amount: units * 120000 }]).map((p) => ({
+        method: p.method,
+        amount: money(p.amount),
+        reference: p.method === 'cash' ? null : 'RAAST1',
+      })),
+      cashReceived: null,
+    },
+    methods: METHODS,
+    sellerMaxDiscountBp: 0,
+    customer: { id: null, walkinPhone: null },
+    credit: null,
+    creditApproval: null,
+    reissueOf: null,
+    context: { ...context(counter, 'S', Date.now() - 120_000), increment: money(100) },
+  });
+}
+
+function openSession(): CashSessionDocument {
+  const z = buildSessionDocument({
+    event: 'open',
+    current: null,
+    userId: shop.cashier,
+    grants: CASHIER_GRANTS,
+    openingFloat: money(0),
+    handovers: [],
+    context: { ...context(desk, 'Z', Date.now() - 600_000), increment: money(100) },
+  });
+  session = { id: z.id, cashierId: shop.cashier, openingFloat: money(0), status: 'open' };
+  return z;
+}
+
+/** The desk confirms a bill from its queue: the cash in, or a refund paid out. */
+const settle = (bill: { id: string; number: string; cashDue: number }): CashHandoverDocument =>
+  buildHandoverDocument({
+    session,
+    cashierId: shop.cashier,
+    grants: CASHIER_GRANTS,
+    branchId: shop.branchId,
+    increment: money(100),
+    target: {
+      number: bill.number,
+      cashDue: money(bill.cashDue),
+      saleDocumentId: bill.id,
+      cashReceived: null,
+      handoverStatus: 'pending',
+    },
+    cashReceived: null,
+    existing: [],
+    method: 'queue',
+    context: context(desk, 'H'),
+  });
+
+/** A counter that didn't know the bill was corrected voids it (offline). */
+const voidOf = (bill: SaleDocument): SaleVoidDocument =>
+  buildVoidDocument({
+    bill: {
+      id: bill.id,
+      number: bill.number,
+      deviceId: bill.deviceId,
+      businessDate: bill.businessDate,
+      total: bill.amounts.total,
+      cashDue: bill.cashDue,
+      status: 'finalized',
+      payments: bill.payments,
+    },
+    answers: Object.fromEntries(bill.payments.map((p) => [p.method, 'not_arrived' as const])),
+    deviceId: counter.deviceId,
+    branchId: shop.branchId,
+    deskStatus: 'pending',
+    approverId: shop.manager,
+    approverGrants: MANAGER_GRANTS,
+    reason: 'wrong_price',
+    note: null,
+    userId: shop.seller,
+    context: context(counter, 'V'),
+  });
+
+async function push(
+  device: Device,
+  docs: (SaleDocument | SaleVoidDocument | CashHandoverDocument | CashSessionDocument)[],
+): Promise<PushResponse> {
+  const documents: PushDocument[] = await Promise.all(
+    docs.map(async (d) => ({
+      id: d.id,
+      family: d.family,
+      seq: d.seq,
+      payload: d,
+      signature: await signCanonical(device.keys.privateKey, d),
+    })),
+  );
+  const body: PushRequest = {
+    clientVersion: '0.9.0',
+    schemaVersion: 10,
+    deviceClock: new Date().toISOString(),
+    health: {
+      outboxCount: documents.length,
+      oldestUnsyncedAt: null,
+      quarantinedCount: 0,
+      storagePersisted: true,
+      storageUsage: 1,
+      storageQuota: 2,
+      lastPullAt: null,
+    },
+    documents,
+    events: [],
+  };
+  const res = await app().inject({
+    method: 'POST',
+    url: '/api/sync/push',
+    headers: { authorization: `Device ${device.token}` },
+    payload: body as unknown as Record<string, unknown>,
+  });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json<PushResponse>();
+}
+
+/** A cash bill sold and handed over at the desk. */
+async function soldAndHandedOver(units: number): Promise<SaleDocument> {
+  const s = sale(units);
+  expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+  expect(
+    (await push(desk, [settle({ id: s.id, number: s.number, cashDue: s.cashDue })])).results[0]!.status,
+  ).toBe('accepted');
+  return s;
+}
+
+/** The request for a corrected walk-in cash bill: these lines, paid in cash. */
+const cashCorrection = (
+  lines: { item: string; units: number; price?: number }[],
+  extra: Partial<SaleCorrectionRequest> = {},
+): SaleCorrectionRequest => {
+  const rows = lines.map((l) => ({
+    itemId: shop.items[l.item]!,
+    qty: l.units * 1000,
+    unitPrice: l.price ?? (l.item === 'OIL001' ? 120000 : 60000),
+  }));
+  const total = rows.reduce((t, l) => t + (l.qty / 1000) * l.unitPrice, 0);
+  return {
+    customerId: null,
+    lines: rows,
+    billDiscount: 0,
+    labour: [],
+    payments: [{ method: 'cash', amount: total, bankAccountId: null, reference: null }],
+    answers: [],
+    reason: 'wrong_item',
+    note: null,
+    ...extra,
+  };
+};
+
+const correct = (id: string, body: SaleCorrectionRequest, who = 'fahad') =>
+  httpPost(`/api/sales/bills/${id}/correct`, body, cookies[who]);
+
+const row = async (id: string) =>
+  (
+    await q<{
+      number: string;
+      status: string;
+      replaces_id: string | null;
+      version: number;
+      origin: string;
+      device_id: string | null;
+      cash_due: string;
+      handover_status: string;
+      total: string;
+      correct_reason: string | null;
+      corrected_by_user_id: string | null;
+    }>(
+      `SELECT number, status, replaces_id, version, origin, device_id, cash_due, handover_status, total,
+         correct_reason, corrected_by_user_id FROM erp.sales_documents WHERE id = $1`,
+      [id],
+    )
+  )[0]!;
+const journalOf = (type: string, id: string) =>
+  q<{ code: string; party_id: string | null; debit: number; credit: number }>(
+    `SELECT a.code, l.party_id, l.debit::int AS debit, l.credit::int AS credit
+     FROM erp.journal_entries e JOIN erp.journal_lines l ON l.entry_id = e.id JOIN erp.accounts a ON a.id = l.account_id
+     WHERE e.source_type = $1 AND e.source_id = $2 ORDER BY l.line_no`,
+    [type, id],
+  );
+const posted = async (type: string, id: string) =>
+  (await q('SELECT 1 FROM erp.postings WHERE source_type = $1 AND source_id = $2', [type, id])).length === 1;
+const balanceOf = async (code: string) =>
+  Number(
+    (
+      await q<{ balance: string }>(
+        `SELECT coalesce(sum(l.debit - l.credit), 0) AS balance
+         FROM erp.journal_lines l JOIN erp.accounts a ON a.id = l.account_id WHERE a.code = $1`,
+        [code],
+      )
+    )[0]!.balance,
+  );
+const shelf = async (item: string) =>
+  Number(
+    (
+      await q<{ qty: string }>(
+        'SELECT coalesce(sum(qty * 1000), 0)::bigint AS qty FROM erp.stock_balances WHERE item_id = $1',
+        [shop.items[item]],
+      )
+    )[0]!.qty,
+  );
+const raastAccount = async () =>
+  (
+    await q<{ code: string }>(
+      `SELECT a.code FROM erp.payment_methods m JOIN erp.bank_accounts b ON b.id = m.bank_account_id
+       JOIN erp.accounts a ON a.id = b.gl_account_id WHERE m.code = 'raast'`,
+    )
+  )[0]!.code;
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+  pool = new pg.Pool({ connectionString: db.appUrl, max: 8 });
+  shop = await makeShop('fixes');
+  other = await makeShop('others');
+  cookies['fahad'] = await signIn(shop.code, 'fahad');
+  cookies['tariq'] = await signIn(shop.code, 'tariq');
+  cookies['sara'] = await signIn(shop.code, 'sara');
+  cookies['other'] = await signIn(other.code, 'fahad');
+  counter = await enroll('counter');
+  desk = await enroll('cash_desk');
+  expect((await push(desk, [openSession()])).results[0]!.status).toBe('accepted');
+});
+
+afterAll(async () => {
+  await pool?.end();
+  await db?.drop();
+});
+
+describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
+  it('a wrong item after the desk took the cash: a new version, the old one replaced, the difference given back', async () => {
+    const transit = await balanceOf('1120');
+    const oil = await shelf('OIL001');
+    const filters = await shelf('FLT001');
+    const s = await soldAndHandedOver(2);
+    expect(await balanceOf('1120')).toBe(transit);
+
+    const view = await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['fahad']!);
+    expect(view.statusCode, view.body).toBe(200);
+    const v = view.json<SaleCorrectionView>();
+    expect(v.problems).toEqual([]);
+    expect(v.bill.nextNumber).toBe(`${s.number}-1`);
+    expect(v.bill.lines.map((l) => [l.itemId, l.qty, l.unitPrice])).toEqual([
+      [shop.items['OIL001'], 2000, 120000],
+    ]);
+    expect(v.bill.payments.map((p) => [p.method, p.amount])).toEqual([['cash', 240000]]);
+
+    const res = await correct(
+      s.id,
+      cashCorrection([
+        { item: 'OIL001', units: 1 },
+        { item: 'FLT001', units: 1 },
+      ]),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const made = res.json<{ id: string; number: string; cashDue: number }>();
+    expect(made.number).toBe(`${s.number}-1`);
+    expect(made.cashDue).toBe(-60000);
+
+    expect((await row(s.id)).status).toBe('replaced');
+    expect(await row(made.id)).toEqual({
+      number: `${s.number}-1`,
+      status: 'finalized',
+      replaces_id: s.id,
+      version: 1,
+      origin: 'backoffice',
+      device_id: null,
+      cash_due: '-60000',
+      handover_status: 'pending',
+      total: '180000',
+      correct_reason: 'wrong_item',
+      corrected_by_user_id: shop.owner,
+    });
+
+    // Only the difference: Rs 600 less to cash in transit, Rs 600 less sales; one can back, one filter out.
+    expect(await posted('sale_correction', made.id)).toBe(true);
+    expect(await journalOf('sale_correction', made.id)).toEqual([
+      { code: '1120', party_id: null, debit: 0, credit: 60000 },
+      { code: '4100', party_id: null, debit: 60000, credit: 0 },
+    ]);
+    expect(await shelf('OIL001')).toBe(oil - 1000);
+    expect(await shelf('FLT001')).toBe(filters - 1000);
+
+    // The desk gives the Rs 600 back from its queue: cash in transit is back to 0 for the bill.
+    const payout = settle({ id: made.id, number: made.number, cashDue: made.cashDue });
+    expect(payout.kind).toBe('payout');
+    expect((await push(desk, [payout])).results[0]!.status).toBe('accepted');
+    expect((await row(made.id)).handover_status).toBe('paid_out');
+    expect(await balanceOf('1120')).toBe(transit);
+
+    const audit = await q<{ action: string; user_id: string }>(
+      "SELECT action, user_id FROM erp.audit_log WHERE action = 'sale.corrected' AND entity_id = $1",
+      [made.id],
+    );
+    expect(audit).toEqual([{ action: 'sale.corrected', user_id: shop.owner }]);
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('the newest version can be corrected again (-2); a replaced one can’t', async () => {
+    const s = await soldAndHandedOver(1);
+    const first = await correct(
+      s.id,
+      cashCorrection([{ item: 'OIL001', units: 1, price: 110000 }], { reason: 'wrong_price' }),
+    );
+    expect(first.statusCode, first.body).toBe(201);
+    const v1 = first.json<{ id: string; number: string; cashDue: number }>();
+    expect(
+      (await push(desk, [settle({ id: v1.id, number: v1.number, cashDue: v1.cashDue })])).results[0]!.status,
+    ).toBe('accepted');
+
+    const again = await correct(s.id, cashCorrection([{ item: 'OIL001', units: 1, price: 100000 }]));
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'cannot_correct', problems: ['not_current'] });
+
+    const second = await correct(
+      v1.id,
+      cashCorrection([{ item: 'OIL001', units: 1, price: 100000 }], { reason: 'wrong_price' }),
+    );
+    expect(second.statusCode, second.body).toBe(201);
+    const v2 = second.json<{ id: string; number: string; cashDue: number }>();
+    expect(v2.number).toBe(`${s.number}-2`);
+    expect(v2.cashDue).toBe(-10000);
+    expect((await row(v2.id)).version).toBe(2);
+    expect((await row(v1.id)).status).toBe('replaced');
+    expect(await journalOf('sale_correction', v2.id)).toEqual([
+      { code: '1120', party_id: null, debit: 0, credit: 10000 },
+      { code: '4100', party_id: null, debit: 10000, credit: 0 },
+    ]);
+  });
+
+  it('is refused while the bill’s cash waits for the desk: the counter voids it', async () => {
+    const s = sale(1);
+    expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+    const view = await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['fahad']!);
+    expect(view.json<SaleCorrectionView>().problems).toEqual(['cash_waiting']);
+    const res = await correct(s.id, cashCorrection([{ item: 'FLT001', units: 2 }]));
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'cannot_correct', problems: ['cash_waiting'] });
+    expect((await row(s.id)).status).toBe('finalized');
+  });
+
+  it('two saves at once: one wins, the other is refused', async () => {
+    const s = await soldAndHandedOver(1);
+    const body = cashCorrection([{ item: 'FLT001', units: 2 }]);
+    const both = await Promise.all([correct(s.id, body), correct(s.id, body, 'tariq')]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect((await q('SELECT 1 FROM erp.sales_documents WHERE replaces_id = $1', [s.id])).length).toBe(1);
+  });
+
+  it('needs the permission: a manager may, a salesman may not; another shop doesn’t see the bill', async () => {
+    const s = await soldAndHandedOver(1);
+    expect((await correct(s.id, cashCorrection([{ item: 'FLT001', units: 2 }]), 'sara')).statusCode).toBe(
+      403,
+    );
+    expect((await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['other']!)).statusCode).toBe(404);
+    expect((await correct(s.id, cashCorrection([{ item: 'FLT001', units: 2 }]), 'other')).statusCode).toBe(
+      404,
+    );
+    const res = await correct(s.id, cashCorrection([{ item: 'FLT001', units: 2 }]), 'tariq');
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await row(res.json<{ id: string }>().id)).corrected_by_user_id).toBe(shop.manager);
+  });
+
+  it('refuses a version with nothing changed, or payments that don’t add up', async () => {
+    const s = await soldAndHandedOver(1);
+    const same = await correct(s.id, cashCorrection([{ item: 'OIL001', units: 1 }]));
+    expect(same.statusCode).toBe(400);
+    expect(same.json()).toEqual({ error: 'unchanged' });
+    const short = cashCorrection([{ item: 'OIL001', units: 2 }]);
+    const res = await correct(s.id, {
+      ...short,
+      payments: [{ method: 'cash', amount: 120000, bankAccountId: null, reference: null }],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'payments_mismatch' });
+    const other = await correct(s.id, { ...short, reason: 'other', note: null });
+    expect(other.statusCode).toBe(400);
+    expect(other.json()).toEqual({ error: 'note_required' });
+  });
+
+  it('half by Raast, then all in cash: the bank is asked about; No moves it to cash for the desk to collect', async () => {
+    const s = sale(2, [
+      { method: 'cash', amount: 120000 },
+      { method: 'raast', amount: 120000 },
+    ]);
+    expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+    expect(
+      (await push(desk, [settle({ id: s.id, number: s.number, cashDue: s.cashDue })])).results[0]!.status,
+    ).toBe('accepted');
+    const allCash = cashCorrection([{ item: 'OIL001', units: 2 }], { reason: 'wrong_payment' });
+
+    const view = (
+      await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['fahad']!)
+    ).json<SaleCorrectionView>();
+    expect(view.bill.payments.map((p) => [p.method, p.amount])).toEqual([
+      ['cash', 120000],
+      ['raast', 120000],
+    ]);
+
+    const unanswered = await correct(s.id, allCash);
+    expect(unanswered.statusCode).toBe(400);
+    expect(unanswered.json()).toEqual({ error: 'answer_missing' });
+
+    const res = await correct(s.id, {
+      ...allCash,
+      answers: [{ method: 'raast', bankAccountId: null, received: false, giveBack: null }],
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const made = res.json<{ id: string; number: string; cashDue: number }>();
+    expect(made.cashDue).toBe(120000);
+    expect(await journalOf('sale_correction', made.id)).toEqual([
+      { code: '1120', party_id: null, debit: 120000, credit: 0 },
+      { code: await raastAccount(), party_id: null, debit: 0, credit: 120000 },
+    ]);
+    const answers = await q<{
+      method: string;
+      amount: string;
+      received: boolean;
+      answered_by_user_id: string;
+    }>(
+      `SELECT m.code AS method, a.amount, a.received, a.answered_by_user_id FROM erp.sales_correction_payments a
+       JOIN erp.payment_methods m ON m.id = a.method_id WHERE a.document_id = $1`,
+      [made.id],
+    );
+    expect(answers).toEqual([
+      { method: 'raast', amount: '120000', received: false, answered_by_user_id: shop.owner },
+    ]);
+    expect((await push(desk, [settle(made)])).results[0]!.status).toBe('accepted');
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('only the owner records a give-back by transfer', async () => {
+    const s = sale(2, [
+      { method: 'cash', amount: 120000 },
+      { method: 'raast', amount: 120000 },
+    ]);
+    expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+    expect(
+      (await push(desk, [settle({ id: s.id, number: s.number, cashDue: s.cashDue })])).results[0]!.status,
+    ).toBe('accepted');
+    const body = cashCorrection([{ item: 'OIL001', units: 2 }], {
+      reason: 'wrong_payment',
+      answers: [
+        {
+          method: 'raast',
+          bankAccountId: null,
+          received: true,
+          giveBack: { via: 'transfer', reference: 'FT-1' },
+        },
+      ],
+    });
+    const manager = await correct(s.id, body, 'tariq');
+    expect(manager.statusCode).toBe(403);
+    expect(manager.json()).toEqual({ error: 'needs_permission', permission: 'sales.bill.correct_transfer' });
+    const owner = await correct(s.id, body);
+    expect(owner.statusCode, owner.body).toBe(201);
+    const made = owner.json<{ id: string; cashDue: number }>();
+    expect(made.cashDue).toBe(120000);
+    // Cr the bank by the refund, kept with its reference.
+    expect(await journalOf('sale_correction', made.id)).toEqual([
+      { code: '1120', party_id: null, debit: 120000, credit: 0 },
+      { code: await raastAccount(), party_id: null, debit: 0, credit: 120000 },
+    ]);
+    const refund = await q<{ amount: string; reference: string }>(
+      `SELECT p.amount, p.reference FROM erp.sales_payments p WHERE p.document_id = $1 AND p.amount < 0`,
+      [made.id],
+    );
+    expect(refund).toEqual([{ amount: '-120000', reference: 'FT-1' }]);
+  });
+
+  it('a walk-in bill moved to a customer on account: the cash given back, his account charged', async () => {
+    const s = await soldAndHandedOver(1);
+    const onAccount = (customerId: string) =>
+      cashCorrection([{ item: 'OIL001', units: 1 }], {
+        customerId,
+        reason: 'wrong_customer',
+        payments: [{ method: 'on_account', amount: 120000, bankAccountId: null, reference: null }],
+      });
+    const refused = await correct(s.id, onAccount(shop.customers.noCredit));
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toEqual({ error: 'credit_not_allowed' });
+
+    const res = await correct(s.id, onAccount(shop.customers.credit));
+    expect(res.statusCode, res.body).toBe(201);
+    const made = res.json<{ id: string; cashDue: number }>();
+    expect(made.cashDue).toBe(-120000);
+    expect(await journalOf('sale_correction', made.id)).toEqual([
+      { code: '1120', party_id: null, debit: 0, credit: 120000 },
+      { code: '1200', party_id: shop.customers.credit, debit: 120000, credit: 0 },
+    ]);
+    const balance = await q<{ balance: string }>(
+      "SELECT balance FROM erp.party_balances WHERE party_id = $1 AND role = 'customer'",
+      [shop.customers.credit],
+    );
+    expect(balance).toEqual([{ balance: '120000' }]);
+  });
+
+  it('a counter’s late void of the replaced bill is kept, not posted, and flagged', async () => {
+    const s = await soldAndHandedOver(1);
+    const res = await correct(s.id, cashCorrection([{ item: 'FLT001', units: 2 }]));
+    expect(res.statusCode, res.body).toBe(201);
+    const v = voidOf(s);
+    const pushed = await push(counter, [v]);
+    expect(pushed.results[0]!.status).toBe('accepted');
+    expect(pushed.results[0]!.exceptions).toContain('void_of_corrected_bill');
+    expect(await posted('sales_void', v.id)).toBe(false);
+    expect((await row(s.id)).status).toBe('replaced');
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('Sales settings keep the correction window, 90 days unless changed', async () => {
+    const get = async () =>
+      (await httpGet('/api/settings/sales', cookies['fahad']!)).json<Record<string, number>>();
+    expect((await get())['correctionWindowDays']).toBe(90);
+    const put = await httpPut(
+      '/api/settings/sales',
+      { labourApprovalLimit: 1000000, correctionWindowDays: 120 },
+      cookies['fahad']!,
+    );
+    expect(put.statusCode, put.body).toBe(200);
+    expect(await get()).toEqual({ labourApprovalLimit: 1000000, correctionWindowDays: 120 });
+    // A back office from before keeps working: the window stays as it is.
+    expect(
+      (await httpPut('/api/settings/sales', { labourApprovalLimit: 1000000 }, cookies['fahad']!)).statusCode,
+    ).toBe(200);
+    expect((await get())['correctionWindowDays']).toBe(120);
+  });
+});
