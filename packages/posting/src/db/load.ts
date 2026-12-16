@@ -10,6 +10,7 @@ import {
 import type pg from 'pg';
 
 import { returnOut } from '../purchasing';
+import { saleOut } from '../sale-correction';
 
 import type {
   LedgerState,
@@ -22,6 +23,7 @@ import type {
   PostingRole,
   Posting,
   PostingSale,
+  PostingSaleCorrection,
   PostingSessionEvent,
   PostingVoid,
   PostingGoodsReceipt,
@@ -177,6 +179,80 @@ export function withReturnCosts(
     lines.push({ ...l, returnUnitCost: cost.avgCostAfter === null ? null : cost.unitCost });
   }
   return { ...sale, lines };
+}
+
+/**
+ * The lines among these that belong to a version made in the back office (W2-50): each one's item and the ids of its
+ * bill's versions up to and including its own, whose movements give its cost.
+ */
+export async function loadCorrectedLines(
+  c: pg.ClientBase,
+  lineIds: readonly string[],
+): Promise<Map<string, { itemId: string; chain: string[] }>> {
+  if (lineIds.length === 0) return new Map();
+  const { rows } = await c.query<{ line_id: string; item_id: string; chain: string[] }>(
+    `SELECT l.id AS line_id, l.item_id,
+       (WITH RECURSIVE up AS (
+          SELECT d.id, d.replaces_id FROM erp.sales_documents d WHERE d.id = l.document_id
+          UNION ALL
+          SELECT x.id, x.replaces_id FROM erp.sales_documents x JOIN up ON x.id = up.replaces_id
+        ) SELECT array_agg(id::text) FROM up) AS chain
+     FROM erp.sales_lines l JOIN erp.sales_documents d ON d.id = l.document_id
+     WHERE l.id = ANY($1::uuid[]) AND d.origin = 'backoffice'`,
+    [lineIds],
+  );
+  return new Map(rows.map((r) => [r.line_id, { itemId: r.item_id, chain: r.chain }]));
+}
+
+/** The stored stock movements of a bill's versions (sale and corrections), for `correctedLineCost`. */
+export async function loadVersionMovements(c: pg.ClientBase, docIds: readonly string[]) {
+  if (docIds.length === 0) return [];
+  const { rows } = await c.query<{
+    item_id: string;
+    qty: string;
+    value: string;
+    avg_cost_after: string | null;
+  }>(
+    `SELECT item_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value, avg_cost_after::text
+     FROM erp.stock_movements
+     WHERE source_type IN ('sale', 'sale_correction') AND source_id = ANY($1::uuid[])`,
+    [docIds],
+  );
+  return rows.map((r) => ({
+    itemId: r.item_id,
+    qtyDelta: Number(r.qty),
+    valueDelta: Number(r.value),
+    avgCostAfter: r.avg_cost_after === null ? null : toMoney(r.avg_cost_after),
+  }));
+}
+
+/**
+ * A version made in the back office (W2-50, D-159) and the one it replaces, both as stored, with what the versions
+ * before it took out of stock, read from their stored movements; null when there is none. The rebuild swaps `out`
+ * for the replayed movements, using `chain` (the versions before it, nearest first).
+ */
+export async function loadSaleCorrection(
+  c: pg.ClientBase,
+  id: string,
+): Promise<{ correction: PostingSaleCorrection; chain: string[] } | null> {
+  const up = await c.query<{ id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT d.replaces_id AS id, 1 AS depth FROM erp.sales_documents d
+       WHERE d.id = $1 AND d.replaces_id IS NOT NULL AND d.origin = 'backoffice'
+       UNION ALL
+       SELECT d.replaces_id, up.depth + 1 FROM erp.sales_documents d JOIN up ON d.id = up.id
+       WHERE d.replaces_id IS NOT NULL
+     )
+     SELECT id FROM up ORDER BY depth`,
+    [id],
+  );
+  const chain = up.rows.map((r) => r.id);
+  if (chain.length === 0) return null;
+  const current = await loadSale(c, id);
+  const previous = await loadSale(c, chain[0]!);
+  if (!current || !previous) return null;
+  const out = saleOut(await loadVersionMovements(c, chain));
+  return { correction: { current: current.sale, previous: previous.sale, out }, chain };
 }
 
 /** The stored stock movement of each of these sale lines (a sale line moves once). */

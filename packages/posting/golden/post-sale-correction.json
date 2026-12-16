@@ -1,0 +1,1878 @@
+{
+  "description": "Posting a corrected bill (posting rules §4.6, W2-50, D-159): only the difference from the version it replaces",
+  "notes": "Accounts by Delux code, as post-sale.json: 1120 cash in transit, 1161/1162 Meezan 1/2, 1200 AR, 1300 inventory, 2150 labour payable, 4100 sales, 4120 sales discounts, 5100 COGS. Bill C02-S000412 of 2026-12-10 is corrected on 2026-12-16 by C02-S000412-1, with no lock date, unless a case says otherwise. `out` is what the versions before took out of stock, by item. Money in paisa, quantities in thousandths. `context` sets `lockDate` or the new customer's terms.",
+  "cases": [
+    {
+      "name": "B2: one brake pad set comes back at its own cost, an air filter goes out at the average; the desk gives back Rs 3,300",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "lineTotal": 900000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-2",
+                "lineNo": 2,
+                "itemId": "item-filter",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 60000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 960000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-3v1",
+                "lineNo": 2,
+                "itemId": "item-air",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 120000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-2v1",
+                "lineNo": 3,
+                "itemId": "item-filter",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 60000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 630000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 2000,
+              "value": 620000
+            },
+            "item-filter": {
+              "qty": 1000,
+              "value": 40000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 320000,
+              "onHand": 3000
+            },
+            "item-air": {
+              "avgCost": 80000,
+              "onHand": 4000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": 3000,
+              "item-air": 4000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 330000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 330000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 230000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 230000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 310000,
+              "valueDelta": 310000,
+              "avgCostAfter": 317500
+            },
+            {
+              "sourceLineId": "line-3v1",
+              "itemId": "item-air",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 80000,
+              "valueDelta": -80000,
+              "avgCostAfter": 80000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 317500,
+                "onHand": 4000
+              },
+              "item-air": {
+                "avgCost": 80000,
+                "onHand": 3000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 4000,
+                "item-air": 3000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "B3, No: half by Meezan 1, then all in cash; the bank never received it, the desk collects Rs 4,800",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 500000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 980000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 480000,
+                "credit": 0
+              },
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 0,
+                "credit": 480000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "B3, Yes, given back by transfer from Meezan 1: the same entry as No, the refund kept with its reference",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 500000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 980000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              },
+              {
+                "method": "bank_transfer",
+                "amount": -480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 480000,
+                "credit": 0
+              },
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 0,
+                "credit": 480000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "B3, Yes, given back in cash at the desk: collected and given back, nothing posts",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 500000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 980000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              },
+              {
+                "method": "cash",
+                "amount": -480000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": []
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "B4: Meezan 1 chosen, Meezan 2 received it",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 300000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "bank_transfer",
+                "amount": 300000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 300000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "bank_transfer",
+                "amount": 300000,
+                "bankAccountId": "bank-meezan-2"
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 200000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 0,
+                "credit": 300000
+              },
+              {
+                "accountId": "1162",
+                "partyId": null,
+                "debit": 300000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "B8: walk-in to a customer, the brake pads at his price; the desk gives back Rs 400 and no stock moves",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-2",
+                "lineNo": 2,
+                "itemId": "item-filter",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 60000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 510000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": "cust-2",
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 410000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-2v1",
+                "lineNo": 2,
+                "itemId": "item-filter",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 60000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 470000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            },
+            "item-filter": {
+              "qty": 1000,
+              "value": 40000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        },
+        "context": {
+          "customer": {
+            "paymentTermsDays": null
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 40000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 40000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "B9: a credit bill moves from the wrong customer to the right one, each on its own due date",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": "cust-1",
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 500000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "on_account",
+                "amount": 500000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": "cust-2",
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 500000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "on_account",
+                "amount": 500000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        },
+        "context": {
+          "customer": {
+            "paymentTermsDays": 30
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1200",
+                "partyId": "cust-1",
+                "debit": 0,
+                "credit": 500000
+              },
+              {
+                "accountId": "1200",
+                "partyId": "cust-2",
+                "debit": 500000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "cust-1",
+              "role": "customer",
+              "amount": -500000,
+              "dueDate": "2026-12-16"
+            },
+            {
+              "partyId": "cust-2",
+              "role": "customer",
+              "amount": 500000,
+              "dueDate": "2027-01-15"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "Labour Charges removed after the fitter was paid: his balance goes below zero; the desk gives back Rs 2,500",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "labour": [
+              {
+                "id": "lab-1",
+                "fitterId": "fitter-a",
+                "amount": 250000
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 700000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 450000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 250000
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 250000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": -250000,
+              "dueDate": "2026-12-16"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "Labour Charges moved to the fitter who did the job",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "labour": [
+              {
+                "id": "lab-1",
+                "fitterId": "fitter-a",
+                "amount": 250000
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 700000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "labour": [
+              {
+                "id": "lab-1v1",
+                "fitterId": "fitter-b",
+                "amount": 250000
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 700000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 250000,
+                "credit": 0
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-b",
+                "debit": 0,
+                "credit": 250000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": -250000,
+              "dueDate": "2026-12-16"
+            },
+            {
+              "partyId": "fitter-b",
+              "role": "fitter",
+              "amount": 250000,
+              "dueDate": "2026-12-16"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "a piece back while the stock is short (D-124): it settles the shortfall at its own cost",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "lineTotal": 900000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 900000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 450000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 2000,
+              "value": 620000
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "item-pads": {
+              "avgCost": 320000,
+              "onHand": -1000
+            }
+          },
+          "balances": {
+            "loc-shop": {
+              "item-pads": -1000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 450000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 450000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 320000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 320000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 310000,
+              "valueDelta": 310000,
+              "avgCostAfter": 310000
+            },
+            {
+              "sourceLineId": "line-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": 0,
+              "unitCost": 0,
+              "valueDelta": 10000,
+              "avgCostAfter": 310000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": {
+                "avgCost": 310000,
+                "onHand": 0
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-pads": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "dated in a locked month: posts the day after the lock date, flagged",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 500000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 980000
+              }
+            ]
+          },
+          "out": {}
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        },
+        "context": {
+          "lockDate": "2026-12-20"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-21",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 480000,
+                "credit": 0
+              },
+              {
+                "accountId": "1161",
+                "partyId": null,
+                "debit": 0,
+                "credit": 480000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [
+            {
+              "kind": "posted_after_lock",
+              "details": {
+                "businessDate": "2026-12-16",
+                "lockDate": "2026-12-20"
+              }
+            }
+          ],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "a correction of a correction (-2) takes only its own difference",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 980000
+              },
+              {
+                "method": "bank_transfer",
+                "amount": 480000,
+                "bankAccountId": "bank-meezan-1"
+              },
+              {
+                "method": "bank_transfer",
+                "amount": -480000,
+                "bankAccountId": "bank-meezan-1"
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v2",
+            "number": "C02-S000412-2",
+            "branchId": "br-main",
+            "businessDate": "2026-12-17",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v2",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 950000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 950000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-17",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-2 C02-S000412-1",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 30000
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 30000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "an added item with no cost and no stock: out at 0, flagged no cost and below zero",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 450000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 450000,
+                "taxAmount": 0
+              },
+              {
+                "id": "line-2v1",
+                "lineNo": 2,
+                "itemId": "item-new",
+                "locationId": "loc-shop",
+                "qty": 2000,
+                "lineTotal": 100000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 550000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 100000,
+                "credit": 0
+              },
+              {
+                "accountId": "4100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 100000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "line-2v1",
+              "itemId": "item-new",
+              "locationId": "loc-shop",
+              "qtyDelta": -2000,
+              "unitCost": 0,
+              "valueDelta": 0,
+              "avgCostAfter": null
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [
+            {
+              "kind": "no_cost",
+              "details": {
+                "itemId": "item-new"
+              }
+            },
+            {
+              "kind": "negative_stock",
+              "details": {
+                "itemId": "item-new",
+                "locationId": "loc-shop",
+                "balance": -2000
+              }
+            }
+          ],
+          "state": {
+            "costs": {
+              "item-new": {
+                "avgCost": null,
+                "onHand": -2000
+              }
+            },
+            "balances": {
+              "loc-shop": {
+                "item-new": -2000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "the bill discount taken off: Rs 200 more to collect, sales discounts reversed",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 20000,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 500000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 480000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 500000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "cash",
+                "amount": 500000
+              }
+            ]
+          },
+          "out": {
+            "item-pads": {
+              "qty": 1000,
+              "value": 310000
+            }
+          }
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "C02-S000412-1 C02-S000412",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 20000,
+                "credit": 0
+              },
+              {
+                "accountId": "4120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 20000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "on account with no customer: not posted",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "sale-1",
+            "number": "C02-S000412",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": "cust-1",
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "on_account",
+                "amount": 980000
+              }
+            ]
+          },
+          "current": {
+            "id": "sale-1v1",
+            "number": "C02-S000412-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": {
+              "billDiscount": 0,
+              "rounding": 0,
+              "taxTotal": 0
+            },
+            "lines": [
+              {
+                "id": "line-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 980000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [
+              {
+                "method": "on_account",
+                "amount": 980000
+              }
+            ]
+          },
+          "out": {}
+        },
+        "state": {
+          "costs": {},
+          "balances": {}
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": {
+          "code": "on_account_without_customer"
+        }
+      }
+    }
+  ]
+}

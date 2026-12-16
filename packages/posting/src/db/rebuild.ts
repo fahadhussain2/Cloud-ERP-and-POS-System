@@ -20,12 +20,14 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
+import { correctedLineCost, postSaleCorrection, saleOut } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
 import type { LedgerState, Posting, PostingContext, PostingResult } from '../types';
 import {
   loadCashMovement,
   loadCollection,
+  loadCorrectedLines,
   loadCustomerReceipt,
   loadExpense,
   loadFundTransfer,
@@ -37,6 +39,7 @@ import {
   loadReceiptAmendment,
   loadReturnAmendment,
   loadSale,
+  loadSaleCorrection,
   loadSessionEvent,
   loadStockAdjustment,
   loadStockTransfer,
@@ -95,6 +98,8 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
   const money = new Map<string, Posting>();
   // Each purchase return version's replayed movements, for the version that replaces it (W2-34).
   const returned = new Map<string, Posting['movements']>();
+  // Each sale's and correction's replayed movements, for the version that replaces it and a return of it (W2-50).
+  const sold = new Map<string, Posting['movements']>();
   for (const r of rows.rows) {
     let result: PostingResult | null;
     if (r.source_type === 'cash_handover') {
@@ -155,14 +160,31 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
         const original = money.get(`${doc.reverses.type} ${doc.reverses.id}`);
         result = original ? postReversal(doc.reversal, original, r.context) : null;
       }
+    } else if (r.source_type === 'sale_correction') {
+      const doc = await loadSaleCorrection(c, r.source_id);
+      // What the versions before it took out, as replayed, never as stored.
+      const out = doc && saleOut(doc.chain.flatMap((id) => sold.get(id) ?? []));
+      result = doc && out ? postSaleCorrection({ ...doc.correction, out }, r.context, state) : null;
     } else if (r.source_type === 'sales_void') {
       const v = await loadVoid(c, r.source_id);
       const original = v ? sales.get(v.saleId) : undefined;
       result = v && original ? postVoid(v.void, original, r.context, state) : null;
     } else {
       const loaded = await loadSale(c, r.source_id);
-      // A return takes its original lines' costs from their replayed movements (W1-13).
-      const sale = loaded && withReturnCosts(loaded.sale, loaded.originals, (line) => lineCosts.get(line));
+      // A return takes its original lines' costs from their replayed movements (W1-13); a line of a corrected
+      // version, what its bill's versions took out of the item (W2-50).
+      const corrected = loaded
+        ? await loadCorrectedLines(c, [...loaded.originals.values()])
+        : new Map<string, { itemId: string; chain: string[] }>();
+      const costOf = (line: string): LineCost | undefined => {
+        const v = corrected.get(line);
+        if (v === undefined) return lineCosts.get(line);
+        return correctedLineCost(
+          v.itemId,
+          v.chain.flatMap((id) => sold.get(id) ?? []),
+        );
+      };
+      const sale = loaded && withReturnCosts(loaded.sale, loaded.originals, costOf);
       result = sale ? postSale(sale, r.context, state) : null;
     }
     const posting = result?.ok ? result.posting : null;
@@ -172,6 +194,8 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
         if (m.qtyDelta < 0)
           lineCosts.set(m.sourceLineId, { unitCost: m.unitCost, avgCostAfter: m.avgCostAfter });
     }
+    if (posting && (r.source_type === 'sale' || r.source_type === 'sale_correction'))
+      sold.set(r.source_id, posting.movements);
     if (posting && (r.source_type === 'purchase_return' || r.source_type === 'return_amendment'))
       returned.set(r.source_id, posting.movements);
     if (posting && posting.movements.length === 0) money.set(`${r.source_type} ${r.source_id}`, posting);

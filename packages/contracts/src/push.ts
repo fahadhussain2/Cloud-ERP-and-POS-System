@@ -67,7 +67,7 @@ export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
  * the result with `EXCEPTION_KINDS` and would refuse an unknown one. A payment that names no bank on a method that
  * takes several, and a bank the method doesn't take. W2-39 (D-149): a labour line's fitter the server doesn't know (or
  * charged to an inactive one), Labour Charges above the shop's limit with no approval, a fitter paid more than he
- * could be paid then.
+ * could be paid then. W2-50 (D-159): a void or return of a bill the back office corrected since.
  */
 export const RECORDED_ONLY_KINDS = [
   'bank_missing',
@@ -75,6 +75,9 @@ export const RECORDED_ONLY_KINDS = [
   'unknown_fitter',
   'labour_over_limit',
   'fitter_overpaid',
+  // W2-50 (D-159): a counter's void or return of a bill the back office corrected since.
+  'void_of_corrected_bill',
+  'return_of_corrected_bill',
 ] as const;
 export type RecordedExceptionKind = ExceptionKind | (typeof RECORDED_ONLY_KINDS)[number];
 

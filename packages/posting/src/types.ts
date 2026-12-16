@@ -30,6 +30,22 @@ export interface PostingSale {
   labour?: { id: string; fitterId: string | null; amount: Money }[];
 }
 
+/**
+ * A version of a bill made in the back office that replaces the one before it (posting rules §4.6, W2-50, D-159). It
+ * posts only the difference between the two: both are finalized sales as stored (a give-back is a negative payment).
+ */
+export interface PostingSaleCorrection {
+  /** The version posted now. */
+  current: PostingSale;
+  /** The version it replaces, as it was stored. */
+  previous: PostingSale;
+  /**
+   * What the versions before it took out of stock, by item: the pieces and their value, summed over their stock
+   * movements (cost corrections left out). Pieces taken off the bill come back at this cost.
+   */
+  out: Record<string, { qty: Qty; value: Money }>;
+}
+
 /** A stored cash handover or refund payout as posting needs it (posting rules §4.5, W1-10). */
 export interface PostingHandover {
   id: string;

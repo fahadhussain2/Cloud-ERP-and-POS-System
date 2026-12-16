@@ -1,0 +1,184 @@
+{
+  "description": "A corrected bill's payments as stored (W2-50, D-159): the tenders typed, and for each bank the bank received anyway, its money kept and given back",
+  "notes": "`asked` comes from saleVersionChanges. An answer names the bank and whether it received the money; Yes needs a give-back, in cash at the desk or by transfer from that bank with its reference. The stored rows are the tenders in their order, then each Yes answer's kept amount and its give-back (negative). Money in paisa.",
+  "cases": [
+    {
+      "name": "no bank asked about: the tenders as typed",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 630000 }],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [{ "method": "cash", "bankAccountId": null, "amount": 630000, "reference": null }]
+      }
+    },
+    {
+      "name": "B3, No: Meezan 1 never received it",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "received": false, "giveBack": null }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [{ "method": "cash", "bankAccountId": null, "amount": 980000, "reference": null }]
+      }
+    },
+    {
+      "name": "B3, Yes, given back in cash at the desk",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "cash" }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "amount": 980000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 480000,
+            "reference": null
+          },
+          { "method": "cash", "bankAccountId": null, "amount": -480000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "B3, Yes, given back by transfer from Meezan 1",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "transfer", "reference": "FT-77120" }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "amount": 980000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 480000,
+            "reference": null
+          },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": -480000,
+            "reference": "FT-77120"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a tender's reference is kept",
+      "input": {
+        "tenders": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-2",
+            "amount": 300000,
+            "reference": "TX-1"
+          }
+        ],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 300000 }],
+        "answers": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "received": false, "giveBack": null }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-2",
+            "amount": 300000,
+            "reference": "TX-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a bank asked about with no answer",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": []
+      },
+      "expected": { "ok": false, "problem": "answer_missing" }
+    },
+    {
+      "name": "an answer for a bank nobody asked about",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [],
+        "answers": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "received": false, "giveBack": null }
+        ]
+      },
+      "expected": { "ok": false, "problem": "answer_unexpected" }
+    },
+    {
+      "name": "Yes with no give-back",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "received": true, "giveBack": null }
+        ]
+      },
+      "expected": { "ok": false, "problem": "give_back_missing" }
+    },
+    {
+      "name": "No with a give-back",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": false,
+            "giveBack": { "via": "cash" }
+          }
+        ]
+      },
+      "expected": { "ok": false, "problem": "give_back_unexpected" }
+    },
+    {
+      "name": "a transfer give-back with a blank reference",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "transfer", "reference": "  " }
+          }
+        ]
+      },
+      "expected": { "ok": false, "problem": "reference_missing" }
+    }
+  ]
+}

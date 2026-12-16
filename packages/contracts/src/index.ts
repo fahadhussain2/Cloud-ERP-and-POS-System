@@ -301,6 +301,13 @@ export {
   type SupplierRow,
 } from './purchasing';
 export {
+  CorrectionReason,
+  SaleCorrectionRequest,
+  type CorrectionProblemCode,
+  type SaleCorrectionResult,
+  type SaleCorrectionView,
+} from './sale-correction';
+export {
   CreateFitterRequest,
   SalesSettings,
   UpdateFitterRequest,

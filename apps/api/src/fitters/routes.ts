@@ -292,10 +292,13 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
   // ---- Settings › Sales settings (answer 5) ----
   scope.get('/settings/sales', { preHandler: settings }, async (req, reply) =>
     run(req, reply, async (c) => {
-      const { rows: t } = await c.query<{ limit: string }>(
-        'SELECT labour_approval_limit::text AS limit FROM erp.tenants',
+      const { rows: t } = await c.query<{ limit: string; window: number }>(
+        'SELECT labour_approval_limit::text AS limit, correction_window_days AS window FROM erp.tenants',
       );
-      const out: SalesSettings = { labourApprovalLimit: Number(t[0]!.limit) };
+      const out: SalesSettings = {
+        labourApprovalLimit: Number(t[0]!.limit),
+        correctionWindowDays: t[0]!.window,
+      };
       return out;
     }),
   );
@@ -304,10 +307,18 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
     const parsed = SalesSettings.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     return run(req, reply, async (c) => {
-      await c.query('UPDATE erp.tenants SET labour_approval_limit = $1, updated_at = now()', [
-        parsed.data.labourApprovalLimit,
-      ]);
-      return parsed.data;
+      // W2-50: the correction window, when sent; a back office from before leaves it as it is.
+      const { rows } = await c.query<{ window: number }>(
+        `UPDATE erp.tenants SET labour_approval_limit = $1,
+           correction_window_days = coalesce($2::int, correction_window_days), updated_at = now()
+         RETURNING correction_window_days AS window`,
+        [parsed.data.labourApprovalLimit, parsed.data.correctionWindowDays ?? null],
+      );
+      const out: SalesSettings = {
+        labourApprovalLimit: parsed.data.labourApprovalLimit,
+        correctionWindowDays: rows[0]!.window,
+      };
+      return out;
     });
   });
 }

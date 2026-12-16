@@ -26,6 +26,8 @@ export const DOCUMENT_TABLES = [
   'exceptions',
   'overrides',
   'sales_payments',
+  // A correction's bank answers (W2-50), before the versions they belong to.
+  'sales_correction_payments',
   'sales_voids',
   'cash_handovers',
   'payments',

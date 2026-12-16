@@ -1,0 +1,186 @@
+{
+  "description": "When a bill can be corrected in the back office (W2-50, D-159): the problems in their fixed order",
+  "notes": "`soldOn` is the day the bill was first sold (its version 0); `today` the shop's business day. `cashWaiting`: the bill has cash for the desk that it hasn't taken yet. Every case is a current sale of 2026-12-10, corrected on 2026-12-16 by someone permitted, with a window of 90 days, unless it says otherwise.",
+  "cases": [
+    {
+      "name": "a sale whose cash the desk has: it may be corrected",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": []
+    },
+    {
+      "name": "without the permission",
+      "input": {
+        "permitted": false,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["not_permitted"]
+    },
+    {
+      "name": "already replaced by a later version",
+      "input": {
+        "permitted": true,
+        "replacedBy": "C02-S000412-1",
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["not_current"]
+    },
+    {
+      "name": "voided",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "voided",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["voided"]
+    },
+    {
+      "name": "a return was made from it",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": true,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["has_return"]
+    },
+    {
+      "name": "its cash hasn't reached the desk: void it at the counter",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": true,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["cash_waiting"]
+    },
+    {
+      "name": "sold 90 days ago: still inside the window",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-09-17",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": []
+    },
+    {
+      "name": "sold 91 days ago: too old",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-09-16",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["too_old"]
+    },
+    {
+      "name": "a window of 0 days: the same day only",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-16",
+        "today": "2026-12-16",
+        "windowDays": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "a window of 0 days: yesterday's bill is too old",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "sale",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-15",
+        "today": "2026-12-16",
+        "windowDays": 0
+      },
+      "expected": ["too_old"]
+    },
+    {
+      "name": "a return or exchange document is never corrected",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "exchange",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-12-10",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["kind"]
+    },
+    {
+      "name": "several problems at once, in order",
+      "input": {
+        "permitted": false,
+        "replacedBy": "C02-S000412-1",
+        "status": "voided",
+        "kind": "return",
+        "hasReturn": true,
+        "cashWaiting": true,
+        "soldOn": "2026-01-02",
+        "today": "2026-12-16",
+        "windowDays": 90
+      },
+      "expected": ["not_permitted", "not_current", "voided", "has_return", "cash_waiting", "too_old", "kind"]
+    }
+  ]
+}

@@ -66,8 +66,13 @@ export interface FitterLookups {
   today: string;
 }
 
-/** Settings › Sales settings (answer 5): the most Labour Charges on one line without a manager's PIN; 0 = never. */
+/**
+ * Settings › Sales settings (answer 5): the most Labour Charges on one line without a manager's PIN, 0 = never; and
+ * how many days old a bill may be corrected (W2-50, D-159), 90 unless changed. A back office from before sends only
+ * the first, and the window stays as it is.
+ */
 export const SalesSettings = z.strictObject({
   labourApprovalLimit: z.int().min(0).max(100_000_000_00),
+  correctionWindowDays: z.int().min(0).max(3650).optional(),
 });
 export type SalesSettings = z.infer<typeof SalesSettings>;
