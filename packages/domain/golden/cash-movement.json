@@ -536,6 +536,19 @@
         "ok": false,
         "problem": "missing_target"
       }
+    },
+    {
+      "name": "W2-50: a fitter the desk knows but who owes the shop nothing (no figure) can't pay back",
+      "input": {
+        "kind": "fitter_payback",
+        "amount": 100000,
+        "fitterPayable": 0
+      },
+      "expected": {
+        "ok": false,
+        "problem": "over_owed",
+        "owes": 0
+      }
     }
   ]
 }

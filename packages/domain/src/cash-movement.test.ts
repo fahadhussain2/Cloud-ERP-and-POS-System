@@ -59,7 +59,11 @@ const inputOf = (i: Case): CashMovementInput => {
     fitter:
       i.fitterPayable === undefined && i.fitterOwes === undefined
         ? null
-        : { ...FITTER, payableNow: i.fitterPayable ?? money(0), owesShop: i.fitterOwes ?? money(0) },
+        : {
+            ...FITTER,
+            payableNow: i.fitterPayable ?? money(0),
+            ...(i.fitterOwes === undefined ? {} : { owesShop: i.fitterOwes }),
+          },
     bankAccount: i.bank === undefined ? null : BANKS[i.bank]!,
     note: i.note ?? null,
     reference: i.reference ?? null,

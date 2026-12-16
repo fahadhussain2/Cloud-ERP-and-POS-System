@@ -644,6 +644,45 @@
           "lastPaidAt": null
         }
       ]
+    },
+    {
+      "name": "W2-50: a pay back not yet synced: owing nothing more, and no payment today",
+      "input": {
+        "fitters": [
+          {
+            "partyId": "fitter-sajid",
+            "code": "F02",
+            "name": "Sajid",
+            "active": true
+          }
+        ],
+        "balances": {
+          "fitter-sajid": -100000
+        },
+        "labour": [],
+        "payments": [
+          {
+            "fitterId": "fitter-sajid",
+            "amount": 100000,
+            "at": "2026-11-02T12:30:00.000Z",
+            "synced": false,
+            "back": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "partyId": "fitter-sajid",
+          "code": "F02",
+          "name": "Sajid",
+          "owed": 0,
+          "waiting": 0,
+          "payableNow": 0,
+          "jobs": 0,
+          "paidToday": 0,
+          "lastPaidAt": null
+        }
+      ]
     }
   ]
 }
