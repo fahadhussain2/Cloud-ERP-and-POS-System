@@ -1,18 +1,44 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { SaleCorrectionView } from '@erp/contracts';
+import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
-import { choose, signInAsOwner as signIn } from './backoffice';
+import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import { choose, menu, signInAsOwner as signIn } from './backoffice';
 import { expect, test } from './counter-test';
-import { BACKOFFICE_PORT, SHOP } from './fixtures';
+import { BACKOFFICE_PORT, CASHIER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
 // W2-50 part B (D-159): the owner corrects a counter's cash bill in the back office. Named z- to run last: it needs a
 // bill the cash desk has settled (till.spec), and the new version it makes changes the day's figures, which no
 // earlier flow then sees. Bill details offers Correct this bill; the page opens as the bill is; one more piece of the
 // first line, paid in cash, makes the desk collect the difference; the new version opens with its banner, and the old
-// one is Not current.
+// one is Not current. Part C: a second cash desk collects the difference under its salesman, tagged Correction, and
+// prints the corrected bill; the counter's Return (F3) on the old number opens the current version.
 
 const BACKOFFICE = `http://localhost:${BACKOFFICE_PORT}`;
+const POS = `http://localhost:${POS_PORT}`;
+
+test.describe.configure({ mode: 'serial' });
+
+/** The bill corrected by the first flow, and its new version. */
+let corrected: { old: string; next: string; difference: number } | null = null;
+let deskDir = '';
+let desk: BrowserContext | undefined;
+
+test.afterAll(async () => {
+  await desk?.close();
+  if (deskDir) await rm(deskDir, { recursive: true, force: true });
+});
+
+const unlock = async (page: Page, fullName: string, pin: string) => {
+  await page.getByRole('button', { name: new RegExp(fullName) }).click();
+  await page.getByLabel(pos.unlock.pin).fill(pin);
+  await page.getByRole('button', { name: pos.unlock.submit }).click();
+};
 const c = bo.correctBill;
 
 async function sql<T extends pg.QueryResultRow>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -94,4 +120,96 @@ test('the owner corrects a settled cash bill: the desk collects the difference, 
     [SHOP, bill.number],
   );
   expect(row).toEqual({ status: 'replaced', cash_due: String(first.unitPrice) });
+  corrected = { old: bill.number, next: bill.nextNumber, difference: first.unitPrice };
+});
+
+test('a cash desk collects the difference, tagged Correction, and prints the corrected bill', async ({
+  page,
+  channel,
+}) => {
+  expect(corrected, 'the first flow corrected a bill').not.toBeNull();
+  const { old, next, difference } = corrected!;
+  // A second desk of the branch (the till flow's has closed): the owner makes its code.
+  await signIn(page);
+  await menu(page, bo.nav.counters);
+  await page.getByRole('combobox', { name: bo.counters.kind }).click();
+  await page.getByRole('option', { name: bo.counters.kinds.cash_desk }).click();
+  await page.getByRole('button', { name: bo.counters.create }).click();
+  const code = (await page.getByRole('status').locator('strong').textContent()) ?? '';
+  expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+
+  deskDir = await mkdtemp(join(tmpdir(), 'erp-e2e-desk-'));
+  desk = await chromium.launchPersistentContext(deskDir, { ...(channel ? { channel } : {}) });
+  await desk.addInitScript(() => {
+    navigator.storage.persisted = () => Promise.resolve(true);
+    navigator.storage.persist = () => Promise.resolve(true);
+    window.print = () => {
+      const w = window as unknown as { prints?: number };
+      w.prints = (w.prints ?? 0) + 1;
+    };
+  });
+  const till = await desk.newPage();
+  await till.goto(POS);
+  await till.getByLabel(pos.setup.shopCode).fill(SHOP);
+  await till.getByLabel(pos.setup.code).fill(code);
+  await till.getByRole('button', { name: pos.setup.submit }).click();
+  await unlock(till, CASHIER.fullName, CASHIER.pin);
+  await expect(till.getByText(pos.desk.noSession)).toBeVisible();
+  await till.keyboard.press('Alt+O');
+  await till.getByRole('dialog').getByLabel(pos.desk.open.label).fill('5000');
+  await till.getByRole('dialog').getByRole('button', { name: pos.desk.open.action }).click();
+
+  const queue = till.getByRole('region', { name: pos.desk.queue });
+  const row = queue.getByRole('row', { name: new RegExp(next) });
+  await expect(row).toContainText(`Correction of ${old}`);
+  const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
+  const before = await prints();
+  await row.click();
+  await till.getByRole('textbox', { name: pos.desk.scan }).press('Enter');
+  const notice = till
+    .getByRole('status')
+    .filter({ hasText: new RegExp(`for ${next}`) })
+    .last();
+  await expect(notice).toHaveText(new RegExp(`Received Rs\\s?[\\d,]+ for ${next}`));
+  // The corrected bill printed (the desk's handover prints nothing else).
+  await expect.poll(prints).toBe(before + 1);
+  await expect(queue.getByText(next)).toBeHidden();
+  // The desk pushes the handover after writing and printing it: wait for the server to have it.
+  const settled = async () =>
+    (
+      await sql<{ status: string; amount: string }>(
+        `SELECT d.handover_status AS status, h.amount::text AS amount FROM erp.sales_documents d
+         JOIN erp.cash_handovers h ON h.sales_document_id = d.id AND h.duplicate_of_id IS NULL
+         JOIN erp.tenant_directory x ON x.tenant_id = d.tenant_id WHERE x.code = $1 AND d.number = $2`,
+        [SHOP, next],
+      )
+    )[0] ?? null;
+  await expect.poll(settled).toEqual({ status: 'received', amount: String(difference) });
+});
+
+test("the counter's Return on the old number opens the current version, saying so", async ({ page }) => {
+  expect(corrected, 'the first flow corrected a bill').not.toBeNull();
+  const { old, next } = corrected!;
+  await page.addInitScript(() => {
+    window.print = () => undefined;
+  });
+  await page.goto(POS);
+  await unlock(page, SALESMAN.fullName, OWN_PIN);
+  await expect(page.getByRole('combobox')).toBeVisible();
+  // An earlier flow may have left lines on the bill: F3 then asks to hold it first.
+  if ((await page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').count()) > 0) {
+    await page.keyboard.press('Alt+C');
+    await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
+  }
+  // The counter pulls the correction (its bills carry what they replace, schema 20) within a pull or two.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F3');
+    const find = page.getByRole('dialog');
+    await find.getByLabel(pos.return.search).fill(old);
+    await expect(find.getByRole('option', { name: new RegExp(next) })).toContainText(
+      `${old} was corrected: this is its current version`,
+      { timeout: 3_000 },
+    );
+  }).toPass({ timeout: 30_000 });
 });

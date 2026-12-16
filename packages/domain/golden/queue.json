@@ -68,7 +68,8 @@
               "kind": "in",
               "amount": 125000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 125000,
@@ -85,7 +86,8 @@
               "kind": "in",
               "amount": 90000,
               "cashReceived": 100000,
-              "changeDue": 10000
+              "changeDue": 10000,
+              "replaces": null
             },
             {
               "id": "019a5000-0000-7000-8000-000000000412",
@@ -94,7 +96,8 @@
               "kind": "in",
               "amount": 432000,
               "cashReceived": 500000,
-              "changeDue": 68000
+              "changeDue": 68000,
+              "replaces": null
             },
             {
               "id": "019a5000-0000-7000-8000-000000000415",
@@ -103,7 +106,8 @@
               "kind": "payout",
               "amount": 45000,
               "cashReceived": null,
-              "changeDue": null
+              "changeDue": null,
+              "replaces": null
             }
           ],
           "toCollect": 522000,
@@ -114,7 +118,9 @@
     {
       "name": "a bill handed over on this desk leaves the queue before the server says so",
       "input": {
-        "sellers": { "019a0000-0000-7000-8000-0000000000a1": "Imran" },
+        "sellers": {
+          "019a0000-0000-7000-8000-0000000000a1": "Imran"
+        },
         "entries": [
           {
             "id": "019a5000-0000-7000-8000-000000000412",
@@ -161,7 +167,8 @@
               "kind": "in",
               "amount": 30000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 30000,
@@ -172,7 +179,9 @@
     {
       "name": "received, paid out, voided and no-cash rows aren't listed; a salesman with nothing left has no group",
       "input": {
-        "sellers": { "019a0000-0000-7000-8000-0000000000a1": "Imran" },
+        "sellers": {
+          "019a0000-0000-7000-8000-0000000000a1": "Imran"
+        },
         "entries": [
           {
             "id": "019a5000-0000-7000-8000-000000000401",
@@ -226,7 +235,9 @@
     {
       "name": "a salesman the desk has no name for is listed last",
       "input": {
-        "sellers": { "019a0000-0000-7000-8000-0000000000a1": "Imran" },
+        "sellers": {
+          "019a0000-0000-7000-8000-0000000000a1": "Imran"
+        },
         "entries": [
           {
             "id": "019a5000-0000-7000-8000-000000000501",
@@ -265,7 +276,8 @@
               "kind": "in",
               "amount": 432000,
               "cashReceived": 500000,
-              "changeDue": 68000
+              "changeDue": 68000,
+              "replaces": null
             }
           ],
           "toCollect": 432000,
@@ -282,7 +294,8 @@
               "kind": "in",
               "amount": 10000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 10000,
@@ -357,7 +370,8 @@
               "kind": "in",
               "amount": 10000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 10000,
@@ -374,7 +388,8 @@
               "kind": "in",
               "amount": 10000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 10000,
@@ -391,7 +406,8 @@
               "kind": "in",
               "amount": 10000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 10000,
@@ -408,11 +424,88 @@
               "kind": "in",
               "amount": 10000,
               "cashReceived": null,
-              "changeDue": 0
+              "changeDue": 0,
+              "replaces": null
             }
           ],
           "toCollect": 10000,
           "toPayOut": 0
+        }
+      ]
+    },
+    {
+      "name": "W2-50 (D-159): a bill corrected in the back office: its difference under its salesman, tagged with the version it replaces",
+      "input": {
+        "sellers": {
+          "019a0000-0000-7000-8000-0000000000a1": "Imran"
+        },
+        "entries": [
+          {
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+            "createdAt": "2026-11-02T10:15:30.000Z",
+            "cashDue": 432000,
+            "cashReceived": 500000,
+            "changeDue": 68000,
+            "handoverStatus": "received",
+            "status": "finalized"
+          },
+          {
+            "id": "019a5000-0000-7000-8000-000000412001",
+            "number": "C03-S000412-1",
+            "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+            "createdAt": "2026-11-02T12:00:00.000Z",
+            "cashDue": 60000,
+            "cashReceived": null,
+            "changeDue": null,
+            "handoverStatus": "pending",
+            "status": "finalized",
+            "replaces": "C03-S000412"
+          },
+          {
+            "id": "019a5000-0000-7000-8000-000000420001",
+            "number": "C03-S000420-1",
+            "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+            "createdAt": "2026-11-02T12:05:00.000Z",
+            "cashDue": -44000,
+            "cashReceived": null,
+            "changeDue": null,
+            "handoverStatus": "pending",
+            "status": "finalized",
+            "replaces": "C03-S000420"
+          }
+        ],
+        "local": []
+      },
+      "expected": [
+        {
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "sellerName": "Imran",
+          "bills": [
+            {
+              "id": "019a5000-0000-7000-8000-000000412001",
+              "number": "C03-S000412-1",
+              "createdAt": "2026-11-02T12:00:00.000Z",
+              "kind": "in",
+              "amount": 60000,
+              "cashReceived": null,
+              "changeDue": null,
+              "replaces": "C03-S000412"
+            },
+            {
+              "id": "019a5000-0000-7000-8000-000000420001",
+              "number": "C03-S000420-1",
+              "createdAt": "2026-11-02T12:05:00.000Z",
+              "kind": "payout",
+              "amount": 44000,
+              "cashReceived": null,
+              "changeDue": null,
+              "replaces": "C03-S000420"
+            }
+          ],
+          "toCollect": 60000,
+          "toPayOut": 44000
         }
       ]
     }

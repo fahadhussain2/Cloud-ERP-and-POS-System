@@ -1500,6 +1500,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: d.payments.length === 1 ? d.payments[0]!.method : 'split',
         total: d.amounts.total,
         status: 'finalized',
+        replacedNumber: null,
       });
       f.counter.findBillList = () => Promise.resolve([...docs].reverse().map(rowOf));
       f.counter.findBillDetail = (id) => {
@@ -1533,6 +1534,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               createdAt: d.createdAt,
               total: d.amounts.total,
               customerId: d.customerId,
+              replacedNumber: null,
               kind: d.kind,
             })),
         );
@@ -2141,6 +2143,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: 'cash',
         total: 450000 as Money,
         status: 'finalized',
+        replacedNumber: null,
       };
       f.counter.findBillList = () => Promise.resolve([other]);
       f.counter.findBillDetail = () =>
@@ -2507,6 +2510,31 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           expect(plain(again.getByTestId('return-labour').textContent)).toContain(en.return.labourRefunded);
           expect(again.queryByLabelText(en.return.refundLabour)).toBeNull();
         });
+      });
+
+      it('F3 by an old number lists the current version of a bill corrected in the back office (W2-50)', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        await payCash(f, 1);
+        f.counter.findBills = () =>
+          Promise.resolve([
+            {
+              id: 'id-corrected',
+              number: 'C02-S000412-1',
+              businessDate: '2026-11-03',
+              createdAt: '2026-11-03T09:00:00.000Z',
+              total: 500000 as Money,
+              customerId: null,
+              kind: 'sale',
+              replacedNumber: 'C02-S000412',
+            },
+          ]);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C02-S000412' } });
+        const option = await find.findByRole('option', { name: /C02-S000412-1/ });
+        expect(option.textContent).toContain('C02-S000412 was corrected: this is its current version');
       });
 
       it('F3 on a bill of today not yet paid at the desk offers the void and reissue instead (W1-23, guard 1)', async () => {

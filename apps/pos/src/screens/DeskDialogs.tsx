@@ -288,7 +288,10 @@ export interface CashOutInputUi {
   overDrawerConfirmed: boolean;
 }
 
-/** What Pay on the Fitters to pay panel fills in (W2-39 part C): the fitter and what he can be paid now. */
+/**
+ * What Pay on the Fitters to pay panel fills in (W2-39 part C): the fitter and what they can be paid now; or, for Pays
+ * back (W2-50), what they owe the shop.
+ */
 export interface CashOutStart {
   kind: CashOutKind;
   target: string;
@@ -299,12 +302,22 @@ const KINDS: readonly CashOutKind[] = [
   'expense',
   'supplier_payment',
   'fitter_payment',
+  // Cash in from a fitter who owes the shop (W2-50, D-159); offered only while one does.
+  'fitter_payback',
   'bank_deposit',
   'to_safe',
   'from_safe',
 ];
 /** The kinds that name what the cash went to. */
-const TARGETED: readonly CashOutKind[] = ['expense', 'supplier_payment', 'fitter_payment', 'bank_deposit'];
+const TARGETED: readonly CashOutKind[] = [
+  'expense',
+  'supplier_payment',
+  'fitter_payment',
+  'fitter_payback',
+  'bank_deposit',
+];
+/** Kinds whose note is optional: the safe's, and a fitter taking or handing the money themselves (W2-39, W2-50). */
+const NOTE_OPTIONAL: readonly CashOutKind[] = ['to_safe', 'from_safe', 'fitter_payment', 'fitter_payback'];
 
 export function CashOutDialog({
   lookups,
@@ -351,9 +364,15 @@ export function CashOutDialog({
               id: f.partyId,
               label: `${f.name} (${f.code}) · ${t('desk.cashOut.payable', { amount: m(f.payableNow), owed: m(f.owed) })}`,
             }))
-          : kind === 'bank_deposit'
-            ? lookups.banks.map((b) => ({ id: b.id, label: b.name }))
-            : [];
+          : kind === 'fitter_payback'
+            ? lookups.fittersOwing.map((f) => ({
+                id: f.partyId,
+                label: `${f.name} (${f.code}) · ${t('desk.cashOut.owes', { amount: m(f.owes) })}`,
+              }))
+            : kind === 'bank_deposit'
+              ? lookups.banks.map((b) => ({ id: b.id, label: b.name }))
+              : [];
+  const kinds = KINDS.filter((k) => k !== 'fitter_payback' || lookups.fittersOwing.length > 0);
   const reset = () => {
     setError(null);
     setConfirmOver(false);
@@ -373,7 +392,7 @@ export function CashOutDialog({
       amount: parsed,
       expenseCategoryId: kind === 'expense' ? chosen : null,
       supplierId: kind === 'supplier_payment' ? chosen : null,
-      fitterId: kind === 'fitter_payment' ? chosen : null,
+      fitterId: kind === 'fitter_payment' || kind === 'fitter_payback' ? chosen : null,
       bankAccountId: kind === 'bank_deposit' ? chosen : null,
       note: note.trim() === '' ? null : note,
       reference: reference.trim() === '' ? null : reference,
@@ -388,6 +407,10 @@ export function CashOutDialog({
       const f = lookups.fitters.find((x) => x.partyId === chosen);
       return setError(t('cashOut.over_payable', { name: f?.name ?? '', amount: m(f?.payableNow ?? 0) }));
     }
+    if (problem === 'cashOut.over_owed') {
+      const f = lookups.fittersOwing.find((x) => x.partyId === chosen);
+      return setError(t('cashOut.over_owed', { name: f?.name ?? '', amount: m(f?.owes ?? 0) }));
+    }
     if (problem) setError(t(problem));
   };
 
@@ -395,14 +418,20 @@ export function CashOutDialog({
     <FormDialog
       title={t('desk.cashOut.title')}
       description={t('desk.cashOut.help', { amount: m(expected) })}
-      actionLabel={confirmOver ? t('desk.cashOut.actionAnyway') : t('desk.cashOut.action')}
+      actionLabel={
+        confirmOver
+          ? t('desk.cashOut.actionAnyway')
+          : kind === 'fitter_payback'
+            ? t('desk.cashOut.takeBack')
+            : t('desk.cashOut.action')
+      }
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}
     >
       <fieldset className="m-0 flex flex-wrap gap-x-4 gap-y-1 border-0 p-0">
         <legend className={`${LABEL_CLASS} mb-1`}>{t('desk.cashOut.kindLabel')}</legend>
-        {KINDS.map((k) => (
+        {kinds.map((k) => (
           <label key={k} className={RADIO}>
             <input
               type="radio"
@@ -455,12 +484,7 @@ export function CashOutDialog({
         }}
       />
       <TextField
-        // A fitter takes his money himself: his note is optional, like the safe's (W2-39).
-        label={
-          kind === 'to_safe' || kind === 'from_safe' || kind === 'fitter_payment'
-            ? t('desk.note')
-            : t('desk.cashOut.note')
-        }
+        label={NOTE_OPTIONAL.includes(kind) ? t('desk.note') : t('desk.cashOut.note')}
         autoComplete="off"
         value={note}
         onChange={(e) => {

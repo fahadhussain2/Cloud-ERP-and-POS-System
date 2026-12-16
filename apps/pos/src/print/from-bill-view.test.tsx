@@ -318,5 +318,50 @@ describe("a copy of another counter's bill from the server's answer (golden)", (
   });
 });
 
+// W2-50 (D-159): the desk prints a bill corrected in the back office once it settles the difference.
+describe('a corrected bill from the server', () => {
+  const corrected = (cashDue: number) => {
+    const number = `${sale.number}-1`;
+    const view = viewOf(sale);
+    return printJobFromBillView(
+      {
+        ...view,
+        bill: { ...view.bill, number, code: billCode({ number, cashDue: money(cashDue) }, money(100)) },
+        correction: {
+          replaces: { id: 'old', number: sale.number },
+          replacedBy: null,
+          reason: 'wrong_qty',
+          note: null,
+          by: 'Owner',
+          at: '2026-11-02T12:00:00.000Z',
+          paidBefore: { number: sale.number, total: 900000, payments: [] },
+          cashDue,
+        },
+      },
+      { ...BASE, reprint: null },
+      reason,
+    );
+  };
+
+  it('prints CORRECTED BILL, what was paid on the old number and the difference to pay, without change', () => {
+    const job = corrected(60000);
+    expect(job.corrected).toEqual({ replaces: sale.number, paidBefore: 900000, cashDue: 60000 });
+    const page = html(job);
+    expect(page).toContain(`CORRECTED BILL · replaces ${sale.number}`);
+    expect(page).toContain(`Paid on ${sale.number}`);
+    expect(page).toMatch(/To pay now<\/dt><dd>Rs(\s|&nbsp;)?600/);
+    expect(page).toContain(`${sale.number}-1 600`);
+    expect(page).not.toContain('CHANGE');
+  });
+
+  it('a difference given back says so', () => {
+    expect(html(corrected(-44000))).toMatch(/Given back<\/dt><dd>Rs(\s|&nbsp;)?440/);
+  });
+
+  it("a counter's own bill has no band", () => {
+    expect(printJobFromBillView(viewOf(sale), BASE, reason).corrected).toBeNull();
+  });
+});
+
 /** The sale as a SaleDocument, for the type check of the fixture. */
 export const fixture: SaleDocument = sale;

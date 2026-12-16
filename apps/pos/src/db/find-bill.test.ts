@@ -485,6 +485,72 @@ describe('the list (POS spec §21)', () => {
   });
 });
 
+// W2-50 (D-159): a bill corrected in the back office (-1, then -2) is one bill: its current version.
+describe('a corrected bill', () => {
+  const correct = () =>
+    applyPull(
+      db,
+      {
+        bills: [
+          bill({
+            id: ID('b9'),
+            number: 'C02-S000412',
+            status: 'replaced',
+            day: TODAY,
+            at: '2026-11-12T08:00:00.000Z',
+            phone: '03219876543',
+            total: 910000,
+          }),
+          {
+            ...bill({
+              id: ID('c1'),
+              number: 'C02-S000412-1',
+              status: 'replaced',
+              day: TODAY,
+              at: '2026-11-12T09:00:00.000Z',
+              phone: '03219876543',
+              total: 950000,
+            }),
+            replaces_id: ID('b9'),
+          },
+          {
+            ...bill({
+              id: ID('c2'),
+              number: 'C02-S000412-2',
+              day: TODAY,
+              at: '2026-11-12T09:30:00.000Z',
+              phone: '03219876543',
+              total: 970000,
+            }),
+            replaces_id: ID('c1'),
+          },
+        ],
+      },
+      'cursor-c',
+    );
+
+  it('is listed once, as its current version', () => {
+    correct();
+    expect(numbers('').filter((n) => n.startsWith('C02-S000412'))).toEqual(['C02-S000412-2']);
+    expect(list('C02-S000412-2')[0]).toMatchObject({
+      total: 970000,
+      status: 'finalized',
+      replacedNumber: null,
+    });
+  });
+
+  it('is found by an old number or its scanned code as the current version, saying which was asked for', () => {
+    correct();
+    for (const [q, asked] of [
+      ['C02-S000412', 'C02-S000412'],
+      ['C02-S000412 9100', 'C02-S000412'],
+      ['C02-S000412-1', 'C02-S000412-1'],
+    ])
+      expect(list(q!).map((r) => [r.number, r.replacedNumber])).toEqual([['C02-S000412-2', asked]]);
+    expect(list('412').map((r) => r.number)).toEqual(['C02-S000412-2']);
+  });
+});
+
 describe('one bill, for the invoice', () => {
   it("is this counter's whole document, with its void", () => {
     const own = sell(true);

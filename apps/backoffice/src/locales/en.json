@@ -394,7 +394,8 @@
       "voidCashGivenBack": "{{bill}} (voided on {{void}}) · {{amount}} · given back on {{date}} ({{number}})",
       "exceptions": "Exceptions of the day",
       "noExceptions": "No open exceptions.",
-      "fromSafe": "{{amount}} in from the safe"
+      "fromSafe": "{{amount}} in from the safe",
+      "paidBack": "{{amount}} paid back by fitters"
     },
     "hold": {
       "day_not_over": "The day isn’t over yet: it ends at {{time}}.",
@@ -3339,6 +3340,7 @@
       "sale": "Bill",
       "sales_void": "Void",
       "cash_movement": "Paid at the desk",
+      "fitter_payback": "Paid back at the desk",
       "other": "Entry",
       "sale_correction": "Bill correction"
     },

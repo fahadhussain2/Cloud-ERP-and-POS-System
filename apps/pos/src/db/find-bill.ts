@@ -10,6 +10,7 @@ import {
 
 import { readQuery, returnedByLine } from './returns';
 import type { SqlDb } from './sql';
+import { currentVersionId, isReplaced } from './versions';
 import { voidOf } from './void';
 
 // Find bill (W2-49 plan part B, D-158, POS spec §21): any counter's bill of the branch, read from what the counter
@@ -45,6 +46,11 @@ export interface FindBillRow {
   paidBy: string | null;
   total: Money;
   status: FindBillStatus;
+  /**
+   * The number asked for when this is the current version of a bill corrected in the back office (W2-50, D-159): the
+   * list says so. Null otherwise.
+   */
+  replacedNumber: string | null;
 }
 
 /** A pulled bill as the counter keeps it: no salesman, list prices, discounts or cash received (sync spec §3). */
@@ -104,9 +110,10 @@ const kindOf = (v: unknown): FindBillRow['kind'] => {
 const counterOf = (number: string) => number.split('-')[0] ?? number;
 
 /** A bill found: this counter's document, or a pulled row. */
-type Found =
+type Found = (
   | { source: 'local'; id: string; createdAt: string; document: AnySaleDocument }
-  | { source: 'pulled'; id: string; createdAt: string; bill: Record<string, unknown> };
+  | { source: 'pulled'; id: string; createdAt: string; bill: Record<string, unknown> }
+) & { replacedNumber?: string | null };
 
 /** This counter's bills, voided ones too, newest first. */
 const localDocuments = (db: SqlDb, where: string, params: (string | number)[]): AnySaleDocument[] =>
@@ -234,6 +241,7 @@ function rowOf(db: SqlDb, f: Found): FindBillRow {
       paidBy: paidByOf(d.payments.filter((p) => p.amount !== 0).map((p) => p.method)),
       total: d.amounts.total,
       status: statusOf(db, d.id, localVoided(db, d.id), d.lines),
+      replacedNumber: f.replacedNumber ?? null,
     };
   }
   const b = f.bill;
@@ -253,19 +261,39 @@ function rowOf(db: SqlDb, f: Found): FindBillRow {
     paidBy: paidByOf(pulledPayments(db, id).map((p) => p.method)),
     total: money(Number(b['total'])),
     status: statusOf(db, id, String(b['status']) === 'voided' || localVoided(db, id), lines),
+    replacedNumber: f.replacedNumber ?? null,
   };
 }
 
 /** The bills a search finds (POS spec §21), newest first, at most 200; empty text: today's bills. */
 export function findBillList(db: SqlDb, query: string, unit: Money, today: string): FindBillRow[] {
   const found = new Map<string, Found>();
+  /** A bill corrected in the back office (W2-50) is listed as its current version, naming the number asked for. */
+  const replaced = (id: string, number: string): boolean => {
+    if (!isReplaced(db, id)) return false;
+    const [b] = pulledBills(db, 'id = ?', [currentVersionId(db, id)]);
+    if (b === undefined || String(b['status']) !== 'finalized') return true;
+    const current = String(b['id']);
+    const had = found.get(current);
+    if (had === undefined || (had.replacedNumber ?? null) === null)
+      found.set(current, {
+        source: 'pulled',
+        id: current,
+        createdAt: String(b['created_at_device']),
+        bill: b,
+        replacedNumber: number,
+      });
+    return true;
+  };
   const local = (where: string, params: (string | number)[]) => {
     for (const d of localDocuments(db, where, params))
-      found.set(d.id, { source: 'local', id: d.id, createdAt: d.createdAt, document: d });
+      if (!replaced(d.id, d.number))
+        found.set(d.id, { source: 'local', id: d.id, createdAt: d.createdAt, document: d });
   };
   const pulled = (where: string, params: (string | number)[]) => {
     for (const b of pulledBills(db, where, params)) {
       const id = String(b['id']);
+      if (replaced(id, String(b['number']))) continue;
       // This counter's own document wins: it is whole, and has what isn't synced yet.
       if (!found.has(id))
         found.set(id, { source: 'pulled', id, createdAt: String(b['created_at_device']), bill: b });

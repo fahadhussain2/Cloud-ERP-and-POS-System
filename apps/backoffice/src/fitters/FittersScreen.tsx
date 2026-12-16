@@ -367,6 +367,7 @@ const KIND_KEYS: Record<string, string> = {
   sales_void: 'fitters.ledger.sales_void',
   sale_correction: 'fitters.ledger.sale_correction',
   cash_movement: 'fitters.ledger.cash_movement',
+  fitter_payback: 'fitters.ledger.fitter_payback',
 };
 
 /** A fitter's page: what the shop owes, what can be paid now, and the ledger (+ a bill's Labour Charges, − a payment). */

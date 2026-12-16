@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { CounterBillView } from '@erp/contracts';
 import {
   DomainError,
   money,
@@ -68,6 +69,7 @@ const SESSION = {
   collected: money(0),
   cashOut: money(0),
   fromSafe: money(0),
+  paidBack: money(0),
   expected: money(500000),
   countedCash: null,
   variance: null,
@@ -108,6 +110,8 @@ const LOOKUPS: DeskLookups = {
     { partyId: 'f1', code: 'F01', name: 'Akram', owed: money(350000), payableNow: money(150000) },
     { partyId: 'f2', code: 'F02', name: 'Rafiq', owed: money(0), payableNow: money(0) },
   ],
+  // W2-50: fitters who owe the shop.
+  fittersOwing: [],
   banks: [],
   currency: 'PKR',
 };
@@ -117,6 +121,8 @@ function fakeDesk(state: Partial<DeskState> = {}) {
   const sessions: string[] = [];
   const deskCalls: string[] = [];
   const prints: string[] = [];
+  /** The server's whole bills, by number (W2-50: a corrected bill prints from it). */
+  const views: Record<string, CounterBillView> = {};
   let desk: DeskState = {
     session: SESSION,
     queue: [
@@ -186,12 +192,16 @@ function fakeDesk(state: Partial<DeskState> = {}) {
       // The worker's check (W2-39): never more than the fitter can be paid now.
       if (req.kind === 'fitter_payment' && req.amount > 150000)
         return Promise.reject(new DomainError('over_payable', 'over'));
+      // W2-50: never more than the fitter owes the shop.
+      if (req.kind === 'fitter_payback' && req.amount > 100000)
+        return Promise.reject(new DomainError('over_owed', 'over'));
       if (!req.overDrawerConfirmed && req.amount > 500000)
         return Promise.reject(new DomainError('over_drawer', 'over'));
       return Promise.resolve({
         number: 'D01-M000001',
         kind: req.kind,
         amount: req.amount,
+        targetName: req.fitterId === 'f2' ? 'Rafiq' : null,
       } as CashMovementDocument);
     },
     giveBackVoidCash: (req) => {
@@ -205,6 +215,11 @@ function fakeDesk(state: Partial<DeskState> = {}) {
       } as CashMovementDocument);
     },
     printDesk: (job) => prints.push(`${job.slip.kind} ${job.slip.doc.number}`),
+    print: (job) =>
+      void prints.push(
+        `bill ${job.document.number}${job.corrected ? ` corrects ${job.corrected.replaces} due ${job.corrected.cashDue}` : ''}`,
+      ),
+    serverBill: (number) => Promise.resolve(views[number] ?? null),
     checkout: () => Promise.resolve(null),
     getPinState: () => Promise.resolve({ failures: 0, locked: false }),
     setPinState: () => Promise.resolve(),
@@ -238,7 +253,7 @@ function fakeDesk(state: Partial<DeskState> = {}) {
       } as CashHandoverDocument);
     },
   };
-  return { counter, calls, sessions, desk: () => deskCalls, printed: () => prints };
+  return { counter, calls, sessions, views, desk: () => deskCalls, printed: () => prints };
 }
 
 const show = (counter: CashDeskCounter, over: { user?: StaffUser; offline?: boolean } = {}) =>
@@ -790,5 +805,149 @@ describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
     expect(await screen.findByText(/Akram can be paid only Rs\s?1,500 now/)).toBeTruthy();
     expect(f.printed()).toEqual([]);
+  });
+
+  // W2-50 (D-159): a bill corrected in the back office, and a fitter who owes the shop.
+  describe('corrections (W2-50)', () => {
+    const correction = bill('C03-S000412-1', 'imran', 60000, {
+      cashReceived: null,
+      changeDue: null,
+      replaces: 'C03-S000412',
+    });
+    const view = (number: string, replaces: string, cashDue: number) =>
+      ({
+        money: { locale: 'en-PK', currency: 'PKR', minorUnits: 2 },
+        values: false,
+        canTrace: false,
+        bill: {
+          id: `id-${number}`,
+          number,
+          kind: 'sale',
+          status: 'finalized',
+          businessDate: '2026-11-02',
+          createdAt: '2026-11-02T12:00:00.000Z',
+          device: 'C03',
+          priceTier: 'Retail',
+          salesman: 'Imran',
+          customer: null,
+          walkinPhone: null,
+          code: null,
+          returnOfDate: null,
+          noReceiptRef: null,
+        },
+        sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+        handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
+        void: null,
+        lines: [],
+        labour: [],
+        totals: { lines: 0, billDiscount: 0, rounding: 0, tax: 0, labour: 0, total: 0 },
+        billApprovals: [],
+        payments: [],
+        cost: null,
+        related: { returns: [], returnOf: null, reissueOf: null, approvals: [], journal: null },
+        correction: {
+          replaces: { id: 'old', number: replaces },
+          replacedBy: null,
+          reason: 'wrong_qty',
+          note: null,
+          by: 'Owner',
+          at: '2026-11-02T12:00:00.000Z',
+          paidBefore: { number: replaces, total: 432000, payments: [] },
+          cashDue,
+        },
+        copies: 0,
+      }) as unknown as CounterBillView;
+
+    it('tags the correction under its salesman; Enter collects the difference and prints the corrected bill', async () => {
+      const f = fakeDesk({ queue: [correction] });
+      f.views['C03-S000412-1'] = view('C03-S000412-1', 'C03-S000412', 60000);
+      show(f.counter);
+      const group = await screen.findByRole('rowgroup', { name: 'Imran' });
+      expect(within(group).getByText('Correction of C03-S000412')).toBeTruthy();
+      press('Enter');
+      await screen.findByText(/Received .*600 for C03-S000412-1/);
+      await waitFor(() => expect(f.printed()).toEqual(['bill C03-S000412-1 corrects C03-S000412 due 60000']));
+    });
+
+    it("offline, the difference is still collected; the corrected bill doesn't print and the message says where to", async () => {
+      const f = fakeDesk({ queue: [correction] });
+      show(f.counter, { offline: true });
+      await screen.findByText('Correction of C03-S000412');
+      press('Enter');
+      expect(await screen.findByText(/print it from the back office/)).toBeTruthy();
+      expect(f.printed()).toEqual([]);
+    });
+
+    it('a fitter who owes the shop: Owes the shop, and Pays back takes the cash in and prints a receipt', async () => {
+      const f = fakeDesk({
+        fitters: [
+          {
+            partyId: 'f2',
+            code: 'F02',
+            name: 'Rafiq',
+            owed: money(-100000),
+            waiting: money(0),
+            payableNow: money(0),
+            jobs: 0,
+            paidToday: money(0),
+            lastPaidAt: null,
+          },
+        ],
+      });
+      f.counter.deskLookups = () =>
+        Promise.resolve({
+          ...LOOKUPS,
+          fittersOwing: [{ partyId: 'f2', code: 'F02', name: 'Rafiq', owes: money(100000) }],
+        });
+      show(f.counter);
+      const panel = await screen.findByRole('region', { name: 'Fitters to pay' });
+      const rafiq = within(panel).getByText('Rafiq').closest('li')!;
+      expect(rafiq.textContent).toMatch(/Owes the shop Rs\s?1,000/);
+      expect(within(rafiq).queryByRole('button', { name: 'Pay Rafiq' })).toBeNull();
+      fireEvent.click(within(rafiq).getByRole('button', { name: 'Rafiq pays back' }));
+      expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Fitter pays back' })).checked).toBe(
+        true,
+      );
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Fitter' }).value).toBe('f2');
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount (whole rupees)' }).value).toBe(
+        '1000',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Take in & print' }));
+      await screen.findByText(/Took in .*1,000.* from Rafiq · D01-M000001/);
+      expect(f.desk()).toEqual(['out fitter_payback 100000 unconfirmed to f2']);
+      expect(f.printed()).toEqual(['cash_out D01-M000001']);
+    });
+
+    it('refuses a pay back above what the fitter owes, saying what they owe', async () => {
+      const f = fakeDesk();
+      f.counter.deskLookups = () =>
+        Promise.resolve({
+          ...LOOKUPS,
+          fittersOwing: [{ partyId: 'f2', code: 'F02', name: 'Rafiq', owes: money(100000) }],
+        });
+      show(f.counter);
+      await screen.findAllByText('Receive payment');
+      fireEvent.keyDown(window, { key: 'm', altKey: true });
+      fireEvent.click(await screen.findByRole('radio', { name: 'Fitter pays back' }, { timeout: 5000 }));
+      const fitter = screen.getByRole('combobox', { name: 'Fitter' });
+      expect(
+        within(fitter).getByRole('option', { name: /Rafiq \(F02\) · owes the shop Rs\s?1,000/ }),
+      ).toBeTruthy();
+      fireEvent.change(fitter, { target: { value: 'f2' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Amount (whole rupees)' }), {
+        target: { value: '1500' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Take in & print' }));
+      expect(await screen.findByText(/Rafiq owes the shop only Rs\s?1,000/)).toBeTruthy();
+      expect(f.printed()).toEqual([]);
+    });
+
+    it('offers no pay back while no fitter owes the shop', async () => {
+      show(fakeDesk().counter);
+      await screen.findAllByText('Receive payment');
+      fireEvent.keyDown(window, { key: 'm', altKey: true });
+      await screen.findByRole('radio', { name: 'Fitter payment' }, { timeout: 5000 });
+      expect(screen.queryByRole('radio', { name: 'Fitter pays back' })).toBeNull();
+    });
   });
 });

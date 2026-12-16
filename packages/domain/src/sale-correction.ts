@@ -19,6 +19,18 @@ export type CorrectionReason = (typeof CORRECTION_REASONS)[number];
 /** Bills up to this many days old may be corrected unless the shop says otherwise (owner, 16 Dec). */
 export const DEFAULT_CORRECTION_WINDOW_DAYS = 90;
 
+/**
+ * The number of the version a corrected bill replaces, read from its own number (the root, then -1, -2…): `C03-S000412-1`
+ * replaces `C03-S000412`, `-2` replaces `-1`. Null for a counter's own number. The desk tags a correction's row with
+ * it (part C), whether or not the old version was pulled.
+ */
+export function replacedNumber(number: string): string | null {
+  const m = /^([A-Z]\d{2,}-[A-Z]\d{6,})-([1-9]\d{0,3})$/.exec(number);
+  if (m === null) return null;
+  const version = Number(m[2]);
+  return version === 1 ? m[1]! : `${m[1]!}-${version - 1}`;
+}
+
 export type CorrectionProblem =
   'not_permitted' | 'not_current' | 'voided' | 'has_return' | 'cash_waiting' | 'too_old' | 'kind';
 

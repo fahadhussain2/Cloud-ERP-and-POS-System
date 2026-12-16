@@ -257,6 +257,35 @@ describe('a void', () => {
     expect(db.selectValue("SELECT next_seq FROM local_series WHERE family = 'V'")).toBe(2);
   });
 
+  // W2-50 (D-159): a bill with no cash part can be corrected in the back office the same day; once the counter
+  // knows, its void is refused and the list leaves it out.
+  it('is refused for a bill corrected in the back office, which leaves the list', () => {
+    const sale = sell('on_account');
+    applyPull(
+      db,
+      {
+        bills: [
+          row({
+            id: sale.id,
+            number: sale.number,
+            device_id: sale.deviceId,
+            kind: 'sale',
+            status: 'replaced',
+            business_date: sale.businessDate,
+            created_at_device: sale.createdAt,
+            customer_party_id: KHAN,
+            walkin_phone: null,
+            total: String(sale.amounts.total),
+            return_of_id: null,
+          }),
+        ],
+      },
+      'cursor-c',
+    );
+    expect(refused(() => voidBill(db, request(sale.id)))).toBe('corrected');
+    expect(voidableBills(db, T0 + 60_000).map((b) => b.number)).toEqual([]);
+  });
+
   it('of an on-account bill takes it out of the credit figures', () => {
     const sale = sell('on_account');
     expect(creditFigures(db, KHAN, false, '2026-11-03').unsynced).toBe(432000);

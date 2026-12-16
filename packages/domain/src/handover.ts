@@ -30,6 +30,11 @@ export interface QueueEntry {
   changeDue: Money | null;
   handoverStatus: HandoverStatus;
   status: 'finalized' | 'voided';
+  /**
+   * A bill corrected in the back office (W2-50, D-159): the number of the version this one replaces, whose cash was
+   * settled; `cashDue` is then the difference. Null or absent for any other bill.
+   */
+  replaces?: string | null;
 }
 
 /** A handover this desk has written, still or already in its outbox. */
@@ -50,6 +55,8 @@ export interface QueueBill {
   amount: Money;
   cashReceived: Money | null;
   changeDue: Money | null;
+  /** The version a correction replaces (W2-50), shown as its tag; null for any other bill. */
+  replaces: string | null;
 }
 
 export interface QueueGroup {
@@ -99,6 +106,7 @@ export function queueGroups(input: {
       amount,
       cashReceived: e.cashReceived,
       changeDue: e.changeDue,
+      replaces: e.replaces ?? null,
     });
     if (kind === 'in') group.toCollect = add(group.toCollect, amount);
     else group.toPayOut = add(group.toPayOut, amount);
