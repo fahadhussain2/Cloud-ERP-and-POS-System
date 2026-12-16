@@ -43,7 +43,7 @@ interface Deps {
   requireAuth: preHandlerAsyncHookHandler;
 }
 
-type Client = pg.PoolClient;
+type Client = pg.ClientBase;
 
 class Created {
   constructor(readonly body: unknown) {}
@@ -247,6 +247,16 @@ async function problemsOf(c: Client, bill: StoredBill, now: Date, permitted: boo
     windowDays,
   });
   return { problems: problems as CorrectionProblemCode[], today, windowDays };
+}
+
+/** Why a bill can't be corrected now, for Bill details' Correct this bill (W2-50 part B); none for no such bill. */
+export async function correctionProblemsOf(
+  c: Client,
+  id: string,
+  now: Date,
+): Promise<CorrectionProblemCode[]> {
+  const bill = await loadBill(c, id);
+  return bill ? (await problemsOf(c, bill, now, true)).problems : [];
 }
 
 /** A version as the rules compare it: the same keys in the same order for both. */

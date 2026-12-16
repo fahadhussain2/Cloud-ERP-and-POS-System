@@ -103,6 +103,7 @@ export {
   type AgeingInput,
   type AgeingRow,
   type RegisterBill,
+  type RegisterVersion,
   type RegisterTotals,
 } from './reports';
 export {

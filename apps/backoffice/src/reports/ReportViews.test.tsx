@@ -92,6 +92,7 @@ describe('the sales register', () => {
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 240000 }],
           voidNumber: null,
           voidReason: null,
+          correction: null,
         },
         {
           id: 'b2',
@@ -108,6 +109,7 @@ describe('the sales register', () => {
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 360000 }],
           voidNumber: 'V-C1-000001',
           voidReason: 'wrong_price',
+          correction: null,
         },
       ],
       totals: {
@@ -156,6 +158,7 @@ describe('the sales register', () => {
         payments: [],
         voidNumber: null,
         voidReason: null,
+        correction: null,
       })),
       totals: { bills: 2, voided: 0, total: 2000, labour: 0, bySalesperson: [], byCounter: [], byTender: [] },
     };
@@ -235,6 +238,7 @@ describe('voids and returns', () => {
       money: MONEY,
       from: '2026-11-19',
       to: '2026-11-19',
+      corrections: [],
       voids: [
         {
           number: 'V-C1-000001',

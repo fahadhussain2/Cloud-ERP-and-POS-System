@@ -174,7 +174,7 @@ async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | nul
          OR EXISTS (SELECT 1 FROM erp.sales_voids x WHERE e.source_type = 'sale' AND x.sale_document_id = e.source_id))
          AS voided
      FROM erp.party_ledger_entries e
-     LEFT JOIN erp.sales_documents s ON e.source_type = 'sale' AND s.id = e.source_id
+     LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction') AND s.id = e.source_id
      LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
      LEFT JOIN erp.payments pm ON e.source_type = 'payment' AND pm.id = e.source_id
      LEFT JOIN erp.customer_receipts cr ON e.source_type = 'customer_receipt' AND cr.id = e.source_id
@@ -841,7 +841,9 @@ export function registerPartnerReports(scope: FastifyInstance, { pool, now, requ
            UNION ALL
            SELECT NULL, x.at, x.user_id, x.device_id, 'create', x.entity, x.id, x.label
            FROM (
-             SELECT created_at_device AS at, salesperson_user_id AS user_id, device_id, 'sales_documents' AS entity,
+             -- A bill corrected in the back office is the corrector's (W2-50).
+             SELECT created_at_device AS at, coalesce(corrected_by_user_id, salesperson_user_id) AS user_id, device_id,
+               'sales_documents' AS entity,
                id, number AS label FROM erp.sales_documents WHERE business_date BETWEEN $1 AND $2
              UNION ALL SELECT at_device, cashier_user_id, device_id, 'payments', id, number FROM erp.payments
                WHERE business_date BETWEEN $1 AND $2

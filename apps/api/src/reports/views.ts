@@ -1,6 +1,7 @@
 import {
   ReviewExceptionRequest,
   type AgeingView,
+  type CorrectionRow,
   type ExceptionRow,
   type ExceptionsView,
   type OverrideRow,
@@ -131,7 +132,7 @@ export async function overrideRows(c: pg.ClientBase, r: Range) {
 export async function voidsAndReturns(
   c: pg.ClientBase,
   r: Range,
-): Promise<{ voids: VoidRow[]; returns: ReturnLineRow[] }> {
+): Promise<{ voids: VoidRow[]; returns: ReturnLineRow[]; corrections: CorrectionRow[] }> {
   const v = await c.query<{
     number: string;
     sale_number: string;
@@ -183,7 +184,74 @@ export async function voidsAndReturns(
      ORDER BY d.business_date, d.number, l.line_no`,
     [r.from, r.to, r.branchId],
   );
+  // Bills corrected in the back office (W2-50, D-159), on the correction's day, with the banks' answers.
+  const cor = await c.query<{
+    id: string;
+    number: string;
+    replaces: string;
+    business_date: string;
+    at: Date;
+    reason: string;
+    note: string | null;
+    by: string;
+    before: string;
+    after: string;
+    cash_due: string;
+  }>(
+    `SELECT d.id, d.number, pd.number AS replaces, d.business_date::text, d.created_at_device AS at,
+       d.correct_reason AS reason, d.correct_note AS note, u.full_name AS by, pd.total AS before, d.total AS after,
+       d.cash_due
+     FROM erp.sales_documents d
+     JOIN erp.sales_documents pd ON pd.id = d.replaces_id
+     JOIN erp.users u ON u.id = d.corrected_by_user_id
+     WHERE d.deleted_at IS NULL AND d.replaces_id IS NOT NULL AND d.business_date BETWEEN $1 AND $2
+       AND ($3::uuid IS NULL OR d.branch_id = $3)
+     ORDER BY d.created_at_device, d.number`,
+    [r.from, r.to, r.branchId],
+  );
+  const answers = await c.query<{
+    document_id: string;
+    method: string;
+    bank: string | null;
+    amount: string;
+    received: boolean;
+    give_back: 'cash' | 'transfer' | null;
+    reference: string | null;
+    by: string;
+  }>(
+    `SELECT a.document_id, m.name AS method, b.name AS bank, a.amount, a.received, a.give_back, a.reference,
+       u.full_name AS by
+     FROM erp.sales_correction_payments a
+     JOIN erp.payment_methods m ON m.id = a.method_id
+     LEFT JOIN erp.bank_accounts b ON b.id = a.bank_account_id
+     JOIN erp.users u ON u.id = a.answered_by_user_id
+     WHERE a.document_id = ANY ($1) ORDER BY a.document_id, a.line_no`,
+    [cor.rows.map((x) => x.id)],
+  );
   return {
+    corrections: cor.rows.map((x) => ({
+      number: x.number,
+      replacesNumber: x.replaces,
+      businessDate: x.business_date,
+      at: x.at.toISOString(),
+      reasonCode: x.reason,
+      note: x.note,
+      byName: x.by,
+      before: Number(x.before),
+      after: Number(x.after),
+      cashDue: Number(x.cash_due),
+      answers: answers.rows
+        .filter((a) => a.document_id === x.id)
+        .map((a) => ({
+          methodName: a.method,
+          bankName: a.bank,
+          amount: Number(a.amount),
+          received: a.received,
+          giveBack: a.give_back,
+          reference: a.reference,
+          answeredByName: a.by,
+        })),
+    })),
     voids: v.rows.map((x) => ({
       number: x.number,
       saleNumber: x.sale_number,
@@ -326,7 +394,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         id: string;
         number: string;
         kind: 'sale' | 'return' | 'exchange';
-        status: 'finalized' | 'voided';
+        status: 'finalized' | 'voided' | 'replaced';
         business_date: string;
         created_at: Date;
         device_code: string;
@@ -337,15 +405,26 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         labour_total: string;
         void_number: string | null;
         void_reason: string | null;
+        prev_id: string | null;
+        prev_number: string | null;
+        prev_seller_id: string | null;
+        prev_seller_name: string | null;
+        prev_total: string | null;
+        prev_labour: string | null;
       }>(
+        // A correction (W2-50, D-159) brings the version it replaces, to take it off the totals.
         `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
            v.code AS device_code, d.salesperson_user_id AS seller_id, u.full_name AS seller_name,
-           p.name AS customer_name, d.total, d.labour_total, sv.number AS void_number, d.void_reason_code AS void_reason
+           p.name AS customer_name, d.total, d.labour_total, sv.number AS void_number, d.void_reason_code AS void_reason,
+           pd.id AS prev_id, pd.number AS prev_number, pd.salesperson_user_id AS prev_seller_id,
+           pu.full_name AS prev_seller_name, pd.total AS prev_total, pd.labour_total AS prev_labour
          FROM erp.sales_documents d
          JOIN erp.devices v ON v.id = d.device_id
          JOIN erp.users u ON u.id = d.salesperson_user_id
          LEFT JOIN erp.parties p ON p.id = d.customer_party_id
          LEFT JOIN erp.sales_voids sv ON sv.id = d.void_document_id
+         LEFT JOIN erp.sales_documents pd ON pd.id = d.replaces_id
+         LEFT JOIN erp.users pu ON pu.id = pd.salesperson_user_id
          WHERE d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR d.branch_id = $3)
          ORDER BY d.business_date, d.created_at_device, d.number`,
         [r.from, r.to, r.branchId],
@@ -354,7 +433,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         `SELECT s.document_id, m.code, m.name, s.amount FROM erp.sales_payments s
          JOIN erp.payment_methods m ON m.id = s.method_id
          WHERE s.deleted_at IS NULL AND s.document_id = ANY ($1) ORDER BY s.document_id, s.line_no`,
-        [docs.rows.map((d) => d.id)],
+        [[...docs.rows.map((d) => d.id), ...docs.rows.flatMap((d) => (d.prev_id ? [d.prev_id] : []))]],
       );
       const paysOf = new Map<string, RegisterRow['payments']>();
       for (const p of pays.rows)
@@ -377,21 +456,41 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         payments: paysOf.get(d.id) ?? [],
         voidNumber: d.void_number,
         voidReason: d.void_reason,
+        correction:
+          d.prev_number === null
+            ? null
+            : { replacesNumber: d.prev_number, difference: Number(d.total) - Number(d.prev_total) },
       }));
       const totals = {
         ...registerTotals(
-          bills.map((b, i) => ({
-            number: b.number,
-            status: b.status,
-            kind: b.kind,
-            salespersonId: docs.rows[i]!.seller_id,
-            salespersonName: b.salespersonName,
-            deviceCode: b.deviceCode,
-            total: b.total,
-            payments: b.payments,
-          })),
+          bills.map((b, i) => {
+            const d = docs.rows[i]!;
+            return {
+              number: b.number,
+              status: b.status,
+              kind: b.kind,
+              salespersonId: d.seller_id,
+              salespersonName: b.salespersonName,
+              deviceCode: b.deviceCode,
+              total: b.total,
+              payments: b.payments,
+              previous:
+                d.prev_id === null
+                  ? null
+                  : {
+                      salespersonId: d.prev_seller_id!,
+                      salespersonName: d.prev_seller_name!,
+                      deviceCode: b.deviceCode,
+                      total: Number(d.prev_total),
+                      payments: paysOf.get(d.prev_id) ?? [],
+                    },
+            };
+          }),
         ),
-        labour: bills.filter((b) => b.status === 'finalized').reduce((t, b) => t + b.labour, 0),
+        // Each version's Labour Charges, a correction's less the version it replaces (W2-50).
+        labour: docs.rows
+          .filter((d) => d.status !== 'voided')
+          .reduce((t, d) => t + Number(d.labour_total) - Number(d.prev_labour ?? 0), 0),
       };
       const result: SalesRegisterView = { money: await moneyOf(c), from: r.from, to: r.to, bills, totals };
       if (!wantsCsv(req)) return result;
@@ -412,6 +511,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
             'labour',
             'tenders',
             'void',
+            'corrects',
           ],
           bills.map((b): Cell[] => [
             b.number,
@@ -426,6 +526,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
             b.labour,
             b.payments.map((p) => `${p.methodCode} ${p.amount}`).join('; '),
             b.voidNumber === null ? null : `${b.voidNumber} ${b.voidReason ?? ''}`.trim(),
+            b.correction?.replacesNumber ?? null,
           ]),
         ),
       );
@@ -514,7 +615,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
   scope.get('/reports/voids-returns', { preHandler: view }, async (req, reply) =>
     run(req, reply, async (c, today) => {
       const r = rangeOf(query(req), today);
-      const { voids, returns } = await voidsAndReturns(c, r);
+      const { voids, returns, corrections } = await voidsAndReturns(c, r);
       const summed = <K extends 'reason' | 'condition'>(key: K, of: (x: ReturnLineRow) => string) => {
         const m = new Map<string, { count: number; amount: number }>();
         for (const x of returns) {
@@ -531,6 +632,7 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
         to: r.to,
         voids,
         returns,
+        corrections,
         voidsByReason: counted(
           voids.map((x) => x.reasonCode),
           'reason',
@@ -582,6 +684,19 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
               x.qty / 1000,
               x.amount,
               x.condition,
+            ]),
+            ...corrections.map((x): Cell[] => [
+              'correction',
+              x.businessDate,
+              x.number,
+              x.replacesNumber,
+              x.reasonCode,
+              x.byName,
+              null,
+              null,
+              null,
+              x.after - x.before,
+              x.note,
             ]),
           ],
         ),

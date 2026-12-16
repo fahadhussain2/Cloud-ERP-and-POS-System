@@ -105,41 +105,59 @@ const MAKES = `mk AS (
   )`;
 
 /**
- * Per line of a finalized bill in the period: its item's category, brand and first make; the salesman and customer it
- * counts for (owner answer 2, @erp/domain's creditedTo: a returned line counts for the bill it returns, when known);
- * quantity, what was paid, its cost (Σ −value of its stock movements that move stock; a cost correction is on a line of
- * its own, correctionsOf) and the same at list price (listAmount: a line
- * with no list price at what was paid). $1 and $2 are the period. "Moves stock" is a FILTER on the sum, not a
- * condition of the scan: under row security the planner may judge `qty_delta <> 0` to match no movement and join every
- * movement to every bill (W2-43).
+ * Per line of a bill in the period: its item's category, brand and first make; the salesman and customer it counts for
+ * (owner answer 2, @erp/domain's creditedTo: a returned line counts for the bill it returns, when known); quantity,
+ * what was paid, its cost (Σ −value of its stock movements that move stock; a cost correction is on a line of its own,
+ * correctionsOf) and the same at list price (listAmount: a line with no list price at what was paid). $1 and $2 are the
+ * period. "Moves stock" is a FILTER on the sum, not a condition of the scan: under row security the planner may judge
+ * `qty_delta <> 0` to match no movement and join every movement to every bill (W2-43).
+ *
+ * A bill corrected in the back office (W2-50, D-159) stays on its own day as it was sold; each correction counts on its
+ * own day as the difference: its lines, less the lines of the version it replaces (with that version's salesman and
+ * customer), at the cost its own stock movements name, so every figure agrees with Sales and Cost of sales in the books
+ * for any dates. `doc_id` is the document a row counts on; `bill_id` is null on a correction's rows: no new bill.
  */
 const LINES = `
   docs AS (
-    SELECT d.id, d.business_date, d.created_at_device, d.salesperson_user_id, d.customer_party_id, d.device_id
+    SELECT d.id, d.replaces_id, d.business_date, d.created_at_device, d.salesperson_user_id, d.customer_party_id,
+      d.device_id
     FROM erp.sales_documents d
-    WHERE d.status = 'finalized' AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
+    WHERE d.status IN ('finalized', 'replaced') AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
   ),
   costs AS (
-    SELECT m.source_line_id AS line_id, -sum(m.value_delta) FILTER (WHERE m.qty_delta <> 0) AS cost
+    SELECT m.source_id AS doc_id, m.source_line_id AS line_id,
+      -sum(m.value_delta) FILTER (WHERE m.qty_delta <> 0) AS cost
     FROM erp.stock_movements m
-    WHERE m.source_type = 'sale' AND m.source_id IN (SELECT id FROM docs) GROUP BY 1
+    WHERE m.source_type IN ('sale', 'sale_correction') AND m.source_id IN (SELECT id FROM docs) GROUP BY 1, 2
+  ),
+  -- Each document's own lines, and a correction's previous version's lines taken off, on the correction's day.
+  own AS (
+    SELECT d.id AS doc_id, CASE WHEN d.replaces_id IS NULL THEN d.id END AS bill_id, d.business_date,
+      d.created_at_device, d.device_id, d.salesperson_user_id, d.customer_party_id, l.id AS line_id, l.item_id,
+      l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, 1 AS sign
+    FROM docs d JOIN erp.sales_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
+    UNION ALL
+    SELECT d.id, NULL, d.business_date, d.created_at_device, d.device_id, p.salesperson_user_id, p.customer_party_id,
+      l.id, l.item_id, l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, -1
+    FROM docs d JOIN erp.sales_documents p ON p.id = d.replaces_id
+    JOIN erp.sales_lines l ON l.document_id = p.id AND l.deleted_at IS NULL
   ),
   ${MAKES},
   ln AS (
-    SELECT d.id AS doc_id, d.business_date, d.created_at_device, d.device_id, l.item_id, l.location_id,
+    SELECT o.doc_id, o.bill_id, o.business_date, o.created_at_device, o.device_id, o.item_id, o.location_id,
       i.category_id, i.brand_id, mk.make_id,
-      CASE WHEN l.qty < 0 AND od.id IS NOT NULL THEN od.salesperson_user_id ELSE d.salesperson_user_id END
+      CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN od.salesperson_user_id ELSE o.salesperson_user_id END
         AS salesman_id,
-      CASE WHEN l.qty < 0 AND od.id IS NOT NULL THEN od.customer_party_id ELSE d.customer_party_id END
+      CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN od.customer_party_id ELSE o.customer_party_id END
         AS customer_id,
-      (l.qty * 1000)::bigint AS qty, l.line_total AS sales, coalesce(k.cost, 0)::bigint AS cost,
-      CASE WHEN l.list_price IS NULL THEN l.line_total ELSE round(l.list_price * l.qty)::bigint END AS list_sales
-    FROM docs d
-    JOIN erp.sales_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
-    JOIN erp.items i ON i.id = l.item_id
-    LEFT JOIN costs k ON k.line_id = l.id
-    LEFT JOIN mk ON mk.item_id = l.item_id
-    LEFT JOIN erp.sales_lines ol ON ol.id = l.original_line_id
+      o.sign * (o.qty * 1000)::bigint AS qty, o.sign * o.line_total AS sales, coalesce(k.cost, 0)::bigint AS cost,
+      o.sign * CASE WHEN o.list_price IS NULL THEN o.line_total ELSE round(o.list_price * o.qty)::bigint END
+        AS list_sales
+    FROM own o
+    JOIN erp.items i ON i.id = o.item_id
+    LEFT JOIN costs k ON k.doc_id = o.doc_id AND k.line_id = o.line_id
+    LEFT JOIN mk ON mk.item_id = o.item_id
+    LEFT JOIN erp.sales_lines ol ON ol.id = o.original_line_id
     LEFT JOIN erp.sales_documents od ON od.id = ol.document_id
   )`;
 
@@ -234,7 +252,7 @@ export async function sumsBy(
     list_sales: string | null;
   }>(
     `WITH ${LINES}
-     SELECT ${key} AS key, grouping(${key}) = 1 AS whole, count(DISTINCT doc_id)::int AS bills,
+     SELECT ${key} AS key, grouping(${key}) = 1 AS whole, count(DISTINCT bill_id)::int AS bills,
        sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost,
        sum(list_sales)::text AS list_sales
      FROM ln ${where} GROUP BY GROUPING SETS ((${key}), ())`,
@@ -271,7 +289,7 @@ export async function correctionsOf(c: Client, p: Period, q: Query): Promise<Sal
        LEFT JOIN mk ON mk.item_id = m.item_id
        WHERE m.qty_delta = 0 AND m.business_date BETWEEN $1 AND $2 AND m.source_type <> 'sales_void'
          AND (m.source_type <> 'sale' OR EXISTS (SELECT 1 FROM erp.sales_documents d
-           WHERE d.id = m.source_id AND d.status = 'finalized' AND d.deleted_at IS NULL))
+           WHERE d.id = m.source_id AND d.status IN ('finalized', 'replaced') AND d.deleted_at IS NULL))
      )
      SELECT item_id, code, name, sum(cost)::text AS cost FROM cn ${where}
      GROUP BY 1, 2, 3 HAVING sum(cost) <> 0 ORDER BY sum(cost) DESC, code`,
@@ -390,7 +408,7 @@ export async function overTime(c: Client, p: Period, q: Query): Promise<OverTime
     list_sales: string;
   }>(
     `WITH ${LINES}
-     SELECT CASE WHEN grouping(doc_id) = 0 THEN 'bill' WHEN grouping(business_date) = 0 THEN 'day'
+     SELECT CASE WHEN grouping(bill_id) = 0 THEN 'bill' WHEN grouping(business_date) = 0 THEN 'day'
               WHEN grouping(item_id) = 0 THEN 'item' WHEN grouping(salesman_id) = 0 THEN 'salesman'
               ELSE 'total' END AS kind,
        business_date::text AS day,
@@ -398,7 +416,9 @@ export async function overTime(c: Client, p: Period, q: Query): Promise<OverTime
        item_id::text AS item, salesman_id::text AS salesman,
        sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales
      FROM ln ${where}
-     GROUP BY GROUPING SETS ((business_date), (doc_id, business_date, created_at_device), (item_id), (salesman_id), ())`,
+     GROUP BY GROUPING SETS ((business_date), (bill_id, business_date, created_at_device), (item_id), (salesman_id), ())
+     -- A correction's rows are no bill (W2-50): their (null) bill is left out.
+     HAVING grouping(bill_id) = 1 OR bill_id IS NOT NULL`,
     params,
   );
   const sums = (key: string, r: (typeof rows)[number], bills = 0): Sums => ({
@@ -451,17 +471,18 @@ export async function salesSets(c: Client, p: Period, upToMinute: number | null 
     list_sales: string;
   }>(
     `WITH ${LINES}
-     SELECT CASE WHEN grouping(doc_id) = 0 THEN 'bill' WHEN grouping(${KEYS.category}) = 0 THEN 'category'
+     SELECT CASE WHEN grouping(bill_id) = 0 THEN 'bill' WHEN grouping(${KEYS.category}) = 0 THEN 'category'
               WHEN grouping(salesman_id) = 0 THEN 'salesman' WHEN grouping(item_id) = 0 THEN 'item'
               WHEN grouping(business_date) = 0 THEN 'day' ELSE 'total' END AS kind,
-       coalesce(${KEYS.category}, salesman_id::text, item_id::text, doc_id::text) AS key,
+       coalesce(${KEYS.category}, salesman_id::text, item_id::text, bill_id::text) AS key,
        business_date::text AS day,
        extract(hour FROM created_at_device AT TIME ZONE (SELECT timezone FROM erp.tenants))::int AS hour,
-       count(DISTINCT doc_id)::int AS bills,
+       count(DISTINCT bill_id)::int AS bills,
        sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales
      FROM ln ${where}
      GROUP BY GROUPING SETS ((${KEYS.category}), (salesman_id), (item_id), (business_date),
-       (doc_id, business_date, created_at_device), ())`,
+       (bill_id, business_date, created_at_device), ())
+     HAVING grouping(bill_id) = 1 OR bill_id IS NOT NULL`,
     params,
   );
   const sums = (key: string, r: (typeof rows)[number]): Sums => ({
@@ -1097,7 +1118,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
             await c.query<{ key: string; n: number }>(
               `SELECT ${key} AS key, count(*)::int AS n FROM erp.overrides o
                JOIN erp.sales_documents d ON d.id = o.document_id
-               WHERE d.status = 'finalized' AND d.deleted_at IS NULL AND o.deleted_at IS NULL
+               WHERE d.status IN ('finalized', 'replaced') AND d.deleted_at IS NULL AND o.deleted_at IS NULL
                  AND o.kind = ANY($3::text[]) AND d.business_date BETWEEN $1 AND $2
                GROUP BY 1`,
               [p.from, p.to, PRICE_APPROVALS],
