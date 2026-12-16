@@ -183,7 +183,7 @@ describe("a fitter's page", () => {
 
 // W2-50 (D-159): a charge taken off a corrected bill after the fitter was paid turns his balance round.
 describe('a fitter who owes the shop', () => {
-  it('says so on the list and on his page', async () => {
+  it('says so on the list and on their page', async () => {
     const owing = row({ owed: -50000, waiting: 0, payableNow: 0 });
     const api = fakeApi({
       'GET /api/fitters': { status: 200, body: { fitters: [owing] } },

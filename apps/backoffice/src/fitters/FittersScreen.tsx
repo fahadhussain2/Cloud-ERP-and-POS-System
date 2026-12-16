@@ -414,7 +414,7 @@ export function FitterScreen({ api, id }: { api: Api; id: string }) {
       <PageHeader
         eyebrow={back}
         title={f.name}
-        // A charge taken off after he was paid (W2-50): the balance turns round, and he owes the shop.
+        // A charge taken off after they were paid (W2-50): the balance turns round, and the fitter owes the shop.
         help={
           detail.balance < 0
             ? t('fitters.owesShop', { amount: formatMoney(-detail.balance, m) })

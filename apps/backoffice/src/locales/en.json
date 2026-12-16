@@ -3344,7 +3344,7 @@
     },
     "one": "Fitter",
     "what": "This fitter",
-    "owesShop": "Owes the shop {{amount}}: a charge was taken off after he was paid. It comes off his next pay.",
+    "owesShop": "Owes the shop {{amount}}: a charge was taken off after they were paid. It comes off their next pay.",
     "owesShopShort": "Owes the shop {{amount}}"
   },
   "salesSettings": {
@@ -3413,7 +3413,7 @@
     "labourAmountOf": "Amount of charge {{no}}",
     "removeLabour": "Remove charge {{no}}",
     "addLabour": "Add a charge",
-    "labourNote": "A charge taken off after the fitter was paid comes off his next pay.",
+    "labourNote": "A charge taken off after the fitter was paid comes off their next pay.",
     "payment": "Payment",
     "paymentHelp": "As the old bill was paid. Change it to how the customer really paid: an amount, a bank, or remove a row.",
     "covered": "New total {{total}} · covered {{covered}}",
