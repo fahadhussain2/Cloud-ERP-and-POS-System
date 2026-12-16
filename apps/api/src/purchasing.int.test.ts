@@ -93,6 +93,17 @@ type Ledger = {
   balance: number;
   ledger: { kind: string; number: string; amount: number; balance: number; dueDate: string }[];
 };
+/** The safe's balance in the books (1130, CASH_SAFE). */
+const safeBalance = async () =>
+  Number(
+    (
+      await q<{ b: string }>(
+        `SELECT coalesce(sum(l.debit - l.credit), 0)::text AS b FROM erp.journal_lines l
+         JOIN erp.accounts a ON a.id = l.account_id WHERE a.tenant_id = $1 AND a.system_role = 'CASH_SAFE'`,
+        [tenant],
+      )
+    )[0]!.b,
+  );
 const ledgerOf = async (id: string, who = 'owner') =>
   (await send('GET', `/api/purchasing/suppliers/${id}`, who)).json<Ledger>();
 
@@ -411,6 +422,49 @@ describe('a goods receipt (PUR-02)', () => {
     ).toBe(200);
     expect((await ledgerOf(naveed)).balance).toBe(before);
   });
+
+  // W2-51 (D-160): a cash purchase paid from the safe in the back office; the drawer stays the desk's.
+  it('paid from the safe: Post asks first while the safe would go below zero, then the safe pays the bill', async () => {
+    const before = (await ledgerOf(naveed)).balance;
+    const safeBefore = await safeBalance();
+    const res = await send(
+      'POST',
+      '/api/purchasing/receipts',
+      'owner',
+      draft({
+        billNo: 'INV-4491',
+        paidFrom: 'safe',
+        billTotal: 4998,
+        lines: [{ itemId: items['OIL050'], qty: 2500, unitCost: 1999, lineDiscount: 0 }],
+      }),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const id = res.json<{ id: string }>().id;
+    const got = (await send('GET', `/api/purchasing/receipts/${id}`, 'owner')).json<{
+      receipt: { rowVersion: string; paidFrom: string | null };
+    }>().receipt;
+    expect(got.paidFrom).toBe('safe');
+    const warned = await send('POST', `/api/purchasing/receipts/${id}/post`, 'owner', { rowVersion: got.rowVersion });
+    expect(warned.statusCode).toBe(409);
+    expect(warned.json()).toEqual({ error: 'safe_below_zero', balance: safeBefore });
+    const posted = await send('POST', `/api/purchasing/receipts/${id}/post`, 'owner', {
+      rowVersion: got.rowVersion,
+      allowSafeBelowZero: true,
+    });
+    expect(posted.statusCode, posted.body).toBe(200);
+    expect((await ledgerOf(naveed)).balance).toBe(before);
+    expect(await safeBalance()).toBe(safeBefore - 4998);
+  });
+
+  it('paid from the safe and from a bank at once is refused by the database', async () => {
+    await expect(
+      admin.query(
+        `UPDATE erp.goods_receipts SET paid_from_safe = true, paid_from_bank_account_id = $1
+         WHERE id = (SELECT id FROM erp.goods_receipts WHERE status = 'draft' LIMIT 1)`,
+        [hbl],
+      ),
+    ).rejects.toThrow(/check/i);
+  });
 });
 
 describe('a purchase return (PUR-03)', () => {
@@ -574,7 +628,7 @@ describe('a supplier payment by bank (PUR-09)', () => {
     const pay = (who: string) =>
       send('POST', '/api/purchasing/payments', who, {
         supplierId: naveed,
-        bankAccountId: hbl,
+        paidFrom: hbl,
         amount: 500000,
         paidOn: '2026-11-06',
         reference: 'CHQ 1001',
@@ -592,6 +646,33 @@ describe('a supplier payment by bank (PUR-09)', () => {
       amount: -500000,
       balance: l.balance,
     });
+  });
+
+  // W2-51 (D-160)
+  it('from the safe: asks first while the safe would go below zero, then Cash in safe pays and the list says so', async () => {
+    const pay = (over: Record<string, unknown> = {}) =>
+      send('POST', '/api/purchasing/payments', 'owner', {
+        supplierId: naveed,
+        paidFrom: 'safe',
+        amount: 250000,
+        paidOn: '2026-11-06',
+        reference: null,
+        ...over,
+      });
+    const safeBefore = await safeBalance();
+    const warned = await pay();
+    expect(warned.statusCode).toBe(409);
+    expect(warned.json()).toEqual({ error: 'safe_below_zero', balance: safeBefore });
+    const before = (await ledgerOf(naveed)).balance;
+    const res = await pay({ allowSafeBelowZero: true });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ number: 'SP000002' });
+    expect((await ledgerOf(naveed)).balance).toBe(before - 250000);
+    expect(await safeBalance()).toBe(safeBefore - 250000);
+    const rows = (
+      await send('GET', '/api/accounting/documents?type=supplier_payment&from=2026-11-06&to=2026-11-06', 'owner')
+    ).json<{ rows: { number: string | null; from: string | null }[] }>().rows;
+    expect(rows.find((r) => r.number === 'SP000002')?.from).toBe('Cash in safe');
   });
 });
 

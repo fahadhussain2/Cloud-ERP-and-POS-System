@@ -1,5 +1,5 @@
 {
-  "description": "Posting a goods receipt (posting rules §5.1, PUR-02, W1-16): one stock movement per line into its location at the line's exact net value (the bill discount already capitalized), unit cost = value ÷ qty half away from zero; each item's average re-computed from the value, (on hand × average + value) ÷ (on hand + qty), or value ÷ qty when nothing (or less) was on hand or no cost was known; the last purchase per item. Journal: Dr INVENTORY Σ values, Cr AP_CONTROL (the supplier) the total, due on the due date. Paid by bank (owner answer 1): then also Dr AP_CONTROL (the supplier) / Cr the bank's account, and the supplier owes back the same on the entry date. Σ values must equal the total; a bank without an account is target_unmapped.",
+  "description": "Posting a goods receipt (posting rules §5.1, PUR-02, W1-16): one stock movement per line into its location at the line's exact net value (the bill discount already capitalized), unit cost = value ÷ qty half away from zero; each item's average re-computed from the value, (on hand × average + value) ÷ (on hand + qty), or value ÷ qty when nothing (or less) was on hand or no cost was known; the last purchase per item. Journal: Dr INVENTORY Σ values, Cr AP_CONTROL (the supplier) the total, due on the due date. Paid by bank (owner answer 1): then also Dr AP_CONTROL (the supplier) / Cr the bank's account (or CASH_SAFE paid from the safe, D-160), and the supplier owes back the same on the entry date. Σ values must equal the total; a bank without an account is target_unmapped.",
   "cases": [
     {
       "name": "on credit: two items into Shop, nothing on hand before",
@@ -391,6 +391,69 @@
         }
       },
       "expected": { "ok": false, "error": { "code": "total_mismatch" } }
+    },
+    {
+      "name": "paid from the safe (D-160): the bill and its payment, the safe instead of a bank",
+      "input": {
+        "receipt": {
+          "id": "gr-4",
+          "number": "GR000004",
+          "branchId": "br-main",
+          "businessDate": "2026-11-06",
+          "supplierId": "sup-bilal",
+          "dueDate": "2026-11-21",
+          "total": 4998,
+          "receivedAt": "2026-11-06T11:00:00.000Z",
+          "paidFrom": "safe",
+          "lines": [
+            { "id": "grl-5", "itemId": "item-oil", "locationId": "loc-shop", "qty": 2500, "value": 4998 }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-06",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "GR000004",
+            "lines": [
+              { "accountId": "1300", "partyId": null, "debit": 4998, "credit": 0 },
+              { "accountId": "2100", "partyId": "sup-bilal", "debit": 0, "credit": 4998 },
+              { "accountId": "2100", "partyId": "sup-bilal", "debit": 4998, "credit": 0 },
+              { "accountId": "1130", "partyId": null, "debit": 0, "credit": 4998 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "grl-5",
+              "itemId": "item-oil",
+              "locationId": "loc-shop",
+              "qtyDelta": 2500,
+              "unitCost": 1999,
+              "valueDelta": 4998,
+              "avgCostAfter": 1999
+            }
+          ],
+          "partyEntries": [
+            { "partyId": "sup-bilal", "role": "supplier", "amount": 4998, "dueDate": "2026-11-21" },
+            { "partyId": "sup-bilal", "role": "supplier", "amount": -4998, "dueDate": "2026-11-06" }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-oil": { "avgCost": 1999, "onHand": 2500 } },
+            "balances": { "loc-shop": { "item-oil": 2500 } }
+          },
+          "lastPurchases": [
+            {
+              "itemId": "item-oil",
+              "lastCost": 1999,
+              "lastSupplierId": "sup-bilal",
+              "lastReceiptAt": "2026-11-06T11:00:00.000Z"
+            }
+          ]
+        }
+      }
     }
   ]
 }
