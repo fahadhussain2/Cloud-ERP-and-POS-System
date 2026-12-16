@@ -178,6 +178,12 @@ export const SaleDocumentV1 = z
 export type SaleDocumentV1 = z.infer<typeof SaleDocumentV1>;
 
 const BillNumber = z.string().regex(/^[A-Z]\d{2,}-S\d{6,}$/);
+/**
+ * A bill another document names: a counter's number, or a version the back office made of it (W2-50, D-159), with
+ * -1, -2… The desk settles that version's difference and a return may be made of it; a counter numbers its own
+ * documents without the suffix.
+ */
+const BillRef = z.string().regex(/^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/);
 const ReturnReason = z.enum(['wrong_part', 'unused_option', 'defective', 'changed_mind', 'other']);
 /** Why an approver allowed a return or a refund by transfer (owner answer 3 to W1-13). */
 const ReturnApprovalReason = z.enum([
@@ -202,7 +208,7 @@ const ReturnedLine = z.strictObject({
   lineTotal: z.int().negative(),
   /** The original bill's line; null without a receipt. */
   returnOf: z
-    .strictObject({ documentId: z.uuid(), number: BillNumber, lineNo: z.int().positive() })
+    .strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() })
     .nullable(),
   reason: ReturnReason,
   condition: z.enum(['resellable', 'defective']),
@@ -219,7 +225,7 @@ const RefundedLabourLine = z.strictObject({
   lineNo: z.int().positive(),
   fitterId: z.uuid(),
   amount: z.int().negative(),
-  returnOf: z.strictObject({ documentId: z.uuid(), number: BillNumber, lineNo: z.int().positive() }),
+  returnOf: z.strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() }),
 });
 
 const ReturnOverride = z.union([
@@ -309,7 +315,7 @@ export const SaleDocumentV2 = z
     handoverStatus: z.enum(['pending', 'not_applicable']),
     overrides: z.array(z.union([Override, ReturnOverride])),
     credit: Credit.optional(),
-    returnOf: z.strictObject({ id: z.uuid(), number: BillNumber, businessDate: z.iso.date() }).optional(),
+    returnOf: z.strictObject({ id: z.uuid(), number: BillRef, businessDate: z.iso.date() }).optional(),
     noReceipt: z.strictObject({ ref: z.string().min(1).max(40).nullable() }).optional(),
     clientVersion: z.string().min(1),
   })
@@ -439,7 +445,7 @@ export const CashHandoverV1 = z
     branchId: z.uuid(),
     sessionId: z.uuid(),
     cashierId: z.uuid(),
-    billNumber: BillNumber,
+    billNumber: BillRef,
     /** null when the desk knew the bill only from its scanned code. */
     saleDocumentId: z.uuid().nullable(),
     /** The posted figure: the cash due, or the refund, as a positive amount. */

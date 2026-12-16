@@ -507,7 +507,8 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
       replaces_id: s.id,
       version: 1,
       origin: 'backoffice',
-      device_id: null,
+      // The counter that sold it: counters and the desk keep a device on every bill they pull.
+      device_id: s.deviceId,
       cash_due: '-60000',
       handover_status: 'pending',
       total: '180000',

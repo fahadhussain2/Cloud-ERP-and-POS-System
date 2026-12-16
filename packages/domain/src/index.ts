@@ -259,6 +259,24 @@ export {
   type VersionLine,
 } from './receipt-amendment';
 export {
+  CORRECTION_REASONS,
+  DEFAULT_CORRECTION_WINDOW_DAYS,
+  correctedPayments,
+  correctionProblems,
+  correctionReasonProblem,
+  saleVersionChanges,
+  type BankAnswer,
+  type CorrectionCheckInput,
+  type CorrectionProblem,
+  type CorrectionReason,
+  type CorrectionTender,
+  type PaymentsProblem,
+  type ReasonProblem,
+  type SaleVersion,
+  type SaleVersionChanges,
+  type StoredPayment,
+} from './sale-correction';
+export {
   ADJUSTMENT_REASONS,
   adjustmentApproval,
   checkAdjustment,

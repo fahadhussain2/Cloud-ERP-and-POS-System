@@ -19,13 +19,16 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
+import { postSaleCorrection } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
 import type { PostingContext, PostingException, PostingResult } from '../types';
 import {
   loadCashMovement,
   loadCollection,
+  correctedLineCost,
   loadContext,
+  loadCorrectedLines,
   loadCustomerReceipt,
   loadExpense,
   loadFundTransfer,
@@ -39,6 +42,7 @@ import {
   loadReceiptAmendment,
   loadReturnAmendment,
   loadSale,
+  loadSaleCorrection,
   loadSalePosting,
   loadSessionEvent,
   loadState,
@@ -47,6 +51,7 @@ import {
   loadStockTransfer,
   loadStockTransferReceipt,
   loadSupplierPayment,
+  loadVersionMovements,
   loadVoid,
   withReturnCosts,
 } from './load';
@@ -77,7 +82,8 @@ export type SourceType =
   | 'customer_receipt'
   | 'expense'
   | 'fund_transfer'
-  | 'journal_voucher';
+  | 'journal_voucher'
+  | 'sale_correction';
 
 /**
  * Where each kind of document lives, which row holds it, and whom an exception on it belongs to. Constants, never
@@ -166,6 +172,12 @@ const SOURCES: Record<
     table: 'journal_vouchers',
     documentType: 'journal_voucher',
     userColumn: 'posted_by_user_id',
+  },
+  // A version of a bill made in the back office (W2-50, D-159): posted in the transaction that makes it.
+  sale_correction: {
+    table: 'sales_documents',
+    documentType: 'sales_document',
+    userColumn: 'corrected_by_user_id',
   },
 };
 
@@ -434,6 +446,23 @@ async function compute(
       throw new Error(`no posting of ${doc.reverses.type} ${doc.reverses.id} to reverse`);
     return { context, result: postReversal(doc.reversal, original, context) };
   }
+  if (type === 'sale_correction') {
+    const loaded = await loadSaleCorrection(c, id);
+    if (!loaded) throw missing();
+    const { current, previous } = loaded.correction;
+    const context = await loadContext(
+      c,
+      current.customerId,
+      [...previous.payments, ...current.payments].map((p) => p.bankAccountId ?? null),
+    );
+    const lines = [...previous.lines, ...current.lines];
+    const state = await loadStateOf(
+      c,
+      lines.map((l) => l.itemId),
+      lines.map((l) => l.locationId),
+    );
+    return { context, result: postSaleCorrection(loaded.correction, context, state) };
+  }
   if (type === 'sales_void') {
     // A duplicate, or a void whose bill hasn't arrived, loads as null: it never posts (W1-12).
     const v = await loadVoid(c, id);
@@ -455,8 +484,16 @@ async function compute(
     loaded.sale.customerId,
     loaded.sale.payments.map((p) => p.bankAccountId ?? null),
   );
-  // A return comes back at its original lines' costs, so it posts only after them (W1-13).
-  const costs = await loadLineCosts(c, [...loaded.originals.values()]);
+  // A return comes back at its original lines' costs, so it posts only after them (W1-13). A line of a version made
+  // in the back office (W2-50) costs what its bill's versions took out of the item.
+  const originals = [...loaded.originals.values()];
+  const costs = await loadLineCosts(c, originals);
+  const corrected = await loadCorrectedLines(c, originals);
+  for (const [line, { itemId, chain }] of corrected) {
+    const cost = correctedLineCost(itemId, await loadVersionMovements(c, chain));
+    if (cost === undefined) costs.delete(line);
+    else costs.set(line, cost);
+  }
   const sale = withReturnCosts(loaded.sale, loaded.originals, (line) => costs.get(line));
   if (sale === null) return { context, result: { ok: false, error: { code: 'original_not_posted' } } };
   return { context, result: postSale(sale, context, await loadState(c, sale)) };
@@ -508,11 +545,14 @@ export async function postPending(
             `SELECT * FROM (
                SELECT d.id, 'sale' AS type, d.received_at, d.device_id, d.seq FROM erp.sales_documents d
                WHERE NOT EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sale' AND p.source_id = d.id)
-                 -- A return posts once the bill it returns has posted (W1-13).
+                 -- A version made in the back office posts as a correction, when it is made (W2-50).
+                 AND d.origin = 'device'
+                 -- A return posts once the bill it returns has posted (W1-13), or the correction it returns (W2-50).
                  AND NOT EXISTS (SELECT 1 FROM erp.sales_lines rl JOIN erp.sales_lines ol ON ol.id = rl.original_line_id
                                  WHERE rl.document_id = d.id
                                    AND NOT EXISTS (SELECT 1 FROM erp.postings p
-                                                   WHERE p.source_type = 'sale' AND p.source_id = ol.document_id))
+                                                   WHERE p.source_type IN ('sale', 'sale_correction')
+                                                     AND p.source_id = ol.document_id))
                UNION ALL
                SELECT h.id, 'cash_handover', h.received_at, h.device_id, h.seq FROM erp.cash_handovers h
                WHERE h.duplicate_of_id IS NULL
@@ -536,6 +576,8 @@ export async function postPending(
                SELECT v.id, 'sales_void', v.received_at, v.device_id, v.seq FROM erp.sales_voids v
                WHERE v.duplicate_of_id IS NULL AND v.sale_document_id IS NOT NULL
                  AND EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sale' AND p.source_id = v.sale_document_id)
+                 -- A void of a bill the back office corrected is kept and flagged, never posted (W2-50).
+                 AND NOT EXISTS (SELECT 1 FROM erp.sales_documents r WHERE r.replaces_id = v.sale_document_id)
                  AND NOT EXISTS (SELECT 1 FROM erp.postings p WHERE p.source_type = 'sales_void' AND p.source_id = v.id)
                UNION ALL
                SELECT z.close_document_id, 'cash_session', z.closed_at, z.device_id, (z.close_payload->>'seq')::int

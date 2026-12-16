@@ -14,7 +14,7 @@ import {
   type CorrectionCheckInput,
   type SaleVersion,
   type SaleVersionChanges,
-  type Tender,
+  type CorrectionTender,
 } from './sale-correction';
 import { runGolden, type GoldenFile } from './testing/golden';
 
@@ -27,7 +27,7 @@ runGolden(changeCases as unknown as GoldenFile<{ before: SaleVersion; after: Sal
 );
 runGolden(
   paymentCases as unknown as GoldenFile<{
-    tenders: Tender[];
+    tenders: CorrectionTender[];
     asked: SaleVersionChanges['asked'];
     answers: BankAnswer[];
   }>,

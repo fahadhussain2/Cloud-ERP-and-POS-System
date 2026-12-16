@@ -61,6 +61,8 @@ export const tenants = erp.table('tenants', {
   returnWindowDays: integer('return_window_days').notNull(),
   /** The most Labour Charges on one line without a manager's PIN (W2-39, answer 5); 0 = never. 0033. */
   labourApprovalLimit: bigint('labour_approval_limit', { mode: 'number' }).notNull(),
+  /** Bills up to this many days old may be corrected in the back office (W2-50, D-159); 0035. */
+  correctionWindowDays: integer('correction_window_days').notNull(),
   /** Set by the final run: from then on the pilot wipe is refused (D-101, W1-14). */
   goLiveAt: timestamp('go_live_at', { withTimezone: true }),
   ...syncColumns,
@@ -518,9 +520,10 @@ export const salesDocuments = erp.table('sales_documents', {
   branchId: uuid('branch_id').notNull(),
   deviceId: uuid('device_id').notNull(),
   number: text('number').notNull(),
-  seq: integer('seq').notNull(),
+  // Null on a version made by the back office (W2-50, 0035).
+  seq: integer('seq'),
   kind: text('kind', { enum: ['sale', 'return', 'exchange'] }).notNull(),
-  status: text('status', { enum: ['finalized', 'voided'] }).notNull(),
+  status: text('status', { enum: ['finalized', 'voided', 'replaced'] }).notNull(),
   businessDate: date('business_date').notNull(),
   createdAtDevice: timestamp('created_at_device', { withTimezone: true }).notNull(),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
@@ -541,8 +544,8 @@ export const salesDocuments = erp.table('sales_documents', {
     enum: ['not_applicable', 'pending', 'received', 'paid_out'],
   }).notNull(),
   payload: jsonb('payload').notNull(),
-  payloadHash: bytea('payload_hash').notNull(),
-  signature: bytea('signature').notNull(),
+  payloadHash: bytea('payload_hash'),
+  signature: bytea('signature'),
   clientVersion: text('client_version').notNull(),
   exceptionCount: integer('exception_count').notNull(),
   // The cash payment's figures, for the cash desk's queue (W1-10).
@@ -564,8 +567,37 @@ export const salesDocuments = erp.table('sales_documents', {
   // The void's number, and the movement that gave back the cash the desk took for a voided bill (W1-23).
   voidNumber: text('void_number'),
   cashGivenBackNumber: text('cash_given_back_number'),
+  // A version made in the back office that replaces a bill (W2-50, D-159): the one it replaces, its version (0 for a
+  // counter's bill), where it was made, and why and by whom.
+  replacesId: uuid('replaces_id'),
+  version: integer('version').notNull(),
+  origin: text('origin', { enum: ['device', 'backoffice'] }).notNull(),
+  correctReason: text('correct_reason', {
+    enum: ['wrong_item', 'wrong_price', 'wrong_payment', 'wrong_customer', 'wrong_labour', 'other'],
+  }),
+  correctNote: text('correct_note'),
+  correctedByUserId: uuid('corrected_by_user_id'),
   ...syncColumns,
   ...auditColumns,
+});
+
+/**
+ * Each bank or wallet amount a correction took off, and whether the bank received it anyway (W2-50, D-159): with a
+ * give-back in cash at the desk or by transfer, with its reference.
+ */
+export const salesCorrectionPayments = erp.table('sales_correction_payments', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  lineNo: smallint('line_no').notNull(),
+  methodId: uuid('method_id').notNull(),
+  bankAccountId: uuid('bank_account_id'),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  received: boolean('received').notNull(),
+  giveBack: text('give_back', { enum: ['cash', 'transfer'] }),
+  reference: text('reference'),
+  answeredByUserId: uuid('answered_by_user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
 });
 
 /** A device's void of one of its bills (W1-12, family V), linked to the bill by number. */
@@ -1273,6 +1305,8 @@ export const cashMovements = erp.table('cash_movements', {
       'from_safe',
       'void_cash',
       'fitter_payment',
+      // W2-50 (D-159): Fitter pays back.
+      'fitter_payback',
     ],
   }).notNull(),
   amount: bigint('amount', { mode: 'number' }).notNull(),
