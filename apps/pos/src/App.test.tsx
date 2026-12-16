@@ -2645,6 +2645,38 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     await waitFor(() => expect(f.pushes.n).toBeGreaterThan(0));
   });
 
+  // Bug (owner, 2026-12-17): the server nudges while the push is still being answered, so that pull starts before
+  // the push is acknowledged. It brings the balances with the push in them, yet the documents count as unsynced
+  // (accepted after the last complete pull began) until the next pull: up to 5 minutes with the nudge up. A fitter
+  // paid Rs 5,000 showed "Owes the shop Rs 8,000". A push the server took must be followed by a pull that starts
+  // after it.
+  it('pulls again after a push the server took, so its documents count as synced', async () => {
+    const order: string[] = [];
+    let release: (o: PushOutcome) => void = () => undefined;
+    let first = true;
+    const f = fakeCounter({
+      pull: () => {
+        order.push('pull');
+        return Promise.resolve({ ok: true, rows: 0 });
+      },
+      push: () => {
+        if (!first) return Promise.resolve(PUSHED);
+        first = false;
+        return new Promise<PushOutcome>((resolve) => {
+          release = (o) => {
+            order.push('acked');
+            resolve(o);
+          };
+        });
+      },
+    });
+    show(f.counter);
+    await screen.findByRole('button', { name: /Asif Khan/ });
+    await waitFor(() => expect(order).toContain('pull'));
+    release({ ...PUSHED, accepted: 1 });
+    await waitFor(() => expect(order.slice(order.indexOf('acked'))).toContain('pull'));
+  });
+
   it('says nothing for 7 hours offline, warns at 8 hours, and selling goes on', async () => {
     show(fakeCounter(offlineFor(7)).counter);
     await screen.findByRole('button', { name: /Asif Khan/ });
