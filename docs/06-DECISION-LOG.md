@@ -1693,4 +1693,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **The desk** settles the difference as a queue row tagged *Correction* and prints the corrected bill; **Fitter pays back** is a new desk entry for a fitter who owes the shop.
 - **Alternatives:** an edit inside a dialog (9 Dec mockup); the correction in the counter's cart (dropped 16 Dec); a return plus a new bill (today's detour); correcting while the cash still waits (later, not now); asking no bank question (a wrong guess either loses money or leaves a bank ledger wrong).
 - **Why:** the owner fixes a mistake in one page without accounting knowledge; the original stays as printed, both versions and the reason are kept; the ledgers stay append-only, balanced and rebuildable, and closed days and months never change.
-- **Status:** Proposed. [Plan](modules/pos/plans/W2-50-correct-a-bill.md).
+- **Status:** Accepted (owner, 2026-12-16; plan #341, as written: over a credit limit follows the counter's `pos.credit.over_limit`). [Plan](modules/pos/plans/W2-50-correct-a-bill.md).

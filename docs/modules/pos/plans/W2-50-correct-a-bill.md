@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | sales (the back office's bills), with `packages/domain` (the correction's checks and its changes), `packages/posting` (a new posting), `packages/db` (migration 0035), `packages/contracts`, the API, the reports that read bills, the cash desk (it settles and prints the difference, and a fitter pays back) and the counters (they follow a corrected bill). **Not** `packages/ui` |
-| **Status** | Proposed |
+| **Status** | Accepted by the owner (2026-12-16: #341 merged, the plan as written, the credit limit as the counter's rule). Building: part A |
 | **Refs** | POS-11 (void), POS-12 (returns), CSH-02 (the queue), CSH-04 (payouts), ACC-03 (customer ledger); posting rules §1, §4.1–§4.5, §5.1a; D-002 (a printed bill is never changed), D-017 (average cost), D-044 (a returned line comes back at its own cost), D-099 (void), D-100 (returns), D-111 (cash taken for a voided bill), D-124 (stock sold before it arrived), D-131 (the bank chosen per payment), D-143 and D-144 (amend a receipt or a return by a new version), D-149 (Labour Charges), D-150 (Bill details), D-158 (Find bill); CLAUDE.md rules 1–7, 10; D-159 (proposed here) |
 | **Depends on** | nothing |
 | **Size** | about 7 days, in three PRs: **A** the data, the rules and the books (3); **B** the back office and the reports (2½); **C** the cash desk and the counters (1½) |
@@ -187,9 +187,9 @@ Reports built from the ledgers (stock movements, journal, party entries) are rig
 
 `pnpm check`, `pnpm test:integration`, `pnpm e2e`; `posting-check` (the rebuild) on a database with corrections finds no difference; at the end of a day with corrections, CASH_IN_TRANSIT is 0 and the trial balance balances. On staging: the five cases from the owner's list, a fitter paying back, the Voids and returns report.
 
-## Questions for you
+## Questions for you (answered 2026-12-16: the plan as written)
 
-None left: the mockup's questions were answered on 16 Dec (above). One point I changed from the mockup's wording: **over the customer's credit limit** follows the counter's rule, `pos.credit.over_limit` (owner and managers today), rather than *only the owner*, so there is one rule for both. Say if it should be the owner only.
+None left: the mockup's questions were answered on 16 Dec (above). **Over the customer's credit limit** follows the counter's rule, `pos.credit.over_limit` (owner and managers today), rather than *only the owner*, so there is one rule for both (accepted with the plan).
 
 ## Risks
 
