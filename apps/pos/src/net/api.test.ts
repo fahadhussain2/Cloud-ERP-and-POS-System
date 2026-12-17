@@ -24,4 +24,31 @@ describe('httpApi', () => {
     const api = httpApi(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(api('GET', '/api/sync/pull')).rejects.toBeInstanceOf(OfflineError);
   });
+
+  // A network that looks up but doesn't answer (weak Wi-Fi, the router up and the internet down) must not hold the
+  // sync: with push and pull taking turns, a hung pull would keep bills from the server (2026-12-17).
+  it('gives up as offline when no answer comes in time, and cancels the request', async () => {
+    let signal: AbortSignal | undefined;
+    const api = httpApi(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init?.signal ?? undefined;
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+      '',
+      20,
+    );
+    await expect(api('GET', '/api/sync/pull')).rejects.toBeInstanceOf(OfflineError);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('has no time limit unless given one', async () => {
+    let signal: AbortSignal | null | undefined = null;
+    const api = httpApi((_url, init) => {
+      signal = init?.signal;
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    await api('GET', '/api/sync/pull');
+    expect(signal).toBeUndefined();
+  });
 });

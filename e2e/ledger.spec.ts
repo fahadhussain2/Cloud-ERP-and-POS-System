@@ -49,6 +49,9 @@ const owes = async () =>
 test('the owner records money in and out, a voucher and a reversal, and locks last month', async ({
   browser,
 }) => {
+  // One long flow (eight documents, a reversal and a period lock): it took 27 s, then 33 s on 17 Dec, past the 30 s
+  // default; a failure there restarts the worker and empties the counter's profile for every later POS flow.
+  test.setTimeout(60_000);
   const office = await browser.newContext();
   const page = await office.newPage();
   await signIn(page);
