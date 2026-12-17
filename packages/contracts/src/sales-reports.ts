@@ -125,8 +125,11 @@ export interface PurchaseDocumentRow {
   supplierBillNo: string | null;
   supplierBillDate: string | null;
   location: string;
-  /** A receipt paid by bank when it was made, or put on the supplier's account; a return goes on the account. */
-  paidBy: 'bank' | 'account';
+  /**
+   * A receipt paid by bank or from the safe (D-160) when it was made, or put on the supplier's account; a return goes
+   * on the account.
+   */
+  paidBy: 'bank' | 'safe' | 'account';
   dueDate: string | null;
   lineCount: number;
   qty: number;

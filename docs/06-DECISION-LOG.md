@@ -1694,3 +1694,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** an edit inside a dialog (9 Dec mockup); the correction in the counter's cart (dropped 16 Dec); a return plus a new bill (today's detour); correcting while the cash still waits (later, not now); asking no bank question (a wrong guess either loses money or leaves a bank ledger wrong).
 - **Why:** the owner fixes a mistake in one page without accounting knowledge; the original stays as printed, both versions and the reason are kept; the ledgers stay append-only, balanced and rebuildable, and closed days and months never change.
 - **Status:** Accepted (owner, 2026-12-16; plan #341, as written: over a credit limit follows the counter's `pos.credit.over_limit`). [Plan](modules/pos/plans/W2-50-correct-a-bill.md).
+
+### D-160 The back office pays suppliers and takes customer receipts in cash from the safe; never from the drawer (2026-12-16)
+- **Context:** W2-51. A supplier payment, a customer receipt and a goods receipt paid with the bill could name only a bank; expenses and transfers already offered the safe (D-108). The owner pays suppliers from the safe and asked for cash there.
+- **Decision:**
+  - **Amends D-105 and D-108:** a supplier payment (`SP`), a customer receipt (`CR`) and a goods receipt paid with the bill may be paid from, or received into, **the safe** (`CASH_SAFE`) as well as a bank. A null bank on a payment or receipt means the safe, as on an expense; a goods receipt has `paid_from_safe`.
+  - **Never the drawer:** the back office still never posts to `CASH_DRAWER` (D-108). A supplier paid from the drawer is the desk's cash-out (W1-11).
+  - **The safe below zero is a warning, not a refusal:** any back-office document paying out of the safe (expenses and transfers too) is confirmed once when the safe's ledger balance on its date would go below zero.
+  - Permissions are unchanged (`acc.payment.create`, `acc.receipt.create`).
+- **Alternatives:** the drawer as well (would break the blind count, D-098); a journal voucher for each safe payment (today's detour); refusing a payment that takes the safe below zero (the ledger can trail the real safe).
+- **Why:** cash paid at the office comes from the safe, and the books should say so in one step; the drawer stays equal to its count.
+- **Status:** Accepted (owner, 2026-12-16, with the W2-51 plan). [Plan](modules/accounting/plans/W2-51-pay-from-safe.md).

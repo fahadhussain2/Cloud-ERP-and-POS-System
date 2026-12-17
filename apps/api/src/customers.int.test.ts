@@ -445,7 +445,7 @@ describe('the customer ledger (ACC-03)', () => {
     const id = (await list('?q=C0041'))[0]!.id;
     const receipt = await send('POST', '/api/accounting/receipts', 'owner', {
       customerId: id,
-      bankAccountId: hbl,
+      receivedInto: hbl,
       amount: 100_000,
       receivedOn: '2026-11-09',
       reference: 'HBL 7781',

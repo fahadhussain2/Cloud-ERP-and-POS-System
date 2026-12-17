@@ -57,10 +57,12 @@ import { lockedOn, shopDay } from '../lock';
 import { BadRequest } from '../reports/financial';
 import { csv, moneyOf, sendCsv, type Cell } from '../reports/routes';
 import { documentOf, isMoneyKind, moneyCsv, moneyList } from './money-lists';
+import { safeShortBy } from './safe';
 
 // Back-office accounting (W1-19 plan; ACC-04, ACC-05, ACC-06, part of ACC-07; owner answers 1–6; D-108).
-// - Customer receipts by bank (acc.receipt.create), expenses (acc.expense.create) and transfers between banks, wallets,
-//   card settlement and the safe (acc.payment.create) are checked, numbered and posted in one transaction.
+// - Customer receipts by bank or into the safe (acc.receipt.create, D-160), expenses (acc.expense.create) and
+//   transfers between banks, wallets, card settlement and the safe (acc.payment.create) are checked, numbered and
+//   posted in one transaction. Paying out of the safe below its balance in the books is asked once (D-160).
 // - Journal vouchers (acc.journal.post) are drafts until posted; Reverse writes a posted voucher that swaps a posted
 //   document's journal (rule 3), once.
 // - The lock date moves forward by acc.period.close and back only by acc.period.reopen (the owner) with a reason.
@@ -410,6 +412,13 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
       throw new Refusal(409, { error: 'possible_duplicate', warnings: result.warnings });
   };
 
+  /** Out of the safe below its balance in the books: asked once, saved with `allowSafeBelowZero` (D-160). */
+  const checkSafe = async (c: Client, from: string, amount: number, date: string, allow: boolean) => {
+    if (from !== 'safe' || allow) return;
+    const balance = await safeShortBy(c, amount, date);
+    if (balance !== null) throw new Refusal(409, { error: 'safe_below_zero', balance });
+  };
+
   /** A bank account that is still in use, or 400. */
   const activeBank = async (c: Client, id: string | null) => {
     if (id === null) return;
@@ -567,7 +576,7 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         [b.customerId],
       );
       if (!customer.rowCount) throw new Refusal(400, { error: 'invalid_request' });
-      await activeBank(c, b.bankAccountId);
+      await activeBank(c, safeOf(b.receivedInto));
       await checkMoney(
         c,
         {
@@ -575,7 +584,7 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
           date: b.receivedOn,
           amount: b.amount,
           customerId: b.customerId,
-          bankAccountId: b.bankAccountId,
+          bankAccountId: b.receivedInto,
         },
         b.allowDuplicate,
       );
@@ -588,7 +597,7 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
           number,
           await shopBranch(c),
           b.customerId,
-          b.bankAccountId,
+          safeOf(b.receivedInto),
           b.amount,
           b.receivedOn,
           b.reference,
@@ -612,6 +621,7 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         { kind: 'expense', date: b.paidOn, amount: b.amount, categoryId: b.categoryId, paidFrom: b.paidFrom },
         b.allowDuplicate,
       );
+      await checkSafe(c, b.paidFrom, b.amount, b.paidOn, b.allowSafeBelowZero);
       const number = await nextNumber(c, req.auth!.tenantId, 'EX');
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO erp.expenses (tenant_id, number, branch_id, expense_category_id, paid_from_bank_account_id,
@@ -654,6 +664,7 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
         },
         b.allowDuplicate,
       );
+      await checkSafe(c, b.from, b.amount, b.movedOn, b.allowSafeBelowZero);
       const number = await nextNumber(c, req.auth!.tenantId, 'FT');
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO erp.fund_transfers (tenant_id, number, branch_id, from_bank_account_id, to_bank_account_id,

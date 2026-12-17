@@ -95,6 +95,7 @@ export function MoneyDialog({
   onDone: (number: string) => void;
 }) {
   const { t } = useTranslation();
+  const dates = useDates();
   const banks = lookups.banks;
   const categories = lookups.categories.filter((c) => c.active);
   const [customer, setCustomer] = useState<PartyHit | null>(null);
@@ -110,6 +111,8 @@ export function MoneyDialog({
   const [note, setNote] = useState('');
   const [problems, setProblems] = useState<Partial<Record<MoneyField, string>>>({});
   const [duplicate, setDuplicate] = useState(false);
+  // Out of the safe below its balance in the books (D-160): asked once, then Save anyway sends it.
+  const [safeShort, setSafeShort] = useState(false);
   const [busy, setBusy] = useState(false);
   const places = [{ id: 'safe', name: placeName(lookups, 'safe') }, ...banks];
   const clear = (k: MoneyField) => setProblems((p) => (p[k] ? { ...p, [k]: undefined } : p));
@@ -131,6 +134,7 @@ export function MoneyDialog({
       note,
       allowDuplicate: duplicate,
     };
+    const fromSafe = { allowSafeBelowZero: safeShort };
     const [url, body] =
       kind === 'receipt'
         ? [
@@ -138,16 +142,21 @@ export function MoneyDialog({
             {
               ...common,
               customerId: customer!.id,
-              bankAccountId: bank,
+              // A bank, or the safe for cash taken at the office (W2-51, D-160); never the drawer.
+              receivedInto: bank,
               receivedOn: date,
             },
           ]
         : kind === 'expense'
-          ? ['/api/accounting/expenses', { ...common, categoryId: category, paidFrom: bank, paidOn: date }]
+          ? [
+              '/api/accounting/expenses',
+              { ...common, ...fromSafe, categoryId: category, paidFrom: bank, paidOn: date },
+            ]
           : [
               '/api/accounting/transfers',
               {
                 ...common,
+                ...fromSafe,
                 from,
                 to,
                 charges: fee,
@@ -164,6 +173,16 @@ export function MoneyDialog({
       setDuplicate(true);
       return notify.problem(t('accounting.problems.possible_duplicate'));
     }
+    if (r.status === 409 && (r.body as { error?: string }).error === 'safe_below_zero') {
+      setSafeShort(true);
+      const balance = (r.body as { balance: number }).balance;
+      return notify.problem(
+        t('accounting.problems.safe_below_zero', {
+          balance: formatMoney(balance, lookups.money),
+          date: dates.date(date),
+        }),
+      );
+    }
     const at = fieldProblems(t, r.body);
     if (at) setProblems(at);
     else notify.problem(accountingRefusal(t, r.body));
@@ -175,7 +194,7 @@ export function MoneyDialog({
       onOpenChange={onOpenChange}
       title={t(`accounting.new.${kind}`)}
       description={t(`accounting.new.${kind}Help`)}
-      actionLabel={duplicate ? t('accounting.new.saveAnyway') : t('accounting.new.save')}
+      actionLabel={duplicate || safeShort ? t('accounting.new.saveAnyway') : t('accounting.new.save')}
       actionIcon={Save}
       cancelLabel={t('accounting.cancel')}
       busy={busy}
@@ -212,8 +231,11 @@ export function MoneyDialog({
           <Select
             label={t(kind === 'receipt' ? 'accounting.fields.intoBank' : 'accounting.fields.paidFrom')}
             value={bank}
-            onValueChange={setBank}
-            options={options(kind === 'expense' ? places : banks)}
+            onValueChange={(v) => {
+              setBank(v);
+              setSafeShort(false);
+            }}
+            options={options(places)}
           />
         )}
         {kind === 'transfer' && (
@@ -221,7 +243,10 @@ export function MoneyDialog({
             <Select
               label={t('accounting.fields.from')}
               value={from}
-              onValueChange={setFrom}
+              onValueChange={(v) => {
+                setFrom(v);
+                setSafeShort(false);
+              }}
               options={options(places)}
             />
             <Select
@@ -240,6 +265,7 @@ export function MoneyDialog({
           onChange={(e) => {
             setAmount(e.target.value);
             setDuplicate(false);
+            setSafeShort(false);
             clear('amount');
           }}
         />
@@ -251,6 +277,7 @@ export function MoneyDialog({
           onChange={(v) => {
             setDate(v);
             setDuplicate(false);
+            setSafeShort(false);
             clear('date');
           }}
         />

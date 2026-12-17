@@ -1053,6 +1053,7 @@
         "paidBy": "Payment",
         "paid": {
           "bank": "Paid by bank",
+          "safe": "Paid from the safe",
           "account": "Not paid yet"
         },
         "due": "Due",
@@ -1895,12 +1896,14 @@
       "report": "Ledger and statement"
     },
     "pay": {
-      "action": "Pay by bank",
-      "title": "Pay by bank",
+      "action": "Pay supplier",
+      "title": "Pay supplier",
+      "drawerHint": "From a bank or the cash in safe. Paying from the drawer? Do it at the cash desk.",
       "bank": "From",
+      "safe": "Cash in safe",
       "amount": "Amount",
       "date": "Paid on",
-      "reference": "Reference (cheque or transfer)",
+      "reference": "Reference (cheque, transfer or note)",
       "confirm": "Record the payment",
       "done": "{{number}} recorded."
     },
@@ -1919,7 +1922,9 @@
       "editHelp": "Type the bill as printed. Save keeps a draft; Post makes it final.",
       "onAccount": "Not paid yet (on the supplier's account)",
       "paidBy": "Paid from {{bank}}",
-      "cashNote": "Paid in cash? Choose Not paid yet, then pay it at the desk (Pay supplier).",
+      "cashNote": "Paid from the drawer? Choose Not paid yet, then pay it at the desk (Pay supplier).",
+      "safeTitle": "Not enough in the safe",
+      "postAnyway": "Post anyway",
       "due": "Due {{date}}",
       "saved": "Draft saved."
     },
@@ -2682,6 +2687,7 @@
       "charges_invalid": "Charges must be 0 or more, and less than the amount.",
       "charges_category_required": "Say where the charges go.",
       "possible_duplicate": "The same one looks recorded already on that date. Save anyway only if it really is a second one.",
+      "safe_below_zero": "The books show {{balance}} in the safe on {{date}}, less than this. Save anyway only if the cash really is there.",
       "narration_required": "Give a narration.",
       "lines_too_few": "A voucher needs at least two lines.",
       "unbalanced": "Debits and credits don't match.",

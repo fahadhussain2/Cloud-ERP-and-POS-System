@@ -22,6 +22,7 @@ import { DocumentScreen } from './MoneyScreen';
 import { PeriodsScreen } from './PeriodsScreen';
 import { VoucherScreen } from './VoucherScreen';
 import { notify, Toaster } from '../ui';
+import { chooseOption } from '../ui/testing/choose';
 
 // The accounting screens (W1-19, D-108) over a fake API: a bank receipt posted from its dialog, the duplicate warning
 // and Save anyway; a voucher that can't post until it balances, with the customer asked for on an AR line; a reversal;
@@ -230,10 +231,72 @@ describe('the money forms', () => {
     expect(posts.map((p) => (p.body as { allowDuplicate: boolean }).allowDuplicate)).toEqual([false, true]);
     expect(posts[0]!.body).toMatchObject({
       customerId: 'c1',
-      bankAccountId: 'hbl',
+      receivedInto: 'hbl',
       amount: 2500000,
       receivedOn: '2026-11-08',
     });
+  });
+
+  // W2-51 (D-160): cash taken at the office goes into the safe.
+  it('takes a customer receipt into the safe', async () => {
+    const { api, calls } = fakeApi(lookups(), {
+      'GET /api/accounting/parties': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'c1',
+              code: 'KHAN',
+              name: 'Khan Motors',
+              customer: true,
+              supplier: false,
+              customerBalance: 0,
+              supplierBalance: 0,
+            },
+          ],
+        },
+      ],
+      'POST /api/accounting/receipts': [{ status: 201, body: { id: 'r3', number: 'CR000003' } }],
+    });
+    show(<MoneyListScreen api={api} list="customer_receipt" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.lists.new.customer_receipt }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: a.fields.customer }), {
+      target: { value: 'khan' },
+    });
+    fireEvent.click(await within(dialog).findByRole('option', { name: /Khan Motors/ }));
+    await chooseOption(a.fields.intoBank, 'Cash in safe', dialog);
+    fireEvent.change(within(dialog).getByLabelText(a.fields.amount), { target: { value: '1,000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
+    expect(await screen.findByText('CR000003 is posted.')).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/accounting/receipts')!.body).toMatchObject({
+      receivedInto: 'safe',
+      amount: 100000,
+    });
+  });
+
+  it('asks once before an expense takes the safe below zero, then Save anyway sends it (D-160)', async () => {
+    const { api, calls } = fakeApi(lookups(), {
+      'POST /api/accounting/expenses': [
+        { status: 409, body: { error: 'safe_below_zero', balance: 20000 } },
+        { status: 201, body: { id: 'e9', number: 'EX000009' } },
+      ],
+    });
+    show(<MoneyListScreen api={api} list="expense" />);
+    fireEvent.click(await screen.findByRole('button', { name: a.lists.new.expense }));
+    const dialog = await screen.findByRole('dialog');
+    await chooseOption(a.fields.paidFrom, 'Cash in safe', dialog);
+    fireEvent.change(within(dialog).getByLabelText(a.fields.amount), { target: { value: '450' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.save }));
+    expect(await screen.findByText(/The books show Rs\s?200 in the safe/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: a.new.saveAnyway }));
+    expect(await screen.findByText('EX000009 is posted.')).toBeTruthy();
+    const posts = calls.filter((c) => c.path === '/api/accounting/expenses');
+    expect(posts.map((p) => (p.body as { allowSafeBelowZero: boolean }).allowSafeBelowZero)).toEqual([
+      false,
+      true,
+    ]);
+    expect(posts[0]!.body).toMatchObject({ paidFrom: 'safe', amount: 45000 });
   });
 
   it('shows only what this person may start', async () => {

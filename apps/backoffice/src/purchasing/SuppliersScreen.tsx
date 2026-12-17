@@ -34,13 +34,15 @@ import {
   TableRow,
   TextInput,
   UpdatingNote,
+  useDates,
   useLoad,
 } from '../ui';
 import { dateProblem, purchasingRefusal, usePurchasingLookups } from './data';
 
 // Suppliers (W1-16, PUR-01, PUR-09): the list with what the shop owes each, a supplier's details (terms, the label
-// abbreviation for W1-17), the ledger with its running balance, and a payment by bank (owner and accountant, owner
-// answer 2). Cash is paid at the desk (owner answer 1). Add, Edit, Pay by bank, Deactivate and Delete open as dialogs
+// abbreviation for W1-17), the ledger with its running balance, and a payment by bank or from the safe (owner and
+// accountant, owner answer 2; D-160). The drawer's cash is paid at the desk (owner answer 1). Add, Edit, Pay, Deactivate
+// and Delete open as dialogs
 // (owner review, 2026-11-07); Delete only for a supplier never used, Deactivate only when nothing is owed.
 // W2-14 (D-127): the back office's own controls: icon row actions, the search in the table's toolbar, problems at
 // their field and results in a toast.
@@ -626,8 +628,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * Pay a supplier by bank (PUR-09): from the supplier's page, or from Supplier payments (W2-21), where `supplierId` is
- * null and the supplier is picked first.
+ * Pay a supplier by bank or from the safe (PUR-09, D-160): from the supplier's page, or from Supplier payments (W2-21),
+ * where `supplierId` is null and the supplier is picked first. Never from the drawer: that is the desk's cash-out.
  */
 export function PayDialog({
   api,
@@ -653,6 +655,9 @@ export function PayDialog({
   const [problems, setProblems] = useState<{ amount?: string | undefined; supplier?: string | undefined }>(
     {},
   );
+  // Out of the safe below its balance in the books (D-160): asked once, then Save anyway sends it.
+  const [safeShort, setSafeShort] = useState(false);
+  const dates = useDates();
   const [busy, setBusy] = useState(false);
   // A payment dated after the shop's business date (W2-05) or on or before the lock date (D-108) can't post: the date
   // says why before it is sent.
@@ -669,10 +674,11 @@ export function PayDialog({
     setBusy(true);
     const r = await api('POST', '/api/purchasing/payments', {
       supplierId: party,
-      bankAccountId: bank,
+      paidFrom: bank,
       amount: value,
       paidOn,
       reference,
+      allowSafeBelowZero: safeShort,
     });
     setBusy(false);
     if (r.status === 201) {
@@ -680,7 +686,17 @@ export function PayDialog({
       setReference('');
       setPicked(null);
       setProblems({});
+      setSafeShort(false);
       return onDone((r.body as { number: string }).number);
+    }
+    if (r.status === 409 && (r.body as { error?: string }).error === 'safe_below_zero') {
+      setSafeShort(true);
+      return notify.problem(
+        t('accounting.problems.safe_below_zero', {
+          balance: formatMoney((r.body as { balance: number }).balance, lookups.money),
+          date: dates.date(paidOn),
+        }),
+      );
     }
     notify.problem(purchasingRefusal(t, (k) => t(k) !== k, r.body));
   };
@@ -692,7 +708,8 @@ export function PayDialog({
         onOpenChange(o);
       }}
       title={t('purchasing.pay.title')}
-      actionLabel={t('purchasing.pay.confirm')}
+      description={t('purchasing.pay.drawerHint')}
+      actionLabel={safeShort ? t('accounting.new.saveAnyway') : t('purchasing.pay.confirm')}
       actionIcon={Banknote}
       cancelLabel={t('purchasing.cancel')}
       busy={busy}
@@ -719,8 +736,14 @@ export function PayDialog({
         <Select
           label={t('purchasing.pay.bank')}
           value={bank}
-          onValueChange={setBank}
-          options={lookups.bankAccounts.map((b) => ({ value: b.id, label: b.name }))}
+          onValueChange={(v) => {
+            setBank(v);
+            setSafeShort(false);
+          }}
+          options={[
+            { value: 'safe', label: t('purchasing.pay.safe') },
+            ...lookups.bankAccounts.map((b) => ({ value: b.id, label: b.name })),
+          ]}
         />
         <TextInput
           label={t('purchasing.pay.amount')}
@@ -730,6 +753,7 @@ export function PayDialog({
           onChange={(e) => {
             setAmount(e.target.value);
             setProblems({});
+            setSafeShort(false);
           }}
         />
         <DateInput
@@ -737,7 +761,10 @@ export function PayDialog({
           error={locked}
           max={lookups.today}
           value={paidOn}
-          onChange={(v) => setPaidOn(v)}
+          onChange={(v) => {
+            setPaidOn(v);
+            setSafeShort(false);
+          }}
         />
         <TextInput
           label={t('purchasing.pay.reference')}

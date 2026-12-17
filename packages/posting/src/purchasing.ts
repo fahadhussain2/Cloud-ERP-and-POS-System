@@ -11,7 +11,7 @@ import {
   type Qty,
 } from '@erp/domain';
 
-import { bankOf, credit, debit, dated, guarded, roleOf, signed, stockState } from './build';
+import { credit, debit, dated, guarded, placeOf, roleOf, signed, stockState } from './build';
 import { averageAfterValue, costOf, settleShortfall } from './cost';
 import type {
   JournalLine,
@@ -33,7 +33,7 @@ import type {
 // average, the difference to purchase price variance) and a supplier payment by bank. Never throws for a business
 // reason.
 
-/** Dr INVENTORY Σ values, Cr AP_CONTROL (the supplier) the total; paid by bank also Dr AP_CONTROL / Cr the bank. */
+/** Dr INVENTORY Σ values, Cr AP_CONTROL (the supplier) the total; paid with it also Dr AP_CONTROL / Cr the bank or CASH_SAFE. */
 export function postGoodsReceipt(
   receipt: PostingGoodsReceipt,
   context: PostingContext,
@@ -44,7 +44,7 @@ export function postGoodsReceipt(
     if (values !== receipt.total) return { ok: false, error: { code: 'total_mismatch' } };
     const inventory = roleOf(context, 'INVENTORY');
     const ap = roleOf(context, 'AP_CONTROL');
-    const bank = receipt.paidFrom === null ? null : bankOf(context, receipt.paidFrom);
+    const bank = receipt.paidFrom === null ? null : placeOf(context, receipt.paidFrom);
     const { entryDate, exceptions } = dated(receipt.businessDate, context);
 
     const s = stockState(state);
@@ -518,11 +518,11 @@ export function postReturnAmendment(
   });
 }
 
-/** Dr AP_CONTROL (the supplier) / Cr the bank's account. */
+/** Dr AP_CONTROL (the supplier) / Cr the bank's account, or CASH_SAFE (D-160). */
 export function postSupplierPayment(doc: PostingSupplierPayment, context: PostingContext): PostingResult {
   return guarded(() => {
     const ap = roleOf(context, 'AP_CONTROL');
-    const bank = bankOf(context, doc.bankAccountId);
+    const bank = placeOf(context, doc.bankAccountId);
     const { entryDate, exceptions } = dated(doc.businessDate, context);
     return {
       ok: true,

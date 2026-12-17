@@ -499,17 +499,19 @@ function ReceiptForm({
     else await onSaved();
     return true;
   };
-  // Post stays clickable (W2-16): with problems it sends nothing, marks them all and puts the cursor on the first.
-  const postIt = async () => {
-    if (toFix > 0) {
-      problems.focusFirst();
-      return false;
-    }
-    const s = await save();
-    if (!s) return false;
+  // Paid from the safe below its balance in the books (D-160): asked here once, then posted with allowSafeBelowZero.
+  const [safeAsk, setSafeAsk] = useState<{ id: string; rowVersion: string; balance: number } | null>(null);
+  const sendPost = async (s: { id: string; rowVersion: string }, allowSafeBelowZero: boolean) => {
     const res = await api('POST', `/api/purchasing/receipts/${encodeURIComponent(s.id)}/post`, {
       rowVersion: s.rowVersion,
+      ...(allowSafeBelowZero ? { allowSafeBelowZero } : {}),
     });
+    setSafeAsk(null);
+    if (res.status === 409 && (res.body as { error?: string }).error === 'safe_below_zero') {
+      setSafeAsk({ ...s, balance: (res.body as { balance: number }).balance });
+      // Nothing reloads: the buttons stay usable for the question.
+      return false;
+    }
     if (res.status === 200) {
       // W2-26 (D-138): every save says so; a toast outlives the reload or the move to the receipt's address.
       notify.done(t('purchasing.postedAs', { number: (res.body as { number: string }).number }));
@@ -526,6 +528,16 @@ function ReceiptForm({
       await onSaved();
     }
     return true;
+  };
+  // Post stays clickable (W2-16): with problems it sends nothing, marks them all and puts the cursor on the first.
+  const postIt = async () => {
+    if (toFix > 0) {
+      problems.focusFirst();
+      return false;
+    }
+    const s = await save();
+    if (!s) return false;
+    return sendPost(s, false);
   };
   // Delete asks first (W2-16 point 7): a typed-in bill is a lot to lose to a misclick.
   const [asking, setAsking] = useState(false);
@@ -839,6 +851,11 @@ function ReceiptForm({
                 note={amending ? t('purchasing.amend.keeps') : t('purchasing.receipts.cashNote')}
                 options={[
                   { value: ON_ACCOUNT, label: t('purchasing.receipts.onAccount') },
+                  // The safe (W2-51, D-160); the drawer's cash is paid at the desk, as the note says.
+                  {
+                    value: 'safe',
+                    label: t('purchasing.receipts.paidBy', { bank: t('purchasing.pay.safe') }),
+                  },
                   ...lookups.bankAccounts.map((b) => ({
                     value: b.id,
                     label: t('purchasing.receipts.paidBy', { bank: b.name }),
@@ -1126,6 +1143,27 @@ function ReceiptForm({
         onConfirm={() => void act.run('delete', remove)()}
       >
         {t('purchasing.deleteText', { count: Math.max(used.length, 1) })}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={safeAsk !== null}
+        onOpenChange={(o) => {
+          if (o || !safeAsk) return;
+          // Not posted: a new draft opens at its own address, as saved.
+          if (!r) navigate(href.receipt(safeAsk.id));
+          else void onSaved();
+          setSafeAsk(null);
+        }}
+        title={t('purchasing.receipts.safeTitle')}
+        actionLabel={t('purchasing.receipts.postAnyway')}
+        cancelLabel={t('purchasing.cancel')}
+        busy={act.busy === 'post'}
+        onConfirm={() => safeAsk && void act.run('post', () => sendPost(safeAsk, true))()}
+      >
+        {safeAsk &&
+          t('accounting.problems.safe_below_zero', {
+            balance: formatMoney(safeAsk.balance, m),
+            date: dates.date(h.receivedOn),
+          })}
       </ConfirmDialog>
       {r && posted && (
         <FormDialog

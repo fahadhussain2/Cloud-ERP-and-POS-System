@@ -380,7 +380,11 @@ export function ReceiptDocument({
   // A cancellation is the version that stands now; only one a later version replaced is not current.
   const current = r.replacedBy === null;
   const location = lookups.locations.find((l) => l.id === r.locationId)?.name ?? '—';
-  const bank = lookups.bankAccounts.find((b) => b.id === r.paidFrom)?.name;
+  // Paid from the safe (W2-51, D-160) or a bank.
+  const bank =
+    r.paidFrom === 'safe'
+      ? t('purchasing.pay.safe')
+      : lookups.bankAccounts.find((b) => b.id === r.paidFrom)?.name;
   const gross = view.lines.reduce((sum, l) => sum + times(l.qty, l.unitCost), 0);
   const lineDiscounts = view.lines.reduce((sum, l) => sum + l.lineDiscount, 0);
   const difference = view.check.difference;

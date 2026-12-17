@@ -46,6 +46,7 @@ import { billHeaderLines } from '@erp/print';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
+import { safeShortBy } from '../accounting/safe';
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { dateRefusal, lockedOn, shopDay } from '../lock';
 import { SUPPLIER_DELETABLE } from '../parties';
@@ -953,7 +954,8 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         billDate: day(h['bill_date']),
         receivedOn: h['received_on'] as string,
         locationId: h['location_id'] as string,
-        paidFrom: (h['paid_from_bank_account_id'] as string | null) ?? null,
+        paidFrom:
+          h['paid_from_safe'] === true ? 'safe' : ((h['paid_from_bank_account_id'] as string | null) ?? null),
         billDiscount: Number(h['bill_discount']),
         billTotal: num(h['bill_total']),
         total: num(h['total']),
@@ -1031,10 +1033,12 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     b.billDate,
     b.receivedOn,
     b.locationId,
-    b.paidFrom,
+    b.paidFrom === 'safe' ? null : b.paidFrom,
     Math.max(0, b.billDiscount),
     b.billTotal,
     b.notes,
+    // Paid from the safe (W2-51, D-160).
+    b.paidFrom === 'safe',
   ];
 
   // The list (W2-44 part D, D-154): a period, a search, the supplier and the status; drafts first; CSV (lists.ts).
@@ -1079,8 +1083,8 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       const branch = await branchOf(c, b.locationId);
       const { rows } = await c.query<{ id: string; rv: string }>(
         `INSERT INTO erp.goods_receipts (tenant_id, branch_id, supplier_party_id, supplier_bill_no, supplier_bill_date,
-           business_date, location_id, paid_from_bank_account_id, bill_discount, bill_total, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, row_version::text AS rv`,
+           business_date, location_id, paid_from_bank_account_id, bill_discount, bill_total, notes, paid_from_safe)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, row_version::text AS rv`,
         [req.auth!.tenantId, branch, ...receiptHeader(b)],
       );
       await writeReceiptLines(c, req.auth!.tenantId, rows[0]!.id, b);
@@ -1110,8 +1114,8 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
       const { rows } = await c.query<{ rv: string }>(
         `UPDATE erp.goods_receipts SET branch_id = $2, supplier_party_id = $3, supplier_bill_no = $4,
            supplier_bill_date = $5, business_date = $6, location_id = $7, paid_from_bank_account_id = $8,
-           bill_discount = $9, bill_total = $10, notes = $11, row_version = row_version + 1,
-           amend_reason = CASE WHEN replaces_id IS NULL THEN NULL ELSE $12 END
+           bill_discount = $9, bill_total = $10, notes = $11, paid_from_safe = $12, row_version = row_version + 1,
+           amend_reason = CASE WHEN replaces_id IS NULL THEN NULL ELSE $13 END
          WHERE id = $1 RETURNING row_version::text AS rv`,
         [id, branch, ...receiptHeader(b), b.amendReason ?? null],
       );
@@ -1179,6 +1183,11 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
           difference: v.check.difference,
         });
       const totals = receiptTotals({ lines: v.lines, billDiscount: v.receipt.billDiscount });
+      // Paid from the safe below its balance in the books: asked once (D-160). An amendment never pays again.
+      if (!amending && v.receipt.paidFrom === 'safe' && !parsed.data.allowSafeBelowZero) {
+        const balance = await safeShortBy(c, totals.total, v.receipt.receivedOn);
+        if (balance !== null) throw new Refusal(409, { error: 'safe_below_zero', balance });
+      }
       const terms = (
         await c.query<{ d: number | null }>(
           'SELECT payment_terms_days AS d FROM erp.supplier_accounts WHERE party_id = $1',
@@ -1731,7 +1740,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
     });
   });
 
-  // ---- Supplier payments by bank (PUR-09) ----
+  // ---- Supplier payments by bank or from the safe (PUR-09, D-160); the drawer's are the desk's (W1-11) ----
 
   scope.post('/purchasing/payments', { preHandler: payByBank }, async (req, reply) => {
     const parsed = SupplierPaymentRequest.safeParse(req.body);
@@ -1748,11 +1757,24 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         )
       ).rows[0]?.id;
       if (!branch) throw new Refusal(400, { error: 'invalid_request' });
+      if (b.paidFrom === 'safe' && !b.allowSafeBelowZero) {
+        const balance = await safeShortBy(c, b.amount, b.paidOn);
+        if (balance !== null) throw new Refusal(409, { error: 'safe_below_zero', balance });
+      }
       const number = await nextNumber(c, req.auth!.tenantId, 'SP');
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO erp.supplier_payments (tenant_id, number, branch_id, supplier_party_id, bank_account_id, amount,
            business_date, reference) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [req.auth!.tenantId, number, branch, b.supplierId, b.bankAccountId, b.amount, b.paidOn, b.reference],
+        [
+          req.auth!.tenantId,
+          number,
+          branch,
+          b.supplierId,
+          b.paidFrom === 'safe' ? null : b.paidFrom,
+          b.amount,
+          b.paidOn,
+          b.reference,
+        ],
       );
       await post(req, c, 'supplier_payment', rows[0]!.id);
       return new Created({ id: rows[0]!.id, number });

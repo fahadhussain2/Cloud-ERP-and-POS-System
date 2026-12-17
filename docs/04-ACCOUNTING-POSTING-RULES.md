@@ -159,6 +159,7 @@ A handover always posts the bill's **cash due** (or refund amount). The salesman
 | Supplier on credit | `Cr AP_CONTROL (party)`: bill total; party ledger due date = bill date + terms |
 | Cash purchase from the drawer | `Cr CASH_DRAWER` |
 | Paid by bank | `Cr <bank account>` |
+| Paid from the safe (D-160) | `Cr CASH_SAFE` |
 | Tax (future) | `Dr TAX_RECOVERABLE` |
 
 **Average cost update** per item:
@@ -171,7 +172,7 @@ A handover always posts the bill's **cash due** (or refund amount). The salesman
 
 is posted in the same entry: above 0 `Dr COGS / Cr INVENTORY`, below 0 the reverse. It is also its own stock movement, with no quantity (`qty_delta` 0, `unit_cost` 0, `value_delta` −correction), on the same source, line and location as the movement that brought the stock in, so Σ `value_delta` stays equal to Inventory. The average becomes the incoming cost only when on-hand reaches 0 or above. Transfers and adjustments never need it (they don't change the on-hand, or come in at the average). The sale itself is never changed.
 
-**As built (W1-16, D-105):** `postGoodsReceipt` posts each line's exact net value (the bill discount already in it) and computes the average from that value; paid by bank adds `Dr AP_CONTROL / Cr <bank>` in the same entry. A cash purchase is paid at the desk (§4.5).
+**As built (W1-16, D-105):** `postGoodsReceipt` posts each line's exact net value (the bill discount already in it) and computes the average from that value; paid by bank adds `Dr AP_CONTROL / Cr <bank>` in the same entry. A cash purchase is paid at the desk (§4.5). **W2-51 (D-160):** a receipt paid from the safe adds `Dr AP_CONTROL / Cr CASH_SAFE` the same way (`paid_from_safe`); the drawer is never paid from the back office.
 
 ### 5.1a Amended or cancelled goods receipt (D-143, W2-31)
 
@@ -233,14 +234,15 @@ Stock ledger only (out of one location, into another, at the same cost). **No GL
 ## 6. Back-office documents
 | Document | Entry |
 |---|---|
-| Customer receipt (bank) | `Dr <bank> / Cr AR_CONTROL (party)` |
-| Supplier payment (bank) | `Dr AP_CONTROL (party) / Cr <bank>` |
+| Customer receipt (bank or safe) | `Dr <bank> or CASH_SAFE / Cr AR_CONTROL (party)` |
+| Supplier payment (bank or safe) | `Dr AP_CONTROL (party) / Cr <bank> or CASH_SAFE` |
 | Expense (bank) | `Dr <expense> / Cr <bank>` |
 | Bank-to-bank / bank-to-safe transfer | `Dr <to> / Cr <from>` |
 | Journal voucher | As entered (must balance). The party is required on AR/AP lines. |
 
 **As built (W1-19, D-108):**
 - `postCustomerReceipt` (source `customer_receipt`, `CR`), `postExpense` (`expense`, `EX`: paid from a bank or the safe, `CASH_SAFE`) and `postFundTransfer` (`fund_transfer`, `FT`) post when saved. A transfer's **charges** (owner answer 6) debit their expense category's account in the same entry: the destination gets the amount less the charges and the source goes down by the whole amount. This replaces the card-settlement voucher of §9.3.
+- **W2-51 (D-160):** a customer receipt and a supplier payment with no bank are into or from the safe (`CASH_SAFE`), as an expense is. Never `CASH_DRAWER`: the desk's cash-out pays a supplier from the drawer. A document paying out of the safe below its balance in the books is asked about once (`safe_below_zero`), never refused.
 - `postJournalVoucher` (`journal_voucher`, `JV`) posts the lines as entered; a line on AR or AP writes its party entry, due on the entry date. A voucher can't use `INVENTORY`, `CASH_DRAWER` or `CASH_IN_TRANSIT` (`checkJournalVoucher`): stock is corrected by an adjustment, the drawer at the desk.
 - **Reversal** (`postReversal`): a journal voucher that swaps every line of a posted back-office document's journal and reverses its party entries on their own due dates, once per document. Sales are corrected only by void and return.
 - **The lock date:** a back-office document dated on or before it is refused; a counter document still posts on the first open date (§1.6). Only the owner moves the lock date back, with a reason, audited.

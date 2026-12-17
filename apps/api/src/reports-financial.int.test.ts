@@ -453,7 +453,7 @@ beforeAll(async () => {
   });
   await created('/api/accounting/receipts', {
     customerId: customer,
-    bankAccountId: bank,
+    receivedInto: bank,
     amount: 50000,
     receivedOn: today(),
     reference: 'HBL 1',
@@ -461,7 +461,7 @@ beforeAll(async () => {
   });
   await created('/api/purchasing/payments', {
     supplierId: supplier,
-    bankAccountId: bank,
+    paidFrom: bank,
     amount: 400000,
     paidOn: today(),
     reference: 'CHQ 1',

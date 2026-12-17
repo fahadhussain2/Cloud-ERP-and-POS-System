@@ -1,5 +1,5 @@
 {
-  "description": "Posting a supplier payment by bank from the back office (posting rules §6, PUR-09, W1-16): Dr AP_CONTROL (the supplier) / Cr the bank's account; the supplier is owed less on the entry date. A bank without an account is target_unmapped. No stock. (Cash paid at the desk is a cash movement, W1-11.)",
+  "description": "Posting a supplier payment by bank from the back office (posting rules §6, PUR-09, W1-16): Dr AP_CONTROL (the supplier) / Cr the bank's account, or CASH_SAFE when paid from the safe (bankAccountId null, D-160); the supplier is owed less on the entry date. A bank without an account is target_unmapped. No stock. (Cash paid at the desk is a cash movement, W1-11.)",
   "cases": [
     {
       "name": "Rs 25,000 to a supplier from HBL",
@@ -49,6 +49,40 @@
         }
       },
       "expected": { "ok": false, "error": { "code": "target_unmapped", "targetId": "bank-unknown" } }
+    },
+    {
+      "name": "Rs 25,000 to a supplier from the safe (D-160)",
+      "input": {
+        "payment": {
+          "id": "sp-3",
+          "number": "SP000003",
+          "branchId": "br-main",
+          "businessDate": "2026-11-07",
+          "supplierId": "sup-naveed",
+          "amount": 2500000,
+          "bankAccountId": null
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-07",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "SP000003",
+            "lines": [
+              { "accountId": "2100", "partyId": "sup-naveed", "debit": 2500000, "credit": 0 },
+              { "accountId": "1130", "partyId": null, "debit": 0, "credit": 2500000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "sup-naveed", "role": "supplier", "amount": -2500000, "dueDate": "2026-11-07" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
     }
   ]
 }
