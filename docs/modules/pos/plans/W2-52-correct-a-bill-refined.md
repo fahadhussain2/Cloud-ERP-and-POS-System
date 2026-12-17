@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | none: the owner's review in chat (2026-12-17), after W2-50 reached staging |
 | **Module** | back office only: `apps/backoffice/src/reports/BillScreen.tsx`, `CorrectBillScreen.tsx` (and `correction.ts` if the counts need it), `locales/en.json`. **Not** `apps/pos`, `packages/ui`, the API or `packages/domain` |
-| **Status** | Proposed. One PR, this plan its first commit |
+| **Status** | Accepted by the owner in chat (2026-12-17). One PR, this plan its first commit |
 | **Refs** | W2-50 (D-159, the correction itself, unchanged); W2-16/W2-17 (how Create goods receipt shows problems); W2-45 (D-156, the back office's tables) |
 | **Mockup** | the canvas, row 3 "After the build (17 Dec)": boards R1 (bill page) and R2 (Correct a bill) |
 | **Size** | about a day |

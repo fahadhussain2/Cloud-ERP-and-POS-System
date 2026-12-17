@@ -222,6 +222,60 @@ describe('the correction page’s working', () => {
     expect(w.blocker).toBe('qty_whole');
   });
 
+  it('W2-52: sorts its problems: the reason at its box, the whole bill’s apart', () => {
+    const v = viewOf();
+    const d = draftOf(v);
+    let w = work(v, d, owner);
+    expect(w.why).toBe('reason');
+    expect(w.whole).toBe('unchanged');
+    d.lines[1] = { ...d.lines[1]!, qty: '3' };
+    w = work(v, d, owner);
+    expect(w.whole).toBe('payments_mismatch');
+    expect(work(v, { ...d, lines: [], labour: [] }, owner).whole).toBe('empty');
+    expect(work(v, { ...d, reason: 'other' }, owner).why).toBe('note');
+    d.payments[0] = { ...d.payments[0]!, amount: '6300' };
+    w = work(v, ready(d), owner);
+    expect([w.why, w.whole, w.request === null]).toEqual([null, null, false]);
+  });
+
+  it('W2-52: each bank question’s problem is kept by its payment', () => {
+    const v = viewOf({
+      payments: [
+        {
+          method: 'cash',
+          methodName: 'Cash',
+          bankAccountId: null,
+          bankName: null,
+          amount: 90000,
+          reference: null,
+        },
+        {
+          method: 'bank_transfer',
+          methodName: 'Bank transfer',
+          bankAccountId: MEEZAN,
+          bankName: 'Meezan 1',
+          amount: 480000,
+          reference: '4471',
+        },
+      ],
+      cashDue: 90000,
+    });
+    const key = `bank_transfer ${MEEZAN}`;
+    const d = { ...ready(draftOf(v)), reason: 'wrong_payment' as const };
+    d.payments[0] = { ...d.payments[0]!, amount: '5700' };
+    d.payments[1] = { ...d.payments[1]!, removed: true };
+    expect(work(v, d, owner).asks).toEqual({ [key]: 'answer' });
+    d.answers[key] = { received: true, via: null, reference: '' };
+    expect(work(v, d, owner).asks).toEqual({ [key]: 'give_back' });
+    d.answers[key] = { received: true, via: 'transfer', reference: '' };
+    expect(work(v, d, owner).asks).toEqual({ [key]: 'give_back_reference' });
+    // Only the owner gives back by transfer: a problem of the whole bill, with no box of its own.
+    const w = work(v, d, { giveBackByTransfer: false });
+    expect([w.asks, w.whole]).toEqual([{}, 'transfer_owner']);
+    d.answers[key] = { received: false, via: null, reference: '' };
+    expect(work(v, d, owner).asks).toEqual({});
+  });
+
   it('Other needs a note', () => {
     const v = viewOf();
     const d = { ...draftOf(v), reason: 'other' as const };
