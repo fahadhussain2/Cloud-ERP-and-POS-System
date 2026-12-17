@@ -169,12 +169,12 @@ describe('the correction page', () => {
   it('W2-52: says no more than it must: no help line, the count at the top of the lines, no Status, no desk panel', async () => {
     show(fakeApi(viewOf()).api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
-    expect(screen.queryByText(c.help)).toBeNull();
+    expect(screen.queryByText(/Starts as the bill is now/)).toBeNull();
     const lines = screen.getByRole('region', { name: c.lines });
     expect(plain(lines.textContent)).toContain('2 lines · 0 changed');
-    expect(screen.queryByText(c.pricesRule)).toBeNull();
+    expect(screen.queryByText(/Prices follow the usual rules/)).toBeNull();
     const payment = screen.getByRole('region', { name: c.payment });
-    expect(within(payment).queryByRole('columnheader', { name: c.col.status })).toBeNull();
+    expect(within(payment).queryByRole('columnheader', { name: 'Status' })).toBeNull();
     expect(plain(payment.textContent)).not.toMatch(/at the desk since|As the old bill was paid|covered/);
     type('Quantity of line 2', '3');
     type('Amount of payment 1', '6300');
@@ -214,12 +214,12 @@ describe('the correction page', () => {
       ).api,
     );
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
-    expect(screen.queryByRole('region', { name: c.labour })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Labour Charges' })).toBeNull();
     const lines = screen.getByRole('region', { name: c.lines });
     const charge = within(lines).getByRole('combobox', { name: 'Fitter of charge 1' });
     expect(within(charge.closest('tr')!).getAllByRole('cell')[0]?.textContent).toBe('3');
     expect(plain(lines.textContent)).toContain('3 lines · 0 changed');
-    expect(screen.queryByText(c.labourNote)).toBeNull();
+    expect(screen.queryByText(/comes off their next pay/)).toBeNull();
 
     type('Amount of charge 1', '1200');
     expect(await markOf('Line 3 changed')).toMatch(/Amount was Rs\s?1,000/);

@@ -12,27 +12,46 @@ import {
   type CorrectionReason,
   type PaymentMethodCode,
 } from '@erp/domain';
-import { Alert, AlertDescription, cn, formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
+import {
+  Alert,
+  AlertDescription,
+  cn,
+  formatMoney,
+  PageHeader,
+  Panel,
+  StatusChip,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Check, Plus, Trash2, Undo2, UserX } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
+import { LineBox, useShownProblems } from '../purchasing/lineFields';
 import { href } from '../router';
 import {
   ActionBar,
   Button,
-  FIELD_LABEL,
   IconButton,
   notify,
   RecordWait,
   Select,
+  Table,
+  TableBody,
+  TableBox,
+  TableBoxTop,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextBox,
   TextInput,
-  useDates,
   useLoad,
   loadState,
 } from '../ui';
@@ -54,6 +73,11 @@ import {
 // shows the old and new totals and what the cash desk collects or gives back. Nothing changes until Correct the bill:
 // then the new version (C02-S000412-1) is made, the old one is Not current, and the bill's page opens. The figures
 // come from @erp/domain's rules (correction.ts), the same the server checks with. Strings are i18n keys (rule 10).
+//
+// W2-52 (the owner's review, mockup R2): no help lines; Labour Charges are rows of the Lines table, numbered after the
+// items; a changed or new row has a dot that tells what it was; no Status column or cash-desk panel. Problems as on
+// goods receipt (W2-16): the button is always there to press, each problem shows under its own box once that box is
+// left or the button pressed, the cursor goes to the first, and the whole bill's own come as a toast.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`correctBill.${key}`, o ?? {});
 
@@ -119,11 +143,19 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
   const [draft, setDraft] = useState<Draft>(() => draftOf(view));
   const [busy, setBusy] = useState(false);
   const worked = useMemo(() => work(view, draft, view.can), [view, draft]);
+  const form = useRef<HTMLDivElement>(null);
+  const problems = useShownProblems(form);
   const money = (minor: number) => formatMoney(minor, view.money);
   const b = view.bill;
 
   const submit = async () => {
-    if (worked.request === null) return;
+    // As on goods receipt (W2-52): nothing is sent; every problem shows at its box and the cursor goes to the first;
+    // the whole bill's own (nothing changed, the payments don't add up) is a toast.
+    if (worked.request === null) {
+      problems.focusFirst();
+      if (worked.whole !== null) notify.problem(s(t, `blockers.${worked.whole}`));
+      return;
+    }
     setBusy(true);
     const res = await api('POST', `/api/sales/bills/${b.id}/correct`, worked.request);
     setBusy(false);
@@ -145,31 +177,41 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
             </span>
           </span>
         }
-        help={s(t, 'help')}
       />
-      <CustomerPanel api={api} view={view} draft={draft} setDraft={setDraft} />
-      <LinesPanel api={api} view={view} draft={draft} setDraft={setDraft} worked={worked} />
-      {(view.lookups.fitters.length > 0 || draft.labour.length > 0) && (
-        <LabourPanel view={view} draft={draft} setDraft={setDraft} worked={worked} />
-      )}
-      <PaymentPanel view={view} draft={draft} setDraft={setDraft} worked={worked} />
-      <Panel title={s(t, 'why')} className="flex flex-col gap-3 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Select
-            label={s(t, 'reason')}
-            value={draft.reason}
-            placeholder={s(t, 'reasonPick')}
-            onValueChange={(v) => setDraft((d) => ({ ...d, reason: v as CorrectionReason }))}
-            options={CORRECTION_REASONS.map((r) => ({ value: r, label: s(t, `reasons.${r}`) }))}
-          />
-          <TextInput
-            label={draft.reason === 'other' ? s(t, 'note') : s(t, 'noteOptional')}
-            value={draft.note}
-            maxLength={200}
-            onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-          />
-        </div>
-      </Panel>
+      <div ref={form} className="contents">
+        <CustomerPanel api={api} view={view} draft={draft} setDraft={setDraft} />
+        <LinesPanel
+          api={api}
+          view={view}
+          draft={draft}
+          setDraft={setDraft}
+          worked={worked}
+          problems={problems}
+        />
+        <PaymentPanel view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />
+        <Panel title={s(t, 'why')} className="flex flex-col gap-3 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Select
+              label={s(t, 'reason')}
+              value={draft.reason}
+              placeholder={s(t, 'reasonPick')}
+              error={
+                worked.why === 'reason' && problems.shown('reason') ? s(t, 'blockers.reason') : undefined
+              }
+              onValueChange={(v) => setDraft((d) => ({ ...d, reason: v as CorrectionReason }))}
+              options={CORRECTION_REASONS.map((r) => ({ value: r, label: s(t, `reasons.${r}`) }))}
+            />
+            <TextInput
+              label={draft.reason === 'other' ? s(t, 'note') : s(t, 'noteOptional')}
+              value={draft.note}
+              maxLength={200}
+              error={worked.why === 'note' && problems.shown('note') ? s(t, 'blockers.note') : undefined}
+              onBlur={problems.touch('note')}
+              onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+            />
+          </div>
+        </Panel>
+      </div>
       <ActionBar label={s(t, 'bar')}>
         <Button asChild variant="ghost">
           <a href={href.bill(b.number)}>{s(t, 'cancel')}</a>
@@ -183,26 +225,11 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
             <span className="text-muted-foreground">{s(t, 'newTotal')}</span>{' '}
             <strong className="tabular-nums">{money(worked.total)}</strong>
           </span>
-          <span>
-            <span className="text-muted-foreground">{s(t, 'atDesk')}</span>{' '}
-            <DeskWords cashDue={worked.cashDue} money={money} strong />
-          </span>
+          <DeskWords cashDue={worked.cashDue} money={money} strong />
         </span>
-        <span className="flex flex-col items-end gap-0.5">
-          <Button
-            icon={Check}
-            busy={busy}
-            disabled={worked.request === null || busy}
-            onClick={() => void submit()}
-          >
-            {s(t, 'save')}
-          </Button>
-          {worked.blocker !== null && (
-            <span role="status" className="text-[12.5px] text-muted-foreground">
-              {s(t, `blockers.${worked.blocker}`)}
-            </span>
-          )}
-        </span>
+        <Button icon={Check} busy={busy} disabled={busy} onClick={() => void submit()}>
+          {s(t, 'save')}
+        </Button>
       </ActionBar>
     </>
   );
@@ -277,135 +304,238 @@ function CustomerPanel({ api, view, draft, setDraft }: PanelProps & { api: Api }
   );
 }
 
-function LinesPanel({ api, view, draft, setDraft, worked }: PanelProps & { api: Api; worked: Worked }) {
+type Problems = ReturnType<typeof useShownProblems>;
+
+/**
+ * A changed (blue) or new (green) row's dot, beside its number (W2-52): what it was shows on hover or keyboard focus,
+ * in place of the Was lines under the boxes.
+ */
+function ChangeMark({ no, isNew, details }: { no: number; isNew: boolean; details: string[] }) {
+  const { t } = useTranslation();
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={s(t, isNew ? 'markNew' : 'markChanged', { no })}
+            className={cn(
+              'size-2.5 shrink-0 cursor-help rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-glow',
+              isNew ? 'bg-ok' : 'bg-chart-2',
+            )}
+          />
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="pointer-events-none flex max-w-80 flex-col items-start gap-0.5 text-start"
+        >
+          <strong className="font-semibold">{s(t, isNew ? 'new' : 'changed')}</strong>
+          {details.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+/** A row's number, with its dot when it is changed or new. */
+function RowNumber({ no, mark }: { no: number; mark: { isNew: boolean; details: string[] } | null }) {
+  return (
+    <TableCell className="align-top leading-9 text-muted-foreground tabular-nums">
+      <span className="flex items-center justify-end gap-2">
+        {mark && <ChangeMark no={no} isNew={mark.isNew} details={mark.details} />}
+        {no}
+      </span>
+    </TableCell>
+  );
+}
+
+const rowTint = (mark: { isNew: boolean } | null) =>
+  mark === null ? undefined : mark.isNew ? '[&>td]:bg-ok-soft/50' : '[&>td]:bg-select/60';
+
+function LinesPanel({
+  api,
+  view,
+  draft,
+  setDraft,
+  worked,
+  problems,
+}: PanelProps & { api: Api; worked: Worked; problems: Problems }) {
   const { t } = useTranslation();
   const money = (minor: number) => formatMoney(minor, view.money);
   const units = view.money.minorUnits;
-  const head = 'px-2 py-2 text-[12.5px] font-semibold text-muted-foreground';
   const set = (key: string, change: Partial<Draft['lines'][number]>) =>
     setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...change } : l)) }));
-  const changedCount = draft.lines.filter((l) => lineChanged(l, units)).length;
+  const setLabour = (key: string, change: Partial<Draft['labour'][number]>) =>
+    setDraft((d) => ({ ...d, labour: d.labour.map((l) => (l.key === key ? { ...l, ...change } : l)) }));
+  const problem = (key: string) => {
+    const p = worked.fields[key];
+    return p && problems.shown(key) ? s(t, `blockers.${p}`) : undefined;
+  };
+  const fitterName = (id: string | null) => {
+    const f = view.lookups.fitters.find((x) => x.id === id);
+    return f ? `${f.name} (${f.code})` : (view.bill.labour.find((l) => l.fitterId === id)?.name ?? '');
+  };
+  const lineMark = (l: Draft['lines'][number]) => {
+    if (!lineChanged(l, units)) return null;
+    if (l.was === null) return { isNew: true, details: [s(t, 'addedNow')] };
+    const details: string[] = [];
+    if (l.was.code !== l.code) details.push(s(t, 'itemWas', { code: l.was.code, name: l.was.name }));
+    if (qtyChanged(l)) details.push(s(t, 'qtyWas', { value: qtyText(l.was.qty) }));
+    if (priceChanged(l, units)) details.push(s(t, 'rateWas', { value: money(l.was.unitPrice) }));
+    return { isNew: false, details };
+  };
+  const labourMark = (l: Draft['labour'][number]) => {
+    if (l.was === null) return { isNew: true, details: [s(t, 'addedNow')] };
+    const details: string[] = [];
+    if (l.fitterId !== l.wasFitterId) details.push(s(t, 'fitterWas', { name: fitterName(l.wasFitterId) }));
+    if (moneyValue(l.amount, units) !== l.was) details.push(s(t, 'amountWas', { value: money(l.was) }));
+    return details.length === 0 ? null : { isNew: false, details };
+  };
+  const items = draft.lines.length;
+  const changedCount =
+    draft.lines.filter((l) => lineMark(l) !== null).length +
+    draft.labour.filter((l) => labourMark(l) !== null).length;
   return (
-    <Panel
-      title={s(t, 'lines')}
-      aria-label={s(t, 'lines')}
-      className="flex flex-col gap-2 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5"
-    >
-      <p className="m-0 text-[12.5px] text-muted-foreground">
-        {s(t, 'linesCount', { count: draft.lines.length, changed: changedCount })}
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={cn(head, 'w-8 text-start')}>#</th>
-              <th className={cn(head, 'text-start')}>{s(t, 'col.item')}</th>
-              <th className={cn(head, 'w-32 text-end')}>{s(t, 'col.qty')}</th>
-              <th className={cn(head, 'w-36 text-end')}>{s(t, 'col.rate')}</th>
-              <th className={cn(head, 'w-32 text-end')}>{s(t, 'col.amount')}</th>
-              <th className="w-10" />
-            </tr>
-          </thead>
-          <tbody>
-            {draft.lines.map((l, i) => {
-              const q = worked.fields[`${l.key}:qty`];
-              const p = worked.fields[`${l.key}:price`];
-              const amount = lineAmount(l, units);
-              const changed = lineChanged(l, units);
-              return (
-                <tr
-                  key={l.key}
-                  className={cn('border-b border-line align-top', changed && 'bg-primary-soft/40')}
-                >
-                  <td className="px-2 py-2.5 text-muted-foreground">{i + 1}</td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-col gap-1">
-                      <ItemPicker<CorrectionItem>
-                        api={api}
-                        url="/api/sales/correction/items"
-                        label={s(t, 'itemOf', { no: i + 1 })}
-                        picked={{ code: l.code, name: l.name }}
-                        onPick={(item) => {
-                          const fresh = lineOf(view, draft, item);
-                          set(l.key, {
-                            itemId: item.id,
-                            code: item.code,
-                            name: item.name,
-                            allowsFraction: item.allowsFraction,
-                            prices: item.prices,
-                            price: fresh.price,
-                            bargained: false,
-                          });
-                        }}
-                      />
-                      {l.was && l.was.code !== l.code && (
-                        <Note>{s(t, 'wasItem', { code: l.was.code, name: l.was.name })}</Note>
-                      )}
-                      {changed && (
-                        <span className="text-[11px] font-bold tracking-[.06em] text-primary uppercase">
-                          {l.was ? s(t, 'changed') : s(t, 'new')}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-col items-end gap-1">
-                      <TextBox
-                        aria-label={s(t, 'qtyOf', { no: i + 1 })}
-                        aria-invalid={q ? true : undefined}
-                        inputMode="decimal"
-                        className="text-end"
-                        value={l.qty}
-                        onChange={(e) => set(l.key, { qty: e.target.value })}
-                      />
-                      {q ? (
-                        <Note bad>{s(t, `blockers.${q}`)}</Note>
-                      ) : (
-                        l.was && qtyChanged(l) && <Note>{s(t, 'was', { value: qtyText(l.was.qty) })}</Note>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-col items-end gap-1">
-                      <TextBox
-                        aria-label={s(t, 'rateOf', { no: i + 1 })}
-                        aria-invalid={p ? true : undefined}
-                        inputMode="decimal"
-                        className="text-end"
-                        value={l.price}
-                        onChange={(e) => set(l.key, { price: e.target.value, bargained: true })}
-                      />
-                      {p ? (
-                        <Note bad>{s(t, `blockers.${p}`)}</Note>
-                      ) : l.was && priceChanged(l, units) ? (
-                        <Note>{s(t, 'was', { value: money(l.was.unitPrice) })}</Note>
-                      ) : (
-                        l.was &&
-                        draft.customer?.id !== view.bill.customer?.id &&
-                        l.bargained && <Note>{s(t, 'bargainedKept')}</Note>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-2 py-2.5 text-end tabular-nums">
-                    {amount === null ? '' : money(amount)}
-                  </td>
-                  <td className="px-1 py-1.5">
-                    <IconButton
-                      icon={Trash2}
-                      tone="bad"
-                      label={s(t, 'removeLine', { no: i + 1 })}
-                      onClick={() =>
-                        setDraft((d) => ({ ...d, lines: d.lines.filter((x) => x.key !== l.key) }))
-                      }
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
+    <TableBox role="region" aria-label={s(t, 'lines')} className="pb-3.5">
+      <TableBoxTop className="flex flex-wrap items-baseline justify-between gap-2 pt-3.5">
+        <h2 className="m-0 text-[15px] font-semibold">{s(t, 'lines')}</h2>
+        <span className="text-[12.5px] text-muted-foreground">
+          {s(t, 'linesCount', { count: items + draft.labour.length, changed: changedCount })}
+        </span>
+      </TableBoxTop>
+      <Table aria-label={s(t, 'lines')} className="min-w-[720px] table-fixed">
+        <colgroup>
+          <col className="w-16" />
+          <col />
+          <col className="w-32" />
+          <col className="w-36" />
+          <col className="w-36" />
+          <col className="w-12" />
+        </colgroup>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="text-end">#</TableHead>
+            <TableHead>{s(t, 'col.item')}</TableHead>
+            <TableHead className="text-end">{s(t, 'col.qty')}</TableHead>
+            <TableHead className="text-end">{s(t, 'col.rate')}</TableHead>
+            <TableHead className="text-end">{s(t, 'col.amount')}</TableHead>
+            <TableHead>
+              <span className="sr-only">{s(t, 'col.remove')}</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {draft.lines.map((l, i) => {
+            const amount = lineAmount(l, units);
+            const mark = lineMark(l);
+            return (
+              <TableRow key={l.key} className={rowTint(mark)}>
+                <RowNumber no={i + 1} mark={mark} />
+                <TableCell className="align-top">
+                  <ItemPicker<CorrectionItem>
+                    api={api}
+                    url="/api/sales/correction/items"
+                    label={s(t, 'itemOf', { no: i + 1 })}
+                    picked={{ code: l.code, name: l.name }}
+                    onPick={(item) => {
+                      const fresh = lineOf(view, draft, item);
+                      set(l.key, {
+                        itemId: item.id,
+                        code: item.code,
+                        name: item.name,
+                        allowsFraction: item.allowsFraction,
+                        prices: item.prices,
+                        price: fresh.price,
+                        bargained: false,
+                      });
+                    }}
+                  />
+                </TableCell>
+                <TableCell className="align-top">
+                  <LineBox
+                    label={s(t, 'qtyOf', { no: i + 1 })}
+                    value={l.qty}
+                    error={problem(`${l.key}:qty`)}
+                    onBlur={problems.touch(`${l.key}:qty`)}
+                    onChange={(e) => set(l.key, { qty: e.target.value })}
+                  />
+                </TableCell>
+                <TableCell className="align-top">
+                  <LineBox
+                    label={s(t, 'rateOf', { no: i + 1 })}
+                    value={l.price}
+                    error={problem(`${l.key}:price`)}
+                    onBlur={problems.touch(`${l.key}:price`)}
+                    onChange={(e) => set(l.key, { price: e.target.value, bargained: true })}
+                  />
+                </TableCell>
+                <TableCell className="align-top text-end leading-9 tabular-nums">
+                  {amount === null ? '' : money(amount)}
+                </TableCell>
+                <TableCell className="align-top">
+                  <IconButton
+                    icon={Trash2}
+                    tone="bad"
+                    className="mt-0.5"
+                    label={s(t, 'removeLine', { no: i + 1 })}
+                    onClick={() => setDraft((d) => ({ ...d, lines: d.lines.filter((x) => x.key !== l.key) }))}
+                  />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+          {/* Labour Charges, numbered on after the items (W2-52): the fitter across the item's columns, the amount in
+              the Amount column. */}
+          {draft.labour.map((l, i) => {
+            const mark = labourMark(l);
+            const fitterProblem = problem(`${l.key}:fitter`);
+            return (
+              <TableRow key={l.key} className={rowTint(mark)}>
+                <RowNumber no={items + i + 1} mark={mark} />
+                <TableCell colSpan={3} className="align-top">
+                  <Select
+                    aria-label={s(t, 'fitterOf', { no: i + 1 })}
+                    value={l.fitterId}
+                    placeholder={s(t, 'fitterPick')}
+                    error={fitterProblem}
+                    onValueChange={(v) => setLabour(l.key, { fitterId: v })}
+                    options={view.lookups.fitters.map((f) => ({
+                      value: f.id,
+                      label: `${f.name} (${f.code})`,
+                    }))}
+                    wrapperClassName="max-w-xs"
+                  />
+                </TableCell>
+                <TableCell className="align-top">
+                  <LineBox
+                    label={s(t, 'labourAmountOf', { no: i + 1 })}
+                    value={l.amount}
+                    error={problem(`${l.key}:amount`)}
+                    onBlur={problems.touch(`${l.key}:amount`)}
+                    onChange={(e) => setLabour(l.key, { amount: e.target.value })}
+                  />
+                </TableCell>
+                <TableCell className="align-top">
+                  <IconButton
+                    icon={Trash2}
+                    tone="bad"
+                    className="mt-0.5"
+                    label={s(t, 'removeLabour', { no: i + 1 })}
+                    onClick={() =>
+                      setDraft((d) => ({ ...d, labour: d.labour.filter((x) => x.key !== l.key) }))
+                    }
+                  />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <div className="flex flex-wrap items-start gap-3 px-3.5 pt-3.5">
         <div className="w-full max-w-xs">
           <ItemPicker<CorrectionItem>
             api={api}
@@ -416,80 +546,36 @@ function LinesPanel({ api, view, draft, setDraft, worked }: PanelProps & { api: 
             onPick={(item) => setDraft((d) => ({ ...d, lines: [...d.lines, lineOf(view, d, item)] }))}
           />
         </div>
-        <Note>{s(t, 'pricesRule')}</Note>
+        {view.lookups.fitters.length > 0 && (
+          <Button
+            variant="outline"
+            icon={Plus}
+            onClick={() =>
+              setDraft((d) => ({
+                ...d,
+                labour: [
+                  ...d.labour,
+                  { key: newKey('f'), fitterId: '', amount: '', was: null, wasFitterId: null },
+                ],
+              }))
+            }
+          >
+            {s(t, 'addLabour')}
+          </Button>
+        )}
       </div>
-    </Panel>
+    </TableBox>
   );
 }
 
-function LabourPanel({ view, draft, setDraft, worked }: PanelProps & { worked: Worked }) {
+function PaymentPanel({
+  view,
+  draft,
+  setDraft,
+  worked,
+  problems,
+}: PanelProps & { worked: Worked; problems: Problems }) {
   const { t } = useTranslation();
-  const money = (minor: number) => formatMoney(minor, view.money);
-  const set = (key: string, change: Partial<Draft['labour'][number]>) =>
-    setDraft((d) => ({ ...d, labour: d.labour.map((l) => (l.key === key ? { ...l, ...change } : l)) }));
-  return (
-    <Panel
-      title={s(t, 'labour')}
-      aria-label={s(t, 'labour')}
-      className="flex flex-col gap-2 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5"
-    >
-      {draft.labour.map((l, i) => {
-        const problem = worked.fields[`${l.key}:amount`] ?? worked.fields[`${l.key}:fitter`];
-        return (
-          <div key={l.key} className="flex flex-wrap items-start gap-3">
-            <Select
-              aria-label={s(t, 'fitterOf', { no: i + 1 })}
-              value={l.fitterId}
-              placeholder={s(t, 'fitterPick')}
-              onValueChange={(v) => set(l.key, { fitterId: v })}
-              options={view.lookups.fitters.map((f) => ({ value: f.id, label: `${f.name} (${f.code})` }))}
-              wrapperClassName="w-64"
-            />
-            <div className="flex w-40 flex-col items-end gap-1">
-              <TextBox
-                aria-label={s(t, 'labourAmountOf', { no: i + 1 })}
-                inputMode="decimal"
-                className="text-end"
-                value={l.amount}
-                onChange={(e) => set(l.key, { amount: e.target.value })}
-              />
-              {problem ? (
-                <Note bad>{s(t, `blockers.${problem}`)}</Note>
-              ) : (
-                l.was !== null && <Note>{s(t, 'was', { value: money(l.was) })}</Note>
-              )}
-            </div>
-            <IconButton
-              icon={Trash2}
-              tone="bad"
-              label={s(t, 'removeLabour', { no: i + 1 })}
-              onClick={() => setDraft((d) => ({ ...d, labour: d.labour.filter((x) => x.key !== l.key) }))}
-            />
-          </div>
-        );
-      })}
-      <div>
-        <Button
-          variant="outline"
-          icon={Plus}
-          onClick={() =>
-            setDraft((d) => ({
-              ...d,
-              labour: [...d.labour, { key: newKey('f'), fitterId: '', amount: '', was: null }],
-            }))
-          }
-        >
-          {s(t, 'addLabour')}
-        </Button>
-      </div>
-      {view.bill.labour.length > 0 && <Note>{s(t, 'labourNote')}</Note>}
-    </Panel>
-  );
-}
-
-function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: Worked }) {
-  const { t } = useTranslation();
-  const dates = useDates();
   const money = (minor: number) => formatMoney(minor, view.money);
   const methods = view.lookups.methods;
   const methodOf = (code: PaymentMethodCode) => methods.find((m) => m.code === code);
@@ -508,145 +594,123 @@ function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: 
         [key]: { ...(d.answers[key] ?? { received: null, via: null, reference: '' }), ...change },
       },
     }));
-  const head = 'px-2 py-2 text-[12.5px] font-semibold text-muted-foreground';
-  const atDesk = view.bill.handoverAt;
+  const problem = (key: string) => {
+    const p = worked.fields[key];
+    return p && problems.shown(key) ? s(t, `blockers.${p}`) : undefined;
+  };
   return (
-    <Panel
-      title={s(t, 'payment')}
-      aria-label={s(t, 'payment')}
-      className="flex flex-col gap-2 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5"
-    >
-      <p className="m-0 text-[12.5px] text-muted-foreground">
-        {s(t, 'paymentHelp')}{' '}
-        <strong className="text-ink">
-          {s(t, 'covered', { total: money(worked.total), covered: money(worked.covered) })}
-        </strong>
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={cn(head, 'w-44 text-start')}>{s(t, 'col.method')}</th>
-              <th className={cn(head, 'w-44 text-start')}>{s(t, 'col.bank')}</th>
-              <th className={cn(head, 'w-40 text-start')}>{s(t, 'col.reference')}</th>
-              <th className={cn(head, 'w-36 text-end')}>{s(t, 'col.amount')}</th>
-              <th className={cn(head, 'text-start')}>{s(t, 'col.status')}</th>
-              <th className="w-16" />
-            </tr>
-          </thead>
-          <tbody>
-            {draft.payments.map((p, i) => {
-              const m = methodOf(p.method);
-              const problem =
-                worked.fields[`${p.key}:amount`] ??
-                worked.fields[`${p.key}:reference`] ??
-                worked.fields[`${p.key}:bank`];
-              return (
-                <tr
-                  key={p.key}
-                  className={cn(
-                    'border-b border-line align-top',
-                    p.removed && 'bg-bad-soft/60 [&_button]:line-through [&_input]:line-through',
-                  )}
-                >
-                  <td className="px-2 py-1.5">
+    <TableBox role="region" aria-label={s(t, 'payment')} className="flex flex-col gap-2 pb-3.5">
+      <TableBoxTop className="pt-3.5">
+        <h2 className="m-0 text-[15px] font-semibold">{s(t, 'payment')}</h2>
+      </TableBoxTop>
+      <Table aria-label={s(t, 'payment')} className="min-w-[720px] table-fixed">
+        <colgroup>
+          <col className="w-[17%]" />
+          <col className="w-[16%]" />
+          <col className="w-[14%]" />
+          <col className="w-[14%]" />
+          <col className="w-[8%]" />
+        </colgroup>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{s(t, 'col.method')}</TableHead>
+            <TableHead>{s(t, 'col.bank')}</TableHead>
+            <TableHead>{s(t, 'col.reference')}</TableHead>
+            <TableHead className="text-end">{s(t, 'col.amount')}</TableHead>
+            <TableHead>
+              <span className="sr-only">{s(t, 'col.remove')}</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {draft.payments.map((p, i) => {
+            const m = methodOf(p.method);
+            const bankProblem = problem(`${p.key}:bank`);
+            return (
+              <TableRow
+                key={p.key}
+                className={cn(
+                  p.removed && '[&>td]:bg-bad-soft/60 [&_button]:line-through [&_input]:line-through',
+                )}
+              >
+                <TableCell className="align-top">
+                  <Select
+                    aria-label={s(t, 'methodOf', { no: i + 1 })}
+                    value={p.method}
+                    disabled={p.removed}
+                    onValueChange={(v) => set(p.key, { method: v as PaymentMethodCode, bankAccountId: null })}
+                    options={methods.map((x) => ({ value: x.code, label: x.name }))}
+                  />
+                </TableCell>
+                <TableCell className="align-top">
+                  {m && m.banks.length > 1 ? (
                     <Select
-                      aria-label={s(t, 'methodOf', { no: i + 1 })}
-                      value={p.method}
+                      aria-label={s(t, 'bankOf', { no: i + 1 })}
+                      value={p.bankAccountId ?? ''}
+                      placeholder={s(t, 'bankPick')}
                       disabled={p.removed}
-                      onValueChange={(v) =>
-                        set(p.key, { method: v as PaymentMethodCode, bankAccountId: null })
+                      error={bankProblem}
+                      onValueChange={(v) => set(p.key, { bankAccountId: v })}
+                      options={m.banks.map((b) => ({ value: b.id, label: b.name }))}
+                    />
+                  ) : (
+                    <span className="block leading-9 text-muted-foreground">
+                      {m && m.banks.length === 1 ? m.banks[0]!.name : '—'}
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell className="align-top">
+                  {m && m.code !== 'cash' && m.code !== 'on_account' ? (
+                    <LineBox
+                      label={s(t, 'referenceOf', { no: i + 1 })}
+                      inputMode="text"
+                      className="text-start"
+                      value={p.reference}
+                      maxLength={40}
+                      disabled={p.removed}
+                      error={problem(`${p.key}:reference`)}
+                      onBlur={problems.touch(`${p.key}:reference`)}
+                      onChange={(e) => set(p.key, { reference: e.target.value })}
+                    />
+                  ) : (
+                    <span className="block leading-9 text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="align-top">
+                  <LineBox
+                    label={s(t, 'amountOf', { no: i + 1 })}
+                    value={p.amount}
+                    disabled={p.removed}
+                    error={problem(`${p.key}:amount`)}
+                    onBlur={problems.touch(`${p.key}:amount`)}
+                    onChange={(e) => set(p.key, { amount: e.target.value })}
+                  />
+                </TableCell>
+                <TableCell className="align-top text-end">
+                  {p.removed ? (
+                    <Button variant="ghost" icon={Undo2} onClick={() => set(p.key, { removed: false })}>
+                      {s(t, 'undo')}
+                    </Button>
+                  ) : (
+                    <IconButton
+                      icon={Trash2}
+                      tone="bad"
+                      className="mt-0.5"
+                      label={s(t, 'removePayment', { no: i + 1 })}
+                      onClick={() =>
+                        p.was === null
+                          ? setDraft((d) => ({ ...d, payments: d.payments.filter((x) => x.key !== p.key) }))
+                          : set(p.key, { removed: true })
                       }
-                      options={methods.map((x) => ({ value: x.code, label: x.name }))}
                     />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    {m && m.banks.length > 1 ? (
-                      <Select
-                        aria-label={s(t, 'bankOf', { no: i + 1 })}
-                        value={p.bankAccountId ?? ''}
-                        placeholder={s(t, 'bankPick')}
-                        disabled={p.removed}
-                        onValueChange={(v) => set(p.key, { bankAccountId: v })}
-                        options={m.banks.map((b) => ({ value: b.id, label: b.name }))}
-                      />
-                    ) : (
-                      <span className="block py-2 text-muted-foreground">
-                        {m && m.banks.length === 1 ? m.banks[0]!.name : '—'}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-1.5">
-                    {m && m.code !== 'cash' && m.code !== 'on_account' ? (
-                      <TextBox
-                        aria-label={s(t, 'referenceOf', { no: i + 1 })}
-                        value={p.reference}
-                        maxLength={40}
-                        disabled={p.removed}
-                        onChange={(e) => set(p.key, { reference: e.target.value })}
-                      />
-                    ) : (
-                      <span className="block py-2 text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <TextBox
-                      aria-label={s(t, 'amountOf', { no: i + 1 })}
-                      inputMode="decimal"
-                      className="text-end"
-                      value={p.amount}
-                      disabled={p.removed}
-                      onChange={(e) => set(p.key, { amount: e.target.value })}
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-col gap-0.5">
-                      {p.removed ? (
-                        <>
-                          <span className="font-semibold text-bad">{s(t, 'removed')}</span>
-                          {m && m.code !== 'cash' && m.code !== 'on_account' && (
-                            <Note>{s(t, 'answerBelow')}</Note>
-                          )}
-                        </>
-                      ) : problem ? (
-                        <Note bad>{s(t, `blockers.${problem}`)}</Note>
-                      ) : (
-                        <>
-                          {p.was !== null && <Note>{s(t, 'was', { value: money(p.was) })}</Note>}
-                          {p.method === 'cash' && p.was !== null && atDesk !== null && (
-                            <span className="w-fit rounded-full bg-ok-soft px-2 text-[12px] font-semibold text-ok">
-                              {s(t, 'atDeskSince', { amount: money(worked.oldCash), at: dates.time(atDesk) })}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-1 py-1.5 text-end">
-                    {p.removed ? (
-                      <Button variant="ghost" icon={Undo2} onClick={() => set(p.key, { removed: false })}>
-                        {s(t, 'undo')}
-                      </Button>
-                    ) : (
-                      <IconButton
-                        icon={Trash2}
-                        tone="bad"
-                        label={s(t, 'removePayment', { no: i + 1 })}
-                        onClick={() =>
-                          p.was === null
-                            ? setDraft((d) => ({ ...d, payments: d.payments.filter((x) => x.key !== p.key) }))
-                            : set(p.key, { removed: true })
-                        }
-                      />
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <div className="px-3.5 pt-1.5">
         <Button
           variant="outline"
           icon={Plus}
@@ -677,18 +741,31 @@ function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: 
         const a = draft.answers[key];
         const bank = bankName(q.method, q.bankAccountId);
         const ref = view.bill.payments.find((p) => payKey(p) === key)?.reference;
+        // Its problem shows in its own box (W2-52); a question has no box to leave, so once Correct is pressed.
+        const asked = problems.all ? worked.asks[key] : undefined;
         return (
-          <div key={key} className="flex flex-col gap-2">
+          <div key={key} className="mx-3.5 flex flex-col gap-2">
             <div
               role="group"
               aria-label={s(t, 'question', { bank, amount: money(q.amount) })}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn bg-warn-soft px-3.5 py-3"
+              // The cursor comes here when it is left unanswered (W2-52).
+              tabIndex={-1}
+              aria-invalid={asked === 'answer' ? true : undefined}
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-warn-soft px-3.5 py-3 outline-none',
+                asked === 'answer' ? 'border-bad' : 'border-warn',
+              )}
             >
               <div className="flex flex-col gap-0.5">
                 <strong>
                   {s(t, ref ? 'questionRef' : 'question', { bank, amount: money(q.amount), ref: ref ?? '' })}
                 </strong>
                 <span className="text-[12.5px] text-muted-foreground">{s(t, 'questionHelp')}</span>
+                {asked === 'answer' && (
+                  <span role="alert" className="text-xs font-medium text-bad">
+                    {s(t, 'blockers.answer')}
+                  </span>
+                )}
               </div>
               <div className="flex gap-1 rounded-lg border border-line bg-surface p-[3px]">
                 {[true, false].map((yes) => (
@@ -713,7 +790,12 @@ function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: 
               <div
                 role="group"
                 aria-label={s(t, 'giveBackTitle', { amount: money(q.amount) })}
-                className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2 px-3.5 py-3"
+                tabIndex={-1}
+                aria-invalid={asked === 'give_back' ? true : undefined}
+                className={cn(
+                  'flex flex-col gap-2 rounded-lg border bg-surface-2 px-3.5 py-3 outline-none',
+                  asked === 'give_back' ? 'border-bad' : 'border-line',
+                )}
               >
                 <span className="text-[12px] font-bold tracking-[.06em] text-muted-foreground uppercase">
                   {s(t, 'giveBackTitle', { amount: money(q.amount) })}
@@ -743,6 +825,7 @@ function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: 
                     <TextBox
                       aria-label={s(t, 'sentReference')}
                       placeholder={s(t, 'sentReference')}
+                      aria-invalid={asked === 'give_back_reference' ? true : undefined}
                       value={a.reference}
                       maxLength={40}
                       className="w-56"
@@ -751,45 +834,17 @@ function PaymentPanel({ view, draft, setDraft, worked }: PanelProps & { worked: 
                   )}
                   <Note>{s(t, 'ownerOnly')}</Note>
                 </div>
+                {(asked === 'give_back' || asked === 'give_back_reference') && (
+                  <span role="alert" className="text-xs font-medium text-bad">
+                    {s(t, `blockers.${asked}`)}
+                  </span>
+                )}
               </div>
             )}
           </div>
         );
       })}
-
-      {worked.cashDue !== null && !worked.changes?.unchanged && (
-        <div
-          role="note"
-          className={cn(
-            'flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-3',
-            worked.cashDue > 0 ? 'bg-ok-soft' : worked.cashDue < 0 ? 'bg-warn-soft' : 'bg-surface-2',
-          )}
-        >
-          <span className="max-w-[70ch] text-sm">
-            {s(t, worked.cashDue > 0 ? 'collectNote' : worked.cashDue < 0 ? 'giveBackNote' : 'nothingNote', {
-              amount: money(Math.abs(worked.cashDue)),
-            })}
-          </span>
-          <span className="flex flex-col items-end">
-            <span className={cn(FIELD_LABEL, 'text-[11.5px] tracking-[.06em] uppercase')}>
-              {s(
-                t,
-                worked.cashDue > 0
-                  ? 'collectTitle'
-                  : worked.cashDue < 0
-                    ? 'giveBackTitleDesk'
-                    : 'nothingTitle',
-              )}
-            </span>
-            {worked.cashDue !== 0 && (
-              <strong className="font-display text-[26px] tabular-nums">
-                {s(t, 'cashAmount', { amount: money(Math.abs(worked.cashDue)) })}
-              </strong>
-            )}
-          </span>
-        </div>
-      )}
-    </Panel>
+    </TableBox>
   );
 }
 

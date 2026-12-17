@@ -1,6 +1,18 @@
 import type { BillApprovalView, BillView } from '@erp/contracts';
 import { code128Svg } from '@erp/print';
-import { Alert, AlertDescription, cn, formatMoney, PageHeader, Panel, StatusChip } from '@erp/ui';
+import {
+  Alert,
+  AlertDescription,
+  cn,
+  formatMoney,
+  PageHeader,
+  Panel,
+  StatusChip,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Activity, Ban, FileText, PencilLine, Printer, TrendingUp } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -260,8 +272,9 @@ function Bill({ view }: { view: BillView }) {
 
       <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] print:block">
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 print:hidden">
-            {seesCost && (
+          {/* W2-52: only the As printed / With cost switch over the bill; its date is on the bill itself. */}
+          {seesCost && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 print:hidden">
               <div
                 role="group"
                 aria-label={s(t, 'sheet.show')}
@@ -288,15 +301,11 @@ function Bill({ view }: { view: BillView }) {
                   </button>
                 ))}
               </div>
-            )}
-            <span className="text-sm text-muted-foreground">
-              {s(t, 'sheet.soldAt', { at: dates.dateTime(view.bill.createdAt) })}
-            </span>
-          </div>
+            </div>
+          )}
           <div className="overflow-x-auto rounded-md print:overflow-visible">
             <Sheet view={view} withCost={costShown} />
           </div>
-          <p className="m-0 text-[12.5px] text-muted-foreground">{s(t, 'readOnly')}</p>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4 print:mt-4">
@@ -902,8 +911,9 @@ const NOT_OFFERED = new Set(['not_permitted', 'not_current', 'voided', 'kind']);
 
 /**
  * Correct this bill (W2-50, D-159): for the owner and managers (canCorrect is null for anyone else). A bill that
- * can't be corrected for now (a return from it, its cash not at the desk yet, too old) shows the button greyed with
- * the reason beside it.
+ * can't be corrected for now (a return from it, its cash not at the desk yet, too old) shows the button greyed, its
+ * reason in a tooltip on hover or focus (W2-52). A disabled button takes neither, so the tooltip hangs on a focusable
+ * wrapper around it.
  */
 function CorrectButton({ view }: { view: BillView }) {
   const { t } = useTranslation();
@@ -920,14 +930,24 @@ function CorrectButton({ view }: { view: BillView }) {
     );
   const why = can.problems.map((p) => t(`correctBill.problems.${p}`, { days: '', number: '' })).join(' ');
   return (
-    <span className="flex items-center gap-2">
-      <span className="max-w-[40ch] text-[12.5px] text-muted-foreground">
-        {s(t, 'cannotCorrect', { why })}
-      </span>
-      <Button variant="outline" disabled icon={PencilLine}>
-        {s(t, 'correct')}
-      </Button>
-    </span>
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            className="inline-flex rounded-lg focus-visible:ring-[3px] focus-visible:ring-glow"
+          >
+            <Button variant="outline" disabled icon={PencilLine}>
+              {s(t, 'correct')}
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent sideOffset={6} className="flex max-w-80 flex-col items-start gap-0.5 text-start">
+          <strong className="font-semibold">{s(t, 'cannotCorrectTitle')}</strong>
+          <span>{why}</span>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
