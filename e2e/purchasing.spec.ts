@@ -229,11 +229,12 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await page.getByRole('option', { name: bo.purchasing.pay.safe }).click();
   await fromSafe.getByLabel(bo.purchasing.pay.amount).fill('5000');
   await fromSafe.getByRole('button', { name: new RegExp(`^${bo.purchasing.pay.confirm}`) }).click();
+  // The question is a problem toast (an alert); a safe with enough in it saves at once (a status).
   await expect(
     page
-      .getByRole('status')
-      .filter({ hasText: /SP000002|The books show/ })
-      .first(),
+      .getByRole('alert')
+      .filter({ hasText: /The books show/ })
+      .or(page.getByRole('status').filter({ hasText: 'SP000002' })),
   ).toBeVisible();
   const anyway = fromSafe.getByRole('button', { name: bo.accounting.new.saveAnyway });
   if (await anyway.isVisible()) await anyway.click();
