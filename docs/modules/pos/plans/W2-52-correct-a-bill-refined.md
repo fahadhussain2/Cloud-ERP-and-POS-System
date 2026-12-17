@@ -67,3 +67,13 @@ Nothing about what a correction does changes: the same rules, the same request, 
 
 - **Details only on hover.** The count at the top still says how many lines changed, and the dot opens on keyboard focus too.
 - **Same behaviour as goods receipt, same code:** the page uses goods receipt's own `useShownProblems` (`purchasing/lineFields.tsx`, already shared by goods receipts and purchase returns). Goods receipt itself doesn't change.
+
+## As built (2026-12-17)
+
+- **Bill details:** the tooltip hangs on a focusable wrapper around the greyed button (the shared tooltip), titled *Can't be corrected*. The As printed / With cost switch is the only thing over the bill.
+- **Lines table:** the back office's table components (`TableBox`, tinted heading, lines to the edge). Item rows, then Labour Charges rows numbered on; the fitter dropdown spans Item to Rate. The dot is a small button (blue `chart-2` for changed, green for new) with the shared tooltip; changed rows keep a light tint (blue, or green for new). *Add a line* stays the item search; *Add Labour Charges* shows when the shop has fitters.
+- **Not kept:** the *Bargained, kept* note (a bargained line that keeps its price is unchanged, so it has no dot), and a changed payment's old amount (the owner wanted no dot in Payment).
+- **Problems:** `useShownProblems` from goods receipt. Boxes show theirs once left; dropdowns (fitter, bank, *What was wrong*) and the bank questions, which have no box to leave, once Correct the bill is pressed. An unanswered question gets a red border and the cursor. The whole bill's problem (`whole`: nothing changed, payments don't add up, no line, transfer by a manager) is a toast.
+- **The bar** names no figure for the desk while the payments don't add up (it isn't known yet); before, it read *Nothing* then. Found in the visual check.
+- **`correction.ts`:** `Worked` gains `asks` (each question's problem by payment), `why` (reason or note) and `whole`; `DraftLabour` keeps `wasFitterId` for *Fitter was …*. `blocker` and the request are unchanged, so the server sees the same.
+- **Strings:** the help, prices, labour note, payment help, Status words and cash-desk panel texts are gone; new: the dots' words, *Add Labour Charges*, *Nothing to settle*.

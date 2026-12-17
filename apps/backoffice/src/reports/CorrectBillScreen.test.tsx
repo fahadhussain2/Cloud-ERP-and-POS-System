@@ -271,6 +271,8 @@ describe('the correction page', () => {
     show(api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
     type('Quantity of line 2', '3');
+    // While the payments don't add up, the bar names no figure for the desk (it isn't known yet).
+    expect(bar()).not.toMatch(/Nothing to settle|Collect|Give back/);
     // Paid as before: pressing says the payments must add up, and sends nothing.
     fireEvent.click(save());
     expect(await screen.findByText(c.blockers.payments_mismatch)).toBeTruthy();

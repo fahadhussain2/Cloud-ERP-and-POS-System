@@ -225,7 +225,10 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
             <span className="text-muted-foreground">{s(t, 'newTotal')}</span>{' '}
             <strong className="tabular-nums">{money(worked.total)}</strong>
           </span>
-          <DeskWords cashDue={worked.cashDue} money={money} strong />
+          {/* What the desk does is known only once the payments add up to the new total (W2-52). */}
+          {worked.whole !== 'payments_mismatch' && worked.whole !== 'empty' && (
+            <DeskWords cashDue={worked.cashDue} money={money} strong />
+          )}
         </span>
         <Button icon={Check} busy={busy} disabled={busy} onClick={() => void submit()}>
           {s(t, 'save')}
