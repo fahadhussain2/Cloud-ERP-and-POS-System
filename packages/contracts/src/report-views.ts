@@ -18,7 +18,8 @@ export interface RegisterRow {
   id: string;
   number: string;
   kind: 'sale' | 'return' | 'exchange';
-  status: 'finalized' | 'voided';
+  /** `replaced`: corrected in the back office since (W2-50); it still counts on its own day. */
+  status: 'finalized' | 'voided' | 'replaced';
   businessDate: string;
   /** The counter's time of the bill. */
   createdAt: string;
@@ -32,6 +33,11 @@ export interface RegisterRow {
   /** For a voided bill: its void's number and reason (owner answer 3). */
   voidNumber: string | null;
   voidReason: string | null;
+  /**
+   * A version made in the back office (W2-50, D-159): the one it replaces, and what it changed in the total. It
+   * counts in the totals as that difference, on its own day, and is no new bill.
+   */
+  correction: { replacesNumber: string; difference: number } | null;
 }
 
 export interface SalesRegisterView extends ReportRange {
@@ -108,10 +114,38 @@ export interface ReturnLineRow {
   originalBillNumber: string | null;
 }
 
+/** A bill corrected in the back office (W2-50, D-159), on the correction's day. */
+export interface CorrectionRow {
+  number: string;
+  replacesNumber: string;
+  businessDate: string;
+  at: string;
+  reasonCode: string;
+  note: string | null;
+  byName: string;
+  /** The totals before and after. */
+  before: number;
+  after: number;
+  /** What the desk collects (> 0) or gives back (< 0). */
+  cashDue: number;
+  /** Each bank or wallet amount taken off, and whether the bank had received it. */
+  answers: {
+    methodName: string;
+    bankName: string | null;
+    amount: number;
+    received: boolean;
+    giveBack: 'cash' | 'transfer' | null;
+    reference: string | null;
+    answeredByName: string;
+  }[];
+}
+
 export interface VoidsReturnsView extends ReportRange {
   money: ReportMoney;
   voids: VoidRow[];
   returns: ReturnLineRow[];
+  /** Bills corrected in the back office (W2-50). */
+  corrections: CorrectionRow[];
   voidsByReason: { reason: string; count: number }[];
   returnsByReason: { reason: string; count: number; amount: number }[];
   returnsByCondition: { condition: string; count: number; amount: number }[];
@@ -295,7 +329,8 @@ export interface BillView {
     id: string;
     number: string;
     kind: 'sale' | 'return' | 'exchange';
-    status: 'finalized' | 'voided';
+    /** `replaced`: corrected in the back office since (W2-50); `correction` links the version that replaces it. */
+    status: 'finalized' | 'voided' | 'replaced';
     businessDate: string;
     /** On the counter's clock. */
     createdAt: string;
@@ -363,6 +398,42 @@ export interface BillView {
     approvals: BillApprovalView[];
     journal: string | null;
   };
+  /**
+   * A bill corrected in the back office, or a version that corrects one (W2-50, D-159); null for any other bill.
+   * Optional: a counter's Find bill (W2-49) reads this answer too.
+   */
+  correction?: BillCorrectionView | null;
+  /** Every cash handover of the bill's versions, in order (W2-50): the bill's own and each correction's difference. */
+  handovers?: BillHandoverView[];
+  /** Whether the person may correct it, and why not (`correctionProblems`); null without `sales.bill.correct`. */
+  canCorrect?: { problems: string[] } | null;
+}
+
+export interface BillCorrectionView {
+  /** The version this one replaces; null on a counter's bill. */
+  replaces: { id: string; number: string } | null;
+  /** The version that replaces this one; null while it is current. */
+  replacedBy: { id: string; number: string } | null;
+  /** This version's correction: why, by whom and when (null on a counter's bill). */
+  reason: string | null;
+  note: string | null;
+  by: string | null;
+  at: string | null;
+  /** What the version it replaces totalled and how it was paid, for *Paid on C02-S000412*. */
+  paidBefore: { number: string; total: number; payments: { name: string; amount: number }[] } | null;
+  /** What the desk collects (> 0) or gives back (< 0) for this version. */
+  cashDue: number;
+}
+
+export interface BillHandoverView {
+  number: string;
+  /** The version it settled. */
+  billNumber: string;
+  kind: 'in' | 'payout';
+  amount: number;
+  desk: string;
+  cashier: string;
+  at: string;
 }
 
 /**
@@ -395,8 +466,11 @@ export interface BillListRow {
   total: number;
   /** Each method's name, in bill order. */
   paidBy: string[];
-  status: 'finalized' | 'voided';
+  /** `replaced`: listed only when its number is searched (W2-50). */
+  status: 'finalized' | 'voided' | 'replaced';
   voidNumber: string | null;
+  /** A version made in the back office: the number it replaces (W2-50). */
+  replacesNumber?: string | null;
 }
 
 export interface BillListView {

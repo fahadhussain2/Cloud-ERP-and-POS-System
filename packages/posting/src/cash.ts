@@ -133,6 +133,15 @@ export function postCashMovement(doc: PostingCashMovement, context: PostingConte
           ],
         };
       }
+      // Cash a fitter pays back when they owe the shop (W2-50, D-159): the shop owes them more (from below 0).
+      case 'fitter_payback': {
+        if (doc.partyId === null) throw new Unposted({ code: 'party_missing' });
+        const owed = { ...role(context, 'LABOUR_PAYABLE'), partyId: doc.partyId };
+        return {
+          lines: move(drawer, owed, doc.amount),
+          partyEntries: [{ partyId: doc.partyId, role: 'fitter', amount: doc.amount, dueDate: entryDate }],
+        };
+      }
       case 'to_safe':
         return { lines: move(role(context, 'CASH_SAFE'), drawer, doc.amount), partyEntries: [] };
       case 'from_safe':

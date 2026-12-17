@@ -1,4 +1,4 @@
-import type { AnySaleDocument } from '@erp/domain';
+import type { AnySaleDocument, Money } from '@erp/domain';
 import type { MoneyFormat } from '@erp/ui';
 
 import type { PrintProfile } from '../db/checkout';
@@ -42,4 +42,10 @@ export interface PrintJob {
    * approved, the reason (already in words). Absent or null on a bill that isn't voided.
    */
   voided?: { number: string; at: string; by: string; approvedBy: string; reason: string } | null;
+  /**
+   * A bill corrected in the back office (W2-50, D-159), printed by the desk once it settles the difference: the
+   * version it replaces, what was paid on it, and the cash the desk collects (> 0) or gives back (< 0). Absent or null
+   * on any other bill.
+   */
+  corrected?: { replaces: string; paidBefore: Money; cashDue: Money } | null;
 }

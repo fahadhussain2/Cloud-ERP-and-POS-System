@@ -348,9 +348,9 @@ export async function loadCashMovement(c: pg.ClientBase, id: string): Promise<Po
     party_id: string | null;
     target_id: string | null;
   }>(
-    // A fitter payment's party must be a fitter (W2-39); else it can't post (party_missing).
+    // A fitter payment's or pay back's party must be a fitter (W2-39, W2-50); else it can't post (party_missing).
     `SELECT number, branch_id, business_date::text, kind, amount,
-       CASE WHEN kind <> 'fitter_payment' OR EXISTS (SELECT 1 FROM erp.fitter_accounts a WHERE a.party_id = m.party_id)
+       CASE WHEN kind NOT IN ('fitter_payment', 'fitter_payback') OR EXISTS (SELECT 1 FROM erp.fitter_accounts a WHERE a.party_id = m.party_id)
          THEN party_id END AS party_id,
        coalesce(expense_category_id, bank_account_id) AS target_id
      FROM erp.cash_movements m WHERE id = $1 AND duplicate_of_id IS NULL`,

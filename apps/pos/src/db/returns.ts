@@ -22,6 +22,7 @@ import {
 } from '@erp/domain';
 
 import type { SqlDb } from './sql';
+import { currentVersionId, isReplaced } from './versions';
 
 // Returns on the counter (POS spec §19, POS-12, W1-13): finding the bill (the branch's 90-day bills pulled to every
 // counter, and this counter's own documents, its unsynced ones too), what each of its lines can still give back, the
@@ -36,6 +37,11 @@ export interface FoundBill {
   total: Money;
   customerId: string | null;
   kind: string;
+  /**
+   * The number asked for when this is the current version of a bill corrected in the back office (W2-50, D-159): the
+   * dialog says so. Null otherwise.
+   */
+  replacedNumber: string | null;
 }
 
 export interface ReturnableLine {
@@ -86,6 +92,8 @@ function localBills(db: SqlDb, where: string, params: (string | number)[]): AnyD
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DMY = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
 const NUMBER = /^(?:([A-Z]\d{2,})-)?S?0*(\d{1,6})$/;
+/** A whole bill number: a counter's, or a version the back office made of it (W2-50: -1, -2…). */
+const WHOLE_NUMBER = /^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/;
 
 /** A typed or scanned search as what it means: a bill number, a date, phone digits, or part of a number. */
 export function readQuery(query: string, unit: Money) {
@@ -98,7 +106,7 @@ export function readQuery(query: string, unit: Money) {
   if (DAY.test(q)) return { date: q };
   const dmy = DMY.exec(q);
   if (dmy) return { date: `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}` };
-  if (/^[A-Z]\d{2,}-S\d{6,}$/.test(q)) return { number: q };
+  if (WHOLE_NUMBER.test(q)) return { number: q };
   const n = NUMBER.exec(q);
   const digits = q.replace(/\D/g, '');
   return {
@@ -109,13 +117,18 @@ export function readQuery(query: string, unit: Money) {
 
 /**
  * The bills a search finds (POS spec §19): by scanned code or number, by date, or by 4 or more digits of a phone (the
- * bills of customers with that phone, and walk-in bills with it). Voided bills aren't listed. Newest first, at most 50.
+ * bills of customers with that phone, and walk-in bills with it). Voided bills aren't listed. A bill corrected in the
+ * back office (W2-50) is listed as its current version, saying which number was asked for. Newest first, at most 50.
  */
 export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
   const r = readQuery(query, unit);
   const found = new Map<string, FoundBill>();
-  const add = (b: FoundBill) => {
-    if (!found.has(b.id)) found.set(b.id, b);
+  const add = (asked: FoundBill) => {
+    const b = isReplaced(db, asked.id) ? currentOf(asked) : asked;
+    if (b === null) return;
+    const had = found.get(b.id);
+    // The current version found both ways keeps the number that was asked for.
+    if (had === undefined || (had.replacedNumber === null && b.replacedNumber !== null)) found.set(b.id, b);
   };
   const fromDoc = (d: AnyDocument): FoundBill => ({
     id: d.id,
@@ -125,7 +138,27 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
     total: d.amounts.total,
     customerId: d.customerId,
     kind: d.kind,
+    replacedNumber: null,
   });
+  const pulledRow = (b: Record<string, unknown>): FoundBill => ({
+    id: String(b['id']),
+    number: String(b['number']),
+    businessDate: String(b['business_date']),
+    createdAt: String(b['created_at_device']),
+    total: money(Number(b['total'])),
+    customerId: text(b['customer_party_id']),
+    kind: String(b['kind']),
+    replacedNumber: null,
+  });
+  /** The current version of a corrected bill, naming the one asked for; null when it isn't here or was voided. */
+  const currentOf = (asked: FoundBill): FoundBill | null => {
+    const [b] = db.selectObjects(
+      `SELECT id, number, business_date, created_at_device, total, customer_party_id, kind FROM bills
+       WHERE id = ? AND deleted_at IS NULL AND status = 'finalized'`,
+      [currentVersionId(db, asked.id)],
+    );
+    return b === undefined ? null : { ...pulledRow(b), replacedNumber: asked.number };
+  };
   const pulled = (where: string, params: (string | number)[]) =>
     db
       .selectObjects(
@@ -133,15 +166,7 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
          WHERE deleted_at IS NULL AND status <> 'voided' AND (${where}) ORDER BY created_at_device DESC LIMIT 200`,
         params,
       )
-      .map((b): FoundBill => ({
-        id: String(b['id']),
-        number: String(b['number']),
-        businessDate: String(b['business_date']),
-        createdAt: String(b['created_at_device']),
-        total: money(Number(b['total'])),
-        customerId: text(b['customer_party_id']),
-        kind: String(b['kind']),
-      }));
+      .map(pulledRow);
 
   if ('number' in r && r.number !== undefined) {
     for (const d of localBills(db, 'd.number = ?', [r.number])) add(fromDoc(d));

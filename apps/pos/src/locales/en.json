@@ -439,6 +439,7 @@
       "status": "Status"
     },
     "this": "This",
+    "correctedFrom": "current version of {{number}}",
     "walkIn": "Walk-in",
     "split": "Split",
     "status": {
@@ -512,6 +513,10 @@
   "print": {
     "saleBill": "SALE BILL",
     "reprint": "REPRINT · {{at}} · {{by}} · printed on {{counter}}",
+    "corrected": "CORRECTED BILL · replaces {{number}}",
+    "paidOn": "Paid on {{number}}",
+    "toPayNow": "To pay now",
+    "givenBack": "Given back",
     "number": "Bill no.",
     "date": "Date",
     "counter": "Counter",
@@ -547,6 +552,7 @@
       "note": "Note",
       "kind": "For",
       "to": "To",
+      "from": "From",
       "paid": "Paid out",
       "reference": "Reference",
       "counted": "Counted",
@@ -705,6 +711,8 @@
     "received": "Received {{amount}} for {{number}} · change {{change}}",
     "receivedNoChange": "Received {{amount}} for {{number}}",
     "paid": "Paid out {{amount}} for {{number}}",
+    "correction": "Correction of {{number}}",
+    "correctedNoPrint": "The corrected bill {{number}} didn’t print here: print it from the back office.",
     "invalidCode": "That isn’t a bill code: {{text}}",
     "open": {
       "title": "Open a session",
@@ -764,6 +772,7 @@
         "expense": "Shop expense",
         "supplier_payment": "Supplier payment",
         "fitter_payment": "Fitter payment",
+        "fitter_payback": "Fitter pays back",
         "bank_deposit": "Bank deposit",
         "to_safe": "To the safe",
         "from_safe": "From the safe",
@@ -773,6 +782,7 @@
         "expense": "Expense category",
         "supplier_payment": "Supplier",
         "fitter_payment": "Fitter",
+        "fitter_payback": "Fitter",
         "bank_deposit": "Bank account",
         "to_safe": "",
         "from_safe": ""
@@ -780,12 +790,15 @@
       "choose": "Choose…",
       "owed": "owed {{amount}}",
       "payable": "can be paid {{amount}} · owed {{owed}}",
+      "owes": "owes the shop {{amount}}",
       "amount": "Amount (whole rupees)",
       "note": "Note: what it was for, who took it",
       "reference": "Reference (optional: bill, slip or voucher number)",
       "action": "Pay out & print",
       "actionAnyway": "Pay out anyway",
-      "done": "Paid out {{amount}} · {{number}}"
+      "done": "Paid out {{amount}} · {{number}}",
+      "takeBack": "Take in & print",
+      "doneBack": "Took in {{amount}} from {{name}} · {{number}}"
     },
     "count": {
       "title": "Count the drawer",
@@ -823,7 +836,9 @@
       "payable": "Can be paid {{amount}}",
       "waiting": "{{amount}} waiting",
       "paid": "Paid {{amount}} at {{time}}",
-      "pay": "Pay {{name}}"
+      "pay": "Pay {{name}}",
+      "owes": "Owes the shop {{amount}}",
+      "paysBack": "{{name}} pays back"
     },
     "voidCash": {
       "title": "Cash taken for voided bills",
@@ -877,7 +892,8 @@
     "note_too_long": "The note is at most 200 characters.",
     "reference_too_long": "The reference is at most 40 characters.",
     "over_drawer": "Only {{amount}} should be in the drawer. Pay out anyway? Press Enter again.",
-    "over_payable": "{{name}} can be paid only {{amount}} now. Labour Charges whose bill’s cash hasn’t come in wait for it."
+    "over_payable": "{{name}} can be paid only {{amount}} now. Labour Charges whose bill’s cash hasn’t come in wait for it.",
+    "over_owed": "{{name}} owes the shop only {{amount}}."
   },
   "close": {
     "no_session": "No session is open on this desk.",
@@ -1001,6 +1017,7 @@
     "error": {
       "other_device": "That bill was made on another counter: void it there.",
       "already_voided": "That bill is already voided.",
+      "corrected": "That bill was corrected in the back office: its new version is the bill now. Use a return.",
       "other_day": "That bill is of another day: use a return.",
       "handed_over": "The cash desk has taken that bill's cash: use a return.",
       "not_permitted": "That person can't void bills.",
@@ -1021,6 +1038,7 @@
     "none": "No bill of the last 90 days found. Check the number, or use No receipt.",
     "bills": "Bills found",
     "outsideWindow": "older than {{days}} days",
+    "correctedFrom": "{{number}} was corrected: this is its current version",
     "noReceipt": "No receipt",
     "notHere": "That bill isn't on this counter yet. Wait for the sync, or use No receipt.",
     "linesTitle": "Return from {{number}}",

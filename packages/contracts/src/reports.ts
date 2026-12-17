@@ -18,7 +18,9 @@ export type CashMovementKindName =
   // Cash given back for a voided bill (W1-23).
   | 'void_cash'
   // A fitter's Labour Charges paid from the drawer (W2-39, D-149).
-  | 'fitter_payment';
+  | 'fitter_payment'
+  // Cash a fitter paid back when they owed the shop (W2-50, D-159): in, not out.
+  | 'fitter_payback';
 
 export type DayHoldResponse =
   | { kind: 'day_not_over'; dayEndsAt: string }

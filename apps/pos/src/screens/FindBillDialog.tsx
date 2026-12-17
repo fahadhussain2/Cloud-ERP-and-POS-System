@@ -366,7 +366,15 @@ export function FindBillDialog({
                               voided ? 'text-muted-foreground' : ''
                             }`}
                           >
-                            <span className="font-mono text-[12.5px] font-semibold">{r.number}</span>
+                            <span className="flex flex-col">
+                              <span className="font-mono text-[12.5px] font-semibold">{r.number}</span>
+                              {r.replacedNumber !== null && (
+                                // Asked for by an old number (W2-50): this is the bill now.
+                                <span className="text-[11px] font-semibold text-warn">
+                                  {t('findBill.correctedFrom', { number: r.replacedNumber })}
+                                </span>
+                              )}
+                            </span>
                             <span>{when(r.createdAt)}</span>
                             <span className="font-mono">
                               {r.counter}

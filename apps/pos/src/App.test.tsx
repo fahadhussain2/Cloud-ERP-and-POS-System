@@ -1500,6 +1500,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: d.payments.length === 1 ? d.payments[0]!.method : 'split',
         total: d.amounts.total,
         status: 'finalized',
+        replacedNumber: null,
       });
       f.counter.findBillList = () => Promise.resolve([...docs].reverse().map(rowOf));
       f.counter.findBillDetail = (id) => {
@@ -1533,6 +1534,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               createdAt: d.createdAt,
               total: d.amounts.total,
               customerId: d.customerId,
+              replacedNumber: null,
               kind: d.kind,
             })),
         );
@@ -2141,6 +2143,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: 'cash',
         total: 450000 as Money,
         status: 'finalized',
+        replacedNumber: null,
       };
       f.counter.findBillList = () => Promise.resolve([other]);
       f.counter.findBillDetail = () =>
@@ -2509,6 +2512,31 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         });
       });
 
+      it('F3 by an old number lists the current version of a bill corrected in the back office (W2-50)', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        await payCash(f, 1);
+        f.counter.findBills = () =>
+          Promise.resolve([
+            {
+              id: 'id-corrected',
+              number: 'C02-S000412-1',
+              businessDate: '2026-11-03',
+              createdAt: '2026-11-03T09:00:00.000Z',
+              total: 500000 as Money,
+              customerId: null,
+              kind: 'sale',
+              replacedNumber: 'C02-S000412',
+            },
+          ]);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C02-S000412' } });
+        const option = await find.findByRole('option', { name: /C02-S000412-1/ });
+        expect(option.textContent).toContain('C02-S000412 was corrected: this is its current version');
+      });
+
       it('F3 on a bill of today not yet paid at the desk offers the void and reissue instead (W1-23, guard 1)', async () => {
         const f = payCounter();
         const box = await sold(f.counter);
@@ -2615,6 +2643,38 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     show(f.counter);
     await screen.findByRole('button', { name: /Asif Khan/ });
     await waitFor(() => expect(f.pushes.n).toBeGreaterThan(0));
+  });
+
+  // Bug (owner, 2026-12-17): the server nudges while the push is still being answered, so that pull starts before
+  // the push is acknowledged. It brings the balances with the push in them, yet the documents count as unsynced
+  // (accepted after the last complete pull began) until the next pull: up to 5 minutes with the nudge up. A fitter
+  // paid Rs 5,000 showed "Owes the shop Rs 8,000". A push the server took must be followed by a pull that starts
+  // after it.
+  it('pulls again after a push the server took, so its documents count as synced', async () => {
+    const order: string[] = [];
+    let release: (o: PushOutcome) => void = () => undefined;
+    let first = true;
+    const f = fakeCounter({
+      pull: () => {
+        order.push('pull');
+        return Promise.resolve({ ok: true, rows: 0 });
+      },
+      push: () => {
+        if (!first) return Promise.resolve(PUSHED);
+        first = false;
+        return new Promise<PushOutcome>((resolve) => {
+          release = (o) => {
+            order.push('acked');
+            resolve(o);
+          };
+        });
+      },
+    });
+    show(f.counter);
+    await screen.findByRole('button', { name: /Asif Khan/ });
+    await waitFor(() => expect(order).toContain('pull'));
+    release({ ...PUSHED, accepted: 1 });
+    await waitFor(() => expect(order.slice(order.indexOf('acked'))).toContain('pull'));
   });
 
   it('says nothing for 7 hours offline, warns at 8 hours, and selling goes on', async () => {

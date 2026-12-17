@@ -84,7 +84,9 @@
               "to_safe": 0,
               "from_safe": 0,
               "void_cash": 0,
-              "fitter_payment": 0
+              "fitter_payment": 0,
+
+              "fitter_payback": 0
             },
             "expected": 1492000,
             "deskExpected": 1492000,
@@ -280,7 +282,9 @@
               "to_safe": 0,
               "from_safe": 0,
               "void_cash": 0,
-              "fitter_payment": 0
+              "fitter_payment": 0,
+
+              "fitter_payback": 0
             },
             "expected": 500000,
             "deskExpected": null,
@@ -602,7 +606,9 @@
               "to_safe": 0,
               "from_safe": 0,
               "void_cash": 0,
-              "fitter_payment": 0
+              "fitter_payment": 0,
+
+              "fitter_payback": 0
             },
             "expected": 500000,
             "deskExpected": 500000,
@@ -630,7 +636,9 @@
               "to_safe": 400000,
               "from_safe": 0,
               "void_cash": 0,
-              "fitter_payment": 0
+              "fitter_payment": 0,
+
+              "fitter_payback": 0
             },
             "expected": 1464700,
             "deskExpected": 1564700,
@@ -658,7 +666,9 @@
               "to_safe": 0,
               "from_safe": 0,
               "void_cash": 0,
-              "fitter_payment": 0
+              "fitter_payment": 0,
+
+              "fitter_payback": 0
             },
             "expected": 600000,
             "deskExpected": 600000,

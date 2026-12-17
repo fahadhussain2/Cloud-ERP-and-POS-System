@@ -36,6 +36,7 @@ const row = (number: string, over: Partial<FindBillRow> = {}): FindBillRow => ({
   paidBy: 'cash',
   total: money(450000),
   status: 'finalized',
+  replacedNumber: null,
   ...over,
 });
 const ROWS = [
@@ -136,6 +137,9 @@ function show({
         counter={{
           findBillList: (q) => {
             asked.push(q);
+            // W2-50: a bill corrected in the back office, asked for by its old number.
+            if (q.trim() === 'C02-S000612')
+              return Promise.resolve([row('C02-S000612-1', { replacedNumber: 'C02-S000612' })]);
             return Promise.resolve(q.trim() === '' ? ROWS : ROWS.filter((r) => r.number.includes(q.trim())));
           },
           findBillDetail: (id) => {
@@ -206,6 +210,16 @@ describe('Find bill: the list', () => {
     await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
     expect(asked.at(-1)).toBe('412');
     expect(dialog.getByText('1 bill found')).toBeTruthy();
+  });
+
+  it('a bill corrected in the back office, asked for by its old number, is listed as its current version (W2-50)', async () => {
+    const { dialog, box } = show();
+    await dialog.findAllByRole('option');
+    fireEvent.change(box, { target: { value: 'C02-S000612' } });
+    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
+    const only = dialog.getByRole('option');
+    expect(only.textContent).toContain('C02-S000612-1');
+    expect(only.textContent).toContain('current version of C02-S000612');
   });
 });
 

@@ -167,8 +167,9 @@ export interface SaleContext {
 }
 
 const DEVICE_CODE = /^[A-Z]\d{2,}$/;
-const DOCUMENT_NUMBER = /^[A-Z]\d{2,}-[A-Z]\d{6,}$/;
-const SCANNED_BILL_CODE = /^([A-Z]\d{2,}-[A-Z]\d{6,}) (-?\d+)$/;
+// A bill corrected in the back office keeps its number with its version: -1, -2… (W2-50, D-159).
+const DOCUMENT_NUMBER = /^[A-Z]\d{2,}-[A-Z]\d{6,}(?:-[1-9]\d{0,3})?$/;
+const SCANNED_BILL_CODE = /^([A-Z]\d{2,}-[A-Z]\d{6,}(?:-[1-9]\d{0,3})?) (-?\d+)$/;
 
 /**
  * The bill's total rounded to the tenant's increment, for every tender (POS-15, owner answer 4 to W1-06): sold lines −

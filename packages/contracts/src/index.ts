@@ -134,7 +134,10 @@ export {
   type BillListView,
   type BillPaymentView,
   type BillTraceView,
+  type BillCorrectionView,
+  type BillHandoverView,
   type BillView,
+  type CorrectionRow,
   type CounterBillView,
   type ReturnListRow,
   type ReturnListView,
@@ -303,9 +306,13 @@ export {
 export {
   CorrectionReason,
   SaleCorrectionRequest,
+  type CorrectionCustomer,
+  type CorrectionItem,
+  type CorrectionLookups,
   type CorrectionProblemCode,
   type SaleCorrectionResult,
   type SaleCorrectionView,
+  type TierPrice,
 } from './sale-correction';
 export {
   CreateFitterRequest,

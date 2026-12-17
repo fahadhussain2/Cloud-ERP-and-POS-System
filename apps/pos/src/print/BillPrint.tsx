@@ -58,7 +58,9 @@ function BillPage({ job }: { job: PrintJob }) {
   // The subtotal is the sold lines; the refunds are their own row.
   const linesTotal = sum([...amounts.filter((a) => a > 0).map((a) => toMoney(a)), charged]);
   const returnTotal = sub(d.version === 2 ? d.amounts.returnTotal : toMoney(0), labourRefunded);
-  const cash = d.payments.find((p) => p.changeDue !== null);
+  const corrected = job.corrected ?? null;
+  // A corrected bill's cash is the difference the desk settles (W2-50): no cash received or change on it.
+  const cash = corrected === null ? d.payments.find((p) => p.changeDue !== null) : undefined;
   const refund = d.payments.find((p) => p.amount < 0);
   /** The method's name, then the bank's when the cashier chose it (W2-23): "Bank transfer · Meezan 3". */
   const methodOf = (p: { method: string; bankAccountId?: string }) => {
@@ -107,6 +109,11 @@ function BillPage({ job }: { job: PrintJob }) {
               approvedBy: job.voided.approvedBy,
               reason: job.voided.reason,
             })}
+          </p>
+        )}
+        {corrected && (
+          <p className="bill-reissue" data-testid="corrected-band">
+            {t('print.corrected', { number: corrected.replaces })}
           </p>
         )}
         {d.version === 1 && d.reissueOf && (
@@ -265,6 +272,20 @@ function BillPage({ job }: { job: PrintJob }) {
               </dt>
               <dd>{m(sub(toMoney(0), refund.amount))}</dd>
             </div>
+          )}
+          {corrected && (
+            <>
+              <div>
+                <dt>{t('print.paidOn', { number: corrected.replaces })}</dt>
+                <dd>{m(corrected.paidBefore)}</dd>
+              </div>
+              {corrected.cashDue !== 0 && (
+                <div className="bill-total" data-testid="corrected-due">
+                  <dt>{corrected.cashDue > 0 ? t('print.toPayNow') : t('print.givenBack')}</dt>
+                  <dd>{m(Math.abs(corrected.cashDue))}</dd>
+                </div>
+              )}
+            </>
           )}
           {cash && (
             <>

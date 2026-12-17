@@ -5,8 +5,20 @@ import { DomainError } from './errors';
 /** One bill as the sales register reads it; `total` and payment amounts are signed paisa (a return is negative). */
 export interface RegisterBill {
   number: string;
-  status: 'finalized' | 'voided';
+  /** `replaced`: corrected in the back office since (W2-50); it still counts on its own day. */
+  status: 'finalized' | 'voided' | 'replaced';
   kind: 'sale' | 'return' | 'exchange';
+  salespersonId: string;
+  salespersonName: string;
+  deviceCode: string;
+  total: number;
+  payments: { methodCode: string; methodName: string; amount: number }[];
+  /** A correction (W2-50, D-159): the version it replaces, taken off as it counted, so only the difference counts. */
+  previous?: RegisterVersion | null;
+}
+
+/** What a replaced version counted in the register. */
+export interface RegisterVersion {
   salespersonId: string;
   salespersonName: string;
   deviceCode: string;
@@ -15,7 +27,7 @@ export interface RegisterBill {
 }
 
 export interface RegisterTotals {
-  /** Finalized bills counted (returns and exchanges included). */
+  /** Bills counted (returns and exchanges included); a correction is no new bill. */
   bills: number;
   /** Voided bills: listed by the register, left out of every total. */
   voided: number;
@@ -25,7 +37,11 @@ export interface RegisterTotals {
   byTender: { code: string; name: string; amount: number }[];
 }
 
-/** The register's totals (RPT-01, owner answer 3 to W1-20): finalized bills net, voids apart; fixed order. */
+/**
+ * The register's totals (RPT-01, owner answer 3 to W1-20): finalized bills net, voids apart; fixed order. A replaced
+ * bill counts on its own day; its correction adds itself and takes off the version it replaces (W2-50, D-159), so the
+ * totals agree with the books for any dates and the bill is counted once.
+ */
 export function registerTotals(bills: readonly RegisterBill[]): RegisterTotals {
   const people = new Map<string, { id: string; name: string; bills: number; total: number }>();
   const counters = new Map<string, { code: string; bills: number; total: number }>();
@@ -33,26 +49,31 @@ export function registerTotals(bills: readonly RegisterBill[]): RegisterTotals {
   let counted = 0;
   let voided = 0;
   let total = 0;
+  const add = (v: RegisterVersion, sign: 1 | -1, bill: 0 | 1) => {
+    total += sign * v.total;
+    const p = people.get(v.salespersonId) ?? {
+      id: v.salespersonId,
+      name: v.salespersonName,
+      bills: 0,
+      total: 0,
+    };
+    people.set(v.salespersonId, { ...p, bills: p.bills + bill, total: p.total + sign * v.total });
+    const c = counters.get(v.deviceCode) ?? { code: v.deviceCode, bills: 0, total: 0 };
+    counters.set(v.deviceCode, { ...c, bills: c.bills + bill, total: c.total + sign * v.total });
+    for (const pay of v.payments) {
+      const t = tenders.get(pay.methodCode) ?? { code: pay.methodCode, name: pay.methodName, amount: 0 };
+      tenders.set(pay.methodCode, { ...t, amount: t.amount + sign * pay.amount });
+    }
+  };
   for (const b of bills) {
     if (b.status === 'voided') {
       voided += 1;
       continue;
     }
-    counted += 1;
-    total += b.total;
-    const p = people.get(b.salespersonId) ?? {
-      id: b.salespersonId,
-      name: b.salespersonName,
-      bills: 0,
-      total: 0,
-    };
-    people.set(b.salespersonId, { ...p, bills: p.bills + 1, total: p.total + b.total });
-    const c = counters.get(b.deviceCode) ?? { code: b.deviceCode, bills: 0, total: 0 };
-    counters.set(b.deviceCode, { ...c, bills: c.bills + 1, total: c.total + b.total });
-    for (const pay of b.payments) {
-      const t = tenders.get(pay.methodCode) ?? { code: pay.methodCode, name: pay.methodName, amount: 0 };
-      tenders.set(pay.methodCode, { ...t, amount: t.amount + pay.amount });
-    }
+    const previous = b.previous ?? null;
+    if (previous === null) counted += 1;
+    add(b, 1, previous === null ? 1 : 0);
+    if (previous !== null) add(previous, -1, 0);
   }
   const by =
     <T>(key: (x: T) => string) =>

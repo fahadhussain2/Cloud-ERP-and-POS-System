@@ -1,5 +1,5 @@
 {
-  "description": "The sales register's totals (RPT-01, owner answer 3 to W1-20, D-110): every finalized bill counts, returns and exchanges with their signed totals (net); a voided bill is counted apart and left out of every total. Totals by salesman, by counter and by tender, each sorted by name or code so the order is fixed. Amounts are paisa.",
+  "description": "The sales register's totals (RPT-01, owner answer 3 to W1-20, D-110): every finalized bill counts, returns and exchanges with their signed totals (net); a voided bill is counted apart and left out of every total. Totals by salesman, by counter and by tender, each sorted by name or code so the order is fixed. Amounts are paisa. A bill corrected in the back office (W2-50, D-159) stays on its own day as `replaced`; each correction names the version it replaces (`previous`) and counts as the difference, with no new bill.",
   "cases": [
     {
       "name": "a day of cash, card, a split bill, a void, a return, an exchange and a credit sale",
@@ -221,6 +221,308 @@
         "bySalesperson": [],
         "byCounter": [],
         "byTender": []
+      }
+    },
+    {
+      "name": "a bill and its correction in the same days: the bill counts once, at the corrected figures (W2-50, D-159)",
+      "input": {
+        "bills": [
+          {
+            "number": "C1-S000412",
+            "status": "replaced",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 610000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 130000
+              },
+              {
+                "methodCode": "raast",
+                "methodName": "Raast",
+                "amount": 480000
+              }
+            ]
+          },
+          {
+            "number": "C1-S000412-1",
+            "status": "finalized",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 735000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 255000
+              },
+              {
+                "methodCode": "raast",
+                "methodName": "Raast",
+                "amount": 480000
+              }
+            ],
+            "previous": {
+              "salespersonId": "u-ali",
+              "salespersonName": "Ali",
+              "deviceCode": "C1",
+              "total": 610000,
+              "payments": [
+                {
+                  "methodCode": "cash",
+                  "methodName": "Cash",
+                  "amount": 130000
+                },
+                {
+                  "methodCode": "raast",
+                  "methodName": "Raast",
+                  "amount": 480000
+                }
+              ]
+            }
+          },
+          {
+            "number": "C1-S000413",
+            "status": "finalized",
+            "kind": "sale",
+            "salespersonId": "u-sara",
+            "salespersonName": "Sara",
+            "deviceCode": "C1",
+            "total": 100000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 100000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "bills": 2,
+        "voided": 0,
+        "total": 835000,
+        "bySalesperson": [
+          {
+            "id": "u-ali",
+            "name": "Ali",
+            "bills": 1,
+            "total": 735000
+          },
+          {
+            "id": "u-sara",
+            "name": "Sara",
+            "bills": 1,
+            "total": 100000
+          }
+        ],
+        "byCounter": [
+          {
+            "code": "C1",
+            "bills": 2,
+            "total": 835000
+          }
+        ],
+        "byTender": [
+          {
+            "code": "cash",
+            "name": "Cash",
+            "amount": 355000
+          },
+          {
+            "code": "raast",
+            "name": "Raast",
+            "amount": 480000
+          }
+        ]
+      }
+    },
+    {
+      "name": "only the correction in the days: no new bill, only the difference, a tender taken off going negative",
+      "input": {
+        "bills": [
+          {
+            "number": "C1-S000412-1",
+            "status": "finalized",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 560000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 560000
+              }
+            ],
+            "previous": {
+              "salespersonId": "u-ali",
+              "salespersonName": "Ali",
+              "deviceCode": "C1",
+              "total": 610000,
+              "payments": [
+                {
+                  "methodCode": "cash",
+                  "methodName": "Cash",
+                  "amount": 130000
+                },
+                {
+                  "methodCode": "raast",
+                  "methodName": "Raast",
+                  "amount": 480000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "bills": 0,
+        "voided": 0,
+        "total": -50000,
+        "bySalesperson": [
+          {
+            "id": "u-ali",
+            "name": "Ali",
+            "bills": 0,
+            "total": -50000
+          }
+        ],
+        "byCounter": [
+          {
+            "code": "C1",
+            "bills": 0,
+            "total": -50000
+          }
+        ],
+        "byTender": [
+          {
+            "code": "cash",
+            "name": "Cash",
+            "amount": 430000
+          },
+          {
+            "code": "raast",
+            "name": "Raast",
+            "amount": -480000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a bill corrected twice: each correction takes off the version before it",
+      "input": {
+        "bills": [
+          {
+            "number": "C1-S000500",
+            "status": "replaced",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 100000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 100000
+              }
+            ]
+          },
+          {
+            "number": "C1-S000500-1",
+            "status": "replaced",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 120000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 120000
+              }
+            ],
+            "previous": {
+              "salespersonId": "u-ali",
+              "salespersonName": "Ali",
+              "deviceCode": "C1",
+              "total": 100000,
+              "payments": [
+                {
+                  "methodCode": "cash",
+                  "methodName": "Cash",
+                  "amount": 100000
+                }
+              ]
+            }
+          },
+          {
+            "number": "C1-S000500-2",
+            "status": "finalized",
+            "kind": "sale",
+            "salespersonId": "u-ali",
+            "salespersonName": "Ali",
+            "deviceCode": "C1",
+            "total": 90000,
+            "payments": [
+              {
+                "methodCode": "cash",
+                "methodName": "Cash",
+                "amount": 90000
+              }
+            ],
+            "previous": {
+              "salespersonId": "u-ali",
+              "salespersonName": "Ali",
+              "deviceCode": "C1",
+              "total": 120000,
+              "payments": [
+                {
+                  "methodCode": "cash",
+                  "methodName": "Cash",
+                  "amount": 120000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "bills": 1,
+        "voided": 0,
+        "total": 90000,
+        "bySalesperson": [
+          {
+            "id": "u-ali",
+            "name": "Ali",
+            "bills": 1,
+            "total": 90000
+          }
+        ],
+        "byCounter": [
+          {
+            "code": "C1",
+            "bills": 1,
+            "total": 90000
+          }
+        ],
+        "byTender": [
+          {
+            "code": "cash",
+            "name": "Cash",
+            "amount": 90000
+          }
+        ]
       }
     }
   ]

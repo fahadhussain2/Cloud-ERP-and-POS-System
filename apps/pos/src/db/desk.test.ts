@@ -255,6 +255,46 @@ describe('handovers (CSH-02, CSH-03, CSH-04)', () => {
     expect(db.selectValue("SELECT cash_received FROM cash_queue WHERE number = 'C03-S000412'")).toBe(500000);
   });
 
+  // W2-50 (D-159): the difference of a bill corrected in the back office, tagged with the version it replaces.
+  it('tags a correction in the queue with the bill it corrects', () => {
+    const idOf = (number: string) => (queued(number, 0) as Record<string, unknown>)['id'];
+    const bill = (number: string, over: Record<string, unknown> = {}) =>
+      row({
+        id: idOf(number),
+        number,
+        device_id: ID('d3'),
+        kind: 'sale',
+        status: 'finalized',
+        business_date: '2026-11-02',
+        created_at_device: '2026-11-02T10:10:00.000Z',
+        customer_party_id: null,
+        walkin_phone: null,
+        total: '500000',
+        return_of_id: null,
+        ...over,
+      });
+    applyPull(
+      db,
+      {
+        bills: [
+          bill('C03-S000412', { status: 'replaced' }),
+          bill('C03-S000412-1', { replaces_id: idOf('C03-S000412') }),
+        ],
+        cash_queue: [
+          queued('C03-S000412', 432000, { handover_status: 'received', status: 'replaced' }),
+          queued('C03-S000412-1', -40000, { cash_received: null, change_due: null }),
+        ],
+      },
+      'cursor-c',
+    );
+    const queue = deskState(db).queue;
+    expect(queue.find((e) => e.number === 'C03-S000412-1')).toMatchObject({
+      cashDue: -40000,
+      replaces: 'C03-S000412',
+    });
+    expect(queue.find((e) => e.number === 'C03-S000415')).toMatchObject({ replaces: null });
+  });
+
   it('pays out a refund', () => {
     const h = hand({ billNumber: 'C03-S000415' });
     expect(h).toMatchObject({ kind: 'payout', amount: 45000, cashReceived: null, changeGiven: null });
@@ -832,6 +872,50 @@ describe('Fitters to pay (W2-39 part C, D-149)', () => {
     applyPull(db, { fitter_balances: [balance(AKRAM, 200000)] }, 'cursor-p');
     setSync(db, 'complete_pull_started_at', '2026-11-02T10:21:00.000Z');
     expect(deskState(db, T0).fitters[0]).toMatchObject({ owed: 200000, paidToday: 150000 });
+  });
+
+  // W2-50 (D-159): a bill corrected in the back office comes as a new version replacing the old one.
+  it("counts a correction's Labour Charges once: what it added waits for its cash, and it is no new job", () => {
+    applyPull(
+      db,
+      {
+        bills: [
+          bill('C03-S000412', { status: 'replaced' }),
+          bill('C03-S000412-1', { replaces_id: billId('C03-S000412') }),
+        ],
+        // The correction keeps Akram's Rs 2,000 and adds Rs 500; the desk still has its Rs 500 to collect.
+        bill_labour: [labour('C03-S000412-1', AKRAM, 250000)],
+        cash_queue: [
+          queued('C03-S000412', 432000, { handover_status: 'received', status: 'replaced' }),
+          queued('C03-S000412-1', 50000, { cash_received: null, change_due: null }),
+        ],
+      },
+      'cursor-c',
+    );
+    expect(deskState(db, T0).fitters[0]).toMatchObject({ code: 'F01', waiting: 50000, jobs: 2 });
+  });
+
+  it('a fitter who owes the shop pays it back: an M document, cash in, and nothing more is owed', () => {
+    applyPull(db, { fitter_balances: [balance(RAFIQ, -100000)] }, 'cursor-o');
+    expect(deskState(db, T0).fitters.find((f) => f.code === 'F02')).toMatchObject({ owed: -100000 });
+    expect(deskLookups(db).fittersOwing).toEqual([
+      { partyId: RAFIQ, code: 'F02', name: 'Rafiq', owes: 100000 },
+    ]);
+    expect(refused(() => pay({ kind: 'fitter_payback', fitterId: RAFIQ, amount: money(150000) }))).toBe(
+      'over_owed',
+    );
+    const m = pay({ kind: 'fitter_payback', fitterId: RAFIQ, amount: money(100000) });
+    expect(CashMovementV2.safeParse(m).success).toBe(true);
+    expect(m).toMatchObject({ version: 2, kind: 'fitter_payback', partyId: RAFIQ, targetName: 'Rafiq' });
+    // Cash in: the drawer should hold more, and the paid-out figure doesn't move.
+    expect(deskState(db, T0).session).toMatchObject({
+      cashOut: 0,
+      fromSafe: 0,
+      paidBack: 100000,
+      expected: 600000,
+    });
+    expect(deskState(db, T0).fitters.find((f) => f.code === 'F02')).toMatchObject({ owed: 0, paidToday: 0 });
+    expect(deskLookups(db).fittersOwing).toEqual([]);
   });
 
   it('refuses more than he can be paid now, and a payment without its fitter, writing nothing (answer 1)', () => {

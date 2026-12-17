@@ -130,7 +130,9 @@ export function FittersScreen({ api }: { api: Api }) {
                         {f.paidToday === 0 ? '—' : formatMoney(f.paidToday, lookups.money)}
                       </TableCell>
                       <TableCell className="text-end tabular-nums">
-                        {formatMoney(f.owed, lookups.money)}
+                        {f.owed < 0
+                          ? t('fitters.owesShopShort', { amount: formatMoney(-f.owed, lookups.money) })
+                          : formatMoney(f.owed, lookups.money)}
                         {f.waiting > 0 && (
                           <span className="block text-xs text-muted-foreground">
                             {t('fitters.waiting', { amount: formatMoney(f.waiting, lookups.money) })}
@@ -363,7 +365,9 @@ function FitterDialog({
 const KIND_KEYS: Record<string, string> = {
   sale: 'fitters.ledger.sale',
   sales_void: 'fitters.ledger.sales_void',
+  sale_correction: 'fitters.ledger.sale_correction',
   cash_movement: 'fitters.ledger.cash_movement',
+  fitter_payback: 'fitters.ledger.fitter_payback',
 };
 
 /** A fitter's page: what the shop owes, what can be paid now, and the ledger (+ a bill's Labour Charges, − a payment). */
@@ -411,7 +415,12 @@ export function FitterScreen({ api, id }: { api: Api; id: string }) {
       <PageHeader
         eyebrow={back}
         title={f.name}
-        help={t('fitters.owes', { amount: formatMoney(detail.balance, m) })}
+        // A charge taken off after they were paid (W2-50): the balance turns round, and the fitter owes the shop.
+        help={
+          detail.balance < 0
+            ? t('fitters.owesShop', { amount: formatMoney(-detail.balance, m) })
+            : t('fitters.owes', { amount: formatMoney(detail.balance, m) })
+        }
         actions={
           <Button variant="outline" icon={Pencil} onClick={() => setEditing(true)}>
             {t('fitters.edit')}

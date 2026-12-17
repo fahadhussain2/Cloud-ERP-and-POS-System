@@ -37,7 +37,7 @@ Today a printed bill is never changed (D-002), so each one needs a detour:
 5. **Only a bank or wallet row that was removed, lowered or moved to another bank asks one question:** *Has Meezan 1 received Rs 4,800 for this bill?* It is needed to save and is kept with the name of who answered. **No:** that money never came. **Yes:** the shop has it twice, and a *Give back* box opens (cash at the desk, or by transfer from that bank with its reference). Cash is never asked about.
 6. **The difference goes to the cash desk's queue** as one row tagged *Correction*: collect it, or give it back. Nothing else changes on the desk. The desk prints the corrected bill when it settles; with nothing to settle, a copy comes from the bill's page or the counter's Find bill.
 7. **A corrected bill's page is today's Bill details** (D-150) with three additions: a banner (*Correction of C02-S000412*, the reason, who and when), the printed bill's band and totals (*CORRECTED BILL · replaces C02-S000412*, *Paid on C02-S000412*, *To pay now*), and one History event. The Cash handover panel lists both handovers.
-8. **Labour Charges can be removed or moved at any time.** If the fitter was already paid, the page warns and it comes off his next pay: his balance goes below zero, as a labour refund on a return already does.
+8. **Labour Charges can be removed or moved at any time.** If the fitter was already paid, the page warns and it comes off their next pay: his balance goes below zero, as a labour refund on a return already does.
 9. **A new desk entry, *Fitter pays back*:** cash a fitter hands back clears what he owes. The desk and the fitter's page say *{fitter} owes the shop Rs 2,500, taken off his next pay*, never a negative amount.
 10. **Wrong customer, in the first build:** the prices follow the counter's rule (lines at list move to the new customer's tier; a bargained price stays), and an amount on account moves to the right customer.
 11. **Bills up to 90 days old**, a shop setting of its own (returns keep their 30).
@@ -227,6 +227,55 @@ Built as designed, except:
   - The *cash received for a voided bill* flag still applies when the desk had taken the cash.
 - **`fitter_payback`** is in the database (migration 0035). Its posting and the desk entry come with part C.
 - **Not in part A** (parts B and C): the bill's view and list, the device read of one bill, and the counters following a replaced bill.
+
+### Part B1 (the reports and the bill's answers, no screens)
+
+Part B is two pull requests: B1 makes the readers count a correction right, B2 adds the screens.
+
+- **Every sales figure counts the difference.** One set of lines feeds sales and profit, sales over time, the dashboard and Discounts (`LINES`, `reports/sales.ts`):
+  - a replaced version stays on its own day, as it was sold;
+  - a correction adds its lines and takes off the lines of the version it replaces, on its own day, with that version's salesman and customer;
+  - a line's cost is what its stock movements name (`sale` or `sale_correction`), so the figures agree with Sales and Cost of sales in the books for any dates;
+  - a correction is no new bill (`bill_id` is null on its rows).
+  - Where a correction changes the customer, the old customer's lines and the new one's carry their own pieces' cost; the total is exact.
+- **The stock reports** (slow movers, reorder, inventory analysis) take what was sold the same way.
+- **The register** lists both versions: the replaced one as `replaced`, the correction with the number it replaces and its difference. Its totals count each correction as the difference (`registerTotals` takes the version replaced as `previous`), so the bill is counted once. The CSV gains a `corrects` column.
+- **The bills list** shows the current version. A replaced one appears only when its number is searched, and a correction names the version it replaces.
+- **Bill details** gains:
+  - `correction`: the versions it replaces and is replaced by, the reason, the note, who and when, what the version before totalled and was paid with, and the cash due;
+  - `handovers`: every cash handover of the bill's versions, in order;
+  - `canCorrect`: the problems for someone with `sales.bill.correct`, null for anyone else and for a counter's Find bill (whose answer stays equal to Bill details' for the same person);
+  - a corrected version's line costs: its share of what the bill's versions took out of the item.
+- **Voids and returns** gains `corrections`: the bill, the version replaced, the reason, the note, who, the totals before and after, the cash due and each bank answer. The CSV lists them as `correction` rows.
+- **Ledgers by name.** The customer, supplier and fitter ledgers, the statements, the stock card and the stock ledger name a correction's rows by the new number. The trace lists the correction's journal entry, and User activity puts a correction on the person who made it.
+- **Fitters.** A correction's Labour Charges count less the version replaced, per fitter. Only what the correction added waits for its cash, and a correction is no new job.
+
+### Part B2 (the screens)
+
+- **The page's lookups** (`apps/api/src/sales/routes.ts`): `GET /sales/bills/:id/correction` takes a bill's id or number and adds when its cash reached the desk, each line's prices in every tier, and the page's choices (default tier, methods with their banks, fitters). `GET /sales/correction/items?q=` and `/sales/correction/customers?q=` search for the page, with `sales.bill.correct`.
+- **Correct a bill** (`#/sales/bills/<number>/correct`, `CorrectBillScreen.tsx`), the owner's mockups B2–B4, B8, B9:
+  - it opens as the bill is: the customer, the lines, Labour Charges and the payment (one row per method and bank);
+  - a changed line is marked with what it was; a new customer moves list-price lines to their tier and keeps a bargained price;
+  - each bank or wallet amount taken off asks "Has <bank> received <amount> for this bill?"; Yes asks how it goes back (cash at the desk, or by transfer from that bank with the reference sent, the owner only);
+  - the bar at the foot shows the old and new totals and what the cash desk collects or gives back; the button says what still stops it;
+  - the figures come from `correction.ts`, on `@erp/domain`'s `billAmounts`, `saleVersionChanges` and `correctedPayments`, the same rules the server checks with;
+  - a bill that can't be corrected shows why and no form; the server's refusals are shown in words.
+- **Bill details**: Correct this bill for those with `sales.bill.correct` (greyed with the reason while its cash waits, a return was made or it is too old; not shown on a voided or replaced bill); the amber banner (Correction of X, the reason, the note, who and when; or Not current: corrected as Y); the band on the sheet; Paid on X and To pay now (or To give back); every handover of the versions; Corrected from / Corrected as in the history.
+- **Lists and reports**: the register marks a replaced version Not current and a correction with what it corrects; Bills does the same; Voids and returns lists the corrections with each bank answer. The ledgers, the stock card and the day book name a Bill correction and open it as a bill (`sale_correction` joins the day book's sources).
+- **Sales settings**: Correct bills up to … days old (0 to 3650; 90 at first).
+- **Fitters**: a fitter whose charge came off after they were paid shows "Owes the shop Rs …" on the list and their page.
+- **No POS change**: `apps/pos` and `packages/ui` are untouched.
+- **Tests**: the page's working (`correction.test.ts`, 7), the page (`CorrectBillScreen.test.tsx`, 6), Bill details (3 more), the register, Bills, Voids and returns, Fitters and Sales settings; the API's lookups (`sale-correction.int.test.ts`); the e2e flow `z-correct-a-bill.spec.ts` (named to run last: it needs a bill the desk has settled, and its correction changes the day's figures).
+
+### Part C (the cash desk and the counters)
+
+- **The desk's queue** tags a correction's row *Correction of C02-S000412* under its salesman: to collect, or to pay out when the difference is given back. The tag is read from the number (`replacedNumber` in `@erp/domain`), so it shows whether or not the desk has the old version.
+- **The corrected bill prints** once the desk settles the difference, from the server's whole bill (`GET /api/sync/bills/:number`): the CORRECTED BILL band, *Paid on* the old number and *To pay now* or *Given back*, with no cash received or change. Offline, or with no answer, the handover is still recorded and the message says to print it from the back office.
+- **Fitter pays back** (`fitter_payback`, a cash movement, version 2): cash in from a fitter who owes the shop, never more than they owe, no note needed. It posts Dr cash drawer / Cr 2150 Labour payable on the fitter. On the desk, *Fitters to pay* shows *Owes the shop Rs …* with a *pays back* button; the cash-out dialog offers *Fitter pays back* only while a fitter owes; it prints a receipt (*PAYMENT RECEIPT*, From, Received). The drawer's expected cash counts it in; the cash-out figure nets it off, as it does cash from the safe. The fitter's page lists it as *Paid back at the desk*; the day's reconciliation shows it beside the session's cash out; it is in no money list. A pay back above what is owed reaching the server (a second desk, offline) is taken: the shop then owes the fitter the extra.
+- **Fitter figures**: a correction's Labour Charges count once, as the difference per fitter from the version it replaces, and a correction is no new job (the desk and the back-office list agree).
+- **The counters** pull `replaces_id` with the bills (local schema 20, `ALTER TABLE` in place; a bill already on a device gets it when it next changes on the server, as a corrected one does). Return (`F3`) and Find bill (`Alt+P`) list a corrected bill as its current version, saying which number was asked for (*C02-S000412 was corrected: this is its current version*); Void (`Alt+V`) refuses a corrected bill (*corrected*) and leaves it off the list.
+- **Bill codes** carry a corrected version's suffix (`C02-S000412-1 600`), so the desk scans a corrected bill's code. The code is two characters longer: the shop's scanner test (Code 128, D-146) should include a corrected bill printed on the A5 sheet.
+- **Tests**: golden cases for the pay back (check, document, posting), a correction's labour, the queue tag, the corrected codes and the void refusal; the desk (`desk.test.ts`), Return, Find bill, Void and the migration; the desk screen, the Find bill and Return dialogs, the corrected print; the server's pay back push (`labour.int.test.ts`); the e2e flow continues on a second desk and the counter.
 
 
 - Correcting a bill while its cash still waits for the desk (point 12; possible later: the desk collects what the latest version still owes).

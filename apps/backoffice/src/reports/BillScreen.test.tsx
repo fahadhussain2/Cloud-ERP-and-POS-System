@@ -531,6 +531,101 @@ describe('bill details', () => {
   });
 });
 
+// Corrected bills (W2-50 part B, D-159; mockup B5): the correction's banner and band, what was paid on the old
+// version and what the desk takes now, every handover of the versions, and Correct this bill for those who may.
+const CORRECTED: BillView = {
+  ...BILL,
+  bill: { ...BILL.bill, number: 'C03-S000415-1' },
+  handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
+  correction: {
+    replaces: { id: 'd1', number: 'C03-S000415' },
+    replacedBy: null,
+    reason: 'wrong_item',
+    note: 'Two pads, not one',
+    by: 'Owner',
+    at: '2026-11-13T07:10:00.000Z',
+    paidBefore: { number: 'C03-S000415', total: 1173000, payments: [{ name: 'Cash', amount: 1173000 }] },
+    cashDue: 60000,
+  },
+  handovers: [
+    {
+      number: 'D01-H000031',
+      billNumber: 'C03-S000415',
+      kind: 'in',
+      amount: 1173000,
+      desk: 'D01',
+      cashier: 'Kashif',
+      at: '2026-11-12T09:40:00.000Z',
+    },
+  ],
+  canCorrect: { problems: ['cash_waiting'] },
+};
+
+describe('a corrected bill', () => {
+  it('says what it corrects, shows what was paid before and what is due now, and its history', async () => {
+    const sheet = await open(CORRECTED);
+    const banner = screen.getByRole('status');
+    expect(plain(banner.textContent)).toContain(b.correctionOf);
+    expect(plain(banner.textContent)).toContain(en.correctBill.reasons.wrong_item);
+    expect(plain(banner.textContent)).toContain('“Two pads, not one”');
+    expect(within(banner).getByRole('link', { name: 'C03-S000415' }).getAttribute('href')).toBe(
+      href.bill('C03-S000415'),
+    );
+    expect(plain(sheet.textContent)).toContain(sh.correctedBand);
+    expect(plain(sheet.textContent)).toContain(
+      `${i18n.t('billDetails.sheet.paidOn', { number: 'C03-S000415' })} (Cash)`,
+    );
+    expect(plain(sheet.textContent)).toMatch(/To pay now\s*Rs\s?600/);
+    const desk = plain(screen.getByRole('region', { name: b.handover }).textContent);
+    expect(desk).toContain('D01-H000031');
+    expect(desk).toContain(b.handoverStates.pending);
+    const story = plain(screen.getByRole('region', { name: sh.history }).textContent);
+    expect(story).toContain(sh.events.correctedFrom);
+    // Its cash not at the desk yet: Correct this bill is greyed, with the reason.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: b.correct }).disabled).toBe(true);
+    expect(screen.getByText(new RegExp(en.correctBill.problems.cash_waiting))).toBeTruthy();
+  });
+
+  it('the version it replaced is Not current and links to its correction', async () => {
+    await open({
+      ...BILL,
+      bill: { ...BILL.bill, status: 'replaced' },
+      correction: {
+        replaces: null,
+        replacedBy: { id: 'd2', number: 'C03-S000415-1' },
+        reason: null,
+        note: null,
+        by: null,
+        at: null,
+        paidBefore: null,
+        cashDue: 0,
+      },
+      canCorrect: { problems: ['not_current'] },
+    });
+    expect(screen.getByText(b.status.replaced)).toBeTruthy();
+    const banner = screen.getByRole('status');
+    expect(within(banner).getByRole('link', { name: 'C03-S000415-1' }).getAttribute('href')).toBe(
+      href.bill('C03-S000415-1'),
+    );
+    expect(plain(screen.getByRole('region', { name: sh.history }).textContent)).toContain(
+      sh.events.correctedAs,
+    );
+    expect(screen.queryByRole('button', { name: b.correct })).toBeNull();
+    expect(screen.queryByRole('link', { name: b.correct })).toBeNull();
+  });
+
+  it('Correct this bill opens the correction page for those who may; nobody else sees it', async () => {
+    await open({ ...BILL, canCorrect: { problems: [] } });
+    expect(screen.getByRole('link', { name: b.correct }).getAttribute('href')).toBe(
+      href.correctBill('C03-S000415'),
+    );
+    cleanup();
+    await open({ ...BILL, canCorrect: null });
+    expect(screen.queryByRole('link', { name: b.correct })).toBeNull();
+    expect(untranslated()).toEqual([]);
+  });
+});
+
 function back(name: string) {
   return screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
 }

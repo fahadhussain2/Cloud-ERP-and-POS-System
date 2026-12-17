@@ -10,6 +10,8 @@ import {
   fittersToPay,
   isMoneyOut,
   money,
+  negate,
+  replacedNumber,
   sum,
   type CashHandoverDocument,
   type CashMovementDocument,
@@ -61,6 +63,8 @@ export interface DeskSessionView extends DeskSession {
   /** Every cash-out and what went to the safe. */
   cashOut: Money;
   fromSafe: Money;
+  /** Cash fitters paid back (W2-50, D-159): in, like what came from the safe. */
+  paidBack: Money;
   /** What the drawer should hold (`expectedCash`). */
   expected: Money;
   /** On a closed session: its count and what stayed in the drawer (null for a close without a count, W1-10). */
@@ -176,6 +180,8 @@ const queueEntry = (r: Record<string, unknown>): QueueEntry & { deviceId: string
   changeDue: amount(r['change_due']),
   handoverStatus: String(r['handover_status']) as HandoverStatus,
   status: r['status'] === 'voided' ? 'voided' : 'finalized',
+  // A bill corrected in the back office (W2-50, D-159): its tag names the version it replaces.
+  replaces: replacedNumber(String(r['number'])),
 });
 
 const QUEUE_COLUMNS = `id, number, device_id, salesperson_user_id, created_at_device, cash_due, cash_received,
@@ -239,7 +245,8 @@ export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {
       paidOut: total('payout'),
       collected: sum(cash.collections.filter((c) => c.cash).map((c) => c.amount)),
       cashOut: sum(cash.movements.filter((m) => isMoneyOut(m.kind)).map((m) => m.amount)),
-      fromSafe: sum(cash.movements.filter((m) => !isMoneyOut(m.kind)).map((m) => m.amount)),
+      fromSafe: sum(cash.movements.filter((m) => m.kind === 'from_safe').map((m) => m.amount)),
+      paidBack: sum(cash.movements.filter((m) => m.kind === 'fitter_payback').map((m) => m.amount)),
       expected: expectedCash({ ...cash, openingFloat: s.openingFloat }),
     };
   }
@@ -263,7 +270,9 @@ export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {
  * server's balance; the labour lines of today's bills and of any bill whose cash is still in the queue (waiting: a
  * bill on account or paid by bank never is); and this desk's fitter payments of today, or not yet in the balance. A
  * voided bill's labour is no job and never waits (its void took it off the balance). A bill not synced yet isn't
- * known here, so its labour can't be paid until it arrives (plan, risks).
+ * known here, so its labour can't be paid until it arrives (plan, risks). A bill corrected in the back office (W2-50,
+ * D-159) counts once: its correction brings only the difference per fitter, as no new job, and a fitter's pay back
+ * is no payment.
  */
 function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
   const settings = checkoutSettings(db);
@@ -283,39 +292,56 @@ function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
       .selectObjects('SELECT party_id, balance FROM fitter_balances WHERE deleted_at IS NULL')
       .map((r) => [String(r['party_id']), money(Number(r['balance']))]),
   );
-  const labour = db
-    .selectObjects(
-      `SELECT l.document_id, l.fitter_party_id, l.amount, b.business_date, q.number AS queued,
-         q.handover_status, q.status AS queue_status
-       FROM bill_labour l JOIN bills b ON b.id = l.document_id
-       LEFT JOIN cash_queue q ON q.id = l.document_id AND q.deleted_at IS NULL
-       WHERE l.deleted_at IS NULL AND b.deleted_at IS NULL AND b.status <> 'voided'`,
-    )
-    .flatMap((r) => {
-      const number = typeof r['queued'] === 'string' ? r['queued'] : null;
-      const waiting =
-        number !== null &&
-        r['handover_status'] === 'pending' &&
-        r['queue_status'] !== 'voided' &&
-        !voidedHere(db, String(r['document_id'])) &&
-        handedInHere(db, number) === null;
-      if (r['business_date'] !== today && !waiting) return [];
-      return [
-        {
-          fitterId: String(r['fitter_party_id']),
-          documentId: String(r['document_id']),
-          amount: money(Number(r['amount'])),
-          waiting,
-        },
-      ];
-    });
+  // Each bill with Labour Charges, or a correction of one (W2-50, D-159), with its queue row.
+  const docs = db.selectObjects(
+    `SELECT b.id, b.business_date, b.replaces_id, q.number AS queued, q.handover_status, q.status AS queue_status
+     FROM bills b LEFT JOIN cash_queue q ON q.id = b.id AND q.deleted_at IS NULL
+     WHERE b.deleted_at IS NULL AND b.status <> 'voided' AND EXISTS (
+       SELECT 1 FROM bill_labour l
+       WHERE l.deleted_at IS NULL AND (l.document_id = b.id OR l.document_id = b.replaces_id))`,
+  );
+  const linesOf = (documentId: string) =>
+    db
+      .selectObjects(
+        'SELECT fitter_party_id, amount FROM bill_labour WHERE document_id = ? AND deleted_at IS NULL',
+        [documentId],
+      )
+      .map((l) => ({ fitterId: String(l['fitter_party_id']), amount: Number(l['amount']) }));
+  const labour = docs.flatMap((r) => {
+    const documentId = String(r['id']);
+    const number = typeof r['queued'] === 'string' ? r['queued'] : null;
+    const waiting =
+      number !== null &&
+      r['handover_status'] === 'pending' &&
+      r['queue_status'] !== 'voided' &&
+      !voidedHere(db, documentId) &&
+      handedInHere(db, number) === null;
+    if (r['business_date'] !== today && !waiting) return [];
+    const replaces = typeof r['replaces_id'] === 'string' ? r['replaces_id'] : null;
+    if (replaces === null)
+      return linesOf(documentId).map((l) => ({ ...l, documentId, amount: money(l.amount), waiting }));
+    // A correction: per fitter, its charge less the version it replaces; only the difference is new.
+    const net = new Map<string, number>();
+    for (const l of linesOf(documentId)) net.set(l.fitterId, (net.get(l.fitterId) ?? 0) + l.amount);
+    for (const l of linesOf(replaces)) net.set(l.fitterId, (net.get(l.fitterId) ?? 0) - l.amount);
+    return [...net]
+      .filter(([, amount]) => amount !== 0)
+      .map(([fitterId, amount]) => ({
+        fitterId,
+        documentId,
+        amount: money(amount),
+        waiting,
+        correction: true,
+      }));
+  });
   const asOf = getSync(db, 'complete_pull_started_at') ?? '';
   const payments = db
     .selectObjects(
       `SELECT json_extract(payload, '$.partyId') AS party, json_extract(payload, '$.amount') AS amount, created_at,
-         (id IN (SELECT id FROM outbox) OR accepted_at IS NULL OR accepted_at > ?) AS unsynced
+         (id IN (SELECT id FROM outbox) OR accepted_at IS NULL OR accepted_at > ?) AS unsynced,
+         json_extract(payload, '$.kind') = 'fitter_payback' AS back
        FROM local_documents
-       WHERE family = 'M' AND json_extract(payload, '$.kind') = 'fitter_payment'
+       WHERE family = 'M' AND json_extract(payload, '$.kind') IN ('fitter_payment', 'fitter_payback')
          AND (business_date = ? OR id IN (SELECT id FROM outbox) OR accepted_at > ?)`,
       [asOf, today, asOf],
     )
@@ -324,6 +350,7 @@ function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
       amount: money(Number(r['amount'])),
       at: String(r['created_at']),
       synced: Number(r['unsynced']) !== 1,
+      back: Number(r['back']) === 1,
     }));
   return fittersToPay({ fitters, balances, labour, payments });
 }
@@ -672,6 +699,8 @@ export interface DeskLookups {
   suppliers: (MovementSupplier & { balance: Money })[];
   /** Fitters a fitter payment can pay (W2-39 part C): those owed, with what can be paid now. */
   fitters: (MovementFitter & { owed: Money })[];
+  /** Fitters who owe the shop (W2-50, D-159), with what they owe: a pay back takes it in. */
+  fittersOwing: { partyId: string; code: string; name: string; owes: Money }[];
   /** Banks a deposit can go to. */
   banks: MovementBankAccount[];
   currency: string;
@@ -687,6 +716,7 @@ export function deskLookups(db: SqlDb, nowMs = Date.now()): DeskLookups {
     links
       .filter((l) => String(l['payment_method_id']) === methodId)
       .map((l) => ({ id: String(l['bank_account_id']), name: String(l['bank_name']) }));
+  const figures = fitterFigures(db, nowMs);
   return {
     methods: db
       .selectObjects(
@@ -719,7 +749,7 @@ export function deskLookups(db: SqlDb, nowMs = Date.now()): DeskLookups {
         name: String(r['name']),
         balance: money(Number(r['balance'])),
       })),
-    fitters: fitterFigures(db, nowMs)
+    fitters: figures
       .filter((f) => f.owed > 0)
       .map((f) => ({
         partyId: f.partyId,
@@ -728,6 +758,9 @@ export function deskLookups(db: SqlDb, nowMs = Date.now()): DeskLookups {
         owed: f.owed,
         payableNow: f.payableNow,
       })),
+    fittersOwing: figures
+      .filter((f) => f.owed < 0)
+      .map((f) => ({ partyId: f.partyId, code: f.code, name: f.name, owes: negate(f.owed) })),
     banks: db
       .selectObjects("SELECT id, name FROM bank_accounts WHERE is_active = 1 AND kind = 'bank' ORDER BY name")
       .map((r) => ({ id: String(r['id']), name: String(r['name']), kind: 'bank' as const, isActive: true })),
@@ -810,11 +843,14 @@ export function recordCashMovement(db: SqlDb, req: CashMovementRequest): CashMov
       amount: req.amount,
       expenseCategory: lookups.categories.find((c) => c.id === req.expenseCategoryId) ?? null,
       supplier: lookups.suppliers.find((s) => s.partyId === req.supplierId) ?? null,
-      // A fitter owed nothing can't be paid: offered with nothing payable, so the check says so.
+      // A fitter owed nothing can't be paid, and one owing nothing can't pay back: offered with nothing payable or
+      // owed, so the check says so.
       fitter:
         req.fitterId === null || req.fitterId === undefined
           ? null
-          : (lookups.fitters.find((x) => x.partyId === req.fitterId) ?? fitterNamed(db, req.fitterId)),
+          : req.kind === 'fitter_payback'
+            ? (owingFitter(lookups, req.fitterId) ?? fitterNamed(db, req.fitterId))
+            : (lookups.fitters.find((x) => x.partyId === req.fitterId) ?? fitterNamed(db, req.fitterId)),
       bankAccount: lookups.banks.find((b) => b.id === req.bankAccountId) ?? null,
       note: req.note,
       reference: req.reference,
@@ -830,7 +866,15 @@ export function recordCashMovement(db: SqlDb, req: CashMovementRequest): CashMov
   });
 }
 
-/** A fitter the desk knows, with nothing it can pay him; null when it doesn't know him. */
+/** A fitter who owes the shop (W2-50), as a pay back names them. */
+function owingFitter(lookups: DeskLookups, partyId: string): MovementFitter | null {
+  const f = lookups.fittersOwing.find((x) => x.partyId === partyId);
+  return f === undefined
+    ? null
+    : { partyId, code: f.code, name: f.name, payableNow: money(0), owesShop: f.owes };
+}
+
+/** A fitter the desk knows, with nothing it can pay them or take back; null when it doesn't know them. */
 function fitterNamed(db: SqlDb, partyId: string): MovementFitter | null {
   const [r] = db.selectObjects('SELECT id, code, name FROM fitters WHERE id = ? AND deleted_at IS NULL', [
     partyId,

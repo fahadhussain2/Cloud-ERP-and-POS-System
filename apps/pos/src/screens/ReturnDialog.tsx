@@ -464,6 +464,12 @@ export function ReturnDialog({
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-2 py-1.5">
                 <span className="flex flex-col">
                   <span className="font-mono font-semibold">{b.number}</span>
+                  {b.replacedNumber !== null && (
+                    // A bill corrected in the back office (W2-50): the return is made of its current version.
+                    <span className="text-xs font-semibold text-warn">
+                      {t('return.correctedFrom', { number: b.replacedNumber })}
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground">
                     {date(b.createdAt)}
                     {daysSince(b.businessDate) > windowDays &&

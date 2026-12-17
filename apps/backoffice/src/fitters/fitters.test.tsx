@@ -73,7 +73,10 @@ function fakeApi(answers: Record<string, { status: number; body: unknown }> = {}
     if (key === 'GET /api/fitters/next-code') return Promise.resolve({ status: 200, body: { code: 'F03' } });
     if (key === 'GET /api/fitters/f1') return Promise.resolve({ status: 200, body: DETAIL });
     if (key === 'GET /api/settings/sales')
-      return Promise.resolve({ status: 200, body: { labourApprovalLimit: 1000000 } });
+      return Promise.resolve({
+        status: 200,
+        body: { labourApprovalLimit: 1000000, correctionWindowDays: 90 },
+      });
     return Promise.resolve({ status: 200, body: {} });
   };
   return { api, calls };
@@ -178,7 +181,54 @@ describe("a fitter's page", () => {
   });
 });
 
+// W2-50 (D-159): a charge taken off a corrected bill after the fitter was paid turns his balance round.
+describe('a fitter who owes the shop', () => {
+  it('says so on the list and on their page', async () => {
+    const owing = row({ owed: -50000, waiting: 0, payableNow: 0 });
+    const api = fakeApi({
+      'GET /api/fitters': { status: 200, body: { fitters: [owing] } },
+      'GET /api/fitters/f1': {
+        status: 200,
+        body: { ...DETAIL, fitter: { ...owing, notes: null, rowVersion: '7' }, balance: -50000 },
+      },
+    }).api;
+    show(<FittersScreen api={api} />);
+    const table = await screen.findByRole('table', { name: en.fitters.title });
+    expect(within(table).getByText('Fitter One').closest('tr')!.textContent).toMatch(
+      /Owes the shop Rs\s?500/,
+    );
+    cleanup();
+    show(<FitterScreen api={api} id="f1" />);
+    expect(await screen.findByText(/^Owes the shop Rs\s?500/)).toBeDefined();
+    expect(screen.queryByText(/The shop owes/)).toBeNull();
+  });
+});
+
 describe('Settings › Sales settings', () => {
+  it('saves how old a bill may be to be corrected (W2-50), 0 to 3650 days', async () => {
+    const f = fakeApi({
+      'PUT /api/settings/sales': {
+        status: 200,
+        body: { labourApprovalLimit: 1000000, correctionWindowDays: 30 },
+      },
+    });
+    show(<SalesSettingsScreen api={f.api} />);
+    const days = await screen.findByLabelText<HTMLInputElement>(en.salesSettings.correctionDays);
+    expect(days.value).toBe('90');
+    fireEvent.change(days, { target: { value: '4000' } });
+    expect(screen.getByText(en.salesSettings.problems.days)).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.salesSettings.save }).disabled).toBe(
+      true,
+    );
+    fireEvent.change(days, { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: en.salesSettings.save }));
+    await waitFor(() => expect(f.calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(f.calls.find((c) => c.method === 'PUT')!.body).toEqual({
+      labourApprovalLimit: 1000000,
+      correctionWindowDays: 30,
+    });
+  });
+
   it('saves the Labour Charges approval limit in paisa', async () => {
     const f = fakeApi({ 'PUT /api/settings/sales': { status: 200, body: { labourApprovalLimit: 500000 } } });
     show(<SalesSettingsScreen api={f.api} />);
@@ -187,7 +237,10 @@ describe('Settings › Sales settings', () => {
     fireEvent.change(limit, { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: en.salesSettings.save }));
     await waitFor(() => expect(f.calls.some((c) => c.method === 'PUT')).toBe(true));
-    expect(f.calls.find((c) => c.method === 'PUT')!.body).toEqual({ labourApprovalLimit: 500000 });
+    expect(f.calls.find((c) => c.method === 'PUT')!.body).toEqual({
+      labourApprovalLimit: 500000,
+      correctionWindowDays: 90,
+    });
     expect(await screen.findByText(en.salesSettings.saved)).toBeDefined();
   });
 

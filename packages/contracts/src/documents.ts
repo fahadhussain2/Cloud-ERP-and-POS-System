@@ -535,6 +535,7 @@ const MOVEMENT_TARGET = {
   from_safe: null,
   void_cash: null,
   fitter_payment: 'partyId',
+  fitter_payback: 'partyId',
 } as const;
 
 /** Cash out of the drawer (CSH-06), or between the drawer and the safe (owner answer 3 to W1-11). */
@@ -577,7 +578,8 @@ export type CashMovementV1 = z.infer<typeof CashMovementV1>;
  * A cash movement, version 2 (W1-23, D-111): V1's kinds, plus `void_cash`: the full cash a desk took for a voided bill,
  * given back with the PIN of a `pos.void` holder (`approvedByUserId`) who isn't the session's cashier. A `void_cash`
  * names its bill and nothing else; the other kinds are as in V1, without a bill or an approver. W2-39 adds
- * `fitter_payment` (V2 only): it names the fitter, with or without a note.
+ * `fitter_payment` (V2 only): it names the fitter, with or without a note. W2-50 (D-159) adds `fitter_payback` (V2
+ * only): cash in from a fitter who owes the shop, named the same way.
  */
 export const CashMovementV2 = z
   .strictObject({
@@ -595,6 +597,8 @@ export const CashMovementV2 = z
       'void_cash',
       // W2-39 (D-149): the fitter's Labour Charges paid from the drawer; names the fitter in `partyId`.
       'fitter_payment',
+      // W2-50 (D-159): cash a fitter pays back when they owe the shop; names the fitter in `partyId`.
+      'fitter_payback',
     ]),
     deviceId: z.uuid(),
     branchId: z.uuid(),
@@ -631,8 +635,11 @@ export const CashMovementV2 = z
           (['expenseCategoryId', 'partyId', 'bankAccountId'] as const).every(
             (field) => (d[field] !== null) === (MOVEMENT_TARGET[d.kind] === field),
           ) &&
-          // A fitter takes his money himself: no note needed (W2-39).
-          (d.note !== null || MOVEMENT_TARGET[d.kind] === null || d.kind === 'fitter_payment'),
+          // A fitter takes or hands the money themselves: no note needed (W2-39, W2-50).
+          (d.note !== null ||
+            MOVEMENT_TARGET[d.kind] === null ||
+            d.kind === 'fitter_payment' ||
+            d.kind === 'fitter_payback'),
     {
       message:
         'cash given back names its bill and an approver other than the cashier, and nothing else; a cash-out is as in V1',

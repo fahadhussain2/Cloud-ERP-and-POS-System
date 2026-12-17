@@ -15,6 +15,7 @@ import {
 import { checkoutSettings, loadDocument } from './checkout';
 import { getDevice, grantsFor, log } from './repo';
 import type { SqlDb } from './sql';
+import { isReplaced } from './versions';
 
 // Voiding a bill on the counter that made it (POS-11, PRD W5, POS spec §18, W1-12): this counter's bills of today,
 // what this device itself knows of their cash at the desk, and the void: a document of family V written with its
@@ -54,7 +55,10 @@ export interface VoidRequest {
 const voidedSql = `EXISTS (SELECT 1 FROM local_documents v WHERE v.family = 'V'
   AND json_extract(v.payload, '$.saleId') = d.id)`;
 
-/** This counter's bills of today's business date that aren't voided, newest first; `filter` matches the number. */
+/**
+ * This counter's bills of today's business date that aren't voided, or corrected in the back office (W2-50: its new
+ * version is the bill), newest first; `filter` matches the number.
+ */
 export function voidableBills(db: SqlDb, nowMs: number, filter = ''): VoidListBill[] {
   const s = checkoutSettings(db);
   if (s === null) return [];
@@ -66,6 +70,7 @@ export function voidableBills(db: SqlDb, nowMs: number, filter = ''): VoidListBi
          json_extract(d.payload, '$.cashDue') AS cash_due, json_extract(d.payload, '$.payments') AS payments
        FROM local_documents d
        WHERE d.family = 'S' AND d.business_date = ? AND instr(d.number, ?) > 0 AND NOT ${voidedSql}
+         AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.id = d.id AND b.status = 'replaced' AND b.deleted_at IS NULL)
        ORDER BY d.created_at DESC, d.seq DESC LIMIT 500`,
       [today, filter.trim().toUpperCase()],
     )
@@ -153,7 +158,7 @@ export function voidBill(db: SqlDb, req: VoidRequest): { void: SaleVoidDocument;
         businessDate: sale.businessDate,
         total: sale.amounts.total,
         cashDue: sale.cashDue,
-        status: voidOf(db, sale.id) === null ? 'finalized' : 'voided',
+        status: voidOf(db, sale.id) !== null ? 'voided' : isReplaced(db, sale.id) ? 'replaced' : 'finalized',
         payments: sale.payments,
       },
       answers: req.answers,
