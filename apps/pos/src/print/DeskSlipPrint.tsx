@@ -56,8 +56,10 @@ function SlipPage({ job }: { job: DeskPrintJob }) {
     }).format(new Date(iso));
   const s = job.slip;
   const doc = s.doc;
+  // Cash a fitter pays back (W2-50, D-159) comes in: a receipt, from the fitter.
+  const back = s.kind === 'cash_out' && s.doc.kind === 'fitter_payback';
   const title =
-    s.kind === 'collection'
+    s.kind === 'collection' || back
       ? t('print.desk.receipt')
       : s.kind === 'cash_out'
         ? t('print.desk.voucher')
@@ -102,10 +104,12 @@ function SlipPage({ job }: { job: DeskPrintJob }) {
         {s.kind === 'cash_out' && (
           <>
             <Row label={t('print.desk.kind')} value={t(`desk.cashOut.kind.${s.doc.kind}`)} />
-            {s.doc.targetName && <Row label={t('print.desk.to')} value={s.doc.targetName} />}
+            {s.doc.targetName && (
+              <Row label={back ? t('print.desk.from') : t('print.desk.to')} value={s.doc.targetName} />
+            )}
             {s.doc.billNumber && <Row label={t('print.desk.bill')} value={s.doc.billNumber} />}
             <div className="bill-total">
-              <dt>{t('print.desk.paid')}</dt>
+              <dt>{back ? t('print.desk.received') : t('print.desk.paid')}</dt>
               <dd>{m(s.doc.amount)}</dd>
             </div>
             {s.doc.note && <Row label={t('print.desk.note')} value={s.doc.note} />}

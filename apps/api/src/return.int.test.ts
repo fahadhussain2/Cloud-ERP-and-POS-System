@@ -724,6 +724,8 @@ describe("the branch's 90-day bills (SYN-01, sync spec §3)", () => {
         'walkin_phone',
         'total',
         'return_of_id',
+        // W2-50 (D-159): the version a correction replaces.
+        'replaces_id',
         'row_version',
         'deleted_at',
       ].sort(),

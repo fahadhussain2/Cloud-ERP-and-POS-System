@@ -1,4 +1,4 @@
-import type { CounterPinChangeRequest } from '@erp/contracts';
+import type { CounterBillView, CounterPinChangeRequest } from '@erp/contracts';
 import type {
   CashHandoverDocument,
   CashMovementDocument,
@@ -14,7 +14,7 @@ import type {
 } from '@erp/domain';
 
 import type { OpenBill } from './bill/open-bill';
-import type { CheckoutSettings, DocumentSummary, FinalizeRequest, Finalized, Reprint } from './db/checkout';
+import type { CheckoutSettings, FinalizeRequest, Finalized, Reprint } from './db/checkout';
 import type { CostPrice } from './db/cost-prices';
 import type { CounterCustomer } from './db/customers';
 import type {
@@ -27,6 +27,7 @@ import type {
   HandoverRequest,
   VoidCashRequest,
 } from './db/desk';
+import type { FindBillDetail, FindBillRow } from './db/find-bill';
 import type { HeldBill } from './db/held';
 import type { FoundBill, ReturnableBill } from './db/returns';
 import type { CounterFitter } from './db/labour';
@@ -151,8 +152,15 @@ export interface Counter {
   checkout(): Promise<CheckoutSettings | null>;
   /** Finalizes the person's open bill in one local transaction, then signs it (POS spec §12). */
   finalize(req: FinalizeRequest): Promise<Finalized>;
-  /** This counter's bills since `since`, newest first, for the reprint list (POS spec §13). */
-  recentBills(since: string, filter: string): Promise<DocumentSummary[]>;
+  /**
+   * Find bill (`Alt+P`, W2-49, D-158, POS spec §21): any counter's bill of the branch's last 90 days and this counter's
+   * own, by number, scanned code, date, phone or customer; today's with nothing typed. At most 200, newest first.
+   */
+  findBillList(query: string): Promise<FindBillRow[]>;
+  /** One bill for the invoice: this counter's whole document, else the pulled summary; null if it has neither. */
+  findBillDetail(id: string): Promise<FindBillDetail | null>;
+  /** Another counter's whole bill from the server, without cost; null offline or after 5 seconds (sync spec §6.3). */
+  serverBill(number: string): Promise<CounterBillView | null>;
   bill(id: string): Promise<AnySaleDocument | null>;
   recordReprint(r: Omit<Reprint, 'id' | 'pushedAt'>): Promise<Reprint>;
   /** The customers the F4 dialog can pick, with their accounts and pulled balances (POS spec §15). */

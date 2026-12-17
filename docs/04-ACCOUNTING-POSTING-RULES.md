@@ -123,6 +123,25 @@ A reversing journal entry with every line of the original entry swapped, dated t
 | Session open, float below what stayed at the last close | `Dr CASH_SHORT_OVER / Cr CASH_DRAWER`: the difference (above: reversed); the float itself posts nothing (W1-11, owner answer 3) |
 | Drawer close, shortage | `Dr CASH_SHORT_OVER / Cr CASH_DRAWER`: variance, when the close arrives, acknowledged or not |
 | Drawer close, overage | `Dr CASH_DRAWER / Cr CASH_SHORT_OVER`: variance |
+
+### 4.6 A bill corrected in the back office (W2-50, D-159)
+The owner or a manager makes a new version of a finalized sale. The old version is marked `replaced` and never changes otherwise (rule 3). The new one posts as source `sale_correction`: **one entry for only the difference**, dated the correction's own business date (the day after the lock date when locked, §1.6). A correction of a correction does the same against the version it replaces.
+
+| What changed | Entry |
+|---|---|
+| Revenue (a rate, a line, the bill discount, a new tier) | `SALES`, `SALES_DISCOUNT`, `ROUNDING` and `TAX_PAYABLE` by the difference. A removed line was never sold, so it is not a sales return |
+| Labour Charges | `LABOUR_PAYABLE (fitter)` by the difference per fitter. Moved to another fitter: Dr the old fitter, Cr the new one. Removed after he was paid: his balance goes below zero |
+| Tenders | Each version's payment side as §4.1, the old one turned around, per account and party: `CASH_IN_TRANSIT`, each bank or wallet (its stored bank), `AR_CONTROL (customer)` |
+| Cash | The new version's `cash_due` is new cash − old cash. The desk's handover in or payout of the new version clears `CASH_IN_TRANSIT` (§4.5) |
+| A bank or wallet amount taken off: *No, it never came* | `Cr` that bank (its Dr is undone) |
+| *Yes, it came*, given back by transfer | The new version keeps the amount at that bank and refunds it with the transfer's reference: `Cr` that bank |
+| *Yes, it came*, given back in cash at the desk | Nothing at the bank; the cash give-back is part of `cash_due` |
+| Pieces taken off | `Dr INVENTORY / Cr COGS` at what the versions before took out of the item, its share of it (as §4.4). D-124 when stock is short |
+| Pieces added | `Dr COGS / Cr INVENTORY` at today's average (§4.1). `no_cost` and `negative_stock` as a sale |
+| Customer | Each customer's AR change is a party ledger entry. A charge is due after the new customer's terms; a credit is due on the correction's date |
+| A version that doesn't add up | `SUSPENSE`, as §4.1 |
+
+A return of the corrected version's lines takes the cost the bill's versions took out of the item (value over pieces), live and in the rebuild. A counter's void of a replaced bill is stored, not posted, and flagged `void_of_corrected_bill`. A return of a replaced bill's lines posts as §4.2 and is flagged `return_of_corrected_bill`.
 | Drawer close, what doesn't stay in the drawer | `Dr CASH_SAFE / Cr CASH_DRAWER`: counted − left in the drawer (W1-11) |
 
 With `cash_handover_mode = off`, the automatic handover posts the same entry in the same transaction as the sale, so the posting logic is the same in both modes.

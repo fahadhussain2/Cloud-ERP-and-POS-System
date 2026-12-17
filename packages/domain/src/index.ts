@@ -103,6 +103,7 @@ export {
   type AgeingInput,
   type AgeingRow,
   type RegisterBill,
+  type RegisterVersion,
   type RegisterTotals,
 } from './reports';
 export {
@@ -258,6 +259,25 @@ export {
   type ReturnAmendmentCheckInput,
   type VersionLine,
 } from './receipt-amendment';
+export {
+  CORRECTION_REASONS,
+  DEFAULT_CORRECTION_WINDOW_DAYS,
+  correctedPayments,
+  correctionProblems,
+  correctionReasonProblem,
+  replacedNumber,
+  saleVersionChanges,
+  type BankAnswer,
+  type CorrectionCheckInput,
+  type CorrectionProblem,
+  type CorrectionReason,
+  type CorrectionTender,
+  type PaymentsProblem,
+  type ReasonProblem,
+  type SaleVersion,
+  type SaleVersionChanges,
+  type StoredPayment,
+} from './sale-correction';
 export {
   ADJUSTMENT_REASONS,
   adjustmentApproval,

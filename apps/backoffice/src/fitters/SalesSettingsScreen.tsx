@@ -11,7 +11,8 @@ import { fitterRefusal, useFitterLookups } from './data';
 
 // Settings › Sales settings (W2-39, D-149, answer 5; mockup F9), built like Stock settings: the most Labour Charges one
 // line takes without a manager's PIN at the counter; 0 = never ask. The owner only (`admin.settings`); counters use it
-// from their next sync. Later counter rules can join this screen.
+// from their next sync. Later counter rules can join this screen. W2-50 (D-159): how old a bill may be to be corrected in
+// the back office (90 days at first, owner); 0 = only today's bills.
 
 export function SalesSettingsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
@@ -26,13 +27,17 @@ export function SalesSettingsScreen({ api }: { api: Api }) {
     return (
       <>
         <PageHeader title={t('salesSettings.title')} help={t('salesSettings.help')} />
-        <FormWait state={state} what={t('salesSettings.title')} labels={[t('salesSettings.labourLimit')]} />
+        <FormWait
+          state={state}
+          what={t('salesSettings.title')}
+          labels={[t('salesSettings.labourLimit'), t('salesSettings.correctionDays')]}
+        />
       </>
     );
   return (
     <SettingsForm
       // A new form for each saved value: the last one stays while the next is read.
-      key={settings.labourApprovalLimit}
+      key={`${settings.labourApprovalLimit} ${settings.correctionWindowDays ?? ''}`}
       api={api}
       money={lookups.money}
       settings={settings}
@@ -54,13 +59,20 @@ function SettingsForm({
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(moneyText(settings.labourApprovalLimit, money.minorUnits));
+  const [days, setDays] = useState(String(settings.correctionWindowDays ?? 90));
   const [busy, setBusy] = useState(false);
   const value = moneyValue(limit, money.minorUnits);
-  const valid = typeof value === 'number' && value >= 0;
+  const validLimit = typeof value === 'number' && value >= 0;
+  const daysValue = /^\d{1,4}$/.test(days.trim()) ? Number(days.trim()) : null;
+  const validDays = daysValue !== null && daysValue <= 3650;
+  const valid = validLimit && validDays;
   const save = async () => {
     if (!valid) return;
     setBusy(true);
-    const res = await api('PUT', '/api/settings/sales', { labourApprovalLimit: value });
+    const res = await api('PUT', '/api/settings/sales', {
+      labourApprovalLimit: value,
+      correctionWindowDays: daysValue,
+    });
     setBusy(false);
     if (res.status !== 200) return notify.problem(fitterRefusal(t, res.body));
     notify.done(t('salesSettings.saved'));
@@ -73,10 +85,19 @@ function SettingsForm({
         <TextInput
           label={t('salesSettings.labourLimit')}
           hint={t('salesSettings.labourLimitHelp')}
-          error={valid ? undefined : t('salesSettings.problems.amount')}
+          error={validLimit ? undefined : t('salesSettings.problems.amount')}
           inputMode="decimal"
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
+          wrapperClassName="w-full max-w-72"
+        />
+        <TextInput
+          label={t('salesSettings.correctionDays')}
+          hint={t('salesSettings.correctionDaysHelp')}
+          error={validDays ? undefined : t('salesSettings.problems.days')}
+          inputMode="numeric"
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
           wrapperClassName="w-full max-w-72"
         />
       </Panel>

@@ -178,6 +178,12 @@ export const SaleDocumentV1 = z
 export type SaleDocumentV1 = z.infer<typeof SaleDocumentV1>;
 
 const BillNumber = z.string().regex(/^[A-Z]\d{2,}-S\d{6,}$/);
+/**
+ * A bill another document names: a counter's number, or a version the back office made of it (W2-50, D-159), with
+ * -1, -2… The desk settles that version's difference and a return may be made of it; a counter numbers its own
+ * documents without the suffix.
+ */
+const BillRef = z.string().regex(/^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/);
 const ReturnReason = z.enum(['wrong_part', 'unused_option', 'defective', 'changed_mind', 'other']);
 /** Why an approver allowed a return or a refund by transfer (owner answer 3 to W1-13). */
 const ReturnApprovalReason = z.enum([
@@ -201,9 +207,7 @@ const ReturnedLine = z.strictObject({
   billShare: z.literal(0),
   lineTotal: z.int().negative(),
   /** The original bill's line; null without a receipt. */
-  returnOf: z
-    .strictObject({ documentId: z.uuid(), number: BillNumber, lineNo: z.int().positive() })
-    .nullable(),
+  returnOf: z.strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() }).nullable(),
   reason: ReturnReason,
   condition: z.enum(['resellable', 'defective']),
   note: z.string().min(1).max(200).nullable(),
@@ -219,7 +223,7 @@ const RefundedLabourLine = z.strictObject({
   lineNo: z.int().positive(),
   fitterId: z.uuid(),
   amount: z.int().negative(),
-  returnOf: z.strictObject({ documentId: z.uuid(), number: BillNumber, lineNo: z.int().positive() }),
+  returnOf: z.strictObject({ documentId: z.uuid(), number: BillRef, lineNo: z.int().positive() }),
 });
 
 const ReturnOverride = z.union([
@@ -309,7 +313,7 @@ export const SaleDocumentV2 = z
     handoverStatus: z.enum(['pending', 'not_applicable']),
     overrides: z.array(z.union([Override, ReturnOverride])),
     credit: Credit.optional(),
-    returnOf: z.strictObject({ id: z.uuid(), number: BillNumber, businessDate: z.iso.date() }).optional(),
+    returnOf: z.strictObject({ id: z.uuid(), number: BillRef, businessDate: z.iso.date() }).optional(),
     noReceipt: z.strictObject({ ref: z.string().min(1).max(40).nullable() }).optional(),
     clientVersion: z.string().min(1),
   })
@@ -439,7 +443,7 @@ export const CashHandoverV1 = z
     branchId: z.uuid(),
     sessionId: z.uuid(),
     cashierId: z.uuid(),
-    billNumber: BillNumber,
+    billNumber: BillRef,
     /** null when the desk knew the bill only from its scanned code. */
     saleDocumentId: z.uuid().nullable(),
     /** The posted figure: the cash due, or the refund, as a positive amount. */
@@ -531,6 +535,7 @@ const MOVEMENT_TARGET = {
   from_safe: null,
   void_cash: null,
   fitter_payment: 'partyId',
+  fitter_payback: 'partyId',
 } as const;
 
 /** Cash out of the drawer (CSH-06), or between the drawer and the safe (owner answer 3 to W1-11). */
@@ -573,7 +578,8 @@ export type CashMovementV1 = z.infer<typeof CashMovementV1>;
  * A cash movement, version 2 (W1-23, D-111): V1's kinds, plus `void_cash`: the full cash a desk took for a voided bill,
  * given back with the PIN of a `pos.void` holder (`approvedByUserId`) who isn't the session's cashier. A `void_cash`
  * names its bill and nothing else; the other kinds are as in V1, without a bill or an approver. W2-39 adds
- * `fitter_payment` (V2 only): it names the fitter, with or without a note.
+ * `fitter_payment` (V2 only): it names the fitter, with or without a note. W2-50 (D-159) adds `fitter_payback` (V2
+ * only): cash in from a fitter who owes the shop, named the same way.
  */
 export const CashMovementV2 = z
   .strictObject({
@@ -591,6 +597,8 @@ export const CashMovementV2 = z
       'void_cash',
       // W2-39 (D-149): the fitter's Labour Charges paid from the drawer; names the fitter in `partyId`.
       'fitter_payment',
+      // W2-50 (D-159): cash a fitter pays back when they owe the shop; names the fitter in `partyId`.
+      'fitter_payback',
     ]),
     deviceId: z.uuid(),
     branchId: z.uuid(),
@@ -627,8 +635,11 @@ export const CashMovementV2 = z
           (['expenseCategoryId', 'partyId', 'bankAccountId'] as const).every(
             (field) => (d[field] !== null) === (MOVEMENT_TARGET[d.kind] === field),
           ) &&
-          // A fitter takes his money himself: no note needed (W2-39).
-          (d.note !== null || MOVEMENT_TARGET[d.kind] === null || d.kind === 'fitter_payment'),
+          // A fitter takes or hands the money themselves: no note needed (W2-39, W2-50).
+          (d.note !== null ||
+            MOVEMENT_TARGET[d.kind] === null ||
+            d.kind === 'fitter_payment' ||
+            d.kind === 'fitter_payback'),
     {
       message:
         'cash given back names its bill and an approver other than the cashier, and nothing else; a cash-out is as in V1',

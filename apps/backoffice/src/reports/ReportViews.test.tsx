@@ -92,6 +92,7 @@ describe('the sales register', () => {
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 240000 }],
           voidNumber: null,
           voidReason: null,
+          correction: null,
         },
         {
           id: 'b2',
@@ -108,6 +109,7 @@ describe('the sales register', () => {
           payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 360000 }],
           voidNumber: 'V-C1-000001',
           voidReason: 'wrong_price',
+          correction: null,
         },
       ],
       totals: {
@@ -136,6 +138,58 @@ describe('the sales register', () => {
     );
   });
 
+  it('marks a corrected bill’s old version Not current and its correction with what it corrects (W2-50)', async () => {
+    const base = {
+      kind: 'sale' as const,
+      businessDate: '2026-11-10',
+      createdAt: '2026-11-10T06:00:00.000Z',
+      deviceCode: 'C1',
+      salespersonName: 'Sara',
+      customerName: null,
+      labour: 0,
+      voidNumber: null,
+      voidReason: null,
+    };
+    const view: SalesRegisterView = {
+      money: MONEY,
+      from: '2026-11-10',
+      to: '2026-11-10',
+      bills: [
+        {
+          ...base,
+          id: 'b1',
+          number: 'S-C1-000001',
+          status: 'replaced',
+          total: 240000,
+          payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 240000 }],
+          correction: null,
+        },
+        {
+          ...base,
+          id: 'b2',
+          number: 'S-C1-000001-1',
+          status: 'finalized',
+          total: 300000,
+          payments: [{ methodCode: 'cash', methodName: 'Cash', amount: 300000 }],
+          correction: { replacesNumber: 'S-C1-000001', difference: 60000 },
+        },
+      ],
+      totals: {
+        bills: 1,
+        voided: 0,
+        total: 300000,
+        labour: 0,
+        bySalesperson: [{ id: 'u1', name: 'Sara', bills: 1, total: 300000 }],
+        byCounter: [{ code: 'C1', bills: 1, total: 300000 }],
+        byTender: [{ code: 'cash', name: 'Cash', amount: 300000 }],
+      },
+    };
+    show(<SalesRegisterScreen api={fakeApi({ 'GET /api/reports/sales-register': view }).api} />);
+    const list = await findList({ name: r.register.list });
+    expect(within(list).getByText(r.register.replaced)).toBeTruthy();
+    expect(within(list).getByText('Corrects S-C1-000001')).toBeTruthy();
+  });
+
   it("opens a bill's details from its number, and narrows the bills by a search", async () => {
     const view: SalesRegisterView = {
       money: MONEY,
@@ -156,6 +210,7 @@ describe('the sales register', () => {
         payments: [],
         voidNumber: null,
         voidReason: null,
+        correction: null,
       })),
       totals: { bills: 2, voided: 0, total: 2000, labour: 0, bySalesperson: [], byCounter: [], byTender: [] },
     };
@@ -235,6 +290,7 @@ describe('voids and returns', () => {
       money: MONEY,
       from: '2026-11-19',
       to: '2026-11-19',
+      corrections: [],
       voids: [
         {
           number: 'V-C1-000001',
@@ -263,6 +319,51 @@ describe('voids and returns', () => {
     expect(within(returns).getAllByText(r.vr.noReceipt)).toHaveLength(2);
     const byCondition = screen.getByRole('table', { name: r.vr.returnsByCondition });
     expect(plain(byCondition.textContent ?? '')).toContain(`${r.vr.condition.resellable}2Rs 6,000`);
+  });
+
+  // W2-50 (D-159): corrections, with the totals before and after, the desk's part and each bank answer.
+  it('lists the bills corrected in the dates with the answers about the bank', async () => {
+    const view: VoidsReturnsView = {
+      money: MONEY,
+      from: '2026-11-19',
+      to: '2026-11-19',
+      voids: [],
+      returns: [],
+      voidsByReason: [],
+      returnsByReason: [],
+      returnsByCondition: [],
+      corrections: [
+        {
+          number: 'S-C1-000004-1',
+          replacesNumber: 'S-C1-000004',
+          businessDate: '2026-11-19',
+          at: '2026-11-19T09:00:00.000Z',
+          reasonCode: 'wrong_payment',
+          note: null,
+          byName: 'Imran',
+          before: 570000,
+          after: 570000,
+          cashDue: 480000,
+          answers: [
+            {
+              methodName: 'Bank transfer',
+              bankName: 'Meezan 1',
+              amount: 480000,
+              received: false,
+              giveBack: null,
+              reference: null,
+              answeredByName: 'Imran',
+            },
+          ],
+        },
+      ],
+    };
+    show(<VoidsReturnsScreen api={fakeApi({ 'GET /api/reports/voids-returns': view }).api} />);
+    const list = await findList({ name: r.vr.corrections });
+    const row = plain(within(list).getAllByRole('row')[1]!.textContent ?? '');
+    expect(row).toContain('S-C1-000004-1S-C1-000004');
+    expect(row).toContain(en.correctBill.reasons.wrong_payment);
+    expect(row).toMatch(/Meezan 1 Rs 4,800: not received/);
   });
 });
 

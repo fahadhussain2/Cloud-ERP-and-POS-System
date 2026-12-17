@@ -32,7 +32,7 @@ class Unpostable extends Error {
 }
 
 /** Debit and credit lines, one per account and party, kept in the order they were first added. */
-class Entry {
+export class Entry {
   private readonly lines = new Map<string, { accountId: string; partyId: string | null; net: Money }>();
 
   /** `amount` > 0 debits the account, < 0 credits it. */

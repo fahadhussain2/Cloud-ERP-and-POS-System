@@ -47,6 +47,10 @@ export const PERMISSIONS = [
   'inv.transfer',
   'inv.transfer.post',
   'inv.count',
+  // Correct a finalized bill in the back office by a new version (W2-50, D-159): owner and manager…
+  'sales.bill.correct',
+  // …and record that money a bank received anyway was given back by transfer: the owner's only (in no template).
+  'sales.bill.correct_transfer',
   // Purchasing
   'pur.order.create',
   'pur.receive',
@@ -129,6 +133,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'pos.override.approve',
       'pos.labour.over_limit',
       'pos.return.labour',
+      'sales.bill.correct',
       'cash.variance.approve',
       'cust.edit',
       'fitters.edit',

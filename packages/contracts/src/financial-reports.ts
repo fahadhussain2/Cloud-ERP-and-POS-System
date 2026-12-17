@@ -9,6 +9,7 @@ export const JOURNAL_SOURCES = [
   'opening',
   'sale',
   'sales_void',
+  'sale_correction',
   'cash_handover',
   'payment',
   'cash_movement',

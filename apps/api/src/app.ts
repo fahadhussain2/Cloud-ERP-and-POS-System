@@ -17,7 +17,9 @@ import { registerInventory } from './inventory/routes';
 import { registerCustomers } from './customers/routes';
 import { registerFitters } from './fitters/routes';
 import { registerPurchasing } from './purchasing/routes';
+import { registerSales } from './sales/routes';
 import { registerDevices } from './devices/routes';
+import { registerFindBill } from './sync/find-bill';
 import { registerEvents } from './sync/events';
 import { registerFinancialReports } from './reports/financial';
 import { registerReports } from './reports/routes';
@@ -112,6 +114,7 @@ export function buildApp({
         const requireDevice = registerDevices(api, { pool, now, requireAuth });
         registerSync(api, { pool, now, requireAuth, requireDevice });
         registerPush(api, { pool, now, requireDevice });
+        registerFindBill(api, { pool, requireDevice });
         // One LISTEN connection for every counter's SSE stream, opened by the first one (SYN-04).
         const feed = createChangeFeed(pool, { onError: (err) => api.log.warn({ err }, 'sync change feed') });
         api.addHook('onClose', () => feed.close());
@@ -132,6 +135,8 @@ export function buildApp({
         registerShopSettings(api, { pool, requireAuth });
         registerPurchasing(api, { pool, now, requireAuth });
         registerFitters(api, { pool, now, requireAuth });
+        // Correcting a bill (W2-50, D-159).
+        registerSales(api, { pool, now, requireAuth });
         registerCustomers(api, { pool, requireAuth });
         registerInventory(api, { pool, now, requireAuth });
         registerAccounting(api, { pool, now, requireAuth });

@@ -14,6 +14,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import type pg from 'pg';
 
 import { requirePermission } from '../auth/routes';
+import { correctionProblemsOf } from '../sales/routes';
 import { BadRequest, LIST_DAYS, rangeOf, shop } from './financial';
 import { csv, moneyOf, sendCsv, type Cell } from './routes';
 import { STOCK_ROWS } from './stock';
@@ -50,18 +51,25 @@ function codeOf(number: string, cashDue: string, minorUnits: number): string | n
 /** The approvals with no line other than the bill discount's (PLT-07). */
 const BILL_DISCOUNT_KINDS = ['below_list', 'below_floor'];
 
-async function billOf(
+/**
+ * One bill by its number, as Bill details shows it; null when there is none, or, with `branchId`, when it is another
+ * branch's (a counter's Find bill reads only its own branch's bills, W2-49, D-158).
+ */
+export async function billOf(
   c: Client,
   number: string,
   values: boolean,
   canTrace: boolean,
+  branchId?: string,
+  /** Bill details in the back office (W2-50): whether the person may correct it, as of now; null for a counter. */
+  correcting?: { permitted: boolean; now: Date },
 ): Promise<BillView | null> {
   const d = (
     await c.query<{
       id: string;
       number: string;
       kind: 'sale' | 'return' | 'exchange';
-      status: 'finalized' | 'voided';
+      status: 'finalized' | 'voided' | 'replaced';
       business_date: string;
       created_at: Date;
       device: string;
@@ -80,6 +88,8 @@ async function billOf(
       voided_at: Date | null;
       void_reason: string | null;
       void_approver: string | null;
+      void_note: string | null;
+      void_by: string | null;
       return_of_number: string | null;
       reissue_of_number: string | null;
       cash_due: string;
@@ -87,13 +97,23 @@ async function billOf(
       return_of_date: string | null;
       branch_id: string;
       print_profile_id: string | null;
+      replaces_id: string | null;
+      replaces_number: string | null;
+      replaces_total: string | null;
+      replaced_by_id: string | null;
+      replaced_by_number: string | null;
+      correct_reason: string | null;
+      correct_note: string | null;
+      corrected_by: string | null;
     }>(
       `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
          v.code AS device, t.name AS tier, u.full_name AS salesman, p.id AS party_id, p.code AS party_code,
          p.name AS party_name, d.walkin_phone, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
          d.void_number, d.voided_at, d.void_reason_code AS void_reason, va.full_name AS void_approver,
-         d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
-         o.business_date::text AS return_of_date, d.branch_id, v.print_profile_id
+         sv.note AS void_note, vb.full_name AS void_by, d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
+         o.business_date::text AS return_of_date, d.branch_id, v.print_profile_id,
+         d.replaces_id, rp.number AS replaces_number, rp.total AS replaces_total, rb.id AS replaced_by_id,
+         rb.number AS replaced_by_number, d.correct_reason, d.correct_note, cb.full_name AS corrected_by
        FROM erp.sales_documents d
        JOIN erp.devices v ON v.id = d.device_id
        LEFT JOIN erp.sales_documents o ON o.id = d.return_of_id
@@ -101,11 +121,16 @@ async function billOf(
        JOIN erp.users u ON u.id = d.salesperson_user_id
        LEFT JOIN erp.parties p ON p.id = d.customer_party_id
        LEFT JOIN erp.users va ON va.id = d.void_approved_by_user_id
+       LEFT JOIN erp.sales_voids sv ON sv.id = d.void_document_id
+       LEFT JOIN erp.users vb ON vb.id = sv.voided_by_user_id
+       LEFT JOIN erp.sales_documents rp ON rp.id = d.replaces_id
+       LEFT JOIN erp.sales_documents rb ON rb.replaces_id = d.id
+       LEFT JOIN erp.users cb ON cb.id = d.corrected_by_user_id
        WHERE d.number = $1 AND d.deleted_at IS NULL ORDER BY d.received_at LIMIT 1`,
       [number],
     )
   ).rows[0];
-  if (!d) return null;
+  if (!d || (branchId !== undefined && d.branch_id !== branchId)) return null;
 
   const lines = (
     await c.query<{
@@ -150,6 +175,34 @@ async function billOf(
       [d.id],
     )
   ).rows;
+  // A version corrected in the back office (W2-50) posts only what changed: a line's cost is its share of what the
+  // bill's versions up to this one took out of its item (as a return of it is costed, posting's correctedLineCost).
+  if (d.replaces_id !== null) {
+    const out = new Map(
+      (
+        await c.query<{ item_id: string; qty: string; value: string; no_cost: boolean }>(
+          `WITH RECURSIVE chain AS (
+             SELECT id, replaces_id FROM erp.sales_documents WHERE id = $1
+             UNION ALL
+             SELECT p.id, p.replaces_id FROM erp.sales_documents p JOIN chain ON p.id = chain.replaces_id
+           )
+           SELECT m.item_id, (-sum(m.qty_delta) * 1000)::bigint::text AS qty, (-sum(m.value_delta))::text AS value,
+             bool_and(m.avg_cost_after IS NULL) AS no_cost
+           FROM erp.stock_movements m
+           WHERE m.source_type IN ('sale', 'sale_correction') AND m.source_id IN (SELECT id FROM chain)
+             AND m.qty_delta <> 0
+           GROUP BY m.item_id`,
+          [d.id],
+        )
+      ).rows.map((r) => [r.item_id, r]),
+    );
+    for (const l of lines) {
+      const o = out.get(l.item_id);
+      const pieces = Number(o?.qty ?? 0);
+      l.cost = o && pieces > 0 ? String(Math.round((Number(o.value) * Number(l.qty)) / pieces)) : '0';
+      l.no_cost = o === undefined || o.no_cost;
+    }
+  }
 
   // Labour Charges (W2-39, D-149): the fitter as the server knows him; one it doesn't know shows no name.
   const labour = (
@@ -234,11 +287,71 @@ async function billOf(
   const journal =
     (
       await c.query<{ number: string }>(
-        `SELECT number FROM erp.journal_entries WHERE source_type = 'sale' AND source_id = $1 AND reversal_of_id IS NULL
+        `SELECT number FROM erp.journal_entries
+         WHERE source_type IN ('sale', 'sale_correction') AND source_id = $1 AND reversal_of_id IS NULL
          ORDER BY posted_at LIMIT 1`,
         [d.id],
       )
     ).rows[0]?.number ?? null;
+
+  // A bill corrected in the back office (W2-50, D-159): its versions' cash handovers, in order, and what the version
+  // replaced was paid with.
+  const corrected = d.replaces_id !== null || d.replaced_by_id !== null;
+  const handovers = corrected
+    ? (
+        await c.query<{
+          number: string;
+          bill_number: string;
+          kind: 'in' | 'payout';
+          amount: string;
+          desk: string;
+          cashier: string;
+          at: Date;
+        }>(
+          `WITH RECURSIVE up AS (
+             SELECT id, replaces_id FROM erp.sales_documents WHERE id = $1
+             UNION ALL
+             SELECT p.id, p.replaces_id FROM erp.sales_documents p JOIN up ON p.id = up.replaces_id
+           ),
+           down AS (
+             SELECT id FROM up WHERE replaces_id IS NULL
+             UNION ALL
+             SELECT n.id FROM erp.sales_documents n JOIN down ON n.replaces_id = down.id
+           )
+           SELECT h.number, h.bill_number, h.kind, h.amount, v.code AS desk, u.full_name AS cashier, h.at_device AS at
+           FROM erp.cash_handovers h JOIN erp.devices v ON v.id = h.device_id
+           JOIN erp.users u ON u.id = h.cashier_user_id
+           WHERE h.sales_document_id IN (SELECT id FROM down) AND h.duplicate_of_id IS NULL
+           ORDER BY h.at_device, h.number`,
+          [d.id],
+        )
+      ).rows.map((h) => ({
+        number: h.number,
+        billNumber: h.bill_number,
+        kind: h.kind,
+        amount: Number(h.amount),
+        desk: h.desk,
+        cashier: h.cashier,
+        at: iso(h.at)!,
+      }))
+    : undefined;
+  const paidBefore =
+    d.replaces_id === null
+      ? []
+      : (
+          await c.query<{ name: string; amount: string }>(
+            `SELECT pm.name, p.amount FROM erp.sales_payments p JOIN erp.payment_methods pm ON pm.id = p.method_id
+             WHERE p.document_id = $1 AND p.deleted_at IS NULL ORDER BY p.line_no`,
+            [d.replaces_id],
+          )
+        ).rows.map((p) => ({ name: p.name, amount: Number(p.amount) }));
+  const at = d.replaces_id === null ? null : iso(d.created_at);
+  const problems =
+    correcting === undefined
+      ? undefined
+      : correcting.permitted
+        ? { problems: await correctionProblemsOf(c, d.id, correcting.now) }
+        : null;
 
   // The sheet's head as the counter prints it (W2-40, D-150): the shop, the branch's lines, then the print profile's:
   // the counter's own, else the tenant default (POS spec §13), with its policy line.
@@ -345,6 +458,8 @@ async function billOf(
             number: d.void_number,
             at: iso(d.voided_at),
             reason: d.void_reason,
+            note: d.void_note,
+            by: d.void_by,
             approvedBy: d.void_approver,
             reissue,
           }
@@ -389,6 +504,26 @@ async function billOf(
       approvals: unlined.filter((a) => !BILL_DISCOUNT_KINDS.includes(a.kind)).map(approval),
       journal,
     },
+    ...(corrected
+      ? {
+          correction: {
+            replaces: d.replaces_id === null ? null : { id: d.replaces_id, number: d.replaces_number ?? '' },
+            replacedBy:
+              d.replaced_by_id === null ? null : { id: d.replaced_by_id, number: d.replaced_by_number ?? '' },
+            reason: d.correct_reason,
+            note: d.correct_note,
+            by: d.corrected_by,
+            at,
+            paidBefore:
+              d.replaces_id === null
+                ? null
+                : { number: d.replaces_number ?? '', total: Number(d.replaces_total), payments: paidBefore },
+            cashDue: Number(d.cash_due),
+          },
+          handovers: handovers ?? [],
+        }
+      : {}),
+    canCorrect: problems ?? null,
   };
 }
 
@@ -453,17 +588,21 @@ async function billsOf(c: Client, q: Query, s: Shop) {
     items: number;
     total: string;
     paid_by: string[] | null;
-    status: 'finalized' | 'voided';
+    status: 'finalized' | 'voided' | 'replaced';
     void_number: string | null;
+    replaces: string | null;
   }>(
     `SELECT d.id, d.number, d.created_at_device AS at, p.id AS party_id, p.code AS party_code, p.name AS party_name,
        d.walkin_phone, d.total, d.status, d.void_number,
+       (SELECT r.number FROM erp.sales_documents r WHERE r.id = d.replaces_id) AS replaces,
        (SELECT count(*)::int FROM erp.sales_lines l WHERE l.document_id = d.id AND l.deleted_at IS NULL) AS items,
        (SELECT array_agg(pm.name ORDER BY sp.line_no) FROM erp.sales_payments sp
         JOIN erp.payment_methods pm ON pm.id = sp.method_id
         WHERE sp.document_id = d.id AND sp.deleted_at IS NULL) AS paid_by
      FROM erp.sales_documents d LEFT JOIN erp.parties p ON p.id = d.customer_party_id
      WHERE d.kind = 'sale' AND ${SHARED}
+       -- A version corrected since (W2-50) only when its number is searched: the list shows the current one.
+       AND (d.status <> 'replaced' OR ($3::text IS NOT NULL AND d.number ILIKE $3))
        AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM erp.sales_payments sp
          JOIN erp.payment_methods pm ON pm.id = sp.method_id
          WHERE sp.document_id = d.id AND sp.deleted_at IS NULL AND pm.code = $5))
@@ -484,6 +623,7 @@ async function billsOf(c: Client, q: Query, s: Shop) {
     paidBy: [...new Set(r.paid_by ?? [])],
     status: r.status,
     voidNumber: r.void_number,
+    replacesNumber: r.replaces,
   }));
   const methods = (
     await c.query<{ code: string; name: string }>(
@@ -669,7 +809,11 @@ export function registerBill(scope: FastifyInstance, { pool, now, requireAuth }:
       const view = await withTenant(
         pool,
         { tenantId: req.auth!.tenantId, userId: req.auth!.userId, requestId: req.id },
-        (_db, c) => billOf(c, number, allowed(req, 'cost.view'), allowed(req, 'support.trace')),
+        (_db, c) =>
+          billOf(c, number, allowed(req, 'cost.view'), allowed(req, 'support.trace'), undefined, {
+            permitted: allowed(req, 'sales.bill.correct'),
+            now: now(),
+          }),
       );
       return view ?? reply.code(404).send({ error: 'not_found' });
     },

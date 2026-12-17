@@ -128,6 +128,11 @@ export function BillsScreen({ api }: { api: Api }) {
       cell: (r) =>
         r.status === 'voided' ? (
           <StatusChip tone="bad">{s(t, 'voided', { number: r.voidNumber ?? '' })}</StatusChip>
+        ) : r.status === 'replaced' ? (
+          // W2-50: a version a correction replaced, found by its number.
+          <StatusChip tone="warn">{s(t, 'replaced')}</StatusChip>
+        ) : r.replacesNumber ? (
+          <StatusChip tone="accent">{s(t, 'corrects', { number: r.replacesNumber })}</StatusChip>
         ) : (
           s(t, 'finalized')
         ),

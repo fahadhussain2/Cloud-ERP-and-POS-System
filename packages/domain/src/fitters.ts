@@ -3,7 +3,9 @@ import { money, type Money } from './money';
 // What the shop owes each fitter and can pay him now (W2-39, D-149, owner answer 1). A bill's Labour Charges are the
 // fitter's money; the desk pays him from the drawer, never more than he can be paid now: his balance less the Labour
 // Charges whose bill's cash hasn't reached the desk yet. The desk panel and the back-office list both show these
-// figures; only the desk refuses a payment above them (`checkCashMovement`).
+// figures; only the desk refuses a payment above them (`checkCashMovement`). A bill corrected in the back office (W2-50,
+// D-159) comes as a new version: its labour lines here are the difference from the version it replaces, and it is no
+// new job. A fitter whose charge came off after they were paid owes the shop (owed below 0) and may pay it back.
 
 /** A fitter as pulled (sync spec §3). */
 export interface FitterInfo {
@@ -19,6 +21,8 @@ export interface FitterLabour {
   documentId: string;
   amount: Money;
   waiting: boolean;
+  /** A corrected bill's version (W2-50): `amount` is the difference from the version it replaces; no new job. */
+  correction?: boolean;
 }
 
 /** A fitter payment of today: one not yet synced isn't in the server's balance. */
@@ -27,6 +31,8 @@ export interface FitterPaid {
   amount: Money;
   at: string;
   synced: boolean;
+  /** Cash the fitter paid back to the shop (W2-50), not a payment to them. */
+  back?: boolean;
 }
 
 export interface FittersToPayInput {
@@ -41,13 +47,13 @@ export interface FitterToPay {
   partyId: string;
   code: string;
   name: string;
-  /** What the shop owes him: the balance less payments not yet synced. */
+  /** What the shop owes them: the balance less payments not yet synced, plus pay backs not yet synced; below 0 = they owe the shop. */
   owed: Money;
   /** Labour Charges on bills whose cash is still to come to the desk (a refund is never waiting). */
   waiting: Money;
   /** What the desk may pay him now: owed − waiting, never below 0. */
   payableNow: Money;
-  /** Today's bills he was charged on (a refund is not a job). */
+  /** Today's bills they were charged on (a refund or a correction is not a job). */
   jobs: number;
   paidToday: Money;
   lastPaidAt: string | null;
@@ -62,11 +68,14 @@ export function fittersToPay(input: FittersToPayInput): FitterToPay[] {
   for (const f of input.fitters) {
     const labour = input.labour.filter((l) => l.fitterId === f.partyId);
     const paid = input.payments.filter((p) => p.fitterId === f.partyId);
-    const unsynced = paid.filter((p) => !p.synced).reduce((t, p) => t + p.amount, 0);
+    const unsynced = paid
+      .filter((p) => !p.synced)
+      .reduce((t, p) => t + (p.back === true ? 0 - p.amount : p.amount), 0);
+    const paidOut = paid.filter((p) => p.back !== true);
     const owed = (input.balances[f.partyId] ?? 0) - unsynced;
     if (labour.length === 0 && paid.length === 0 && owed === 0) continue;
     const waiting = labour.filter((l) => l.waiting && l.amount > 0).reduce((t, l) => t + l.amount, 0);
-    const last = paid.reduce<string | null>((t, p) => (t === null || p.at > t ? p.at : t), null);
+    const last = paidOut.reduce<string | null>((t, p) => (t === null || p.at > t ? p.at : t), null);
     rows.push({
       partyId: f.partyId,
       code: f.code,
@@ -74,8 +83,9 @@ export function fittersToPay(input: FittersToPayInput): FitterToPay[] {
       owed: money(owed),
       waiting: money(waiting),
       payableNow: money(Math.max(0, owed - waiting)),
-      jobs: new Set(labour.filter((l) => l.amount > 0).map((l) => l.documentId)).size,
-      paidToday: money(paid.reduce((t, p) => t + p.amount, 0)),
+      jobs: new Set(labour.filter((l) => l.amount > 0 && l.correction !== true).map((l) => l.documentId))
+        .size,
+      paidToday: money(paidOut.reduce((t, p) => t + p.amount, 0)),
       lastPaidAt: last,
     });
   }

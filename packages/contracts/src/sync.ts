@@ -182,6 +182,9 @@ export const RETURN_COLUMNS = {
     walkin_phone: 'text',
     total: 'money',
     return_of_id: 'text',
+    // W2-50 (D-159): a bill corrected in the back office is a new version (status `replaced` on the old one) naming the
+    // version it replaces. A counter from before ignores the column.
+    replaces_id: 'text',
   },
   bill_lines: {
     id: 'text',

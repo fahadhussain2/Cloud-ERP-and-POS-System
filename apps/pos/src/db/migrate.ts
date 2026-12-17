@@ -370,6 +370,15 @@ export const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    // A bill corrected in the back office (W2-50, D-159) names the version it replaces. In place (rule 9): a bill
+    // already here gets it when it next changes on the server, as a corrected one does (its status turns `replaced`).
+    version: 20,
+    statements: [
+      'ALTER TABLE bills ADD COLUMN replaces_id TEXT',
+      'CREATE INDEX bills_replaces ON bills (replaces_id) WHERE replaces_id IS NOT NULL',
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

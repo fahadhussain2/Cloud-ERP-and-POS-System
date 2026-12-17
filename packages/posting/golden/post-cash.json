@@ -1129,6 +1129,59 @@
           "code": "party_missing"
         }
       }
+    },
+    {
+      "name": "W2-50 (D-159): a fitter pays back Rs 2,500: Dr Cash drawer / Cr 2150 Labour payable on their account, they owe the shop Rs 2,500 less",
+      "input": {
+        "movement": {
+          "id": "m-10",
+          "number": "D01-M000010",
+          "branchId": "br-main",
+          "businessDate": "2026-11-02",
+          "kind": "fitter_payback",
+          "amount": 250000,
+          "partyId": "fitter-a",
+          "targetId": null
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-02",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D01-M000010",
+            "lines": [
+              {
+                "accountId": "1110",
+                "partyId": null,
+                "debit": 250000,
+                "credit": 0
+              },
+              {
+                "accountId": "2150",
+                "partyId": "fitter-a",
+                "debit": 0,
+                "credit": 250000
+              }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            {
+              "partyId": "fitter-a",
+              "role": "fitter",
+              "amount": 250000,
+              "dueDate": "2026-11-02"
+            }
+          ],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": {}
+          }
+        }
+      }
     }
   ]
 }

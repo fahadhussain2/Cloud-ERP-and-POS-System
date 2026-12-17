@@ -166,7 +166,11 @@ export function App({ counter }: { counter: Counter }) {
       clearTimer: (h) => window.clearTimeout(h as number),
       onOutcome: (o) => {
         noteOutcome(o);
-        void refresh();
+        // What the server took counts as unsynced until a complete pull that began after it (POS spec §15). The
+        // server's nudge comes while the push is still being answered, so its pull began too early: without one more,
+        // a fitter's payment or a credit sale counted twice for up to 5 minutes (bug, 2026-12-17).
+        if (o.ok && o.accepted + o.duplicate > 0) void sync();
+        else void refresh();
       },
     });
     pusher.current = scheduler;
@@ -175,7 +179,7 @@ export function App({ counter }: { counter: Counter }) {
       scheduler.stop();
       pusher.current = null;
     };
-  }, [enrolled, counter, noteOutcome, refresh]);
+  }, [enrolled, counter, noteOutcome, refresh, sync]);
 
   // The SSE nudge (SYN-04): each changes-available pulls at once; while it is up the minute timer pulls only every
   // 5 minutes as a safety net.

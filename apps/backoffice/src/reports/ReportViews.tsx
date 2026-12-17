@@ -2,6 +2,7 @@ import type {
   AgeingPartyRow,
   AgeingView,
   BillTraceView,
+  CorrectionRow,
   ExceptionRow,
   ExceptionsView,
   OverrideRow,
@@ -166,6 +167,19 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
                 </StatusChip>
               </span>
             )}
+            {/* W2-50: the version a correction replaced still counts on its day; a correction counts the difference. */}
+            {b.status === 'replaced' && (
+              <span className="ms-2 inline-block">
+                <StatusChip tone="warn">{t('reports.register.replaced')}</StatusChip>
+              </span>
+            )}
+            {b.correction && (
+              <span className="ms-2 inline-block">
+                <StatusChip tone="accent">
+                  {t('reports.register.corrects', { number: b.correction.replacesNumber })}
+                </StatusChip>
+              </span>
+            )}
           </span>
         );
       },
@@ -254,6 +268,7 @@ export function SalesRegisterScreen({ api }: { api: Api; permissions?: readonly 
           [
             b.number,
             b.voidNumber ?? '',
+            b.correction?.replacesNumber ?? '',
             b.deviceCode,
             b.salespersonName,
             b.customerName ?? '',
@@ -494,6 +509,66 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
       cell: (v) => money(v.saleTotal, m),
     },
   ]);
+  // Corrections (W2-50, D-159): each bill corrected in the dates, its totals before and after, the cash desk's part,
+  // and each bank amount taken off with the answer given.
+  const correctionColumns: ListColumn<CorrectionRow>[] = columnsOf(m, (m) => [
+    {
+      key: 'time',
+      label: t('reports.col.time'),
+      sort: (c) => c.at,
+      cell: (c) => `${c.businessDate} ${time(c.at)}`,
+    },
+    { key: 'number', label: t('reports.col.number'), sort: (c) => c.number, cell: (c) => bill(c.number) },
+    {
+      key: 'replaces',
+      label: t('reports.vr.replaces'),
+      sort: (c) => c.replacesNumber,
+      cell: (c) => bill(c.replacesNumber),
+    },
+    {
+      key: 'reason',
+      label: t('reports.col.reason'),
+      sort: (c) => c.reasonCode,
+      cell: (c) =>
+        `${t(`correctBill.reasons.${c.reasonCode}`, { defaultValue: c.reasonCode })}${c.note ? ` · ${c.note}` : ''}`,
+    },
+    { key: 'by', label: t('reports.vr.correctedBy'), sort: (c) => c.byName, cell: (c) => c.byName },
+    {
+      key: 'before',
+      label: t('reports.vr.before'),
+      end: true,
+      sort: (c) => c.before,
+      cell: (c) => formatMoney(c.before, m),
+    },
+    {
+      key: 'after',
+      label: t('reports.vr.after'),
+      end: true,
+      sort: (c) => c.after,
+      cell: (c) => formatMoney(c.after, m),
+    },
+    {
+      key: 'desk',
+      label: t('reports.vr.atDesk'),
+      end: true,
+      sort: (c) => c.cashDue,
+      cell: (c) => formatMoney(c.cashDue, m),
+    },
+    {
+      key: 'banks',
+      label: t('reports.vr.banks'),
+      cell: (c) =>
+        c.answers
+          .map((a) =>
+            t(a.received ? 'reports.vr.received' : 'reports.vr.notReceived', {
+              method: a.bankName ?? a.methodName,
+              amount: formatMoney(a.amount, m),
+              via: a.giveBack ? t(`reports.vr.via.${a.giveBack}`) : '',
+            }),
+          )
+          .join(' · ') || '—',
+    },
+  ]);
   const returnColumns: ListColumn<ReturnLineRow & { n: number }>[] = columnsOf(m, (m) => [
     {
       key: 'date',
@@ -570,6 +645,7 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
           ? [
               { key: 'voids', label: t('reports.vr.voids'), value: report.voids.length },
               { key: 'returns', label: t('reports.vr.returns'), value: report.returns.length },
+              { key: 'corrections', label: t('reports.vr.corrections'), value: report.corrections.length },
             ]
           : []
       }
@@ -638,6 +714,16 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
             x.reasonCode,
           ].join(' ')
         }
+      />
+      {load.failure === null && (
+        <h2 className="m-0 text-base font-semibold">{t('reports.vr.corrections')}</h2>
+      )}
+      <ListTable
+        label={t('reports.vr.corrections')}
+        columns={correctionColumns}
+        rows={report?.corrections ?? null}
+        rowKey={(c) => c.number}
+        text={(c) => [c.number, c.replacesNumber, c.reasonCode, c.note ?? '', c.byName].join(' ')}
       />
     </ReportPage>
   );

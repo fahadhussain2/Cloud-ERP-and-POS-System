@@ -47,7 +47,8 @@ export interface VoidableBill {
   businessDate: string;
   total: Money;
   cashDue: Money;
-  status: 'finalized' | 'voided';
+  /** `replaced`: corrected in the back office (W2-50, D-159); its new version is the bill now. */
+  status: 'finalized' | 'voided' | 'replaced';
   /** Its payments (W1-23): where the money is decides between a void and a return. */
   payments: readonly BillPayment[];
 }
@@ -71,6 +72,7 @@ export interface VoidInput {
 export type VoidProblem =
   | 'other_device'
   | 'already_voided'
+  | 'corrected'
   | 'other_day'
   | 'handed_over'
   /** A payment part is still unanswered (W1-23). */
@@ -116,6 +118,7 @@ export function checkVoid(input: VoidInput): VoidCheck {
   const { bill } = input;
   if (bill.deviceId !== input.deviceId) return { ok: false, problem: 'other_device' };
   if (bill.status === 'voided') return { ok: false, problem: 'already_voided' };
+  if (bill.status === 'replaced') return { ok: false, problem: 'corrected' };
   if (bill.businessDate !== input.today) return { ok: false, problem: 'other_day' };
   const withCash = bill.cashDue !== 0;
   if (withCash && (input.deskStatus === 'received' || input.deskStatus === 'paid_out'))

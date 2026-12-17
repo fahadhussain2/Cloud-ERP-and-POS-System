@@ -281,6 +281,14 @@ Prices and floors are judged on the **document's own snapshot**: a price changed
 - **Failures:** offline or a server error retries after **2 s, doubling to 5 minutes, times a jitter of 50–100%**; the next finalize or reconnect tries at once. A refused token is renewed once. A revoked counter stops (§1); otherwise refused waits for the next trigger.
 - **The answer in one local transaction** (`ackPush`): `accepted` and `duplicate` rows leave the outbox, their signature kept on the local document, and `pushed_through:<family>` rises; `rejected` rows become `quarantined` with the error and stay (rule 9) under *Needs attention* (POS spec §14). `last_push_at` and `last_contact_at` are recorded.
 
+### 6.3 Reading one bill (W2-49)
+
+D-158, [plan](../pos/plans/W2-49-find-bill.md). The one read a counter makes outside the pull: **`GET /api/sync/bills/:number`** with its device token, for Find bill (POS spec §21) to show another counter's bill whole and print a marked copy of it.
+
+- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
+- **Only the device's own branch:** another branch's bill, another shop's (RLS, rule 5), an unknown number or one over 40 characters is **404**. Without a device token, or with a back-office sign-in, **401**.
+- Nothing is written; the counter keeps nothing of the answer. A bill not yet pushed by its counter isn't there: the counter shows what its pull has (the branch's bills, §3).
+
 ## 7. Sequence gaps and re-push after a restore (W1-07)
 
 SYN-05, architecture §5.2 and §5.4.

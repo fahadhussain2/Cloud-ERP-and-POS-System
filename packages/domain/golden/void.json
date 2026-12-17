@@ -143,6 +143,18 @@
       }
     },
     {
+      "name": "W2-50 (D-159): a bill corrected in the back office is no longer the bill: its new version is",
+      "input": {
+        "bill": {
+          "status": "replaced"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "problem": "corrected"
+      }
+    },
+    {
       "name": "another counter's bill (owner answer 2)",
       "input": {
         "bill": {

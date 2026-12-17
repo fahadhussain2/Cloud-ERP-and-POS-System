@@ -10,16 +10,21 @@ import { printDeskSlip } from './print/DeskSlipPrint';
 import { printBill } from './print/print-bill';
 import { printPickList } from './print/PickListPrint';
 import { checkDesk } from './sync/bills';
+import { fetchBill } from './sync/find-bill';
 import { browserStorage, runStorageChecks } from './storage/checks';
 import { openEventStream } from './sync/events';
 import { sendDiagnostics } from './sync/diagnostics';
 import { changePin } from './sync/pin';
 import { datasetsFor, pullAll, type PullResult } from './sync/pull';
 import { pushAll, type PushOutcome } from './sync/push';
+import { oneAtATime } from './sync/one-at-a-time';
 import { singleFlight } from './sync/single-flight';
 import { CLIENT_VERSION } from './version';
 
 // The real counter: the database worker, the key in IndexedDB and the API on the same origin (D-065).
+
+/** How long a sync request may wait for its answer (2026-12-17): a pull page is at most 1,000 rows. */
+const SYNC_TIMEOUT_MS = 30_000;
 
 /** What the browser says of this origin's storage (PLT-09); nothing when it can't. */
 async function storageFigures(): Promise<
@@ -44,7 +49,10 @@ export function browserCounter(): Counter {
   const db = createDbClient();
   const keys = indexedDbKeys();
   const api = httpApi();
-  const tokens = createTokenSource({ api, keys, device: () => db.getDevice() });
+  // Push, pull and their token renewals give up in time: they take turns, so a hung one would hold the other.
+  const syncApi = httpApi(fetch, '', SYNC_TIMEOUT_MS);
+  const turn = oneAtATime();
+  const tokens = createTokenSource({ api: syncApi, keys, device: () => db.getDevice() });
   const sign = async (payload: unknown) => {
     const pair = await keys.get();
     if (!pair) throw new Error('no device key');
@@ -75,7 +83,7 @@ export function browserCounter(): Counter {
     const started = Date.now();
     const device = await db.getDevice();
     const r = await pullAll({
-      api,
+      api: syncApi,
       tokens,
       // A cash desk also pulls its queue (W1-10); a counter isn't sent it.
       datasets: datasetsFor(device?.kind ?? 'counter'),
@@ -87,7 +95,8 @@ export function browserCounter(): Counter {
     return r;
   };
   const pullFlight = singleFlight<PullResult>(
-    () => pullOnce(),
+    // A pull takes its turn with the pushes (one-at-a-time.ts).
+    () => turn(pullOnce),
     () => listeners.clear(),
   );
   // One push at a time too (sync spec §6.2); the scheduler in the app decides when.
@@ -95,7 +104,7 @@ export function browserCounter(): Counter {
   const pushOnce = async () => {
     const started = Date.now();
     const r = await pushAll({
-      api,
+      api: syncApi,
       tokens,
       outbox: {
         batch: () => db.outboxBatch(),
@@ -147,7 +156,7 @@ export function browserCounter(): Counter {
       return pullFlight();
     },
     push: () =>
-      (pushing ??= pushOnce().finally(() => {
+      (pushing ??= turn(pushOnce).finally(() => {
         pushing = null;
       })),
     listen: (h) => {
@@ -225,7 +234,9 @@ export function browserCounter(): Counter {
       return r;
     },
     voidOf: (saleId) => db.voidOf(saleId),
-    recentBills: (since, filter) => db.recentDocuments(since, filter),
+    findBillList: (query) => db.findBillList(query),
+    findBillDetail: (id) => db.findBillDetail(id),
+    serverBill: (number) => fetchBill({ api, tokens }, number),
     bill: (id) => db.loadDocument(id),
     findBills: (query) => db.findBills(query),
     returnableBill: (id) => db.returnableBill(id),
