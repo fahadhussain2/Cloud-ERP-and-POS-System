@@ -415,10 +415,11 @@ describe('the other pages', () => {
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/api/purchasing/payments')?.body).toEqual({
         supplierId: 's1',
-        bankAccountId: 'hbl',
+        paidFrom: 'hbl',
         amount: 100000,
         paidOn: '2026-11-29',
         reference: '',
+        allowSafeBelowZero: false,
       }),
     );
   });

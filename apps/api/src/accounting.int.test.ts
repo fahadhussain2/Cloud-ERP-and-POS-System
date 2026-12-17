@@ -464,7 +464,11 @@ describe('back-office accounting', () => {
     expect(await owed(customer, 'customer')).toBe(before - 100000);
     expect(await balance('1130')).toBe(55000);
     const listed = (
-      await send('GET', '/api/accounting/documents?type=customer_receipt&from=2026-11-08&to=2026-11-08', 'alia')
+      await send(
+        'GET',
+        '/api/accounting/documents?type=customer_receipt&from=2026-11-08&to=2026-11-08',
+        'alia',
+      )
     ).json<{ rows: { number: string | null; to: string | null }[] }>().rows;
     expect(listed.find((r) => r.number === 'CR000003')?.to).toBe('Cash in safe');
   });
@@ -529,7 +533,7 @@ describe('back-office accounting', () => {
     expect(posted.json()).toMatchObject({ error: 'date_locked', lockDate: '2026-10-31' });
     const payment = await send('POST', '/api/purchasing/payments', 'owner', {
       supplierId: supplier,
-      bankAccountId: bank['hbl'],
+      paidFrom: bank['hbl'],
       amount: 1000,
       paidOn: '2026-10-30',
       reference: null,
@@ -591,7 +595,8 @@ describe('back-office accounting', () => {
       { code: string; balance: number; postable: boolean }[]
     >();
     const hbl = rows.find((r) => r.code === '1160')!;
-    expect(hbl.balance).toBe(2500000 + 2500000 + 975000 - 2500000 + 100);
+    // + Rs 100 moved in from the safe (W2-51).
+    expect(hbl.balance).toBe(2500000 + 2500000 + 975000 - 2500000 + 100 + 10000);
     // A heading sums its children: Assets equal minus everything else, since the books balance.
     const total = rows.filter((r) => r.postable).reduce((s, r) => s + r.balance, 0);
     expect(total).toBe(0);

@@ -6,6 +6,10 @@ import { z } from 'zod';
 const Id = z.uuid();
 const Day = z.iso.date();
 const RowVersion = z.string().regex(/^\d+$/);
+/** A bank account, or the shop's safe (W2-51, D-160); never the cash drawer, which is the desk's. */
+const Place = z.union([Id, z.literal('safe')]);
+/** Pay out of the safe although its balance in the books would go below zero (D-160: asked once, never refused). */
+const AllowSafeBelowZero = z.boolean().default(false);
 const Text = (max: number) =>
   z
     .string()
@@ -45,8 +49,8 @@ export const ReceiptDraft = z.strictObject({
   billDate: Day.nullable(),
   receivedOn: Day,
   locationId: Id,
-  /** Paid by bank with the receipt; null = on the supplier's account (owner answer 1). */
-  paidFrom: Id.nullable(),
+  /** Paid with the receipt from a bank or the safe (D-160); null = on the supplier's account (owner answer 1). */
+  paidFrom: Place.nullable(),
   billDiscount: z.number().int(),
   billTotal: z.number().int().nullable(),
   notes: Text(500),
@@ -92,7 +96,7 @@ export const ReturnDraft = z.strictObject({
 export type ReturnDraft = z.infer<typeof ReturnDraft>;
 export const SaveReturnRequest = ReturnDraft.extend({ rowVersion: RowVersion });
 
-export const PostRequest = z.strictObject({ rowVersion: RowVersion });
+export const PostRequest = z.strictObject({ rowVersion: RowVersion, allowSafeBelowZero: AllowSafeBelowZero });
 
 /** Cancel a posted goods receipt (W2-31, D-143): the reason is required (owner answer 3). */
 export const CancelReceiptRequest = z.strictObject({ reason: z.string().max(500) });
@@ -102,12 +106,14 @@ export const CancelReturnRequest = z.strictObject({ reason: z.string().max(500) 
 
 export const SupplierPaymentRequest = z.strictObject({
   supplierId: Id,
-  bankAccountId: Id,
+  /** A bank, or the safe (W2-51, D-160). */
+  paidFrom: Place,
   amount: z.number().int().positive(),
   paidOn: Day,
   reference: Text(60),
+  allowSafeBelowZero: AllowSafeBelowZero,
 });
-export type SupplierPaymentRequest = z.infer<typeof SupplierPaymentRequest>;
+export type SupplierPaymentRequest = z.input<typeof SupplierPaymentRequest>;
 
 export interface SupplierRow {
   id: string;

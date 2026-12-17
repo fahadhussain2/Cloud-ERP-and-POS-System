@@ -98,7 +98,10 @@ export interface PostingGoodsReceipt {
   total: Money;
   /** When it was received, as an instant, for the last purchase. */
   receivedAt: string;
-  /** The bank account it was paid from (`PostingContext.accounts.targets`); null = on the supplier's account. */
+  /**
+   * The bank account it was paid from (`PostingContext.accounts.targets`), or 'safe' (CASH_SAFE, D-160); null = on
+   * the supplier's account.
+   */
   paidFrom: string | null;
   lines: { id: string; itemId: string; locationId: string; qty: Qty; value: Money }[];
 }
@@ -151,8 +154,8 @@ export interface PostingSupplierPayment {
   businessDate: string;
   supplierId: string;
   amount: Money;
-  /** Its account is in `PostingContext.accounts.targets`. */
-  bankAccountId: string;
+  /** Its account is in `PostingContext.accounts.targets`; null = paid from the safe (CASH_SAFE, D-160). */
+  bankAccountId: string | null;
 }
 
 /**
@@ -184,8 +187,8 @@ export interface PostingCustomerReceipt {
   businessDate: string;
   customerId: string;
   amount: Money;
-  /** Its account is in `PostingContext.accounts.targets`. */
-  bankAccountId: string;
+  /** Its account is in `PostingContext.accounts.targets`; null = into the safe (CASH_SAFE, D-160). */
+  bankAccountId: string | null;
 }
 
 /** An expense from the back office (posting rules §6, W1-19). */

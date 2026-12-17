@@ -946,6 +946,8 @@ export const goodsReceipts = erp.table('goods_receipts', {
   businessDate: date('business_date').notNull(),
   locationId: uuid('location_id').notNull(),
   paidFromBankAccountId: uuid('paid_from_bank_account_id'),
+  /** Paid with the bill from the safe (W2-51, D-160); never with a bank as well. */
+  paidFromSafe: boolean('paid_from_safe').notNull(),
   billDiscount: bigint('bill_discount', { mode: 'number' }).notNull(),
   billTotal: bigint('bill_total', { mode: 'number' }),
   total: bigint('total', { mode: 'number' }),
@@ -1020,7 +1022,8 @@ export const supplierPayments = erp.table('supplier_payments', {
   number: text('number').notNull(),
   branchId: uuid('branch_id').notNull(),
   supplierPartyId: uuid('supplier_party_id').notNull(),
-  bankAccountId: uuid('bank_account_id').notNull(),
+  /** Null = paid from the safe (W2-51, D-160). */
+  bankAccountId: uuid('bank_account_id'),
   amount: bigint('amount', { mode: 'number' }).notNull(),
   businessDate: date('business_date').notNull(),
   reference: text('reference'),
@@ -1340,7 +1343,8 @@ export const customerReceipts = erp.table('customer_receipts', {
   number: text('number').notNull(),
   branchId: uuid('branch_id').notNull(),
   customerPartyId: uuid('customer_party_id').notNull(),
-  bankAccountId: uuid('bank_account_id').notNull(),
+  /** Null = into the safe (W2-51, D-160). */
+  bankAccountId: uuid('bank_account_id'),
   amount: bigint('amount', { mode: 'number' }).notNull(),
   businessDate: date('business_date').notNull(),
   reference: text('reference'),

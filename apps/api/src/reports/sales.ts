@@ -710,7 +710,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         bill_no: string | null;
         bill_date: string | null;
         location: string;
-        bank: boolean;
+        paid_by: 'bank' | 'safe' | 'account';
         due_date: string | null;
         line_count: number;
         qty: string;
@@ -719,7 +719,9 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
       }>(
         `SELECT 'receipt' AS kind, g.id, g.number, g.business_date::text AS date, g.supplier_party_id AS supplier_id,
            sp.name AS supplier, g.supplier_bill_no AS bill_no, g.supplier_bill_date::text AS bill_date,
-           l.code AS location, g.paid_from_bank_account_id IS NOT NULL AS bank, g.due_date::text AS due_date,
+           l.code AS location,
+           CASE WHEN g.paid_from_safe THEN 'safe' WHEN g.paid_from_bank_account_id IS NOT NULL THEN 'bank'
+             ELSE 'account' END AS paid_by, g.due_date::text AS due_date,
            (SELECT count(*)::int FROM erp.goods_receipt_lines x WHERE x.receipt_id = g.id) AS line_count,
            (SELECT (coalesce(sum(x.qty), 0) * 1000)::bigint::text FROM erp.goods_receipt_lines x
             WHERE x.receipt_id = g.id) AS qty,
@@ -735,7 +737,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
            AND ($3::uuid IS NULL OR g.supplier_party_id = $3)
          UNION ALL
          SELECT 'return', r.id, r.number, r.business_date::text, r.supplier_party_id, sp.name, gr.supplier_bill_no,
-           gr.supplier_bill_date::text, l.code, false, NULL,
+           gr.supplier_bill_date::text, l.code, 'account', NULL,
            (SELECT count(*)::int FROM erp.purchase_return_lines x WHERE x.return_id = r.id),
            (SELECT (-coalesce(sum(x.qty), 0) * 1000)::bigint::text FROM erp.purchase_return_lines x
             WHERE x.return_id = r.id),
@@ -799,7 +801,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         supplierBillNo: d.bill_no,
         supplierBillDate: d.bill_date,
         location: d.location,
-        paidBy: d.bank ? 'bank' : 'account',
+        paidBy: d.paid_by,
         dueDate: d.due_date,
         lineCount: d.line_count,
         qty: Number(d.qty),

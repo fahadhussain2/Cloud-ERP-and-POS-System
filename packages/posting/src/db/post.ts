@@ -344,7 +344,7 @@ async function compute(
   if (type === 'goods_receipt') {
     const doc = await loadGoodsReceipt(c, id);
     if (!doc) throw missing();
-    const context = await loadContext(c, null, doc.paidFrom);
+    const context = await loadContext(c, null, doc.paidFrom === 'safe' ? null : doc.paidFrom);
     const state = await loadStateOf(
       c,
       doc.lines.map((l) => l.itemId),

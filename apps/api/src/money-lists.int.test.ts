@@ -348,7 +348,7 @@ beforeAll(async () => {
   // The back office today.
   doc['CR'] = await created('/api/accounting/receipts', {
     customerId: khan,
-    bankAccountId: bank['hbl'],
+    receivedInto: bank['hbl'],
     amount: 250000,
     receivedOn: today(),
     reference: 'HBL 77',
@@ -361,6 +361,8 @@ beforeAll(async () => {
     paidOn: today(),
     reference: null,
     note: 'office tea',
+    // The safe is empty in the books here (D-160: asked once).
+    allowSafeBelowZero: true,
   });
   doc['EX2'] = await created('/api/accounting/expenses', {
     categoryId: category[1]!.id,
@@ -387,7 +389,7 @@ beforeAll(async () => {
   });
   doc['SP'] = await created('/api/purchasing/payments', {
     supplierId: oilCo,
-    bankAccountId: bank['hbl'],
+    paidFrom: bank['hbl'],
     amount: 60000,
     paidOn: today(),
     reference: 'CHQ 9',

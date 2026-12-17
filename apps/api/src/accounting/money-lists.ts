@@ -32,7 +32,8 @@ const DOCS = `
   docs AS (
     SELECT 'customer_receipt' AS list, 'customer_receipt' AS kind, r.id, r.number, r.business_date,
       r.created_at AS at, 'posted' AS status, r.amount, p.name AS party, p.code AS party_code,
-      NULL::uuid AS category_id, NULL::text AS category, NULL::text AS from_place, b.name AS to_place, r.reference,
+      NULL::uuid AS category_id, NULL::text AS category, NULL::text AS from_place,
+      coalesce(b.name, (SELECT name FROM safe)) AS to_place, r.reference,
       r.note, 'office' AS source, r.created_by_user_id AS by_id, NULL::uuid AS branch_id, NULL::uuid AS device_id,
       NULL::text AS desk_kind, r.created_at, NULL::text AS rtype, NULL::uuid AS rid
     FROM erp.customer_receipts r JOIN erp.parties p ON p.id = r.customer_party_id
@@ -51,7 +52,8 @@ const DOCS = `
     LEFT JOIN erp.bank_accounts tb ON tb.id = f.to_bank_account_id
     UNION ALL
     SELECT 'supplier_payment', 'supplier_payment', s.id, s.number, s.business_date, s.created_at, 'posted', s.amount,
-      p.name, p.code, NULL, NULL, b.name, NULL, s.reference, NULL, 'office', s.created_by_user_id, NULL, NULL, NULL,
+      p.name, p.code, NULL, NULL, coalesce(b.name, (SELECT name FROM safe)), NULL, s.reference, NULL, 'office',
+      s.created_by_user_id, NULL, NULL, NULL,
       s.created_at, NULL, NULL
     FROM erp.supplier_payments s JOIN erp.parties p ON p.id = s.supplier_party_id
     LEFT JOIN erp.bank_accounts b ON b.id = s.bank_account_id

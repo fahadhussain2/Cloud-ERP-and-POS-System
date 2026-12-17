@@ -265,13 +265,13 @@ Held bills are **device-local only** and never sent to the server.
 
 **Built in W1-16 (migration 0017, D-105):** `goods_receipts`, `goods_receipt_lines`, `purchase_returns`, `purchase_return_lines`, `supplier_payments` and `document_counters` as below. Receipts and returns are drafts (no number, `row_version` counted by each save) until posted (`status`, `posted_at`, then never changed: a trigger); posting writes each receipt line's exact `value`. `business_date` is the day received, returned or paid. Not synced. Purchase orders, price suggestions and reorder suggestions wait for Wave 2.
 
-**goods_receipts:** `number (GR000001, at posting), branch_id, supplier_party_id, supplier_bill_no, supplier_bill_date, business_date, location_id, paid_from_bank_account_id (null = on account; cash is paid at the desk), bill_discount, bill_total (as printed), total and due_date (at posting), notes, status, posted_at, exception_count, row_version` (the PO link waits for PUR-04)
+**goods_receipts:** `number (GR000001, at posting), branch_id, supplier_party_id, supplier_bill_no, supplier_bill_date, business_date, location_id, paid_from_bank_account_id (null = on account; the drawer's cash is paid at the desk), paid_from_safe (W2-51, D-160: paid from the safe; never with a bank), bill_discount, bill_total (as printed), total and due_date (at posting), notes, status, posted_at, exception_count, row_version` (the PO link waits for PUR-04)
 
 **goods_receipt_lines:** `receipt_id, line_no, item_id, qty, unit_cost, line_discount, value` (the net value after the bill discount, exact; the net unit cost is value ÷ qty, shown only)
 
 **purchase_returns** + lines: `number (PR…), supplier_party_id, goods_receipt_id (nullable), location_id, business_date, reason_code, note, total, status` / `line_no, item_id, receipt_line_id (nullable), qty, unit_cost`
 
-**supplier_payments** (by bank): `number (SP…), supplier_party_id, bank_account_id, amount, business_date, reference`
+**supplier_payments** (by bank or from the safe): `number (SP…), supplier_party_id, bank_account_id (null = the safe, W2-51, D-160), amount, business_date, reference`
 
 **document_counters:** `family (GR|PR|SP), last_no` per tenant
 
@@ -298,7 +298,7 @@ System roles: `CASH_DRAWER, CASH_IN_TRANSIT, AR_CONTROL, AP_CONTROL, INVENTORY, 
 - A deferred constraint trigger asserts that the sum of debits equals the sum of credits per entry.
 
 Journal vouchers written by the accountant are stored as `journal_entries` with `source_type = 'manual'`.
-- **As built (W1-19, migration 0019, D-108):** vouchers are documents, `journal_vouchers` (`number` JV… at posting, `business_date`, `narration`, `status` draft|posted, `reverses_type` + `reverses_id` for a reversal, unique, `row_version`) and `journal_voucher_lines` (`line_no, account_id, party_id, debit, credit, memo`), posted as `source_type = 'journal_voucher'`. Beside them: `customer_receipts` (`CR…`: customer, bank account, amount, date, reference, note), `expenses` (`EX…`: category, `paid_from_bank_account_id`, null = the safe) and `fund_transfers` (`FT…`: from and to bank accounts, null = the safe; `charges` with `charges_category_id`), each posted when saved and never changed (a trigger). Not synced.
+- **As built (W1-19, migration 0019, D-108):** vouchers are documents, `journal_vouchers` (`number` JV… at posting, `business_date`, `narration`, `status` draft|posted, `reverses_type` + `reverses_id` for a reversal, unique, `row_version`) and `journal_voucher_lines` (`line_no, account_id, party_id, debit, credit, memo`), posted as `source_type = 'journal_voucher'`. Beside them: `customer_receipts` (`CR…`: customer, bank account (null = into the safe, W2-51, D-160), amount, date, reference, note), `expenses` (`EX…`: category, `paid_from_bank_account_id`, null = the safe) and `fund_transfers` (`FT…`: from and to bank accounts, null = the safe; `charges` with `charges_category_id`), each posted when saved and never changed (a trigger). Not synced.
 - **Periods are computed, not stored** (owner answer 5 to W1-19): fiscal years and months come from `tenants.fiscal_year_start_month` (`fiscalYearOf`), and a month is locked when it ends on or before `tenants.lock_date`. Moving the lock date writes `period.lock` or `period.reopen` to the audit log with the reason; the first lock sets `fiscal_year_locked`.
 
 **Built in W1-08 (migration 0009):** `journal_entries` (with `posting_seq`; `number` J000001… per tenant) and `journal_lines` (with `line_no`); system role `SUSPENSE` (1190 *Posting suspense*, D-095), plus:

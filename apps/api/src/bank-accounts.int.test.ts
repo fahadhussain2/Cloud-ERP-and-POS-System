@@ -220,6 +220,8 @@ describe('bank accounts in the back office (W2-23)', () => {
       movedOn: '2026-11-08',
       reference: null,
       note: null,
+      // The safe is empty in the books here (D-160: asked once).
+      allowSafeBelowZero: true,
     });
     expect(moved.statusCode, moved.body).toBe(201);
     const full = await send('PATCH', `/api/accounting/bank-accounts/${meezan}`, 'alia', { active: false });

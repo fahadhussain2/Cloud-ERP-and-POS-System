@@ -444,7 +444,9 @@ describe('a goods receipt (PUR-02)', () => {
       receipt: { rowVersion: string; paidFrom: string | null };
     }>().receipt;
     expect(got.paidFrom).toBe('safe');
-    const warned = await send('POST', `/api/purchasing/receipts/${id}/post`, 'owner', { rowVersion: got.rowVersion });
+    const warned = await send('POST', `/api/purchasing/receipts/${id}/post`, 'owner', {
+      rowVersion: got.rowVersion,
+    });
     expect(warned.statusCode).toBe(409);
     expect(warned.json()).toEqual({ error: 'safe_below_zero', balance: safeBefore });
     const posted = await send('POST', `/api/purchasing/receipts/${id}/post`, 'owner', {
@@ -457,13 +459,18 @@ describe('a goods receipt (PUR-02)', () => {
   });
 
   it('paid from the safe and from a bank at once is refused by the database', async () => {
+    const made = await send(
+      'POST',
+      '/api/purchasing/receipts',
+      'owner',
+      draft({ billNo: 'INV-4492', paidFrom: hbl }),
+    );
+    expect(made.statusCode, made.body).toBe(201);
     await expect(
-      admin.query(
-        `UPDATE erp.goods_receipts SET paid_from_safe = true, paid_from_bank_account_id = $1
-         WHERE id = (SELECT id FROM erp.goods_receipts WHERE status = 'draft' LIMIT 1)`,
-        [hbl],
-      ),
-    ).rejects.toThrow(/check/i);
+      admin.query('UPDATE erp.goods_receipts SET paid_from_safe = true WHERE id = $1', [
+        made.json<{ id: string }>().id,
+      ]),
+    ).rejects.toThrow(/goods_receipts_paid_from_one_check/);
   });
 });
 
@@ -670,7 +677,11 @@ describe('a supplier payment by bank (PUR-09)', () => {
     expect((await ledgerOf(naveed)).balance).toBe(before - 250000);
     expect(await safeBalance()).toBe(safeBefore - 250000);
     const rows = (
-      await send('GET', '/api/accounting/documents?type=supplier_payment&from=2026-11-06&to=2026-11-06', 'owner')
+      await send(
+        'GET',
+        '/api/accounting/documents?type=supplier_payment&from=2026-11-06&to=2026-11-06',
+        'owner',
+      )
     ).json<{ rows: { number: string | null; from: string | null }[] }>().rows;
     expect(rows.find((r) => r.number === 'SP000002')?.from).toBe('Cash in safe');
   });

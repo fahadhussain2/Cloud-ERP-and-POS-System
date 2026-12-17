@@ -52,7 +52,8 @@ The owner pays suppliers from the safe and sometimes takes a customer's cash at 
 
 - **Supplier payment** (`SuppliersScreen.tsx`), **customer receipt** (`MoneyScreen.tsx`): *Cash in safe* first in the list, then the banks, as on the expense form. Not preselected.
 - **Goods receipt** (`ReceiptScreen.tsx`): *Paid* offers *On account* (default), *Cash in safe*, then the banks. The printed receipt (`PurchaseDocument.tsx`) says *Paid from Cash in safe*.
-- **The warning** opens a confirm dialog: *The safe shows Rs 12,000 on 16 Dec. Save anyway?* All texts are i18n keys.
+- **The warning** on the payment, receipt, expense and transfer forms is a toast and the main button becomes *Save anyway*, as a possible duplicate already is; on a goods receipt, Post opens a confirm dialog (*Not enough in the safe*, *Post anyway*). The text: *The books show Rs 120 in the safe on 16 Dec, less than this.* All texts are i18n keys.
+- The purchase register's *Payment* says *Paid from the safe* (`paidBy: 'safe'`).
 
 ### Reports
 
@@ -65,7 +66,7 @@ The owner pays suppliers from the safe and sometimes takes a customer's cash at 
 
 - **Posting golden:** `post-supplier-payment.json`, `post-customer-receipt.json`, `post-goods-receipt.json`: one case each from the safe.
 - **Integration:** a supplier payment, a customer receipt and a goods receipt from the safe post to 1130; the bank-and-safe check constraint; `safe_below_zero` refused once and saved with the flag (an expense too); money lists and the partner reports list the safe payment by the safe's name; the schema mirror test.
-- **Back office:** the three forms offer *Cash in safe*; the confirm dialog on `safe_below_zero`.
+- **Back office:** the three forms offer *Cash in safe*; Save anyway and the goods receipt's dialog on `safe_below_zero`.
 - **e2e:** a supplier paid from the safe shows on Supplier payments.
 
 ## Docs

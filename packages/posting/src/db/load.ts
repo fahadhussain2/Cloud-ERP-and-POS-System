@@ -686,9 +686,10 @@ export async function loadGoodsReceipt(c: pg.ClientBase, id: string): Promise<Po
     total: string;
     posted_at: Date;
     paid_from_bank_account_id: string | null;
+    paid_from_safe: boolean;
   }>(
     `SELECT number, branch_id, business_date::text, supplier_party_id, due_date::text, total, posted_at,
-       paid_from_bank_account_id
+       paid_from_bank_account_id, paid_from_safe
      FROM erp.goods_receipts WHERE id = $1 AND status = 'posted'`,
     [id],
   );
@@ -715,7 +716,7 @@ export async function loadGoodsReceipt(c: pg.ClientBase, id: string): Promise<Po
     dueDate: h.due_date,
     total: money(h.total),
     receivedAt: h.posted_at.toISOString(),
-    paidFrom: h.paid_from_bank_account_id,
+    paidFrom: h.paid_from_safe ? 'safe' : h.paid_from_bank_account_id,
     lines: lines.rows.map((l) => ({
       id: l.id,
       itemId: l.item_id,
@@ -879,7 +880,7 @@ export async function loadSupplierPayment(
     business_date: string;
     supplier_party_id: string;
     amount: string;
-    bank_account_id: string;
+    bank_account_id: string | null;
   }>(
     `SELECT number, branch_id, business_date::text, supplier_party_id, amount, bank_account_id
      FROM erp.supplier_payments WHERE id = $1`,
@@ -1036,7 +1037,7 @@ export async function loadCustomerReceipt(
     business_date: string;
     customer_party_id: string;
     amount: string;
-    bank_account_id: string;
+    bank_account_id: string | null;
   }>(
     `SELECT number, branch_id, business_date::text, customer_party_id, amount, bank_account_id
      FROM erp.customer_receipts WHERE id = $1`,

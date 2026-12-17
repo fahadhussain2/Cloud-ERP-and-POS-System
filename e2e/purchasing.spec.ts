@@ -219,6 +219,27 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await expect(ledger).toContainText('PR000001');
   await expect(ledger).toContainText('SP000001');
   await expect(page.getByText(/The shop owes Rs\s?29,200/)).toBeVisible();
+
+  // W2-51 (D-160): Rs 5,000 from the safe, never the drawer (the dialog says so). Below the safe's balance in the books
+  // it asks once; Save anyway records it.
+  await page.getByRole('button', { name: bo.purchasing.pay.action }).click();
+  const fromSafe = page.getByRole('dialog');
+  await expect(fromSafe.getByText(bo.purchasing.pay.drawerHint)).toBeVisible();
+  await fromSafe.getByRole('combobox', { name: bo.purchasing.pay.bank }).click();
+  await page.getByRole('option', { name: bo.purchasing.pay.safe }).click();
+  await fromSafe.getByLabel(bo.purchasing.pay.amount).fill('5000');
+  await fromSafe.getByRole('button', { name: new RegExp(`^${bo.purchasing.pay.confirm}`) }).click();
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: /SP000002|The books show/ })
+      .first(),
+  ).toBeVisible();
+  const anyway = fromSafe.getByRole('button', { name: bo.accounting.new.saveAnyway });
+  if (await anyway.isVisible()) await anyway.click();
+  await expect(page.getByRole('status').filter({ hasText: 'SP000002' })).toBeVisible();
+  await expect(ledger).toContainText('SP000002');
+  await expect(page.getByText(/The shop owes Rs\s?24,200/)).toBeVisible();
   await office.close();
 });
 

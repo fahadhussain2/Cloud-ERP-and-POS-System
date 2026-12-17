@@ -382,6 +382,9 @@ export async function limitRows(
 }
 
 /** Money received from customers, or paid to suppliers, dated in a period (RPT-17, owner answer 5). */
+/** The safe's name, for money paid from or received into it in the back office (W2-51, D-160). */
+const SAFE_NAME = `(SELECT name FROM erp.accounts WHERE system_role = 'CASH_SAFE' ORDER BY code LIMIT 1)`;
+
 export async function moneyRegister(c: Client, side: RegisterSide, p: Period): Promise<MoneyRegisterRow[]> {
   const { rows } = await c.query<{
     date: string;
@@ -411,16 +414,17 @@ export async function moneyRegister(c: Client, side: RegisterSide, p: Period): P
          LEFT JOIN erp.users u ON u.id = x.cashier_user_id
          WHERE x.direction = 'in' AND x.deleted_at IS NULL AND x.business_date BETWEEN $1 AND $2
          UNION ALL
-         SELECT x.business_date::text, 'customer_receipt', x.id, x.number, p.id, p.code, p.name, b.name, NULL,
-           u.full_name, x.reference, x.amount::text
+         SELECT x.business_date::text, 'customer_receipt', x.id, x.number, p.id, p.code, p.name,
+           coalesce(b.name, ${SAFE_NAME}), NULL, u.full_name, x.reference, x.amount::text
          FROM erp.customer_receipts x JOIN erp.parties p ON p.id = x.customer_party_id
-         JOIN erp.bank_accounts b ON b.id = x.bank_account_id LEFT JOIN erp.users u ON u.id = x.created_by_user_id
+         LEFT JOIN erp.bank_accounts b ON b.id = x.bank_account_id LEFT JOIN erp.users u ON u.id = x.created_by_user_id
          WHERE x.business_date BETWEEN $1 AND $2
          ORDER BY 1, 4`
       : `SELECT x.business_date::text AS date, 'supplier_payment' AS kind, x.id, x.number, p.id AS party_id, p.code,
-           p.name, b.name AS how, NULL AS counter, u.full_name AS by, x.reference, x.amount::text
+           p.name, coalesce(b.name, ${SAFE_NAME}) AS how, NULL AS counter, u.full_name AS by, x.reference,
+           x.amount::text
          FROM erp.supplier_payments x JOIN erp.parties p ON p.id = x.supplier_party_id
-         JOIN erp.bank_accounts b ON b.id = x.bank_account_id LEFT JOIN erp.users u ON u.id = x.created_by_user_id
+         LEFT JOIN erp.bank_accounts b ON b.id = x.bank_account_id LEFT JOIN erp.users u ON u.id = x.created_by_user_id
          WHERE x.business_date BETWEEN $1 AND $2
          UNION ALL
          SELECT x.business_date::text, 'cash_movement', x.id, x.number, p.id, p.code, p.name, 'cash', coalesce(d.name, d.code),
@@ -429,12 +433,12 @@ export async function moneyRegister(c: Client, side: RegisterSide, p: Period): P
          LEFT JOIN erp.devices d ON d.id = x.device_id LEFT JOIN erp.users u ON u.id = x.cashier_user_id
          WHERE x.kind = 'supplier_payment' AND x.deleted_at IS NULL AND x.business_date BETWEEN $1 AND $2
          UNION ALL
-         SELECT x.business_date::text, 'goods_receipt', x.id, x.number, p.id, p.code, p.name, b.name, NULL,
-           u.full_name, x.supplier_bill_no, x.total::text
+         SELECT x.business_date::text, 'goods_receipt', x.id, x.number, p.id, p.code, p.name,
+           coalesce(b.name, ${SAFE_NAME}), NULL, u.full_name, x.supplier_bill_no, x.total::text
          FROM erp.goods_receipts x JOIN erp.parties p ON p.id = x.supplier_party_id
-         JOIN erp.bank_accounts b ON b.id = x.paid_from_bank_account_id
+         LEFT JOIN erp.bank_accounts b ON b.id = x.paid_from_bank_account_id
          LEFT JOIN erp.users u ON u.id = x.created_by_user_id
-         WHERE x.status = 'posted' AND x.business_date BETWEEN $1 AND $2
+         WHERE x.status = 'posted' AND (x.paid_from_bank_account_id IS NOT NULL OR x.paid_from_safe) AND x.business_date BETWEEN $1 AND $2
          ORDER BY 1, 4`,
     [p.from, p.to],
   );
