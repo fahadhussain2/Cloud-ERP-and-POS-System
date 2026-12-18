@@ -98,7 +98,13 @@ export interface SaleCorrectionView {
     nextNumber: string;
     /** The day the bill was first sold, and the day of this version. */
     soldOn: string;
+    /** When the bill was first sold, on the counter's clock (W2-53: the line under the heading). */
+    soldAt: string;
     businessDate: string;
+    /** The counter that sold it (its code, e.g. C02), the price list and the salesman (W2-53). */
+    counter: string | null;
+    tierName: string;
+    salesman: string;
     version: number;
     customer: { id: string; code: string; name: string } | null;
     tierId: string;

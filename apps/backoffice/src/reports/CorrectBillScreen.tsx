@@ -17,8 +17,8 @@ import {
   AlertDescription,
   cn,
   formatMoney,
+  Label,
   PageHeader,
-  Panel,
   StatusChip,
   Tooltip,
   TooltipContent,
@@ -26,44 +26,61 @@ import {
   TooltipTrigger,
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
-import { Check, Plus, Trash2, Undo2, UserX } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  CalendarClock,
+  Check,
+  Monitor,
+  Plus,
+  Tag,
+  Trash2,
+  Undo2,
+  User,
+  UserX,
+  type LucideIcon,
+} from 'lucide-react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { moneyValue, qtyText, qtyValue } from '../catalog/data';
 import { ItemPicker } from '../purchasing/ItemPicker';
-import { LineBox, useShownProblems } from '../purchasing/lineFields';
+import { LineBox, useFocusNewLine, useShownProblems } from '../purchasing/lineFields';
 import { href } from '../router';
 import {
   ActionBar,
   Button,
+  FIELD_LABEL,
   IconButton,
   notify,
   RecordWait,
   Select,
   Table,
   TableBody,
-  TableBox,
-  TableBoxTop,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
   TextBox,
   TextInput,
+  useDates,
   useLoad,
   loadState,
 } from '../ui';
 import {
+  blankLine,
+  discountText,
   draftOf,
+  isBlank,
+  lineDiscount,
   lineOf,
   newKey,
   payKey,
+  withDiscount,
   work,
   withCustomer,
   type Draft,
   type DraftAnswer,
+  type DraftLine,
   type Worked,
 } from './correction';
 
@@ -78,6 +95,11 @@ import {
 // items; a changed or new row has a dot that tells what it was; no Status column or cash-desk panel. Problems as on
 // goods receipt (W2-16): the button is always there to press, each problem shows under its own box once that box is
 // left or the button pressed, the cursor goes to the first, and the whole bill's own come as a toast.
+//
+// W2-53 (D-163, the owner's mockup R3 A2): no cards. One sheet: the customer, what was wrong and the note in one row;
+// then the lines, with a Disc column (typed, it sets the rate); then the payment beside the totals, where the bill
+// discount is a box. How the bill was sold is one line under the heading. Add a line adds an empty line, as on goods
+// receipt; the add buttons are goods receipt's small ones.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`correctBill.${key}`, o ?? {});
 
@@ -167,20 +189,48 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
 
   return (
     <>
-      <PageHeader
-        eyebrow={back}
-        title={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span>{s(t, 'title', { number: b.number })}</span>
-            <span className="font-sans text-sm">
-              <StatusChip tone="warn">{s(t, 'becomes', { number: b.nextNumber })}</StatusChip>
+      <div className="flex flex-col gap-2.5">
+        <PageHeader
+          eyebrow={back}
+          title={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span>{s(t, 'title', { number: b.number })}</span>
+              <span className="font-sans text-sm">
+                <StatusChip tone="warn">{s(t, 'becomes', { number: b.nextNumber })}</StatusChip>
+              </span>
             </span>
-          </span>
-        }
-      />
-      <div ref={form} className="contents">
-        <CustomerPanel api={api} view={view} draft={draft} setDraft={setDraft} />
-        <LinesPanel
+          }
+        />
+        <SoldFacts view={view} />
+      </div>
+      {/* W2-53 (D-163, mockup R3 A2): one sheet, no cards: the fields in one row, then the lines, then the payment
+          beside the totals. */}
+      <section
+        ref={form}
+        role="region"
+        aria-label={s(t, 'sheet')}
+        className="@container mt-2 flex max-w-[1240px] flex-col rounded-sm border border-line bg-surface px-4 pt-5 pb-7 shadow-panel md:px-8"
+      >
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 pb-6 @min-[36rem]:grid-cols-[1fr_1fr_2fr]">
+          <CustomerField api={api} view={view} draft={draft} setDraft={setDraft} />
+          <Select
+            label={s(t, 'reason')}
+            value={draft.reason}
+            placeholder={s(t, 'reasonPick')}
+            error={worked.why === 'reason' && problems.shown('reason') ? s(t, 'blockers.reason') : undefined}
+            onValueChange={(v) => setDraft((d) => ({ ...d, reason: v as CorrectionReason }))}
+            options={CORRECTION_REASONS.map((r) => ({ value: r, label: s(t, `reasons.${r}`) }))}
+          />
+          <TextInput
+            label={draft.reason === 'other' ? s(t, 'note') : s(t, 'noteOptional')}
+            value={draft.note}
+            maxLength={200}
+            error={worked.why === 'note' && problems.shown('note') ? s(t, 'blockers.note') : undefined}
+            onBlur={problems.touch('note')}
+            onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+          />
+        </div>
+        <LinesPart
           api={api}
           view={view}
           draft={draft}
@@ -188,30 +238,12 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
           worked={worked}
           problems={problems}
         />
-        <PaymentPanel view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />
-        <Panel title={s(t, 'why')} className="flex flex-col gap-3 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Select
-              label={s(t, 'reason')}
-              value={draft.reason}
-              placeholder={s(t, 'reasonPick')}
-              error={
-                worked.why === 'reason' && problems.shown('reason') ? s(t, 'blockers.reason') : undefined
-              }
-              onValueChange={(v) => setDraft((d) => ({ ...d, reason: v as CorrectionReason }))}
-              options={CORRECTION_REASONS.map((r) => ({ value: r, label: s(t, `reasons.${r}`) }))}
-            />
-            <TextInput
-              label={draft.reason === 'other' ? s(t, 'note') : s(t, 'noteOptional')}
-              value={draft.note}
-              maxLength={200}
-              error={worked.why === 'note' && problems.shown('note') ? s(t, 'blockers.note') : undefined}
-              onBlur={problems.touch('note')}
-              onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-            />
-          </div>
-        </Panel>
-      </div>
+        {/* The payment beside the totals once the sheet is wide enough for both, else the totals under it. */}
+        <div className="mt-7 grid grid-cols-1 items-start gap-x-14 gap-y-7 @min-[60rem]:grid-cols-[minmax(0,1fr)_320px]">
+          <PaymentPart view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />
+          <Totals view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />
+        </div>
+      </section>
       <ActionBar label={s(t, 'bar')}>
         <Button asChild variant="ghost">
           <a href={href.bill(b.number)}>{s(t, 'cancel')}</a>
@@ -235,6 +267,36 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
         </Button>
       </ActionBar>
     </>
+  );
+}
+
+/** How the bill was first sold, in one line under the heading (W2-53): when, the counter, the price list, by whom. */
+function SoldFacts({ view }: { view: SaleCorrectionView }) {
+  const { t } = useTranslation();
+  const dates = useDates();
+  const b = view.bill;
+  const facts: { key: string; icon: LucideIcon; word?: string; text: string }[] = [
+    { key: 'sold', icon: CalendarClock, word: s(t, 'soldWord'), text: dates.dateTime(b.soldAt) },
+    ...(b.counter ? [{ key: 'counter', icon: Monitor, text: s(t, 'counterOf', { code: b.counter }) }] : []),
+    { key: 'tier', icon: Tag, text: b.tierName },
+    { key: 'salesman', icon: User, word: s(t, 'salesmanWord'), text: b.salesman },
+  ];
+  return (
+    <ul
+      aria-label={s(t, 'asSold')}
+      className="m-0 flex list-none flex-wrap items-center gap-y-1.5 p-0 text-sm"
+    >
+      {facts.map((f) => (
+        <li
+          key={f.key}
+          className="inline-flex items-center gap-[7px] border-s border-line px-3.5 leading-5 first:border-s-0 first:ps-0"
+        >
+          <f.icon aria-hidden="true" className="size-4 text-muted-foreground" />
+          {f.word && <span className="sr-only">{f.word} </span>}
+          {f.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -277,33 +339,53 @@ const Note = ({ children, bad }: { children: ReactNode; bad?: boolean }) => (
   </span>
 );
 
-function CustomerPanel({ api, view, draft, setDraft }: PanelProps & { api: Api }) {
+/** A section's small upper-case label, with what sits at its end (the count). */
+function SectionLabel({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="m-0 text-[12.5px] font-bold tracking-[.07em] uppercase">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+function CustomerField({ api, view, draft, setDraft }: PanelProps & { api: Api }) {
   const { t } = useTranslation();
   const was = view.bill.customer;
   const changed = (draft.customer?.id ?? null) !== (was?.id ?? null);
+  const id = useId();
   return (
-    <Panel title={s(t, 'customer')} className="flex flex-col gap-1.5 px-0 pb-3.5 [&>*:not(h2)]:mx-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-full max-w-md">
-          <ItemPicker<CorrectionCustomer>
-            api={api}
-            url="/api/sales/correction/customers"
-            label={s(t, 'customer')}
-            placeholder={s(t, 'walkIn')}
-            picked={draft.customer && { code: draft.customer.code, name: draft.customer.name }}
-            onPick={(c) => setDraft((d) => withCustomer(view, d, c))}
-          />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id} className={FIELD_LABEL}>
+        {s(t, 'customer')}
+      </Label>
+      <ItemPicker<CorrectionCustomer>
+        api={api}
+        url="/api/sales/correction/customers"
+        id={id}
+        label={s(t, 'customer')}
+        placeholder={s(t, 'walkIn')}
+        picked={draft.customer && { code: draft.customer.code, name: draft.customer.name }}
+        onPick={(c) => setDraft((d) => withCustomer(view, d, c))}
+      />
+      {(changed || draft.customer) && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          {changed && (
+            <Note>{s(t, 'wasCustomer', { name: was ? `${was.name} (${was.code})` : s(t, 'walkIn') })}</Note>
+          )}
+          {draft.customer && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={UserX}
+              onClick={() => setDraft((d) => withCustomer(view, d, null))}
+            >
+              {s(t, 'makeWalkIn')}
+            </Button>
+          )}
         </div>
-        {draft.customer && (
-          <Button variant="ghost" icon={UserX} onClick={() => setDraft((d) => withCustomer(view, d, null))}>
-            {s(t, 'makeWalkIn')}
-          </Button>
-        )}
-      </div>
-      {changed && (
-        <Note>{s(t, 'wasCustomer', { name: was ? `${was.name} (${was.code})` : s(t, 'walkIn') })}</Note>
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -359,7 +441,20 @@ function RowNumber({ no, mark }: { no: number; mark: { isNew: boolean; details: 
 const rowTint = (mark: { isNew: boolean } | null) =>
   mark === null ? undefined : mark.isNew ? '[&>td]:bg-ok-soft/50' : '[&>td]:bg-select/60';
 
-function LinesPanel({
+/**
+ * Boxes in the sheet's tables look like cells (W2-53): a faint fill and no outline, which shows on hover and focus; a
+ * box with a problem keeps its red one. Written out whole, so Tailwind finds them.
+ */
+const CELL_BOX = cn(
+  '[&_[data-slot=input]:not([aria-invalid]):not(:focus-visible):not(:hover)]:border-transparent',
+  '[&_[data-slot=input]:not(:focus-visible):not(:hover)]:bg-surface-2',
+  '[&_[data-slot=select-trigger]:not([aria-invalid]):not(:focus-visible):not(:hover)]:border-transparent',
+  '[&_[data-slot=select-trigger]:not(:focus-visible):not(:hover)]:bg-surface-2',
+  '[&_td>div>button:not([aria-invalid]):not(:focus-visible):not(:hover)]:border-transparent',
+  '[&_td>div>button:not(:focus-visible):not(:hover)]:bg-surface-2',
+);
+
+function LinesPart({
   api,
   view,
   draft,
@@ -370,8 +465,11 @@ function LinesPanel({
   const { t } = useTranslation();
   const money = (minor: number) => formatMoney(minor, view.money);
   const units = view.money.minorUnits;
-  const set = (key: string, change: Partial<Draft['lines'][number]>) =>
-    setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.key === key ? { ...l, ...change } : l)) }));
+  const lineId = useId();
+  const itemFieldId = (i: number) => `${lineId}-item-${i}`;
+  const focusLater = useFocusNewLine(draft.lines.length, itemFieldId);
+  const set = (key: string, change: (l: DraftLine) => DraftLine) =>
+    setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.key === key ? change(l) : l)) }));
   const setLabour = (key: string, change: Partial<Draft['labour'][number]>) =>
     setDraft((d) => ({ ...d, labour: d.labour.map((l) => (l.key === key ? { ...l, ...change } : l)) }));
   const problem = (key: string) => {
@@ -382,13 +480,16 @@ function LinesPanel({
     const f = view.lookups.fitters.find((x) => x.id === id);
     return f ? `${f.name} (${f.code})` : (view.bill.labour.find((l) => l.fitterId === id)?.name ?? '');
   };
-  const lineMark = (l: Draft['lines'][number]) => {
+  const lineMark = (l: DraftLine) => {
     if (!lineChanged(l, units)) return null;
     if (l.was === null) return { isNew: true, details: [s(t, 'addedNow')] };
     const details: string[] = [];
     if (l.was.code !== l.code) details.push(s(t, 'itemWas', { code: l.was.code, name: l.was.name }));
     if (qtyChanged(l)) details.push(s(t, 'qtyWas', { value: qtyText(l.was.qty) }));
     if (priceChanged(l, units)) details.push(s(t, 'rateWas', { value: money(l.was.unitPrice) }));
+    const disc = lineDiscount(l, units);
+    if (l.was.disc !== null && disc !== null && disc !== l.was.disc)
+      details.push(s(t, 'discWas', { value: money(l.was.disc) }));
     return { isNew: false, details };
   };
   const labourMark = (l: Draft['labour'][number]) => {
@@ -398,25 +499,31 @@ function LinesPanel({
     if (moneyValue(l.amount, units) !== l.was) details.push(s(t, 'amountWas', { value: money(l.was) }));
     return details.length === 0 ? null : { isNew: false, details };
   };
-  const items = draft.lines.length;
+  // An empty line from Add a line isn't counted until it has an item (W2-53).
+  const filled = draft.lines.filter((l) => !isBlank(l));
   const changedCount =
-    draft.lines.filter((l) => lineMark(l) !== null).length +
+    filled.filter((l) => lineMark(l) !== null).length +
     draft.labour.filter((l) => labourMark(l) !== null).length;
+  const dash = <span className="block text-end leading-9 text-muted-foreground">—</span>;
+  const addLine = () => {
+    focusLater(draft.lines.length);
+    setDraft((d) => ({ ...d, lines: [...d.lines, blankLine()] }));
+  };
   return (
-    <TableBox role="region" aria-label={s(t, 'lines')} className="pb-3.5">
-      <TableBoxTop className="flex flex-wrap items-baseline justify-between gap-2 pt-3.5">
-        <h2 className="m-0 text-[15px] font-semibold">{s(t, 'lines')}</h2>
-        <span className="text-[12.5px] text-muted-foreground">
-          {s(t, 'linesCount', { count: items + draft.labour.length, changed: changedCount })}
+    <section role="region" aria-label={s(t, 'lines')}>
+      <SectionLabel title={s(t, 'lines')}>
+        <span className="text-[13px] text-muted-foreground">
+          {s(t, 'linesCount', { count: filled.length + draft.labour.length, changed: changedCount })}
         </span>
-      </TableBoxTop>
-      <Table aria-label={s(t, 'lines')} className="min-w-[720px] table-fixed">
+      </SectionLabel>
+      <Table aria-label={s(t, 'lines')} className={cn('min-w-[630px] table-fixed', CELL_BOX)}>
         <colgroup>
-          <col className="w-16" />
+          <col className="w-14" />
           <col />
-          <col className="w-32" />
-          <col className="w-36" />
-          <col className="w-36" />
+          <col className="w-20" />
+          <col className="w-24" />
+          <col className="w-20" />
+          <col className="w-28" />
           <col className="w-12" />
         </colgroup>
         <TableHeader>
@@ -425,6 +532,7 @@ function LinesPanel({
             <TableHead>{s(t, 'col.item')}</TableHead>
             <TableHead className="text-end">{s(t, 'col.qty')}</TableHead>
             <TableHead className="text-end">{s(t, 'col.rate')}</TableHead>
+            <TableHead className="text-end">{s(t, 'col.disc')}</TableHead>
             <TableHead className="text-end">{s(t, 'col.amount')}</TableHead>
             <TableHead>
               <span className="sr-only">{s(t, 'col.remove')}</span>
@@ -442,19 +550,26 @@ function LinesPanel({
                   <ItemPicker<CorrectionItem>
                     api={api}
                     url="/api/sales/correction/items"
+                    id={itemFieldId(i)}
                     label={s(t, 'itemOf', { no: i + 1 })}
-                    picked={{ code: l.code, name: l.name }}
+                    placeholder={s(t, 'itemPick')}
+                    picked={l.itemId === '' ? null : { code: l.code, name: l.name }}
+                    error={problem(`${l.key}:item`)}
+                    onLeave={problems.touch(`${l.key}:item`)}
                     onPick={(item) => {
                       const fresh = lineOf(view, draft, item);
-                      set(l.key, {
+                      set(l.key, (x) => ({
+                        ...x,
                         itemId: item.id,
                         code: item.code,
                         name: item.name,
                         allowsFraction: item.allowsFraction,
                         prices: item.prices,
                         price: fresh.price,
+                        list: fresh.list,
+                        disc: null,
                         bargained: false,
-                      });
+                      }));
                     }}
                   />
                 </TableCell>
@@ -464,7 +579,10 @@ function LinesPanel({
                     value={l.qty}
                     error={problem(`${l.key}:qty`)}
                     onBlur={problems.touch(`${l.key}:qty`)}
-                    onChange={(e) => set(l.key, { qty: e.target.value })}
+                    onChange={(e) => {
+                      const qty = e.target.value;
+                      set(l.key, (x) => ({ ...x, qty, disc: null }));
+                    }}
                   />
                 </TableCell>
                 <TableCell className="align-top">
@@ -473,11 +591,35 @@ function LinesPanel({
                     value={l.price}
                     error={problem(`${l.key}:price`)}
                     onBlur={problems.touch(`${l.key}:price`)}
-                    onChange={(e) => set(l.key, { price: e.target.value, bargained: true })}
+                    onChange={(e) => {
+                      const price = e.target.value;
+                      set(l.key, (x) => ({ ...x, price, disc: null, bargained: true }));
+                    }}
                   />
                 </TableCell>
-                <TableCell className="align-top text-end leading-9 tabular-nums">
-                  {amount === null ? '' : money(amount)}
+                <TableCell className="align-top">
+                  {l.list === null && l.itemId !== '' ? (
+                    dash
+                  ) : (
+                    <LineBox
+                      label={s(t, 'discOf', { no: i + 1 })}
+                      value={discountText(l, units)}
+                      placeholder="0"
+                      error={problem(`${l.key}:disc`)}
+                      onBlur={problems.touch(`${l.key}:disc`)}
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        set(l.key, (x) => ({ ...withDiscount(x, text, units), bargained: true }));
+                      }}
+                    />
+                  )}
+                </TableCell>
+                <TableCell className="align-top text-end leading-9 font-semibold tabular-nums">
+                  {amount === null || l.itemId === '' ? (
+                    <span className="font-normal text-muted-foreground">—</span>
+                  ) : (
+                    money(amount)
+                  )}
                 </TableCell>
                 <TableCell className="align-top">
                   <IconButton
@@ -491,28 +633,35 @@ function LinesPanel({
               </TableRow>
             );
           })}
-          {/* Labour Charges, numbered on after the items (W2-52): the fitter across the item's columns, the amount in
-              the Amount column. */}
+          {/* Labour Charges, numbered on after the items (W2-52): the fitter in the item's column, — in Quantity, Rate
+              and Disc (W2-53), the amount in the Amount column. */}
           {draft.labour.map((l, i) => {
             const mark = labourMark(l);
-            const fitterProblem = problem(`${l.key}:fitter`);
             return (
               <TableRow key={l.key} className={rowTint(mark)}>
-                <RowNumber no={items + i + 1} mark={mark} />
-                <TableCell colSpan={3} className="align-top">
-                  <Select
-                    aria-label={s(t, 'fitterOf', { no: i + 1 })}
-                    value={l.fitterId}
-                    placeholder={s(t, 'fitterPick')}
-                    error={fitterProblem}
-                    onValueChange={(v) => setLabour(l.key, { fitterId: v })}
-                    options={view.lookups.fitters.map((f) => ({
-                      value: f.id,
-                      label: `${f.name} (${f.code})`,
-                    }))}
-                    wrapperClassName="max-w-xs"
-                  />
+                <RowNumber no={draft.lines.length + i + 1} mark={mark} />
+                <TableCell className="align-top">
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-16 shrink-0 text-xs leading-9 font-semibold tracking-[.05em] text-muted-foreground uppercase">
+                      {s(t, 'labourTag')}
+                    </span>
+                    <Select
+                      aria-label={s(t, 'fitterOf', { no: i + 1 })}
+                      value={l.fitterId}
+                      placeholder={s(t, 'fitterPick')}
+                      error={problem(`${l.key}:fitter`)}
+                      onValueChange={(v) => setLabour(l.key, { fitterId: v })}
+                      options={view.lookups.fitters.map((f) => ({
+                        value: f.id,
+                        label: `${f.name} (${f.code})`,
+                      }))}
+                      wrapperClassName="w-full max-w-xs"
+                    />
+                  </div>
                 </TableCell>
+                <TableCell className="align-top">{dash}</TableCell>
+                <TableCell className="align-top">{dash}</TableCell>
+                <TableCell className="align-top">{dash}</TableCell>
                 <TableCell className="align-top">
                   <LineBox
                     label={s(t, 'labourAmountOf', { no: i + 1 })}
@@ -538,19 +687,13 @@ function LinesPanel({
           })}
         </TableBody>
       </Table>
-      <div className="flex flex-wrap items-start gap-3 px-3.5 pt-3.5">
-        <div className="w-full max-w-xs">
-          <ItemPicker<CorrectionItem>
-            api={api}
-            url="/api/sales/correction/items"
-            label={s(t, 'addLine')}
-            placeholder={s(t, 'addLine')}
-            picked={null}
-            onPick={(item) => setDraft((d) => ({ ...d, lines: [...d.lines, lineOf(view, d, item)] }))}
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-3 pt-2.5">
+        <Button size="sm" variant="outline" icon={Plus} onClick={addLine}>
+          {s(t, 'addLine')}
+        </Button>
         {view.lookups.fitters.length > 0 && (
           <Button
+            size="sm"
             variant="outline"
             icon={Plus}
             onClick={() =>
@@ -567,11 +710,73 @@ function LinesPanel({
           </Button>
         )}
       </div>
-    </TableBox>
+    </section>
   );
 }
 
-function PaymentPanel({
+/** The totals beside the payment (W2-53): the items, the Labour Charges, the bill discount box, the new total. */
+function Totals({
+  view,
+  draft,
+  setDraft,
+  worked,
+  problems,
+}: PanelProps & { worked: Worked; problems: Problems }) {
+  const { t } = useTranslation();
+  const money = (minor: number) => formatMoney(minor, view.money);
+  const p = worked.fields['bill:discount'];
+  const matched = worked.covered === worked.total && draft.payments.some((x) => !x.removed);
+  const row = 'flex items-baseline justify-between gap-4 py-1.5 text-sm';
+  return (
+    <div role="group" aria-label={s(t, 'totals')} className="flex flex-col">
+      <dl className="m-0 flex flex-col">
+        <div className={row}>
+          <dt className="text-muted-foreground">{s(t, 'items')}</dt>
+          <dd className="m-0 tabular-nums">{money(worked.items)}</dd>
+        </div>
+        {draft.labour.length > 0 && (
+          <div className={row}>
+            <dt className="text-muted-foreground">{s(t, 'labourCharges')}</dt>
+            <dd className="m-0 tabular-nums">{money(worked.labourTotal)}</dd>
+          </div>
+        )}
+        <div className={cn(row, 'items-start')}>
+          <dt className="leading-9 text-muted-foreground">{s(t, 'billDiscount')}</dt>
+          <dd className="m-0 flex w-36 items-start gap-1.5">
+            <span aria-hidden="true" className="leading-9 text-muted-foreground">
+              −
+            </span>
+            <LineBox
+              label={s(t, 'billDiscount')}
+              value={draft.billDiscount}
+              placeholder="0"
+              error={p && problems.shown('bill:discount') ? s(t, `blockers.${p}`) : undefined}
+              onBlur={problems.touch('bill:discount')}
+              onChange={(e) => {
+                const billDiscount = e.target.value;
+                setDraft((d) => ({ ...d, billDiscount }));
+              }}
+            />
+          </dd>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-4 border-t-[1.5px] border-ink pt-2.5">
+          <dt className="font-semibold">{s(t, 'newTotal')}</dt>
+          <dd className="m-0 font-display text-[28px] leading-none font-bold tabular-nums">
+            {money(worked.total)}
+          </dd>
+        </div>
+      </dl>
+      {matched && (
+        <p className="m-0 mt-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-ok">
+          <Check aria-hidden="true" className="size-4" />
+          {s(t, 'matched')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PaymentPart({
   view,
   draft,
   setDraft,
@@ -602,16 +807,14 @@ function PaymentPanel({
     return p && problems.shown(key) ? s(t, `blockers.${p}`) : undefined;
   };
   return (
-    <TableBox role="region" aria-label={s(t, 'payment')} className="flex flex-col gap-2 pb-3.5">
-      <TableBoxTop className="pt-3.5">
-        <h2 className="m-0 text-[15px] font-semibold">{s(t, 'payment')}</h2>
-      </TableBoxTop>
-      <Table aria-label={s(t, 'payment')} className="min-w-[720px] table-fixed">
+    <section role="region" aria-label={s(t, 'payment')} className="flex min-w-0 flex-col gap-2">
+      <SectionLabel title={s(t, 'payment')} />
+      <Table aria-label={s(t, 'payment')} className={cn('min-w-[560px] table-fixed', CELL_BOX)}>
         <colgroup>
-          <col className="w-[17%]" />
-          <col className="w-[16%]" />
-          <col className="w-[14%]" />
-          <col className="w-[14%]" />
+          <col className="w-[26%]" />
+          <col className="w-[24%]" />
+          <col className="w-[22%]" />
+          <col className="w-[20%]" />
           <col className="w-[8%]" />
         </colgroup>
         <TableHeader>
@@ -713,8 +916,9 @@ function PaymentPanel({
           })}
         </TableBody>
       </Table>
-      <div className="px-3.5 pt-1.5">
+      <div className="pt-0.5">
         <Button
+          size="sm"
           variant="outline"
           icon={Plus}
           onClick={() =>
@@ -747,7 +951,7 @@ function PaymentPanel({
         // Its problem shows in its own box (W2-52); a question has no box to leave, so once Correct is pressed.
         const asked = problems.all ? worked.asks[key] : undefined;
         return (
-          <div key={key} className="mx-3.5 flex flex-col gap-2">
+          <div key={key} className="flex flex-col gap-2">
             <div
               role="group"
               aria-label={s(t, 'question', { bank, amount: money(q.amount) })}
@@ -847,7 +1051,7 @@ function PaymentPanel({
           </div>
         );
       })}
-    </TableBox>
+    </section>
   );
 }
 

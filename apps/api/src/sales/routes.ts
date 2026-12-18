@@ -18,6 +18,7 @@ import {
   money,
   normalizeIdentifier,
   paymentBank,
+  pendingApprovals,
   qty,
   saleVersionChanges,
   type BankAnswer,
@@ -77,6 +78,11 @@ interface StoredBill {
   status: 'finalized' | 'voided' | 'replaced';
   businessDate: string;
   soldOn: string;
+  /** W2-53: when the first version was made on the counter, the counter's code, the price list and the salesman. */
+  soldAt: string;
+  counter: string | null;
+  tierName: string;
+  salesman: string;
   version: number;
   customerId: string | null;
   walkinPhone: string | null;
@@ -116,6 +122,10 @@ async function loadBill(c: Client, id: string): Promise<StoredBill | null> {
     number: string;
     root_number: string;
     sold_on: string;
+    sold_at: Date;
+    counter: string | null;
+    tier_name: string;
+    salesman: string;
     branch_id: string;
     device_id: string;
     salesperson_user_id: string;
@@ -135,17 +145,24 @@ async function loadBill(c: Client, id: string): Promise<StoredBill | null> {
     has_return: boolean;
   }>(
     `WITH RECURSIVE up AS (
-       SELECT d.id, d.replaces_id, d.number, d.business_date FROM erp.sales_documents d WHERE d.id = $1
+       SELECT d.id, d.replaces_id, d.number, d.business_date, d.created_at_device FROM erp.sales_documents d
+       WHERE d.id = $1
        UNION ALL
-       SELECT x.id, x.replaces_id, x.number, x.business_date FROM erp.sales_documents x JOIN up ON x.id = up.replaces_id
+       SELECT x.id, x.replaces_id, x.number, x.business_date, x.created_at_device
+       FROM erp.sales_documents x JOIN up ON x.id = up.replaces_id
      )
-     SELECT d.id, d.number, root.number AS root_number, root.business_date::text AS sold_on, d.branch_id, d.device_id,
+     SELECT d.id, d.number, root.number AS root_number, root.business_date::text AS sold_on,
+       root.created_at_device AS sold_at, dev.code AS counter, tier.name AS tier_name, seller.full_name AS salesman,
+       d.branch_id, d.device_id,
        d.salesperson_user_id, d.kind, d.status, d.business_date::text, d.version, d.customer_party_id, d.walkin_phone,
        d.price_tier_id, d.bill_discount, d.total, d.cash_due, d.handover_status,
        r.id AS replaced_by_id, r.number AS replaced_by_number,
        EXISTS (SELECT 1 FROM erp.sales_documents x WHERE x.return_of_id IN (SELECT id FROM up)) AS has_return
      FROM erp.sales_documents d
      JOIN up root ON root.replaces_id IS NULL
+     JOIN erp.price_tiers tier ON tier.id = d.price_tier_id
+     JOIN erp.users seller ON seller.id = d.salesperson_user_id
+     LEFT JOIN erp.devices dev ON dev.id = d.device_id
      LEFT JOIN erp.sales_documents r ON r.replaces_id = d.id
      WHERE d.id = $1`,
     [id],
@@ -200,6 +217,10 @@ async function loadBill(c: Client, id: string): Promise<StoredBill | null> {
     status: d.status,
     businessDate: d.business_date,
     soldOn: d.sold_on,
+    soldAt: new Date(d.sold_at).toISOString(),
+    counter: d.counter,
+    tierName: d.tier_name,
+    salesman: d.salesman,
     version: d.version,
     customerId: d.customer_party_id,
     walkinPhone: d.walkin_phone,
@@ -405,7 +426,11 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             number: bill.number,
             nextNumber: `${bill.rootNumber}-${bill.version + 1}`,
             soldOn: bill.soldOn,
+            soldAt: bill.soldAt,
             businessDate: bill.businessDate,
+            counter: bill.counter,
+            tierName: bill.tierName,
+            salesman: bill.salesman,
             version: bill.version,
             customer,
             tierId: bill.tierId,
@@ -659,6 +684,17 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           billDiscount: money(body.billDiscount),
           billApproval: null,
         };
+        // The bill discount is typed on the page (W2-53, D-163). Never above the lines…
+        if (body.billDiscount > billAmounts({ ...draft, billDiscount: money(0) }).total)
+          throw new Refusal(400, { error: 'discount_too_large' });
+        // …and one whose share takes a line below its floor needs the floor permission, as a price does. The discount
+        // as it was isn't judged again, as an unchanged price isn't. No discount limit here, as for prices (W2-50).
+        if (
+          body.billDiscount !== bill.billDiscount &&
+          !allowed('pos.price.below_floor') &&
+          pendingApprovals(draft, 10_000).some((p) => p.target === 'bill' && p.need === 'below_floor')
+        )
+          throw needs('pos.price.below_floor');
         const amounts = billAmounts(draft);
         if (amounts.total < 0) throw new Refusal(400, { error: 'invalid_request' });
         const labourTotal = body.labour.reduce((t, l) => t + l.amount, 0);

@@ -332,7 +332,9 @@ describe('the correction page', () => {
     type('Amount of payment 1', '5700');
     expect(screen.getByText(/Has Meezan 1 received Rs\s?4,800 for this bill \(ref 4471\)\?/)).toBeTruthy();
     expect(screen.queryByText(c.blockers.answer)).toBeNull();
-    // Pressed unanswered: the question says so in its own box, and the cursor goes to it.
+    // Pressed unanswered: the question says so in its own box, and the cursor goes to it (the reason, above the lines
+    // since W2-53, is given first, so the question is the first problem).
+    await chooseOption(c.reason, c.reasons.wrong_item);
     fireEvent.click(save());
     const question = screen.getByRole('group', { name: /Has Meezan 1 received/ });
     expect(within(question).getByText(c.blockers.answer)).toBeTruthy();
