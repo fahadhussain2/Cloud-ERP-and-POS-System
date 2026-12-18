@@ -27,7 +27,11 @@ export async function menu(page: Page, name: string, group?: string): Promise<vo
   const button = nav.locator(`button[aria-controls="${list}"]`);
   if ((await button.count()) > 0 && (await button.getAttribute('aria-expanded')) !== 'true')
     await button.click();
-  // The click waits for the slide to settle.
+  // The slide open (0.2 s) only grows the clip around the entries: their boxes don't move, so Playwright finds an
+  // entry "stable" at once and clicked it while still hidden (CI, 18 Dec: the address never changed). Wholly on
+  // screen, the clip counted, it takes the click.
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toBeInViewport({ ratio: 1 });
   await link.click();
 }
 
