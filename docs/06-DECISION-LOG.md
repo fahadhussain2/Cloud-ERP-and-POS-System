@@ -1712,3 +1712,17 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** Correct a bill only (the first version of this change; the owner then said "All screens"); the same 4 s as a green toast (a problem gets a little longer to be read).
 - **Why:** a toast that stays piles up with each press and has to be closed by hand; the problem that matters stays at its field.
 - **Status:** Accepted (owner, 2026-12-18, in chat: "All screens"). [Plan](modules/pos/plans/correct-bill-toast-fades.md).
+
+### D-162 HR: employees and attendance in the back office, self check-in by a printed QR and an enrolled phone; no payroll (2026-12-18)
+- **Context:** the owner (planning chat, 2026-12-18) wants to know the shop's 10 to 15 employees, who comes in when, who is late, overtime, salary changes and notes on each person. Most employees have no back-office account. The shop has no screen to show a rotating code.
+- **Decision:**
+  - A post-MVP back-office module **HR** with **Attendance** (a dashboard) and **Employees** (a list and a page per person); requirements HR-01…HR-10.
+  - **Salary is a record, not payroll:** an append-only history of amounts with an effective date. Nothing is paid, posted or synced. **PRD §3.2 "payroll" stays a non-goal.**
+  - **Remarks:** a plain dated list per employee, tagged positive, neutral or negative.
+  - **Attendance** from check-in and check-out times on the server's clock; late, early, absent, leave and day off are derived by pure rules in `packages/domain`. Admins mark and correct any day with a reason, each change kept. Overtime (minutes) and leave (date ranges) are entered by an admin.
+  - **Self check-in:** a QR printed on the wall opens a permanent address; a phone enrolled once by an admin (one-time set-up QR) holds a token; the employee's own 4-digit PIN, checked on the server, confirms each check-in or check-out. 5 wrong PINs lock the phone. The check-in PIN is not the staff PIN and is never a login (D-081).
+  - **Accepted risk:** the printed QR doesn't prove presence; an enrolled employee could check in from home. Revisit later with a rotating QR on a screen, a shop Wi-Fi check, or a fingerprint scanner.
+  - Salaries (`hr.salary`) and remarks (`hr.remarks`) are the owner's by default and are never offered to the AI connector.
+- **Alternatives:** payroll with advances and salary sheets (dropped by the owner: not needed); a QR rotating on a shop screen (no screen); flagging check-ins off the shop's Wi-Fi (later); an admin-chosen PIN (the employee chooses their own); a check-in at a counter PC (keeps the POS untouched; admins mark those without a phone); GPS or selfies (spoofable, personal data).
+- **Why:** the smallest module that answers the owner's daily questions, with nothing touching money, stock or the POS.
+- **Status:** Proposed (owner's answers in the planning chat, 2026-12-18; awaiting acceptance of the spec). [Intent](modules/hr/intent.md) · [Spec](modules/hr/spec.md) · [Plan HR-1](modules/hr/plans/HR-1-employees.md).
