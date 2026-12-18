@@ -3,13 +3,15 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // Toasts (W2-12, owner answer 6): the result of an action ("Khan Motors saved.") in the top-end corner, green, gone
-// after a few seconds; a problem that isn't one field's (no connection, no permission) in red, until closed. Problems
-// with a field show at the field instead. Our own, not a library: each toast needs its role (`status` or `alert`) for
+// after a few seconds; a problem that isn't one field's (no connection, no permission) in red, gone a little later
+// (D-161: it stayed until closed before). Problems with a field show at the field instead. Our own, not a library: each toast needs its role (`status` or `alert`) for
 // screen readers and the tests, which Sonner doesn't give (plan, "Messages").
 
 /** Marks the toasts' region, so a dialog doesn't treat a press on a toast as a press outside it. */
 export const TOASTER = 'data-toaster';
 const DONE_MS = 4_000;
+/** A problem stays a little longer than a result, to be read (D-161). */
+const PROBLEM_MS = 6_000;
 
 interface Toast {
   id: number;
@@ -44,9 +46,10 @@ export const notify = {
     const id = add('done', text);
     setTimeout(() => remove(id), DONE_MS);
   },
-  /** A problem that isn't one field's. Stays until closed. */
+  /** A problem that isn't one field's. Fades by itself, a little later than a result (D-161). */
   problem(text: string) {
-    add('problem', text);
+    const id = add('problem', text);
+    setTimeout(() => remove(id), PROBLEM_MS);
   },
   /** Takes every toast away (on signing out, and between tests). */
   clear() {
