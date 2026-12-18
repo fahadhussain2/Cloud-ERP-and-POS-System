@@ -464,6 +464,24 @@ describe('notify', () => {
     fireEvent.click(within(alert).getByRole('button', { name: en.app.close }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('a problem asked to fade goes by itself after a few seconds', () => {
+    // Correct a bill (owner, 18 Dec): its red toasts go by themselves; the rest stay until closed (answer 6, D-127).
+    vi.useFakeTimers();
+    show(<Toaster />);
+    act(() => {
+      notify.problem('Nothing has changed yet.', { fades: true });
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Nothing has changed yet.');
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByRole('alert')).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 // W2-16 (the goods receipt layout, owner 2026-11-28): a bar kept at the bottom of the window, a red bin on a line, a
