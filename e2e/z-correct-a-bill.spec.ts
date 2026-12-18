@@ -93,7 +93,10 @@ test('the owner corrects a settled cash bill: the desk collects the difference, 
   await expect(page).toHaveURL(new RegExp(`#/sales/bills/${bill.number}/correct$`));
   await expect(page.getByText(`Becomes ${bill.nextNumber}`)).toBeVisible();
   const save = page.getByRole('button', { name: c.save });
-  await expect(save).toBeDisabled();
+  // As on goods receipt (W2-52): the button is always there to press; pressed unchanged, it says so and sends nothing.
+  await save.click();
+  await expect(page.getByText(c.blockers.unchanged)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#/sales/bills/${bill.number}/correct$`));
 
   // One more piece of the first line, and the cash paid to match: the desk collects one piece's price.
   await page.getByRole('textbox', { name: 'Quantity of line 1' }).fill(String(first.qty / 1000 + 1));

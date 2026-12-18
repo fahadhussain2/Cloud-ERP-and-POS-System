@@ -581,9 +581,22 @@ describe('a corrected bill', () => {
     expect(desk).toContain(b.handoverStates.pending);
     const story = plain(screen.getByRole('region', { name: sh.history }).textContent);
     expect(story).toContain(sh.events.correctedFrom);
-    // Its cash not at the desk yet: Correct this bill is greyed, with the reason.
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: b.correct }).disabled).toBe(true);
-    expect(screen.getByText(new RegExp(en.correctBill.problems.cash_waiting))).toBeTruthy();
+    // Its cash not at the desk yet: Correct this bill is greyed, its reason only in a tooltip (W2-52).
+    const correct = screen.getByRole<HTMLButtonElement>('button', { name: b.correct });
+    expect(correct.disabled).toBe(true);
+    expect(screen.queryByText(new RegExp(en.correctBill.problems.cash_waiting))).toBeNull();
+    act(() => {
+      correct.parentElement!.focus();
+    });
+    const tip = plain((await screen.findByRole('tooltip')).textContent);
+    expect(tip).toContain(b.cannotCorrectTitle);
+    expect(tip).toContain(en.correctBill.problems.cash_waiting);
+  });
+
+  it('W2-52: no "Sold at the counter" over the bill and no "Read only" under it', async () => {
+    await open(BILL);
+    expect(screen.queryByText(/Sold at the counter/)).toBeNull();
+    expect(screen.queryByText(/Read only/)).toBeNull();
   });
 
   it('the version it replaced is Not current and links to its correction', async () => {

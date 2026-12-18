@@ -48,6 +48,8 @@ export interface DraftLabour {
   fitterId: string;
   amount: string;
   was: number | null;
+  /** The fitter it had on the bill (W2-52: "Fitter was …"); null for a charge added here. */
+  wasFitterId: string | null;
 }
 
 /** A payment row: the old bill's (with what it was; `removed` strikes it through) or one added. */
@@ -148,6 +150,7 @@ export function draftOf(view: View): Draft {
       fitterId: l.fitterId,
       amount: plain(l.amount, units),
       was: l.amount,
+      wasFitterId: l.fitterId,
     })),
     // A give-back stored on a corrected version is no payment to offer again.
     payments: [...byKey.values()].filter((p) => (p.was ?? 0) > 0),
@@ -248,6 +251,14 @@ export interface Worked {
   changes: SaleVersionChanges | null;
   /** The first thing stopping Correct the bill, else null. */
   blocker: DraftProblem | null;
+  /**
+   * W2-52, as on goods receipt: each problem shows at its own box. These are the ones with a box outside `fields`:
+   * each bank question's (by `payKey`) and the reason's or the note's. `whole` is the first of the bill's own, with no
+   * box (nothing changed, the payments don't add up, no line, a transfer give-back by a manager): a toast.
+   */
+  asks: Record<string, 'answer' | 'give_back' | 'give_back_reference'>;
+  why: 'reason' | 'note' | null;
+  whole: 'empty' | 'payments_mismatch' | 'unchanged' | 'transfer_owner' | null;
   request: SaleCorrectionRequest | null;
 }
 
@@ -334,11 +345,13 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   );
 
   const answers: BankAnswer[] = [];
+  const asks: Worked['asks'] = {};
   let answerProblem: DraftProblem | null = null;
   for (const q of changes.asked) {
     const a = draft.answers[payKey(q)];
     if (!a || a.received === null) {
       answerProblem ??= 'answer';
+      asks[payKey(q)] = 'answer';
       continue;
     }
     if (!a.received) {
@@ -347,11 +360,15 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     }
     if (a.via === null) {
       answerProblem ??= 'give_back';
+      asks[payKey(q)] = 'give_back';
       continue;
     }
     if (a.via === 'transfer') {
       if (!can.giveBackByTransfer) answerProblem ??= 'transfer_owner';
-      else if (a.reference.trim() === '') answerProblem ??= 'give_back_reference';
+      else if (a.reference.trim() === '') {
+        answerProblem ??= 'give_back_reference';
+        asks[payKey(q)] = 'give_back_reference';
+      }
       answers.push({
         method: q.method,
         bankAccountId: q.bankAccountId,
@@ -371,7 +388,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   const cashDue = stored?.ok ? cashOf(stored.payments) - oldCash : null;
 
   const fieldProblem = Object.values(fields)[0] ?? null;
-  const reasonProblem: DraftProblem | null =
+  const reasonProblem: 'reason' | 'note' | null =
     draft.reason === ''
       ? 'reason'
       : draft.reason === 'other' && draft.note.trim() === ''
@@ -379,15 +396,21 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
         : draft.note.length > 200
           ? 'note'
           : null;
-  const blocker: DraftProblem | null =
-    draft.lines.length + draft.labour.length === 0
-      ? 'empty'
-      : (fieldProblem ??
-        (live.length === 0 || covered !== total
-          ? 'payments_mismatch'
-          : changes.unchanged
-            ? 'unchanged'
-            : (answerProblem ?? reasonProblem)));
+  const empty = draft.lines.length + draft.labour.length === 0;
+  const mismatch = live.length === 0 || covered !== total;
+  const blocker: DraftProblem | null = empty
+    ? 'empty'
+    : (fieldProblem ??
+      (mismatch ? 'payments_mismatch' : changes.unchanged ? 'unchanged' : (answerProblem ?? reasonProblem)));
+  const whole: Worked['whole'] = empty
+    ? 'empty'
+    : mismatch
+      ? 'payments_mismatch'
+      : changes.unchanged
+        ? 'unchanged'
+        : answerProblem === 'transfer_owner'
+          ? 'transfer_owner'
+          : null;
   const request: SaleCorrectionRequest | null =
     blocker === null && draft.reason !== ''
       ? {
@@ -416,6 +439,9 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     oldCash,
     changes,
     blocker,
+    asks,
+    why: reasonProblem,
+    whole,
     request,
   };
 }

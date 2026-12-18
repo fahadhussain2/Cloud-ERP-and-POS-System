@@ -1,5 +1,5 @@
 import type { SaleCorrectionView } from '@erp/contracts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -120,6 +120,20 @@ const untranslated = () => document.body.textContent?.match(/\bcorrectBill\.[a-z
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: c.save });
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } });
+const bar = () => plain(screen.getByRole('region', { name: c.bar }).textContent);
+/** What a line's dot says on keyboard focus (W2-52). */
+async function markOf(name: string) {
+  const dot = screen.getByRole('button', { name });
+  act(() => {
+    dot.focus();
+  });
+  const tip = plain((await screen.findByRole('tooltip')).textContent);
+  act(() => {
+    dot.blur();
+  });
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  return tip;
+}
 
 beforeEach(() => {
   window.location.hash = '';
@@ -149,10 +163,103 @@ describe('the correction page', () => {
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Quantity of line 2' }).value).toBe('2');
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('600');
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount of payment 1' }).value).toBe('5700');
-    expect(plain(screen.getByRole('region', { name: c.payment }).textContent)).toMatch(/at the desk since/);
-    expect(save().disabled).toBe(true);
-    expect(screen.getByText(c.blockers.unchanged)).toBeTruthy();
     expect(untranslated()).toEqual([]);
+  });
+
+  it('W2-52: says no more than it must: no help line, the count at the top of the lines, no Status, no desk panel', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.queryByText(/Starts as the bill is now/)).toBeNull();
+    const lines = screen.getByRole('region', { name: c.lines });
+    expect(plain(lines.textContent)).toContain('2 lines · 0 changed');
+    expect(screen.queryByText(/Prices follow the usual rules/)).toBeNull();
+    const payment = screen.getByRole('region', { name: c.payment });
+    expect(within(payment).queryByRole('columnheader', { name: 'Status' })).toBeNull();
+    expect(plain(payment.textContent)).not.toMatch(/at the desk since|As the old bill was paid|covered/);
+    type('Quantity of line 2', '3');
+    type('Amount of payment 1', '6300');
+    expect(plain(document.body.textContent)).not.toMatch(/Collect at the cash desk|joins the cash desk/);
+    // The bar: the totals and what the desk does, without "At the cash desk".
+    expect(bar()).toMatch(/Old total\s*Rs\s?5,700\s*New total\s*Rs\s?6,300\s*Collect Rs\s?600/);
+    expect(bar()).not.toContain('At the cash desk');
+  });
+
+  it('W2-52: a changed line and a new one get a dot that tells what it was; no Was under the boxes', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.queryByRole('button', { name: 'Line 2 changed' })).toBeNull();
+    type('Quantity of line 2', '3');
+    type('Rate of line 2', '650');
+    expect(screen.queryByText('Was 2')).toBeNull();
+    expect(screen.queryByText(/^Was Rs/)).toBeNull();
+    expect(screen.queryByText(c.changed)).toBeNull();
+    const tip = await markOf('Line 2 changed');
+    expect(tip).toContain(c.changed);
+    expect(tip).toContain('Quantity was 2');
+    expect(tip).toMatch(/Rate was Rs\s?600/);
+    expect(plain(screen.getByRole('region', { name: c.lines }).textContent)).toContain('2 lines · 1 changed');
+  });
+
+  it('W2-52: Labour Charges are rows of the Lines table, numbered after the items, with their own dots', async () => {
+    const fitters = [
+      { id: 'f1', code: 'F01', name: 'Fitter One' },
+      { id: 'f2', code: 'F02', name: 'Fitter Two' },
+    ];
+    show(
+      fakeApi(
+        viewOf(
+          { lookups: { ...viewOf().lookups, fitters } },
+          { labour: [{ fitterId: 'f1', name: 'Fitter One', amount: 100000 }] },
+        ),
+      ).api,
+    );
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.queryByRole('region', { name: 'Labour Charges' })).toBeNull();
+    const lines = screen.getByRole('region', { name: c.lines });
+    const charge = within(lines).getByRole('combobox', { name: 'Fitter of charge 1' });
+    expect(within(charge.closest('tr')!).getAllByRole('cell')[0]?.textContent).toBe('3');
+    expect(plain(lines.textContent)).toContain('3 lines · 0 changed');
+    expect(screen.queryByText(/comes off their next pay/)).toBeNull();
+
+    type('Amount of charge 1', '1200');
+    expect(await markOf('Line 3 changed')).toMatch(/Amount was Rs\s?1,000/);
+    await chooseOption('Fitter of charge 1', 'Fitter Two (F02)');
+    expect(await markOf('Line 3 changed')).toContain('Fitter was Fitter One (F01)');
+
+    fireEvent.click(within(lines).getByRole('button', { name: c.addLabour }));
+    expect(within(lines).getByRole('combobox', { name: 'Fitter of charge 2' })).toBeTruthy();
+    expect(await markOf('Line 4 new')).toContain(c.addedNow);
+    expect(plain(lines.textContent)).toContain('4 lines · 2 changed');
+  });
+
+  it('W2-52: as on goods receipt: Correct the bill stays clickable; pressed with problems it sends nothing, marks each at its box and goes to the first', async () => {
+    const { api, sent } = fakeApi(viewOf());
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    // Nothing under the button, and no problem shown before it is pressed.
+    expect(save().disabled).toBe(false);
+    expect(screen.queryByText(c.blockers.unchanged)).toBeNull();
+    expect(screen.queryByText(c.blockers.reason)).toBeNull();
+
+    fireEvent.click(save());
+    expect(sent.some((x) => x.method === 'POST')).toBe(false);
+    // The whole bill's problem is a toast; the reason's is under its box, and the cursor goes there.
+    expect(await screen.findByText(c.blockers.unchanged)).toBeTruthy();
+    expect(screen.getByText(c.blockers.reason)).toBeTruthy();
+    const reason = screen.getByRole('combobox', { name: c.reason });
+    await waitFor(() => expect(document.activeElement).toBe(reason));
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('W2-52: a box’s problem shows once the box is left, not while it is typed in', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    const qty = screen.getByRole('textbox', { name: 'Quantity of line 2' });
+    fireEvent.change(qty, { target: { value: '' } });
+    expect(screen.queryByText(c.blockers.qty)).toBeNull();
+    fireEvent.blur(qty);
+    expect(screen.getByText(c.blockers.qty)).toBeTruthy();
+    expect(qty.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('B2: a quantity changed and paid in cash: the desk collects the difference, and the bill is corrected', async () => {
@@ -164,13 +271,15 @@ describe('the correction page', () => {
     show(api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
     type('Quantity of line 2', '3');
-    expect(screen.getByText('Was 2')).toBeTruthy();
-    expect(screen.getByText(c.blockers.payments_mismatch)).toBeTruthy();
+    // While the payments don't add up, the bar names no figure for the desk (it isn't known yet).
+    expect(bar()).not.toMatch(/Nothing to settle|Collect|Give back/);
+    // Paid as before: pressing says the payments must add up, and sends nothing.
+    fireEvent.click(save());
+    expect(await screen.findByText(c.blockers.payments_mismatch)).toBeTruthy();
+    expect(sent.some((x) => x.method === 'POST')).toBe(false);
     type('Amount of payment 1', '6300');
-    expect(plain(screen.getByRole('region', { name: c.bar }).textContent)).toMatch(/Collect Rs\s?600/);
-    expect(screen.getByText(c.blockers.reason)).toBeTruthy();
+    expect(bar()).toMatch(/Collect Rs\s?600/);
     await chooseOption(c.reason, c.reasons.wrong_item);
-    expect(save().disabled).toBe(false);
     fireEvent.click(save());
     await waitFor(() => expect(window.location.hash).toBe(href.bill('C02-S000412-1')));
     const post = sent.find((x) => x.method === 'POST');
@@ -218,16 +327,22 @@ describe('the correction page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove payment 2' }));
     type('Amount of payment 1', '5700');
     expect(screen.getByText(/Has Meezan 1 received Rs\s?4,800 for this bill \(ref 4471\)\?/)).toBeTruthy();
-    expect(screen.getByText(c.blockers.answer)).toBeTruthy();
+    expect(screen.queryByText(c.blockers.answer)).toBeNull();
+    // Pressed unanswered: the question says so in its own box, and the cursor goes to it.
+    fireEvent.click(save());
+    const question = screen.getByRole('group', { name: /Has Meezan 1 received/ });
+    expect(within(question).getByText(c.blockers.answer)).toBeTruthy();
+    await waitFor(() => expect(question.contains(document.activeElement)).toBe(true));
 
     fireEvent.click(screen.getByRole('button', { name: c.yesArrived }));
     expect(screen.getByText(c.blockers.give_back)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: c.viaCash }));
-    expect(screen.getByText(c.nothingNote)).toBeTruthy();
+    expect(screen.queryByText(c.blockers.give_back)).toBeNull();
+    expect(bar()).toMatch(/Nothing to settle/);
 
     fireEvent.click(screen.getByRole('button', { name: c.no }));
     expect(screen.queryByRole('button', { name: c.viaCash })).toBeNull();
-    expect(plain(screen.getByRole('region', { name: c.bar }).textContent)).toMatch(/Collect Rs\s?4,800/);
+    expect(bar()).toMatch(/Collect Rs\s?4,800/);
 
     // Undo brings the bank row back and the question goes.
     fireEvent.click(screen.getByRole('button', { name: c.undo }));
