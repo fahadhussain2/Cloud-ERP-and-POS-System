@@ -1027,6 +1027,13 @@ test('a customer added in the back office buys on account at a counter; credit o
   await page.keyboard.press('Alt+C');
   await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
   await expect(billLines(page)).toHaveCount(0);
+  // The screen empties at once and the clear is saved a moment later; a page closed first brought the bill back
+  // (CI, 17 Dec: Meezan 3 got two of these). Locked and unlocked, the bill is read back, and the database worker
+  // handles one request at a time, so after the clear (as at the end of the F7 flow above).
+  await page.keyboard.press('Alt+L');
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await expect(billLines(page)).toHaveCount(0);
 });
 
 // W2-23 part B (D-131): the owner gives Bank transfer two Meezan banks after HBL on the Payment methods page; after its
