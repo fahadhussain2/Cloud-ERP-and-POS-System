@@ -25,7 +25,11 @@ function viewOf(over: Partial<SaleCorrectionView> = {}, bill: Partial<SaleCorrec
       number: 'C02-S000412',
       nextNumber: 'C02-S000412-1',
       soldOn: '2026-12-16',
+      soldAt: '2026-12-16T12:12:00.000Z',
       businessDate: '2026-12-16',
+      counter: 'C02',
+      tierName: 'Retail price',
+      salesman: 'Asif Khan',
       version: 0,
       customer: null,
       tierId: 'retail',
@@ -328,7 +332,9 @@ describe('the correction page', () => {
     type('Amount of payment 1', '5700');
     expect(screen.getByText(/Has Meezan 1 received Rs\s?4,800 for this bill \(ref 4471\)\?/)).toBeTruthy();
     expect(screen.queryByText(c.blockers.answer)).toBeNull();
-    // Pressed unanswered: the question says so in its own box, and the cursor goes to it.
+    // Pressed unanswered: the question says so in its own box, and the cursor goes to it (the reason, above the lines
+    // since W2-53, is given first, so the question is the first problem).
+    await chooseOption(c.reason, c.reasons.wrong_item);
     fireEvent.click(save());
     const question = screen.getByRole('group', { name: /Has Meezan 1 received/ });
     expect(within(question).getByText(c.blockers.answer)).toBeTruthy();
@@ -368,5 +374,83 @@ describe('the correction page', () => {
     fireEvent.click(save());
     expect(await screen.findByText(c.refusals.replaced)).toBeTruthy();
     expect(window.location.hash).toBe('');
+  });
+});
+
+// W2-53 (D-163, mockup R3 A2, owner 2026-12-19): one sheet, no cards; the bill as sold in one line under the heading;
+// a Disc column and the bill discount; Add a line is a button; the add buttons are goods receipt's small ones.
+describe('the correction page as one sheet (W2-53)', () => {
+  it('has no cards: the fields in one row first, then the lines and the payment; no Customer or Why heading', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.queryByRole('heading', { name: c.customer })).toBeNull();
+    expect(screen.queryByRole('heading', { name: c.why })).toBeNull();
+    const sheet = screen.getByRole('region', { name: c.sheet });
+    const customer = within(sheet).getByRole('button', { name: c.customer });
+    const reason = within(sheet).getByRole('combobox', { name: c.reason });
+    const lines = within(sheet).getByRole('region', { name: c.lines });
+    within(sheet).getByRole('region', { name: c.payment });
+    expect(customer.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reason.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('says how the bill was sold in one line under the heading, and no old total at the top', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    const facts = plain(screen.getByRole('list', { name: c.asSold }).textContent);
+    expect(facts).toMatch(/16-Dec-2026, 5:12\spm/);
+    expect(facts).toContain('Counter C02');
+    expect(facts).toContain('Retail price');
+    expect(facts).toContain('Asif Khan');
+    // The old total is only in the bar.
+    expect(screen.getAllByText(c.oldTotal)).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: c.bar })).getByText(c.oldTotal)).toBeTruthy();
+  });
+
+  it('Add a line is a small button that adds an empty line with the cursor in its item; an empty line isn’t counted', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    const lines = screen.getByRole('region', { name: c.lines });
+    const add = within(lines).getByRole('button', { name: c.addLine });
+    expect(add.className).toContain('h-8');
+    expect(
+      within(screen.getByRole('region', { name: c.payment })).getByRole('button', { name: c.addPayment })
+        .className,
+    ).toContain('h-8');
+    fireEvent.click(add);
+    const item = await within(lines).findByRole('button', { name: 'Item of line 3' });
+    await waitFor(() => expect(document.activeElement).toBe(item));
+    expect(plain(item.textContent)).toContain(c.itemPick);
+    expect(plain(lines.textContent)).toContain('2 lines · 0 changed');
+  });
+
+  it('a Disc typed on a line sets its rate; the dot says what the discount was', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.getByRole('columnheader', { name: c.col.disc })).toBeTruthy();
+    // Two filters at Rs 600, listed at Rs 650: Rs 100 off; the brake pads at list have none.
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Discount of line 2' }).value).toBe('100');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Discount of line 1' }).value).toBe('');
+    type('Discount of line 2', '200');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('550');
+    expect(bar()).toMatch(/New total\s*Rs\s?5,600/);
+    expect(await markOf('Line 2 changed')).toMatch(/Discount was Rs\s?100/);
+  });
+
+  it('the bill discount is a box in the totals: it changes the new total; more than the lines shows under it', async () => {
+    const { api, sent } = fakeApi(viewOf());
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    const totals = plain(screen.getByRole('group', { name: c.totals }).textContent);
+    expect(totals).toMatch(/Items\s*Rs\s?5,700/);
+    type(c.billDiscount, '50');
+    expect(bar()).toMatch(/New total\s*Rs\s?5,650/);
+    type('Amount of payment 1', '5650');
+    expect(plain(screen.getByRole('group', { name: c.totals }).textContent)).toContain(c.matched);
+    type(c.billDiscount, '9000');
+    fireEvent.click(save());
+    expect(await screen.findByText(c.blockers.bill_discount_over)).toBeTruthy();
+    expect(sent.some((x) => x.method === 'POST')).toBe(false);
   });
 });
