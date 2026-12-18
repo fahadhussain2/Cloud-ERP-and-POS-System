@@ -153,14 +153,13 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
     // the whole bill's own (nothing changed, the payments don't add up) is a toast.
     if (worked.request === null) {
       problems.focusFirst();
-      // Its red toasts go by themselves (owner, 18 Dec), unlike the back office's others (answer 6).
-      if (worked.whole !== null) notify.problem(s(t, `blockers.${worked.whole}`), { fades: true });
+      if (worked.whole !== null) notify.problem(s(t, `blockers.${worked.whole}`));
       return;
     }
     setBusy(true);
     const res = await api('POST', `/api/sales/bills/${b.id}/correct`, worked.request);
     setBusy(false);
-    if (res.status !== 201) return notify.problem(refusalOf(t, res.body), { fades: true });
+    if (res.status !== 201) return notify.problem(refusalOf(t, res.body));
     const made = res.body as SaleCorrectionResult;
     notify.done(s(t, 'done', { number: made.number }));
     window.location.hash = href.bill(made.number);
