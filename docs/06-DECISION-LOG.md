@@ -1712,3 +1712,13 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** Correct a bill only (the first version of this change; the owner then said "All screens"); the same 4 s as a green toast (a problem gets a little longer to be read).
 - **Why:** a toast that stays piles up with each press and has to be closed by hand; the problem that matters stays at its field.
 - **Status:** Accepted (owner, 2026-12-18, in chat: "All screens"). [Plan](modules/pos/plans/correct-bill-toast-fades.md).
+
+### D-163 Correct a bill shows and changes discounts, on one sheet (2026-12-19)
+- **Context:** W2-52 built Correct a bill as four cards. A line's discount could only be made by lowering its rate, and the bill discount wasn't shown: the page sent the old one back. The owner asked for a page that doesn't look like cards, and for discounts on each item and on the whole bill.
+- **Decision:**
+  - **One sheet:** a white page with the correction on one sheet. The bill's facts (sold, counter, price list, salesman) are in one line under the heading; Customer, What was wrong and Note are in one row; LINES, then PAYMENT beside the totals. Small outlined add buttons, as on Create goods receipt; **Add a line** adds an empty line.
+  - **A line's discount** is a Disc column: the rupees below the list price the line was sold against. Typing it sets the rate (whole rupees, D-056: one that doesn't split evenly over the quantity is refused, not rounded). The request still carries only the rate.
+  - **The bill discount** is a box in the totals. The server refuses one above the lines, and one whose share takes a line below its floor needs `pos.price.below_floor`, as a price does on this page (W2-50). An unchanged discount isn't judged again. There's no discount-limit check here, for prices or the bill discount, as W2-50 built it.
+- **Alternatives:** a facts block beside the fields like an invoice (R3 A1); the facts in a side column on a flat page (R3 B); a discount in percent; a discount-limit check for managers (none today on this page).
+- **Why:** the page reads like the bill being corrected, and a discount is called a discount, as on the printed bill (Disc column, W2-27).
+- **Status:** Accepted (owner, 2026-12-19, with the W2-53 plan). [Plan](modules/pos/plans/W2-53-correct-a-bill-sheet.md).
