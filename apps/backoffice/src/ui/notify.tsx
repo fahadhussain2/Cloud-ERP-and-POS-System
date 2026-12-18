@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 /** Marks the toasts' region, so a dialog doesn't treat a press on a toast as a press outside it. */
 export const TOASTER = 'data-toaster';
 const DONE_MS = 4_000;
+/** A problem asked to fade (Correct a bill, owner 18 Dec) stays a little longer than a result, to be read. */
+const PROBLEM_MS = 6_000;
 
 interface Toast {
   id: number;
@@ -44,9 +46,13 @@ export const notify = {
     const id = add('done', text);
     setTimeout(() => remove(id), DONE_MS);
   },
-  /** A problem that isn't one field's. Stays until closed. */
-  problem(text: string) {
-    add('problem', text);
+  /**
+   * A problem that isn't one field's. Stays until closed (answer 6), or with `fades` goes by itself after a few
+   * seconds: Correct a bill's (owner, 18 Dec).
+   */
+  problem(text: string, options: { fades?: boolean } = {}) {
+    const id = add('problem', text);
+    if (options.fades) setTimeout(() => remove(id), PROBLEM_MS);
   },
   /** Takes every toast away (on signing out, and between tests). */
   clear() {
