@@ -24,7 +24,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'pnpm exec tsx seed.ts',
+      // The API's log (each request and its time) to a file that a failed CI run uploads: Playwright drops a server's
+      // stdout, so a request that hung left no trace of where (CI, 18 Dec: a temporary PIN's save, over 5 s).
+      command: 'pnpm exec tsx seed.ts > api.log',
       url: `${apiUrl}/api/health`,
       env: { DATABASE_URL: databaseUrl },
       reuseExistingServer: false,

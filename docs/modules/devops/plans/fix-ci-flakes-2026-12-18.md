@@ -39,3 +39,11 @@ Each of these failed a run and passed the next. In e2e, one failure restarts the
 ## Checks
 
 `pnpm check`, `pnpm test:integration`, and `pnpm e2e` locally, all green before pushing.
+
+## Added after the first CI run of this PR (18 Dec)
+
+**What happened:** the run broke at the very first flow, so it never reached the three fixes above.
+- Giving Asif Khan a temporary PIN sent its save and got no answer within 5 s. Earlier runs answered in about 150 ms.
+- It hasn't failed like this in any of the last 25 failed runs, and nothing in the run shows where the request waited: Playwright drops the API's stdout, where its request log goes.
+
+**Fix for next time:** the API's log now goes to `e2e/api.log`, which a failed CI run uploads with the traces. A request that hangs then shows its route and time.
