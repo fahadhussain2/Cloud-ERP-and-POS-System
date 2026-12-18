@@ -444,42 +444,35 @@ describe('ListToolbar', () => {
 });
 
 describe('notify', () => {
-  it('shows a result as a status that fades, and a problem as an alert that stays until closed', () => {
+  it('shows a result as a status gone after 4 s, and a problem as an alert gone after 6 s (D-161)', () => {
     vi.useFakeTimers();
     show(<Toaster />);
     act(() => {
       notify.done('Khan Motors saved.');
-    });
-    expect(screen.getByRole('status').textContent).toContain('Khan Motors saved.');
-    act(() => {
       notify.problem('No connection. Your entries are kept.');
     });
+    expect(screen.getByRole('status').textContent).toContain('Khan Motors saved.');
     expect(screen.getByRole('alert').textContent).toContain('No connection.');
 
     act(() => {
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(4_000);
     });
     expect(screen.queryByRole('status')).toBeNull();
-    const alert = screen.getByRole('alert');
-    fireEvent.click(within(alert).getByRole('button', { name: en.app.close }));
+    // A problem stays a little longer, to be read.
+    expect(screen.getByRole('alert')).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('a problem asked to fade goes by itself after a few seconds', () => {
-    // Correct a bill (owner, 18 Dec): its red toasts go by themselves; the rest stay until closed (answer 6, D-127).
+  it('either can be closed before it goes', () => {
     vi.useFakeTimers();
     show(<Toaster />);
     act(() => {
-      notify.problem('Nothing has changed yet.', { fades: true });
+      notify.problem('Nothing is changed yet.');
     });
-    expect(screen.getByRole('alert').textContent).toContain('Nothing has changed yet.');
-    act(() => {
-      vi.advanceTimersByTime(3_000);
-    });
-    expect(screen.getByRole('alert')).toBeDefined();
-    act(() => {
-      vi.advanceTimersByTime(4_000);
-    });
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: en.app.close }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

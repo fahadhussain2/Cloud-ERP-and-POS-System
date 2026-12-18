@@ -1,7 +1,7 @@
 import type { SaleCorrectionView } from '@erp/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Api } from '../api';
 import { i18n } from '../i18n';
@@ -233,7 +233,6 @@ describe('the correction page', () => {
   });
 
   it('W2-52: as on goods receipt: Correct the bill stays clickable; pressed with problems it sends nothing, marks each at its box and goes to the first', async () => {
-    const problem = vi.spyOn(notify, 'problem');
     const { api, sent } = fakeApi(viewOf());
     show(api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
@@ -246,9 +245,6 @@ describe('the correction page', () => {
     expect(sent.some((x) => x.method === 'POST')).toBe(false);
     // The whole bill's problem is a toast; the reason's is under its box, and the cursor goes there.
     expect(await screen.findByText(c.blockers.unchanged)).toBeTruthy();
-    // It goes by itself after a few seconds (owner, 18 Dec), unlike the back office's other red toasts.
-    expect(problem).toHaveBeenCalledWith(c.blockers.unchanged, { fades: true });
-    problem.mockRestore();
     expect(screen.getByText(c.blockers.reason)).toBeTruthy();
     const reason = screen.getByRole('combobox', { name: c.reason });
     await waitFor(() => expect(document.activeElement).toBe(reason));
@@ -362,8 +358,7 @@ describe('the correction page', () => {
     expect(screen.queryByRole('button', { name: c.save })).toBeNull();
   });
 
-  it('a refusal from the server is shown in words, in a red toast that goes by itself', async () => {
-    const problem = vi.spyOn(notify, 'problem');
+  it('a refusal from the server is shown in words', async () => {
     const { api } = fakeApi(viewOf(), { status: 409, body: { error: 'replaced' } });
     show(api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
@@ -372,8 +367,6 @@ describe('the correction page', () => {
     await chooseOption(c.reason, c.reasons.wrong_item);
     fireEvent.click(save());
     expect(await screen.findByText(c.refusals.replaced)).toBeTruthy();
-    expect(problem).toHaveBeenCalledWith(expect.stringContaining(c.refusals.replaced), { fades: true });
-    problem.mockRestore();
     expect(window.location.hash).toBe('');
   });
 });
