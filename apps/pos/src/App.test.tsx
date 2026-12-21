@@ -2367,6 +2367,81 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       });
     });
 
+    describe('void of a return (W2-54: the server takes it while the refund is still at the desk)', () => {
+      /** A cash sale, then a return of it as the counter stores one, refunded by `method`. */
+      const withReturn = async (method: 'cash' | 'raast' = 'cash') => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        fireEvent.keyDown(window, { key: 'F9' });
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(1));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        const s = f.docs[0]!;
+        f.docs.push({
+          ...s,
+          id: 'ret-1',
+          number: 'C01-S000002',
+          amounts: { ...s.amounts, total: -450000 as Money },
+          cashDue: (method === 'cash' ? -450000 : 0) as Money,
+          payments: [{ method, amount: -450000 as Money, cashReceived: null, changeDue: 0, reference: null }],
+        } as AnySaleDocument);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'v', altKey: true });
+        const list = within(await screen.findByRole('dialog'));
+        fireEvent.change(list.getByLabelText(en.void.search), { target: { value: 'C01-S000002' } });
+        await list.findByRole('option', { name: /C01-S000002/ });
+        return { f, choose: () => enter(list.getByLabelText(en.void.search)) };
+      };
+
+      it('offline asks whether the cash desk paid out its refund, then the approver sees that answer', async () => {
+        const { f, choose } = await withReturn();
+        f.setDesk({ status: 'unknown', at: null, cashierName: null });
+        choose();
+        expect(
+          await screen.findByText(en.void.ask.refund.replace('{{number}}', 'C01-S000002')),
+        ).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: en.void.ask.refundNo }));
+        expect(
+          await screen.findByText(en.void.approveAskedRefund.replace('{{number}}', 'C01-S000002')),
+        ).toBeDefined();
+        expect(f.voids).toEqual([]);
+      });
+
+      it('offline, answered that the refund was paid out: refused, and no return opens', async () => {
+        const { f, choose } = await withReturn();
+        f.setDesk({ status: 'unknown', at: null, cashierName: null });
+        choose();
+        fireEvent.click(await screen.findByRole('button', { name: en.void.ask.refundYes }));
+        expect(
+          await screen.findByText(en.void.refundPaid.replace('{{number}}', 'C01-S000002')),
+        ).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(f.voids).toEqual([]);
+      });
+
+      it('a return whose refund the desk paid out is refused, saying when and by whom', async () => {
+        const { f, choose } = await withReturn();
+        f.setDesk({ status: 'paid_out', at: '2026-11-03T09:05:00.000Z', cashierName: 'Ali' });
+        choose();
+        expect(
+          await screen.findByText(
+            /C01-S000002's refund was paid out at 2:05.(PM|pm) by Ali: it can't be voided/,
+          ),
+        ).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(f.voids).toEqual([]);
+      });
+
+      it('a return refunded by Raast is refused: the refund has left the shop', async () => {
+        const { f, choose } = await withReturn('raast');
+        choose();
+        expect(
+          await screen.findByText("C01-S000002's refund was sent by Raast: it can't be voided."),
+        ).toBeDefined();
+        expect(f.voids).toEqual([]);
+      });
+    });
+
     describe('return and exchange (POS-12, POS spec §19, W1-13)', () => {
       const payCash = async (f: ReturnType<typeof payCounter>, n: number) => {
         fireEvent.keyDown(window, { key: 'F9' });

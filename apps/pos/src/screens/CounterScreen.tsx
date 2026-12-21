@@ -53,8 +53,10 @@ import {
   type VoidReason,
   VOID_REASONS,
   answeredParts,
+  isRefund,
   paymentParts,
   returnWouldBeVoid,
+  sentRefund,
   voidOrReturn,
   type PaymentAnswer,
   type PaymentMethodCode,
@@ -1014,11 +1016,13 @@ export function CounterScreen({
         ? { status: 'not_applicable', at: null, cashierName: null }
         : await counter.deskCheck(bill.number);
     if (desk.status === 'received' || desk.status === 'paid_out') {
+      // A return's refund the desk has paid out (W2-54) is said as such.
+      const refund = bill.cashDue < 0;
       setDialog(null);
       setMessage(
         desk.at === null
-          ? t('void.handedOverHere', { number: bill.number })
-          : t('void.handedOver', {
+          ? t(refund ? 'void.refundPaidOutHere' : 'void.handedOverHere', { number: bill.number })
+          : t(refund ? 'void.refundPaidOut' : 'void.handedOver', {
               number: bill.number,
               at: new Intl.DateTimeFormat(money.locale, {
                 timeZone: tenantZone(),
@@ -1036,6 +1040,13 @@ export function CounterScreen({
    * part that brings money in; before a return of an unpaid bill (guard 1), only its cash.
    */
   const askOrDecide = (bill: VoidListBill, desk: DeskCheck, answers: Answers, purpose: 'void' | 'return') => {
+    // A return refunded by bank, wallet or card (W2-54): the money left the shop at the counter.
+    const sent = purpose === 'void' ? sentRefund(bill.payments) : null;
+    if (sent !== null) {
+      setDialog(null);
+      setMessage(t('void.refundSent', { number: bill.number, method: methodName(sent.method) }));
+      return focusSearch();
+    }
     const parts = paymentParts(bill.payments, desk.status).filter(
       (p) => purpose === 'void' || p.method === 'cash',
     );
@@ -1045,6 +1056,12 @@ export function CounterScreen({
     const checks = answeredParts(paymentParts(bill.payments, desk.status), answers) ?? [];
     const d = voidOrReturn(checks);
     if (d.decision === 'void') return setDialog({ kind: 'voidApproval', bill, desk, answers });
+    if (isRefund(bill.payments)) {
+      // A return whose refund was paid out (W2-54): it stays as it is; nothing to return.
+      setDialog(null);
+      setMessage(t('void.refundPaid', { number: bill.number }));
+      return focusSearch();
+    }
     if (d.decision === 'return') {
       // The money has reached the shop: the refund must be recorded, which only a return does.
       returnCleared.current = bill.id;
@@ -1922,14 +1939,19 @@ export function CounterScreen({
         <ApprovalDialog<VoidReason>
           description={
             dialog.desk.status === 'unknown'
-              ? t('void.approveAsked', { number: dialog.bill.number })
+              ? t(dialog.bill.cashDue < 0 ? 'void.approveAskedRefund' : 'void.approveAsked', {
+                  number: dialog.bill.number,
+                })
               : t('void.approve', { number: dialog.bill.number })
           }
           facts={[
             [t('void.bill'), dialog.bill.number],
             [t('void.total'), m(dialog.bill.total)],
             [t('approval.seller'), nameOf(dialog.bill.sellerId)],
-            [t('void.desk'), t(`void.deskStatus.${dialog.desk.status}`)],
+            [
+              t('void.desk'),
+              t(`${dialog.bill.cashDue < 0 ? 'void.refundStatus' : 'void.deskStatus'}.${dialog.desk.status}`),
+            ],
             // What was answered (W1-23): the approver sees it before entering their PIN.
             ...Object.entries(dialog.answers).map(
               ([method, a]) =>
@@ -1946,7 +1968,21 @@ export function CounterScreen({
         />
       )}
       {dialog?.kind === 'paymentQuestion' &&
-        (dialog.part.method === 'cash' ? (
+        (dialog.part.refund ? (
+          <PaymentQuestionDialog
+            title={t('void.ask.refundTitle')}
+            question={t('void.ask.refund', { number: dialog.bill.number })}
+            help={t('void.ask.refundHelp')}
+            facts={[
+              [t('void.bill'), dialog.bill.number],
+              [t('void.ask.refundDue'), m(dialog.part.amount)],
+            ]}
+            yes={t('void.ask.refundYes')}
+            no={t('void.ask.refundNo')}
+            onAnswer={answerPayment}
+            onClose={() => setDialog(null)}
+          />
+        ) : dialog.part.method === 'cash' ? (
           <PaymentQuestionDialog
             title={t('void.ask.cashTitle')}
             question={t('void.ask.cash', { number: dialog.bill.number })}

@@ -899,6 +899,453 @@
           }
         }
       }
+    },
+    {
+      "name": "W2-54: a return voided: the piece goes back out at the cost it came back at; the shelf at 0 keeps the average",
+      "input": {
+        "void": {
+          "id": "019a8000-0000-7000-8000-000000000082",
+          "number": "C03-V000002",
+          "saleNumber": "C03-S000415",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "businessDate": "2026-11-03"
+        },
+        "original": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": 1000,
+              "unitCost": 80000,
+              "valueDelta": 80000,
+              "avgCostAfter": 80000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 80000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 1000
+              }
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 80000,
+              "onHand": 1000
+            }
+          },
+          "balances": {
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c1": 1000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-V000002 C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": -1000,
+              "unitCost": 80000,
+              "valueDelta": -80000,
+              "avgCostAfter": 80000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 80000,
+                "onHand": 0
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-54: a return voided with other pieces on hand: the average without the returned piece",
+      "input": {
+        "void": {
+          "id": "019a8000-0000-7000-8000-000000000082",
+          "number": "C03-V000002",
+          "saleNumber": "C03-S000415",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "businessDate": "2026-11-03"
+        },
+        "original": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": 1000,
+              "unitCost": 80000,
+              "valueDelta": 80000,
+              "avgCostAfter": 80000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 80000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 1000
+              }
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 85000,
+              "onHand": 2000
+            }
+          },
+          "balances": {
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c1": 2000
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-V000002 C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": -1000,
+              "unitCost": 80000,
+              "valueDelta": -80000,
+              "avgCostAfter": 90000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 90000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 1000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "W2-54: a return voided after its piece was sold again: the shelf goes below 0, flagged, the average kept",
+      "input": {
+        "void": {
+          "id": "019a8000-0000-7000-8000-000000000082",
+          "number": "C03-V000002",
+          "saleNumber": "C03-S000415",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "businessDate": "2026-11-03"
+        },
+        "original": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": 1000,
+              "unitCost": 80000,
+              "valueDelta": 80000,
+              "avgCostAfter": 80000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 80000,
+                "onHand": 1000
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": 1000
+              }
+            }
+          }
+        },
+        "state": {
+          "costs": {
+            "019a0000-0000-7000-8000-0000000000c1": {
+              "avgCost": 90000,
+              "onHand": 500
+            }
+          },
+          "balances": {
+            "019a0000-0000-7000-8000-0000000000f1": {
+              "019a0000-0000-7000-8000-0000000000c1": 500
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-11-03",
+          "journal": {
+            "branchId": "019a0000-0000-7000-8000-0000000000e1",
+            "memo": "C03-V000002 C03-S000415",
+            "lines": [
+              {
+                "accountId": "1120",
+                "partyId": null,
+                "debit": 120000,
+                "credit": 0
+              },
+              {
+                "accountId": "4110",
+                "partyId": null,
+                "debit": 0,
+                "credit": 120000
+              },
+              {
+                "accountId": "5100",
+                "partyId": null,
+                "debit": 80000,
+                "credit": 0
+              },
+              {
+                "accountId": "1300",
+                "partyId": null,
+                "debit": 0,
+                "credit": 80000
+              }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "019a5100-0000-7000-8000-000000000009",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "locationId": "019a0000-0000-7000-8000-0000000000f1",
+              "qtyDelta": -1000,
+              "unitCost": 80000,
+              "valueDelta": -80000,
+              "avgCostAfter": 90000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [
+            {
+              "kind": "negative_stock",
+              "details": {
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "locationId": "019a0000-0000-7000-8000-0000000000f1",
+                "balance": -500
+              }
+            }
+          ],
+          "state": {
+            "costs": {
+              "019a0000-0000-7000-8000-0000000000c1": {
+                "avgCost": 90000,
+                "onHand": -500
+              }
+            },
+            "balances": {
+              "019a0000-0000-7000-8000-0000000000f1": {
+                "019a0000-0000-7000-8000-0000000000c1": -500
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -319,6 +319,14 @@ export type HandoverFinding =
       /** How the void's counter knew the cash wasn't at the desk (W1-23); null for a V1 void. */
       cashKnown: PaymentKnown | null;
     }
+  | {
+      /** A refund paid out for a voided return (W2-54): the customer has cash the shop doesn't owe. */
+      kind: 'refund_paid_for_void';
+      voidId: string;
+      voidNumber: string;
+      voidedAt: string;
+      order: 'before_void' | 'after_void';
+    }
   | { kind: 'handover_not_permitted'; permission: Permission }
   /** A return's refund paid out while its original bill's cash hadn't come in (W1-23, guard 2). */
   | { kind: 'refund_before_payment'; originalNumber: string };
@@ -376,6 +384,14 @@ export function reviewHandover(
         // The same second counts as before, as in reviewVoid.
         order: handover.createdAt <= voided.at ? 'before_void' : 'after_void',
         cashKnown: voided.cashKnown ?? null,
+      });
+    if (voided && handover.kind === 'payout' && !duplicate)
+      findings.push({
+        kind: 'refund_paid_for_void',
+        voidId: voided.id,
+        voidNumber: voided.number,
+        voidedAt: voided.at,
+        order: handover.createdAt <= voided.at ? 'before_void' : 'after_void',
       });
     const original = context.bill.returnOf;
     if (original?.pending && handover.kind === 'payout' && !duplicate)

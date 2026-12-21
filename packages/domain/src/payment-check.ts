@@ -1,4 +1,4 @@
-import type { Money } from './money';
+import { negate, type Money } from './money';
 import type { PaymentMethodCode } from './tender';
 
 // Void or return, from where the bill's money is (W1-23, D-111): a void is only for a bill whose money hasn't reached
@@ -26,6 +26,11 @@ export interface PaymentPart {
   amount: Money;
   known: PaymentKnown | null;
   answer: PaymentAnswer | null;
+  /**
+   * A return's cash refund (W2-54), by its size: "arrived" means the desk has paid it out. Only cash: a refund by
+   * transfer left the shop at the counter (`sentRefund`).
+   */
+  refund?: true;
 }
 
 /** A part whose arrival is known: what the void document records (`SaleVoidV2.paymentChecks`). */
@@ -43,24 +48,37 @@ export type VoidOrReturn =
   | { decision: 'stop'; method: PaymentMethodCode; amount: Money };
 
 /**
- * The parts of a bill's payment that bring money in (never on account, never a refund row), in the bill's order. The
- * cash part is known from the desk's status unless it is `unknown`; every other part is still to ask.
+ * The parts of a bill's payment that bring money in (never on account), in the bill's order, and a return's cash
+ * refund (W2-54), which the desk pays out. The cash part is known from the desk's status unless it is `unknown`;
+ * every other part is still to ask.
  */
 export function paymentParts(payments: readonly BillPayment[], deskStatus: DeskStatus): PaymentPart[] {
   return payments
-    .filter((p) => p.method !== 'on_account' && p.amount > 0)
+    .filter((p) => p.method !== 'on_account' && (p.amount > 0 || (p.amount < 0 && p.method === 'cash')))
     .map((p) => {
+      const refund = p.amount < 0;
+      const amount = refund ? negate(p.amount) : p.amount;
+      const flag = refund ? { refund: true as const } : {};
       if (p.method !== 'cash' || deskStatus === 'unknown')
-        return { method: p.method, amount: p.amount, known: null, answer: null };
+        return { method: p.method, amount, known: null, answer: null, ...flag };
       const arrived = deskStatus === 'received' || deskStatus === 'paid_out';
       return {
         method: p.method,
-        amount: p.amount,
+        amount,
         known: 'checked',
         answer: arrived ? 'arrived' : 'not_arrived',
+        ...flag,
       };
     });
 }
+
+/** A return's refund sent by bank, wallet or card at the counter (W2-54): the money has left the shop. */
+export function sentRefund(payments: readonly BillPayment[]): BillPayment | null {
+  return payments.find((p) => p.amount < 0 && p.method !== 'cash' && p.method !== 'on_account') ?? null;
+}
+
+/** The bill refunds money (a return, or an exchange worth less than what came back). */
+export const isRefund = (payments: readonly BillPayment[]) => payments.some((p) => p.amount < 0);
 
 /**
  * The parts with the person's answers (by method: a bill has each method once): every part known, or null while any

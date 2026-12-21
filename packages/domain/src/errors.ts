@@ -104,6 +104,9 @@ export type DomainErrorCode =
   | 'payment_unanswered'
   | 'money_arrived'
   | 'payment_missing'
+  // A void of a return whose refund was paid out or sent (W2-54, D-165)
+  | 'refund_paid'
+  | 'refund_sent'
   | 'original_unpaid'
   | 'not_voided'
   | 'no_cash_taken'

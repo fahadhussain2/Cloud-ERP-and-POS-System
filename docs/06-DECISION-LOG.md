@@ -1735,3 +1735,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** keeping today's detours (a second return, a new sale, a journal voucher); correcting on the counter; correcting while the refund still waits at the desk; letting the original bill or the customer change.
 - **Why:** the same one-page fix the owner has for bills, with the printed return kept as it was, both versions and the reason kept, and the ledgers append-only, balanced and rebuildable.
 - **Status:** Accepted (owner, 2026-12-21, with the W2-54 plan as written: the five answers as recommended). [Plan](modules/pos/plans/W2-54-correct-a-return.md).
+
+### D-165 A return or exchange is voided like a bill while its refund is still at the desk; the server takes the void (2026-12-21)
+- **Context:** found while planning W2-54. The POS spec (§18, §19) says a return can be voided before its payout, and the counter offers it (`Alt+V` lists today's `S` documents). But the void's schema took no amount below zero, so the server refused the void as `bad_schema`: the counter took the return as voided while the server kept it, and its refund stayed in the desk's queue. No pilot void was affected (none from 10 to 21 Dec).
+- **Decision:**
+  - **The server takes a void of a return or exchange** (`SaleVoidV1`/`V2` take a negative `saleTotal` and `saleCashDue`). It posts as any void (posting rules §4.4): the return's entry swapped, its pieces back out at the cost they came back at, flagged below zero.
+  - **Amends D-099 and D-111 for refunds, the other way round:** a cash refund is known from the desk (paid out: no void), and offline the counter asks *Has the cash desk already paid out the refund for this return?* (`refund_paid` when Yes). A refund sent by bank, wallet or card left the shop at the counter: `refund_sent`, no void. A refund credited to the account asks nothing. Before, a void of a return asked nothing.
+  - **A refund paid out for a voided return all the same** (offline, either order) is accepted and flagged `refund_paid_for_void` (high), recorded only (a desk from before would refuse an unknown kind in its push result).
+  - **A voided return took nothing:** what a bill's line has been returned by, on the server, counts only returns that aren't voided (the counter already did).
+- **Alternatives:** the counter stops offering Void on a return (then a wrong return is paid out first and corrected later, W2-54).
+- **Why:** the counter and the server must agree on what a void is, and a refund is only undone while its money is still in the shop, as D-111 says for a bill.
+- **Status:** Accepted (owner, 2026-12-21, in chat: "Server accepts voids"). The refund question and `refund_sent` follow D-111; for review on the fix's PR.

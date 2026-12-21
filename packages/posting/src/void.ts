@@ -1,7 +1,7 @@
 import { add, money, negate, qty, type Qty } from '@erp/domain';
 
 import { signed } from './build';
-import { averageAfterReceipt, shortfallCorrection } from './cost';
+import { averageAfterIssue, averageAfterReceipt, shortfallCorrection } from './cost';
 import { entryDateOf } from './dates';
 import type {
   CostState,
@@ -17,7 +17,8 @@ import type {
 // A void reverses its sale's own posting (posting rules §4.4, W1-12): every journal line swapped, dated the void's
 // business date; each stock movement back at the sale's own unit cost (the average recomputed as a receipt at that
 // cost); each customer entry reversed on its own due date. A line that left with no cost comes back at 0 and leaves
-// the average as it is. Stock coming back never goes below zero, so the sale's exceptions aren't raised again. A cost
+// the average as it is. Stock coming back never goes below zero, so the sale's exceptions aren't raised again. A
+// voided return's pieces (W2-54) leave at the cost they came back at (`averageAfterIssue`), flagged below zero. A cost
 // correction the sale carried (a returned line that settled a shortfall, D-124) is reversed as it was. Stock coming
 // back while the item is short settles that shortfall like a receipt (D-124); only then does it name a role (COGS and
 // INVENTORY), otherwise it names none and never fails for a mapping.
@@ -49,9 +50,18 @@ export function postVoid(
     const after =
       m.avgCostAfter === null
         ? { avgCost: before.avgCost, onHand: qty(before.onHand + back) }
-        : averageAfterReceipt(before, { qty: back, netUnitCost: m.unitCost });
+        : back < 0
+          ? averageAfterIssue(before, { qty: qty(0 - back), unitCost: m.unitCost })
+          : averageAfterReceipt(before, { qty: back, netUnitCost: m.unitCost });
     costs[m.itemId] = after;
-    (balances[m.locationId] ??= {})[m.itemId] = qty(balanceNow(m.locationId, m.itemId) + back);
+    const shelf = balanceNow(m.locationId, m.itemId);
+    (balances[m.locationId] ??= {})[m.itemId] = qty(shelf + back);
+    // A voided return's piece leaving (W2-54) is never blocked; flagged once the shelf crosses below zero (INV-03).
+    if (back < 0 && shelf >= 0 && shelf + back < 0)
+      exceptions.push({
+        kind: 'negative_stock',
+        details: { itemId: m.itemId, locationId: m.locationId, balance: qty(shelf + back) },
+      });
     const moved: StockMovement = {
       sourceLineId: m.sourceLineId,
       itemId: m.itemId,
