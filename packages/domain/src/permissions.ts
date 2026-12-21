@@ -51,6 +51,8 @@ export const PERMISSIONS = [
   'sales.bill.correct',
   // …and record that money a bank received anyway was given back by transfer: the owner's only (in no template).
   'sales.bill.correct_transfer',
+  // Correct a return or exchange the same way (W2-54, D-164; answer 2: owner and manager, apart from bills).
+  'sales.return.correct',
   // Purchasing
   'pur.order.create',
   'pur.receive',
@@ -134,6 +136,7 @@ export const ROLE_TEMPLATES: Readonly<Record<RoleTemplateKey, RoleTemplate>> = {
       'pos.labour.over_limit',
       'pos.return.labour',
       'sales.bill.correct',
+      'sales.return.correct',
       'cash.variance.approve',
       'cust.edit',
       'fitters.edit',
