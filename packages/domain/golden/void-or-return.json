@@ -4,164 +4,64 @@
     {
       "name": "a cash bill the desk hasn't been paid for: void, nothing asked",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "pending",
         "answers": {}
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "not_arrived"
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "not_arrived"
-          }
-        ],
-        "decision": {
-          "decision": "void"
-        }
+        "parts": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived" }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "a cash bill already handed over: return",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "received",
         "answers": {}
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived"
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived"
-          }
-        ],
-        "decision": {
-          "decision": "return"
-        }
+        "parts": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "offline, the cash part is asked: answered not paid yet → void",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "unknown",
-        "answers": {
-          "cash": "not_arrived"
-        }
+        "answers": { "cash": "not_arrived" }
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": null,
-            "answer": null
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "asked",
-            "answer": "not_arrived"
-          }
-        ],
-        "decision": {
-          "decision": "void"
-        }
+        "parts": [{ "method": "cash", "amount": 100000, "known": null, "answer": null }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "asked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "offline, answered they've paid → return",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "unknown",
-        "answers": {
-          "cash": "arrived"
-        }
+        "answers": { "cash": "arrived" }
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": null,
-            "answer": null
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "asked",
-            "answer": "arrived"
-          }
-        ],
-        "decision": {
-          "decision": "return"
-        }
+        "parts": [{ "method": "cash", "amount": 100000, "known": null, "answer": null }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "asked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "offline and not answered yet: no checks, the counter still asks",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "unknown",
         "answers": {}
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": null,
-            "answer": null
-          }
-        ],
+        "parts": [{ "method": "cash", "amount": 100000, "known": null, "answer": null }],
         "checks": null,
         "decision": null
       }
@@ -169,502 +69,205 @@
     {
       "name": "JazzCash only, online too: always asked; not received → void",
       "input": {
-        "payments": [
-          {
-            "method": "jazzcash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "jazzcash", "amount": 100000 }],
         "deskStatus": "not_applicable",
-        "answers": {
-          "jazzcash": "not_arrived"
-        }
+        "answers": { "jazzcash": "not_arrived" }
       },
       "expected": {
-        "parts": [
-          {
-            "method": "jazzcash",
-            "amount": 100000,
-            "known": null,
-            "answer": null
-          }
-        ],
-        "checks": [
-          {
-            "method": "jazzcash",
-            "amount": 100000,
-            "known": "asked",
-            "answer": "not_arrived"
-          }
-        ],
-        "decision": {
-          "decision": "void"
-        }
+        "parts": [{ "method": "jazzcash", "amount": 100000, "known": null, "answer": null }],
+        "checks": [{ "method": "jazzcash", "amount": 100000, "known": "asked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "JazzCash only, received → return",
       "input": {
-        "payments": [
-          {
-            "method": "jazzcash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "jazzcash", "amount": 100000 }],
         "deskStatus": "not_applicable",
-        "answers": {
-          "jazzcash": "arrived"
-        }
+        "answers": { "jazzcash": "arrived" }
       },
       "expected": {
-        "parts": [
-          {
-            "method": "jazzcash",
-            "amount": 100000,
-            "known": null,
-            "answer": null
-          }
-        ],
-        "checks": [
-          {
-            "method": "jazzcash",
-            "amount": 100000,
-            "known": "asked",
-            "answer": "arrived"
-          }
-        ],
-        "decision": {
-          "decision": "return"
-        }
+        "parts": [{ "method": "jazzcash", "amount": 100000, "known": null, "answer": null }],
+        "checks": [{ "method": "jazzcash", "amount": 100000, "known": "asked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "on account only: nothing brings money in, nothing asked → void",
       "input": {
-        "payments": [
-          {
-            "method": "on_account",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "on_account", "amount": 100000 }],
         "deskStatus": "not_applicable",
         "answers": {}
       },
-      "expected": {
-        "parts": [],
-        "checks": [],
-        "decision": {
-          "decision": "void"
-        }
-      }
+      "expected": { "parts": [], "checks": [], "decision": { "decision": "void" } }
     },
     {
       "name": "split cash + JazzCash: neither arrived → void",
       "input": {
         "payments": [
-          {
-            "method": "cash",
-            "amount": 60000
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000
-          }
+          { "method": "cash", "amount": 60000 },
+          { "method": "jazzcash", "amount": 40000 }
         ],
         "deskStatus": "pending",
-        "answers": {
-          "jazzcash": "not_arrived"
-        }
+        "answers": { "jazzcash": "not_arrived" }
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "not_arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": null,
-            "answer": null
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "not_arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": null, "answer": null }
         ],
         "checks": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "not_arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": "asked",
-            "answer": "not_arrived"
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "not_arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": "asked", "answer": "not_arrived" }
         ],
-        "decision": {
-          "decision": "void"
-        }
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "split cash + JazzCash: both arrived → return",
       "input": {
         "payments": [
-          {
-            "method": "cash",
-            "amount": 60000
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000
-          }
+          { "method": "cash", "amount": 60000 },
+          { "method": "jazzcash", "amount": 40000 }
         ],
         "deskStatus": "received",
-        "answers": {
-          "jazzcash": "arrived"
-        }
+        "answers": { "jazzcash": "arrived" }
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": null,
-            "answer": null
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": null, "answer": null }
         ],
         "checks": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": "asked",
-            "answer": "arrived"
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": "asked", "answer": "arrived" }
         ],
-        "decision": {
-          "decision": "return"
-        }
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "split: JazzCash received, the cash still to come → return (the desk collects the bill first)",
       "input": {
         "payments": [
-          {
-            "method": "cash",
-            "amount": 60000
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000
-          }
+          { "method": "cash", "amount": 60000 },
+          { "method": "jazzcash", "amount": 40000 }
         ],
         "deskStatus": "pending",
-        "answers": {
-          "jazzcash": "arrived"
-        }
+        "answers": { "jazzcash": "arrived" }
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "not_arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": null,
-            "answer": null
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "not_arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": null, "answer": null }
         ],
         "checks": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "not_arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": "asked",
-            "answer": "arrived"
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "not_arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": "asked", "answer": "arrived" }
         ],
-        "decision": {
-          "decision": "return"
-        }
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "split: the cash paid, the JazzCash not received → stop",
       "input": {
         "payments": [
-          {
-            "method": "cash",
-            "amount": 60000
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000
-          }
+          { "method": "cash", "amount": 60000 },
+          { "method": "jazzcash", "amount": 40000 }
         ],
         "deskStatus": "received",
-        "answers": {
-          "jazzcash": "not_arrived"
-        }
+        "answers": { "jazzcash": "not_arrived" }
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": null,
-            "answer": null
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": null, "answer": null }
         ],
         "checks": [
-          {
-            "method": "cash",
-            "amount": 60000,
-            "known": "checked",
-            "answer": "arrived"
-          },
-          {
-            "method": "jazzcash",
-            "amount": 40000,
-            "known": "asked",
-            "answer": "not_arrived"
-          }
+          { "method": "cash", "amount": 60000, "known": "checked", "answer": "arrived" },
+          { "method": "jazzcash", "amount": 40000, "known": "asked", "answer": "not_arrived" }
         ],
-        "decision": {
-          "decision": "stop",
-          "method": "jazzcash",
-          "amount": 40000
-        }
+        "decision": { "decision": "stop", "method": "jazzcash", "amount": 40000 }
       }
     },
     {
       "name": "two bank or wallet parts, one received and one not → stop on the missing one",
       "input": {
         "payments": [
-          {
-            "method": "card",
-            "amount": 70000
-          },
-          {
-            "method": "easypaisa",
-            "amount": 30000
-          }
+          { "method": "card", "amount": 70000 },
+          { "method": "easypaisa", "amount": 30000 }
         ],
         "deskStatus": "not_applicable",
-        "answers": {
-          "card": "arrived",
-          "easypaisa": "not_arrived"
-        }
+        "answers": { "card": "arrived", "easypaisa": "not_arrived" }
       },
       "expected": {
         "parts": [
-          {
-            "method": "card",
-            "amount": 70000,
-            "known": null,
-            "answer": null
-          },
-          {
-            "method": "easypaisa",
-            "amount": 30000,
-            "known": null,
-            "answer": null
-          }
+          { "method": "card", "amount": 70000, "known": null, "answer": null },
+          { "method": "easypaisa", "amount": 30000, "known": null, "answer": null }
         ],
         "checks": [
-          {
-            "method": "card",
-            "amount": 70000,
-            "known": "asked",
-            "answer": "arrived"
-          },
-          {
-            "method": "easypaisa",
-            "amount": 30000,
-            "known": "asked",
-            "answer": "not_arrived"
-          }
+          { "method": "card", "amount": 70000, "known": "asked", "answer": "arrived" },
+          { "method": "easypaisa", "amount": 30000, "known": "asked", "answer": "not_arrived" }
         ],
-        "decision": {
-          "decision": "stop",
-          "method": "easypaisa",
-          "amount": 30000
-        }
+        "decision": { "decision": "stop", "method": "easypaisa", "amount": 30000 }
       }
     },
     {
       "name": "cash + on account: on account is left out; the cash pending → void",
       "input": {
         "payments": [
-          {
-            "method": "cash",
-            "amount": 50000
-          },
-          {
-            "method": "on_account",
-            "amount": 50000
-          }
+          { "method": "cash", "amount": 50000 },
+          { "method": "on_account", "amount": 50000 }
         ],
         "deskStatus": "pending",
         "answers": {}
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 50000,
-            "known": "checked",
-            "answer": "not_arrived"
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 50000,
-            "known": "checked",
-            "answer": "not_arrived"
-          }
-        ],
-        "decision": {
-          "decision": "void"
-        }
+        "parts": [{ "method": "cash", "amount": 50000, "known": "checked", "answer": "not_arrived" }],
+        "checks": [{ "method": "cash", "amount": 50000, "known": "checked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "the server's answer and the person's answer are judged the same",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": 100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": 100000 }],
         "deskStatus": "paid_out",
-        "answers": {
-          "cash": "not_arrived"
-        }
+        "answers": { "cash": "not_arrived" }
       },
       "expected": {
-        "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived"
-          }
-        ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived"
-          }
-        ],
-        "decision": {
-          "decision": "return"
-        }
+        "parts": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
       }
     },
     {
       "name": "W2-54: a return's cash refund the desk hasn't paid out: a refund part, void",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": -100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": -100000 }],
         "deskStatus": "pending",
         "answers": {}
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "not_arrived",
-            "refund": true
-          }
+          { "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived", "refund": true }
         ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "not_arrived"
-          }
-        ],
-        "decision": {
-          "decision": "void"
-        }
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
       }
     },
     {
       "name": "W2-54: a return's cash refund paid out: a return can't be voided",
       "input": {
-        "payments": [
-          {
-            "method": "cash",
-            "amount": -100000
-          }
-        ],
+        "payments": [{ "method": "cash", "amount": -100000 }],
         "deskStatus": "paid_out",
         "answers": {}
       },
       "expected": {
         "parts": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived",
-            "refund": true
-          }
+          { "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived", "refund": true }
         ],
-        "checks": [
-          {
-            "method": "cash",
-            "amount": 100000,
-            "known": "checked",
-            "answer": "arrived"
-          }
-        ],
-        "decision": {
-          "decision": "return"
-        }
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
       }
     }
   ]
