@@ -113,7 +113,9 @@ function BillPage({ job }: { job: PrintJob }) {
         )}
         {corrected && (
           <p className="bill-reissue" data-testid="corrected-band">
-            {t('print.corrected', { number: corrected.replaces })}
+            {t(corrected.isReturn ? 'print.correctedReturn' : 'print.corrected', {
+              number: corrected.replaces,
+            })}
           </p>
         )}
         {d.version === 1 && d.reissueOf && (
@@ -264,11 +266,14 @@ function BillPage({ job }: { job: PrintJob }) {
           {refund && (
             <div className="bill-total" data-testid="refund">
               <dt>
-                {refund.method === 'cash'
-                  ? t('print.refundAtDesk', { amount: m(sub(toMoney(0), refund.amount)) })
-                  : refund.method === 'on_account'
-                    ? t('print.creditedToAccount')
-                    : t('print.refundedBy', { method: methodOf(refund) })}
+                {/* A corrected return prints once the desk has settled it: nothing is left to collect (W2-54). */}
+                {refund.method === 'cash' && corrected
+                  ? t('print.refund')
+                  : refund.method === 'cash'
+                    ? t('print.refundAtDesk', { amount: m(sub(toMoney(0), refund.amount)) })
+                    : refund.method === 'on_account'
+                      ? t('print.creditedToAccount')
+                      : t('print.refundedBy', { method: methodOf(refund) })}
               </dt>
               <dd>{m(sub(toMoney(0), refund.amount))}</dd>
             </div>
@@ -276,12 +281,20 @@ function BillPage({ job }: { job: PrintJob }) {
           {corrected && (
             <>
               <div>
-                <dt>{t('print.paidOn', { number: corrected.replaces })}</dt>
-                <dd>{m(corrected.paidBefore)}</dd>
+                <dt>
+                  {t(corrected.isReturn ? 'print.refundedOn' : 'print.paidOn', {
+                    number: corrected.replaces,
+                  })}
+                </dt>
+                <dd>{m(corrected.isReturn ? Math.abs(corrected.paidBefore) : corrected.paidBefore)}</dd>
               </div>
               {corrected.cashDue !== 0 && (
                 <div className="bill-total" data-testid="corrected-due">
-                  <dt>{corrected.cashDue > 0 ? t('print.toPayNow') : t('print.givenBack')}</dt>
+                  <dt>
+                    {corrected.isReturn
+                      ? t(corrected.cashDue > 0 ? 'print.collected' : 'print.paidOut')
+                      : t(corrected.cashDue > 0 ? 'print.toPayNow' : 'print.givenBack')}
+                  </dt>
                   <dd>{m(Math.abs(corrected.cashDue))}</dd>
                 </div>
               )}

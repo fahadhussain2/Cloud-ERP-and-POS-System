@@ -176,6 +176,7 @@ export function printJobFromBillView(
             replaces: c.replaces.number,
             paidBefore: money(c.paidBefore?.total ?? 0),
             cashDue: money(c.cashDue),
+            ...(b.kind !== 'sale' && { isReturn: true }),
           },
   };
 }
