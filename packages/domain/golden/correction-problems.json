@@ -1,6 +1,6 @@
 {
-  "description": "When a bill can be corrected in the back office (W2-50, D-159): the problems in their fixed order",
-  "notes": "`soldOn` is the day the bill was first sold (its version 0); `today` the shop's business day. `cashWaiting`: the bill has cash for the desk that it hasn't taken yet. Every case is a current sale of 2026-12-10, corrected on 2026-12-16 by someone permitted, with a window of 90 days, unless it says otherwise.",
+  "description": "When a bill, a return or an exchange can be corrected in the back office (W2-50, D-159; W2-54, D-164): the problems in their fixed order",
+  "notes": "`soldOn` is the day the bill was first sold (its version 0); `today` the shop's business day. `cashWaiting`: the bill has cash for the desk that it hasn't taken yet. Every case is a current sale of 2026-12-10, corrected on 2026-12-16 by someone permitted, with a window of 90 days, unless it says otherwise. From W2-54: `returnWindowDays` is the return window (30), which a return or exchange takes instead of the bills' window, from its own first day; `originalReplaced`: the return's original bill is a replaced version (only an offline counter makes such a return). A return or exchange is no longer refused for its kind.",
   "cases": [
     {
       "name": "a sale whose cash the desk has: it may be corrected",
@@ -13,7 +13,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": []
     },
@@ -28,7 +30,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["not_permitted"]
     },
@@ -43,7 +47,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["not_current"]
     },
@@ -58,7 +64,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["voided"]
     },
@@ -73,7 +81,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["has_return"]
     },
@@ -88,7 +98,9 @@
         "cashWaiting": true,
         "soldOn": "2026-12-10",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["cash_waiting"]
     },
@@ -103,7 +115,9 @@
         "cashWaiting": false,
         "soldOn": "2026-09-17",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": []
     },
@@ -118,7 +132,9 @@
         "cashWaiting": false,
         "soldOn": "2026-09-16",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["too_old"]
     },
@@ -133,7 +149,9 @@
         "cashWaiting": false,
         "soldOn": "2026-12-16",
         "today": "2026-12-16",
-        "windowDays": 0
+        "windowDays": 0,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": []
     },
@@ -148,24 +166,11 @@
         "cashWaiting": false,
         "soldOn": "2026-12-15",
         "today": "2026-12-16",
-        "windowDays": 0
+        "windowDays": 0,
+        "returnWindowDays": 30,
+        "originalReplaced": false
       },
       "expected": ["too_old"]
-    },
-    {
-      "name": "a return or exchange document is never corrected",
-      "input": {
-        "permitted": true,
-        "replacedBy": null,
-        "status": "finalized",
-        "kind": "exchange",
-        "hasReturn": false,
-        "cashWaiting": false,
-        "soldOn": "2026-12-10",
-        "today": "2026-12-16",
-        "windowDays": 90
-      },
-      "expected": ["kind"]
     },
     {
       "name": "several problems at once, in order",
@@ -178,9 +183,155 @@
         "cashWaiting": true,
         "soldOn": "2026-01-02",
         "today": "2026-12-16",
-        "windowDays": 90
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": true
       },
-      "expected": ["not_permitted", "not_current", "voided", "has_return", "cash_waiting", "too_old", "kind"]
+      "expected": [
+        "not_permitted",
+        "not_current",
+        "voided",
+        "has_return",
+        "cash_waiting",
+        "too_old",
+        "original_replaced"
+      ]
+    },
+    {
+      "name": "W2-54: a return whose refund the desk paid out, 30 days ago: it may be corrected",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-54: a return of 31 days ago: past the return window",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-11-15",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": ["too_old"]
+    },
+    {
+      "name": "W2-54: a return of 60 days ago is too old although a bill of that age isn't: the return window counts",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-10-17",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": ["too_old"]
+    },
+    {
+      "name": "W2-54: an exchange inside the window: it may be corrected",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "exchange",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": []
+    },
+    {
+      "name": "W2-54: an exchange whose sold lines were returned since",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "exchange",
+        "hasReturn": true,
+        "cashWaiting": false,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": ["has_return"]
+    },
+    {
+      "name": "W2-54: a return whose refund still waits at the desk: void it at the counter",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": true,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": ["cash_waiting"]
+    },
+    {
+      "name": "W2-54: a return of a bill's replaced version (an offline counter): left to the owner's review",
+      "input": {
+        "permitted": true,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": true
+      },
+      "expected": ["original_replaced"]
+    },
+    {
+      "name": "W2-54: without sales.return.correct",
+      "input": {
+        "permitted": false,
+        "replacedBy": null,
+        "status": "finalized",
+        "kind": "return",
+        "hasReturn": false,
+        "cashWaiting": false,
+        "soldOn": "2026-11-16",
+        "today": "2026-12-16",
+        "windowDays": 90,
+        "returnWindowDays": 30,
+        "originalReplaced": false
+      },
+      "expected": ["not_permitted"]
     }
   ]
 }

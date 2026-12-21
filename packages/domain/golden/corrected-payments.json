@@ -1,5 +1,5 @@
 {
-  "description": "A corrected bill's payments as stored (W2-50, D-159): the tenders typed, and for each bank the bank received anyway, its money kept and given back",
+  "description": "A corrected bill's payments as stored (W2-50, D-159): the tenders typed, and for each bank the bank received anyway, its money kept and given back. From W2-54 a return's refund sent by a bank or wallet and then lowered or removed is asked the other way (direction sent): No, it never went out; Yes, the customer has it, so it stays and the extra is collected back in cash at the desk or put on the customer's account",
   "notes": "`asked` comes from saleVersionChanges. An answer names the bank and whether it received the money; Yes needs a give-back, in cash at the desk or by transfer from that bank with its reference. The stored rows are the tenders in their order, then each Yes answer's kept amount and its give-back (negative). Money in paisa.",
   "cases": [
     {
@@ -179,6 +179,108 @@
         ]
       },
       "expected": { "ok": false, "problem": "reference_missing" }
+    },
+    {
+      "name": "W2-54: a Raast refund lowered, No, it never went out: only what is sent now",
+      "input": {
+        "tenders": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000 }],
+        "asked": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": 280000, "direction": "sent" }
+        ],
+        "answers": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "received": false, "giveBack": null }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "W2-54: a Raast refund lowered, Yes, it went out: kept, the extra collected back in cash at the desk",
+      "input": {
+        "tenders": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000 }],
+        "asked": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": 280000, "direction": "sent" }
+        ],
+        "answers": [
+          {
+            "method": "raast",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "cash" }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000, "reference": null },
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -280000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": 280000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "W2-54: a Raast refund lowered, Yes, it went out: kept, the extra put on the customer's account",
+      "input": {
+        "tenders": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000 }],
+        "asked": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": 280000, "direction": "sent" }
+        ],
+        "answers": [
+          {
+            "method": "raast",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "on_account" }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000, "reference": null },
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -280000, "reference": null },
+          { "method": "on_account", "bankAccountId": null, "amount": 280000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "W2-54: a refund that went out isn't collected back by a transfer",
+      "input": {
+        "tenders": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000 }],
+        "asked": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": 280000, "direction": "sent" }
+        ],
+        "answers": [
+          {
+            "method": "raast",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "transfer", "reference": "TX1" }
+          }
+        ]
+      },
+      "expected": { "ok": false, "problem": "give_back_invalid" }
+    },
+    {
+      "name": "W2-54: a bank amount the bank received anyway isn't given back on account",
+      "input": {
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "on_account" }
+          }
+        ]
+      },
+      "expected": { "ok": false, "problem": "give_back_invalid" }
     }
   ]
 }

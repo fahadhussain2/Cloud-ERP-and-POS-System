@@ -305,7 +305,9 @@ export {
 } from './purchasing';
 export {
   CorrectionReason,
+  ReturnCorrectionRequest,
   SaleCorrectionRequest,
+  type ReturnCorrectionView,
   type CorrectionCustomer,
   type CorrectionItem,
   type CorrectionLookups,

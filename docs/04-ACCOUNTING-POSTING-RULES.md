@@ -142,6 +142,20 @@ The owner or a manager makes a new version of a finalized sale. The old version 
 | A version that doesn't add up | `SUSPENSE`, as §4.1 |
 
 A return of the corrected version's lines takes the cost the bill's versions took out of the item (value over pieces), live and in the rebuild. A counter's void of a replaced bill is stored, not posted, and flagged `void_of_corrected_bill`. A return of a replaced bill's lines posts as §4.2 and is flagged `return_of_corrected_bill`.
+
+### 4.7 A return or exchange corrected in the back office (W2-54, D-164)
+The owner or a manager (`sales.return.correct`) makes a new version of a return or exchange whose refund the desk has settled, as §4.6: the old version is marked `replaced`, and the new one posts as source `return_correction`, **one entry for only the difference**, dated the correction's business date. A correction of a correction posts against the version it replaces. An exchange's sold lines, its Labour Charges, its payments and *No / Yes* answers post as §4.6.
+
+| What changed | Entry |
+|---|---|
+| A returned line's refund (more or fewer pieces, a line swapped, a no-receipt price) | `SALES_RETURNS` by the difference (§4.2) |
+| More pieces returned | `Dr INVENTORY / Cr COGS` at the original line's cost (§4.2, D-044; a corrected bill's line: what its versions took out). D-124 settles a shortfall |
+| Fewer pieces returned | `Dr COGS / Cr INVENTORY` at the cost they came back at: their share of what the versions before brought back to that place, the average recomputed without them (§4.4, `averageAfterIssue`); `negative_stock` when the shelf crosses below zero |
+| Condition changed (Shop ↔ Damaged) | A transfer at the cost it came back at (§5.4): no entry, both are Inventory |
+| A refund by bank or wallet lowered: *No, it never went out* | `Dr` that bank (its Cr is undone) |
+| *Yes, it went out* | The new version keeps the amount sent; the extra is collected back in cash at the desk (part of `cash_due`) or put on the customer's account (`Dr AR_CONTROL (customer)`) |
+
+Each version's returned pieces are keyed by the original bill's line (`item:<id>` without a receipt) and location, so the rebuild replays them from the versions' movements. A bill's later returns count only current versions: a replaced or voided return took nothing.
 | Drawer close, what doesn't stay in the drawer | `Dr CASH_SAFE / Cr CASH_DRAWER`: counted − left in the drawer (W1-11) |
 
 With `cash_handover_mode = off`, the automatic handover posts the same entry in the same transaction as the sale, so the posting logic is the same in both modes.

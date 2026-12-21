@@ -1,9 +1,11 @@
+import type { ReturnCondition, ReturnReason } from './bill';
 import type { PaymentMethodCode } from './tender';
 
 // Correcting a bill in the back office (W2-50, D-159, posting rules §4.6). A finalized bill never changes (rule 3): the
 // owner or a manager makes a new version that replaces it, and the books take only the difference. These are pure:
 // the API refuses what `correctionProblems` finds, the page shows `saleVersionChanges`, and the stored payments come
-// from `correctedPayments` once every bank asked about is answered.
+// from `correctedPayments` once every bank asked about is answered. A return or exchange is corrected the same way
+// (W2-54, D-164, posting rules §4.7): `returnVersionChanges` says what changed on it.
 
 /** Why a bill was corrected; the labels are i18n keys `correction.reason.<code>`. */
 export const CORRECTION_REASONS = [
@@ -14,7 +16,17 @@ export const CORRECTION_REASONS = [
   'wrong_labour',
   'other',
 ] as const;
-export type CorrectionReason = (typeof CORRECTION_REASONS)[number];
+/** Why a return or exchange was corrected (W2-54): its customer never changes, and its condition may be wrong. */
+export const RETURN_CORRECTION_REASONS = [
+  'wrong_item',
+  'wrong_price',
+  'wrong_payment',
+  'wrong_labour',
+  'wrong_condition',
+  'other',
+] as const;
+export type CorrectionReason =
+  (typeof CORRECTION_REASONS)[number] | (typeof RETURN_CORRECTION_REASONS)[number];
 
 /** Bills up to this many days old may be corrected unless the shop says otherwise (owner, 16 Dec). */
 export const DEFAULT_CORRECTION_WINDOW_DAYS = 90;
@@ -32,10 +44,16 @@ export function replacedNumber(number: string): string | null {
 }
 
 export type CorrectionProblem =
-  'not_permitted' | 'not_current' | 'voided' | 'has_return' | 'cash_waiting' | 'too_old' | 'kind';
+  | 'not_permitted'
+  | 'not_current'
+  | 'voided'
+  | 'has_return'
+  | 'cash_waiting'
+  | 'too_old'
+  | 'original_replaced';
 
 export interface CorrectionCheckInput {
-  /** The person holds `sales.bill.correct`. */
+  /** The person holds `sales.bill.correct` for a sale, `sales.return.correct` for a return or exchange (W2-54). */
   permitted: boolean;
   /** The number of the version that already replaces it; null while it is current. */
   replacedBy: string | null;
@@ -43,14 +61,21 @@ export interface CorrectionCheckInput {
   kind: 'sale' | 'return' | 'exchange';
   /** A return or exchange was made from it. */
   hasReturn: boolean;
-  /** It has cash for the desk that the desk hasn't taken yet (the counter voids it instead). */
+  /** It has cash for the desk, or a refund, that the desk hasn't settled yet (the counter voids it instead). */
   cashWaiting: boolean;
-  /** The day the bill was first sold (its version 0), `YYYY-MM-DD`. */
+  /** The day it was first made (its version 0), `YYYY-MM-DD`. */
   soldOn: string;
   /** The shop's business day. */
   today: string;
-  /** The shop's window (`tenants.correction_window_days`). */
+  /** The shop's window for a sale (`tenants.correction_window_days`). */
   windowDays: number;
+  /** The return window (`tenants.return_window_days`), which a return or exchange takes instead (W2-54, answer 3). */
+  returnWindowDays: number;
+  /**
+   * A return or exchange of a bill's replaced version: only an offline counter makes one, flagged
+   * `return_of_corrected_bill` for the owner, so it is left to that review.
+   */
+  originalReplaced: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -65,16 +90,22 @@ export function correctionProblems(input: CorrectionCheckInput): CorrectionProbl
   if (input.status === 'voided') out.push('voided');
   if (input.hasReturn) out.push('has_return');
   if (input.cashWaiting) out.push('cash_waiting');
-  if (days(input.soldOn, input.today) > input.windowDays) out.push('too_old');
-  if (input.kind !== 'sale') out.push('kind');
+  const window = input.kind === 'sale' ? input.windowDays : input.returnWindowDays;
+  if (days(input.soldOn, input.today) > window) out.push('too_old');
+  if (input.originalReplaced) out.push('original_replaced');
   return out;
 }
 
 export type ReasonProblem = 'reason_invalid' | 'note_required' | 'note_too_long';
 
-/** A reason from the list, and a note (at most 200 characters) for Other. */
-export function correctionReasonProblem(reason: string, note: string | null): ReasonProblem | null {
-  if (!(CORRECTION_REASONS as readonly string[]).includes(reason)) return 'reason_invalid';
+/** A reason from the list (a sale's, or a return's), and a note (at most 200 characters) for Other. */
+export function correctionReasonProblem(
+  reason: string,
+  note: string | null,
+  kind: 'sale' | 'return' = 'sale',
+): ReasonProblem | null {
+  const reasons: readonly string[] = kind === 'sale' ? CORRECTION_REASONS : RETURN_CORRECTION_REASONS;
+  if (!reasons.includes(reason)) return 'reason_invalid';
   if (note !== null && note.length > 200) return 'note_too_long';
   if (reason === 'other' && (note === null || note.trim() === '')) return 'note_required';
   return null;
@@ -103,7 +134,7 @@ export interface SaleVersionChanges {
   /** Methods (and banks) whose amount changed. */
   payments: { method: PaymentMethodCode; bankAccountId: string | null; before: number; after: number }[];
   /** Bank and wallet amounts that went down: each is asked whether the bank received it anyway. */
-  asked: { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
+  asked: AskedPayment[];
   total: { before: number; after: number };
   /** The new version's cash less the old one's: above 0 the desk collects it, below 0 it gives it back. */
   cash: number;
@@ -202,6 +233,121 @@ export function saleVersionChanges(before: SaleVersion, after: SaleVersion): Sal
   };
 }
 
+/**
+ * A version of a return or exchange as the correction compares it (W2-54): its returned pieces, by original line
+ * (`key`: the original line's id, or `item:<id>` without a receipt), and what it sold, refunded and paid. Labour
+ * Charges and payments as stored: a refund is negative.
+ */
+export interface ReturnVersion {
+  customerId: string | null;
+  returned: readonly {
+    key: string;
+    itemId: string;
+    /** Pieces back, above 0. */
+    qty: number;
+    condition: ReturnCondition;
+    reason: ReturnReason;
+    /** The line's refund (refundFor), above 0. */
+    refund: number;
+  }[];
+  sold: SaleVersion['lines'];
+  billDiscount: number;
+  labour: SaleVersion['labour'];
+  payments: SaleVersion['payments'];
+  total: number;
+}
+
+type ByCondition = Record<ReturnCondition, number>;
+
+export interface ReturnVersionChanges {
+  /** Nothing on the document differs: returned pieces (their reason too), refunds, sold lines, labour, payments. */
+  unchanged: boolean;
+  /** Original lines whose pieces back changed, in either condition. */
+  returned: { key: string; itemId: string; before: ByCondition; after: ByCondition }[];
+  refund: { before: number; after: number };
+  /** An exchange's sold items whose pieces changed, as `saleVersionChanges` has them. */
+  sold: SaleVersionChanges['items'];
+  labour: SaleVersionChanges['labour'];
+  customer: SaleVersionChanges['customer'];
+  payments: SaleVersionChanges['payments'];
+  /** Money in that went down is asked as received; a refund sent by a bank or wallet that went down, as sent. */
+  asked: AskedPayment[];
+  total: { before: number; after: number };
+  /** The new version's cash less the old one's: above 0 the desk collects it, below 0 it pays it out. */
+  cash: number;
+}
+
+/**
+ * What changed from `before` to `after` on a return or exchange (golden: return-version-changes.json). Its sold
+ * lines, Labour Charges and payments as a bill's (`saleVersionChanges`); the returned pieces per original line and
+ * condition; and each bank or wallet amount to ask about, in money in (received) or a refund (sent).
+ */
+export function returnVersionChanges(before: ReturnVersion, after: ReturnVersion): ReturnVersionChanges {
+  const asSale = (v: ReturnVersion): SaleVersion => ({
+    customerId: v.customerId,
+    lines: v.sold,
+    billDiscount: v.billDiscount,
+    labour: v.labour,
+    payments: v.payments,
+    total: v.total,
+  });
+  const sale = saleVersionChanges(asSale(before), asSale(after));
+
+  const piecesOf = (v: ReturnVersion) => {
+    const m = new Map<string, { itemId: string; pieces: ByCondition }>();
+    for (const r of v.returned) {
+      const was = m.get(r.key) ?? { itemId: r.itemId, pieces: { resellable: 0, defective: 0 } };
+      was.pieces[r.condition] += r.qty;
+      m.set(r.key, was);
+    }
+    return m;
+  };
+  const oldPieces = piecesOf(before);
+  const newPieces = piecesOf(after);
+  const none: ByCondition = { resellable: 0, defective: 0 };
+  const returned: ReturnVersionChanges['returned'] = [];
+  for (const key of new Set([...oldPieces.keys(), ...newPieces.keys()])) {
+    const b = oldPieces.get(key);
+    const a = newPieces.get(key);
+    const was = b?.pieces ?? none;
+    const now = a?.pieces ?? none;
+    if (was.resellable !== now.resellable || was.defective !== now.defective)
+      returned.push({ key, itemId: (b ?? a)!.itemId, before: { ...was }, after: { ...now } });
+  }
+  const refundOf = (v: ReturnVersion) => v.returned.reduce((t, r) => t + r.refund, 0);
+
+  const asked: AskedPayment[] = [];
+  for (const { before: b, after: a, ...key } of sale.payments) {
+    if (NOT_ASKED.has(key.method)) continue;
+    if (b > 0 && a < b) asked.push({ ...key, amount: b - Math.max(a, 0), direction: 'received' });
+    if (b < 0 && a > b) asked.push({ ...key, amount: Math.min(a, 0) - b, direction: 'sent' });
+  }
+
+  return {
+    unchanged: sale.unchanged && sameBag(before.returned, after.returned),
+    returned,
+    refund: { before: refundOf(before), after: refundOf(after) },
+    sold: sale.items,
+    labour: sale.labour,
+    customer: sale.customer,
+    payments: sale.payments,
+    asked,
+    total: sale.total,
+    cash: sale.cash,
+  };
+}
+
+/**
+ * A bank or wallet amount the correction asks about: money in that went down (`received`, a bill's, as W2-50 asks
+ * it), or a refund sent by a bank or wallet that went down (`sent`, W2-54). Absent: received.
+ */
+export interface AskedPayment {
+  method: PaymentMethodCode;
+  bankAccountId: string | null;
+  amount: number;
+  direction?: 'received' | 'sent';
+}
+
 /** A payment the corrector typed: what the customer really paid, by method and bank. */
 export interface CorrectionTender {
   method: PaymentMethodCode;
@@ -210,13 +356,19 @@ export interface CorrectionTender {
   reference?: string | null;
 }
 
-/** The answer to "Has the bank received Rs … for this bill?" (owner, 16 Dec: required, kept with the name). */
+/**
+ * The answer to "Has the bank received Rs … for this bill?" (owner, 16 Dec: required, kept with the name), or for a
+ * refund (W2-54) "Has the bank sent Rs … to the customer?": `received` then means it was sent.
+ */
 export interface BankAnswer {
   method: PaymentMethodCode;
   bankAccountId: string | null;
   received: boolean;
-  /** Yes: the shop has it twice, so it is given back, in cash at the desk or by transfer from that bank. */
-  giveBack: { via: 'cash' } | { via: 'transfer'; reference: string } | null;
+  /**
+   * Yes, money in: the shop has it twice, so it is given back, in cash at the desk or by transfer from that bank.
+   * Yes, a refund: the customer has it, so the extra is collected back in cash at the desk or put on their account.
+   */
+  giveBack: { via: 'cash' } | { via: 'transfer'; reference: string } | { via: 'on_account' } | null;
 }
 
 export interface StoredPayment {
@@ -228,16 +380,28 @@ export interface StoredPayment {
 }
 
 export type PaymentsProblem =
-  'answer_missing' | 'answer_unexpected' | 'give_back_missing' | 'give_back_unexpected' | 'reference_missing';
+  | 'answer_missing'
+  | 'answer_unexpected'
+  | 'give_back_missing'
+  | 'give_back_unexpected'
+  | 'give_back_invalid'
+  | 'reference_missing';
+
+/** How the extra may come back: money in by cash or transfer, a refund by cash or on account (W2-54). */
+const GIVE_BACK: Record<'received' | 'sent', readonly string[]> = {
+  received: ['cash', 'transfer'],
+  sent: ['cash', 'on_account'],
+};
 
 /**
  * The new version's payments as stored (golden: corrected-payments.json): the tenders in their order, then for each
  * bank that received the money anyway its amount kept (it did come) and given back. So the books' difference posts
- * Cr bank for No, and for Yes given back by transfer; nothing for Yes given back in cash at the desk.
+ * Cr bank for No, and for Yes given back by transfer; nothing for Yes given back in cash at the desk. A refund sent
+ * anyway (W2-54) is kept as sent and the extra collected back: in cash at the desk, or on the customer's account.
  */
 export function correctedPayments(input: {
   tenders: readonly CorrectionTender[];
-  asked: SaleVersionChanges['asked'];
+  asked: readonly AskedPayment[];
   answers: readonly BankAnswer[];
 }): { ok: true; payments: StoredPayment[] } | { ok: false; problem: PaymentsProblem } {
   const answerOf = new Map<string, BankAnswer>();
@@ -261,18 +425,27 @@ export function correctedPayments(input: {
       continue;
     }
     if (a.giveBack === null) return { ok: false, problem: 'give_back_missing' };
+    const direction = q.direction ?? 'received';
+    if (!GIVE_BACK[direction].includes(a.giveBack.via)) return { ok: false, problem: 'give_back_invalid' };
     if (a.giveBack.via === 'transfer' && a.giveBack.reference.trim() === '')
       return { ok: false, problem: 'reference_missing' };
-    payments.push({ method: q.method, bankAccountId: q.bankAccountId, amount: q.amount, reference: null });
+    // Money in is kept (+) and given back (−); a refund is kept as sent (−) and collected back (+).
+    const sign = direction === 'received' ? 1 : -1;
+    payments.push({
+      method: q.method,
+      bankAccountId: q.bankAccountId,
+      amount: sign * q.amount,
+      reference: null,
+    });
     payments.push(
-      a.giveBack.via === 'cash'
-        ? { method: 'cash', bankAccountId: null, amount: -q.amount, reference: null }
-        : {
+      a.giveBack.via === 'transfer'
+        ? {
             method: q.method,
             bankAccountId: q.bankAccountId,
-            amount: -q.amount,
+            amount: -sign * q.amount,
             reference: a.giveBack.reference.trim(),
-          },
+          }
+        : { method: a.giveBack.via, bankAccountId: null, amount: -sign * q.amount, reference: null },
     );
   }
   return { ok: true, payments };

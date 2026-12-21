@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | sales (the back office's bills and returns), with `packages/domain` (the checks and what changed), `packages/posting` (a new posting), `packages/db` (migration 0038), `packages/contracts`, the API, the reports that read returns, the cash desk (it settles the difference) and the counters (they count only a return's current version). **Not** `packages/ui` |
-| **Status** | Accepted by the owner (2026-12-21, in chat: "Accept as written"; the five answers as recommended). Next: part A, tests first |
+| **Status** | Accepted by the owner (2026-12-21, in chat: "Accept as written"; the five answers as recommended). Part A built (2026-12-21): the data, the rules, the books and the API. Next: part B |
 | **Refs** | POS-11 (void), POS-12 (returns and exchanges), CSH-02 (the queue), CSH-04 (payouts), ACC-03 (customer ledger); posting rules §1, §4.2–§4.6, §5.2a; D-002 (a printed document is never changed), D-008 (defective goes to Damaged), D-044 (a returned line comes back at its own cost), D-099 (void), D-100 (returns and exchanges), D-111 (no void once money moved), D-165 (a return is voided while its refund is at the desk), D-124 (stock sold before it arrived), D-131 (the bank per payment), D-144 (amend a purchase return by a new version), D-149 (Labour Charges), D-159 (correct a bill), D-163 (the correction sheet); CLAUDE.md rules 1–7, 10; D-164 (proposed here) |
 | **Issue** | #355 |
 | **Depends on** | W2-50 and W2-53 (merged): the versions, the bank question, the desk's Correction row and the sheet are reused |
@@ -143,7 +143,7 @@ Every place that adds up a bill's returns must skip a replaced version (its curr
 ### Data (migration 0038)
 
 - **No new columns on `sales_documents`:** 0035 gave every `S` document `replaces_id`, `version`, `origin`, `correct_reason`, `correct_note`, `corrected_by_user_id` and the `replaced` status. A return's new version keeps `return_of_id`, its lines' `original_line_id`, the counter's `device_id`, and empty `seq`, `payload_hash` and `signature` (as a corrected bill).
-- `sales_correction_payments` is reused: for a return, `received` means *the refund was sent*. Its comment says so.
+- `sales_correction_payments` is reused: for a return, `received` means *the refund was sent*, and `give_back` takes `on_account` (the extra put on the customer's account). The migration says so.
 - Postings' `source_type` takes `return_correction`.
 - `correct_reason` takes `wrong_condition`.
 - Permission `sales.return.correct`: added to the Manager template, and to the roles made from it, as 0035 did for bills. The Owner's `*` covers it.
@@ -152,7 +152,7 @@ Every place that adds up a bill's returns must skip a replaced version (its curr
 ### The API (`apps/api/src/sales/`)
 
 - `GET /sales/bills/:id/correction` answers a return or exchange too: its lines with each original line's *Sold* and *Returned before*, its labour, its settlement, and `correctionProblems`.
-- `POST /sales/bills/:id/correct` takes a return's shape too (`{ returnedLines, labour, soldLines, billDiscount, payments, answers, reason, note }`, or `{ cancel: true, … }`). It checks, writes the new version, marks the old one `replaced` and posts the correction, all in one transaction under **the original bill's lock** (the one returns take on push), so a counter's return of the same bill can't slip between them.
+- `POST /sales/bills/:id/correct` takes a return's shape too (`ReturnCorrectionRequest`: `{ returned, labour, lines, billDiscount, payments, answers, reason, note }`; `returned` names each original line, or the item and refund per piece without a receipt; `labour` the original bill's labour lines refunded; `payments` signed; nothing returned and nothing sold cancels the return). It checks, writes the new version, marks the old one `replaced` and posts the correction, all in one transaction under **the original bill's lock** (the one returns take on push), so a counter's return of the same bill can't slip between them.
 - The bill's view, the list and the device read of one bill (W2-49) treat a replaced return as they treat a replaced bill (W2-50).
 - **Push** of a return of a bill whose earlier return was corrected: judged against current versions. A void of a replaced return is kept and not posted, flagged `void_of_corrected_bill` (the kind is already there: a return is an `S` document).
 
