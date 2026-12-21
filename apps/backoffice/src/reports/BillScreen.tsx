@@ -338,7 +338,9 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
   const disc = hasDisc(view);
   const totals = sheetTotals(view);
   const cash = cashOf(view);
-  const refund = refundOf(view);
+  // A corrected return (W2-54) says what the desk settles below Refunded on; its own refund line would say it twice.
+  const refund = view.correction?.paidBefore ? null : refundOf(view);
+  const isReturn = b.kind !== 'sale';
   const title = s(t, `sheet.title.${b.kind}`);
   const head = 'px-2 py-2.5 text-[11.5px] font-bold tracking-[.06em] whitespace-nowrap uppercase';
   const cell = 'border-b border-paper-hair px-2 py-2.5 align-top';
@@ -385,7 +387,7 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
         )}
         {view.correction?.replaces && (
           <p className="m-0 mt-1 text-[13px] font-bold tracking-[.08em] uppercase">
-            {s(t, 'sheet.correctedBand')}{' '}
+            {s(t, isReturn ? 'sheet.correctedReturnBand' : 'sheet.correctedBand')}{' '}
             <BillLink number={view.correction.replaces.number} className={cn(link, 'normal-case')} />
           </p>
         )}
@@ -554,7 +556,7 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
           {view.correction?.paidBefore && (
             <>
               <Total
-                label={`${s(t, 'sheet.paidOn', { number: view.correction.paidBefore.number })} (${view.correction.paidBefore.payments.map((p) => p.name).join(', ')})`}
+                label={`${s(t, isReturn ? 'sheet.refundedOn' : 'sheet.paidOn', { number: view.correction.paidBefore.number })} (${view.correction.paidBefore.payments.map((p) => p.name).join(', ')})`}
                 value={money(view.correction.paidBefore.total)}
                 className="mt-1.5 border-t border-dashed border-paper-hair pt-2.5"
               />
@@ -562,7 +564,16 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
                 <Total
                   label={
                     <span className="font-bold text-paper-ink">
-                      {s(t, view.correction.cashDue > 0 ? 'sheet.toPayNow' : 'sheet.givenBack')}
+                      {s(
+                        t,
+                        view.correction.cashDue > 0
+                          ? isReturn
+                            ? 'sheet.toCollect'
+                            : 'sheet.toPayNow'
+                          : isReturn
+                            ? 'sheet.toRefund'
+                            : 'sheet.givenBack',
+                      )}
                     </span>
                   }
                   value={money(Math.abs(view.correction.cashDue))}
@@ -903,10 +914,15 @@ function HistoryPanel({ view }: { view: BillView }) {
   );
 }
 
+/** A correction's reason: a bill's, or one only a return has (W2-54: Wrong condition). */
 const reasonWords = (t: TFunction, reason: string | null) =>
-  reason ? t(`correctBill.reasons.${reason}`, { defaultValue: reason }) : '';
+  reason
+    ? t(`correctBill.reasons.${reason}`, {
+        defaultValue: t(`correctReturn.reasons.${reason}`, { defaultValue: reason }),
+      })
+    : '';
 
-/** Problems that make "Correct this bill" no question at all: the button isn't shown. */
+/** Problems that make "Correct this bill" or "Correct this return" no question at all: the button isn't shown. */
 const NOT_OFFERED = new Set(['not_permitted', 'not_current', 'voided', 'kind']);
 
 /**
@@ -919,16 +935,20 @@ function CorrectButton({ view }: { view: BillView }) {
   const { t } = useTranslation();
   const can = view.canCorrect;
   if (!can || can.problems.some((p) => NOT_OFFERED.has(p))) return null;
+  // A return or exchange is corrected on the same page, in its own words (W2-54).
+  const isReturn = view.bill.kind !== 'sale';
+  const label = s(t, isReturn ? 'correctReturn' : 'correct');
+  const words = isReturn ? 'correctReturn.problems' : 'correctBill.problems';
   if (can.problems.length === 0)
     return (
       <Button asChild variant="outline">
         <a href={href.correctBill(view.bill.number)}>
           <PencilLine aria-hidden="true" className="size-4" />
-          {s(t, 'correct')}
+          {label}
         </a>
       </Button>
     );
-  const why = can.problems.map((p) => t(`correctBill.problems.${p}`, { days: '', number: '' })).join(' ');
+  const why = can.problems.map((p) => t(`${words}.${p}`, { days: '', number: '' })).join(' ');
   return (
     <TooltipProvider delayDuration={200}>
       <Tooltip>
@@ -938,7 +958,7 @@ function CorrectButton({ view }: { view: BillView }) {
             className="inline-flex rounded-lg focus-visible:ring-[3px] focus-visible:ring-glow"
           >
             <Button variant="outline" disabled icon={PencilLine}>
-              {s(t, 'correct')}
+              {label}
             </Button>
           </span>
         </TooltipTrigger>
@@ -961,7 +981,8 @@ function CorrectionBanner({ view }: { view: BillView }) {
     return (
       <div role="status" className="rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm">
         <p className="m-0">
-          <strong>{s(t, 'replacedBy')}</strong> <BillLink number={c.replacedBy.number} className={link} />.{' '}
+          <strong>{s(t, view.bill.kind === 'sale' ? 'replacedBy' : 'returnReplacedBy')}</strong>{' '}
+          <BillLink number={c.replacedBy.number} className={link} />.{' '}
           <span className="text-muted-foreground">{s(t, 'replacedByRest')}</span>
         </p>
       </div>

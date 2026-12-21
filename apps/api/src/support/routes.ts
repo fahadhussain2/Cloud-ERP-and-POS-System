@@ -102,7 +102,7 @@ async function traceOf(c: pg.ClientBase, number: string): Promise<BillTraceView 
   for (const j of (
     await c.query<{ at: Date; number: string; reversal: boolean }>(
       `SELECT posted_at AS at, number, reversal_of_id IS NOT NULL AS reversal FROM erp.journal_entries
-       WHERE source_type IN ('sale', 'sale_correction') AND source_id = $1 ORDER BY posted_at, number`,
+       WHERE source_type IN ('sale', 'sale_correction', 'return_correction') AND source_id = $1 ORDER BY posted_at, number`,
       [bill.id],
     )
   ).rows)

@@ -174,7 +174,7 @@ async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | nul
          OR EXISTS (SELECT 1 FROM erp.sales_voids x WHERE e.source_type = 'sale' AND x.sale_document_id = e.source_id))
          AS voided
      FROM erp.party_ledger_entries e
-     LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction') AND s.id = e.source_id
+     LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction', 'return_correction') AND s.id = e.source_id
      LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
      LEFT JOIN erp.payments pm ON e.source_type = 'payment' AND pm.id = e.source_id
      LEFT JOIN erp.customer_receipts cr ON e.source_type = 'customer_receipt' AND cr.id = e.source_id

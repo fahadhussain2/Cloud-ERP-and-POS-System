@@ -13,10 +13,12 @@ import {
   perUnit,
   qty,
   refundFor,
+  returnNeeds,
   returnVersionChanges,
   type BankAnswer,
   type Bill,
   type can,
+  type ItemPolicy,
   type PaymentMethodCode,
   type ReturnVersion,
 } from '@erp/domain';
@@ -29,6 +31,7 @@ import {
   Refusal,
   lookupsOf,
   paymentMethodsOf,
+  pricesOf,
   problemsOf,
   type Client,
   type StoredBill,
@@ -58,6 +61,7 @@ interface ReturnedLine {
   itemId: string;
   code: string;
   name: string;
+  allowsFraction: boolean;
   qty: number;
   unitPrice: number;
   refund: number;
@@ -74,6 +78,7 @@ async function returnedLinesOf(c: Client, id: string): Promise<ReturnedLine[]> {
     item_id: string;
     code: string;
     name: string;
+    allows_fraction: boolean;
     qty: string;
     unit_price: string;
     refund: string;
@@ -81,10 +86,10 @@ async function returnedLinesOf(c: Client, id: string): Promise<ReturnedLine[]> {
     return_reason_code: ReturnedLine['reason'];
     return_note: string | null;
   }>(
-    `SELECT l.original_line_id, ol.line_no AS original_line_no, l.item_id, i.code, i.name,
+    `SELECT l.original_line_id, ol.line_no AS original_line_no, l.item_id, i.code, i.name, u.allows_fraction,
        (-l.qty * 1000)::bigint::text AS qty, l.unit_price::text, (-l.line_total)::text AS refund, l.return_condition,
        l.return_reason_code, l.return_note
-     FROM erp.sales_lines l JOIN erp.items i ON i.id = l.item_id
+     FROM erp.sales_lines l JOIN erp.items i ON i.id = l.item_id JOIN erp.units u ON u.id = i.unit_id
      LEFT JOIN erp.sales_lines ol ON ol.id = l.original_line_id
      WHERE l.document_id = $1 AND l.qty < 0 ORDER BY l.line_no`,
     [id],
@@ -95,6 +100,7 @@ async function returnedLinesOf(c: Client, id: string): Promise<ReturnedLine[]> {
     itemId: r.item_id,
     code: r.code,
     name: r.name,
+    allowsFraction: r.allows_fraction,
     qty: Number(r.qty),
     unitPrice: Number(r.unit_price),
     refund: Number(r.refund),
@@ -244,6 +250,10 @@ export async function returnCorrectionView(
       ).rows[0] ?? null)
     : null;
   const refundedHere = new Set(refunds.map((l) => l.originalLineNo));
+  const prices = await pricesOf(
+    c,
+    ret.lines.map((l) => l.itemId),
+  );
   return {
     kind: 'return',
     document: {
@@ -255,6 +265,9 @@ export async function returnCorrectionView(
       businessDate: ret.businessDate,
       version: ret.version,
       customer,
+      tierId: ret.tierId,
+      counter: ret.counter,
+      salesman: ret.salesman,
       original:
         ret.original === null
           ? null
@@ -264,6 +277,7 @@ export async function returnCorrectionView(
         itemId: r.itemId,
         code: r.code,
         name: r.name,
+        allowsFraction: r.allowsFraction,
         qty: r.qty,
         unitPrice: r.unitPrice,
         refund: r.refund,
@@ -296,8 +310,11 @@ export async function returnCorrectionView(
         name: l.name,
         qty: l.qty,
         unitPrice: l.unitPrice,
+        listPrice: l.listPrice,
         allowsFraction: l.allowsFraction,
+        prices: prices.get(l.itemId) ?? [],
       })),
+      charged: ret.labour,
       billDiscount: ret.billDiscount,
       payments: ret.payments,
       total: ret.total,
@@ -315,6 +332,96 @@ export async function returnCorrectionView(
     today,
     money: await moneyOf(c),
   };
+}
+
+/** Methods a refund by them is no transfer (as the counter judges it: `refund_transfer`, D-100). */
+const NOT_TRANSFER = new Set(['cash', 'on_account']);
+
+/**
+ * The new version's own approvals, as the counter asks them (returnNeeds, D-100, W2-39), for what the correction adds
+ * only: what the return already had was approved at the counter and isn't judged again (as a bill's floor, W2-50).
+ * A no-receipt refund raised, more pieces back past the bill's window or of an item its category won't take back,
+ * Labour Charges refunded that weren't, a refund by a transfer raised.
+ */
+async function approvalsOf(
+  c: Client,
+  ret: StoredBill,
+  v: {
+    storedReturned: ReturnedLine[];
+    storedRefunds: { originalLineNo: number | null }[];
+    returned: { originalLineNo: number | null; itemId: string; qty: number; refund: number }[];
+    labourRefunds: { originalLineNo: number }[];
+    tenders: { method: string; amount: number }[];
+  },
+  today: string,
+  ctx: Context,
+) {
+  const needs = (permission: string) => new Refusal(403, { error: 'needs_permission', permission });
+  const sum = <T>(rows: readonly T[], key: (r: T) => string | null, value: (r: T) => number) => {
+    const out = new Map<string, number>();
+    for (const r of rows) {
+      const k = key(r);
+      if (k !== null) out.set(k, (out.get(k) ?? 0) + value(r));
+    }
+    return out;
+  };
+  const raised = (before: Map<string, number>, after: Map<string, number>) =>
+    [...after].filter(([k, x]) => x > (before.get(k) ?? 0)).map(([k]) => k);
+
+  // Without a receipt: the refund of an item raised.
+  const noReceipt = (r: { originalLineNo: number | null; itemId: string }) =>
+    r.originalLineNo === null ? r.itemId : null;
+  if (
+    raised(
+      sum(v.storedReturned, noReceipt, (r) => r.refund),
+      sum(v.returned, noReceipt, (r) => r.refund),
+    ).length > 0 &&
+    !ctx.allowed('pos.return.no_receipt')
+  )
+    throw needs('pos.return.no_receipt');
+
+  // Outside the policy: more pieces back, by the bill's line or by item, of an item past its window or not returnable.
+  const key = (r: { originalLineNo: number | null; itemId: string }) =>
+    r.originalLineNo === null ? `item ${r.itemId}` : `line ${r.originalLineNo}`;
+  const more = raised(
+    sum(v.storedReturned, key, (r) => r.qty),
+    sum(v.returned, key, (r) => r.qty),
+  );
+  if (more.length > 0 && !ctx.allowed('pos.return.outside_policy')) {
+    const items = [...new Set(v.returned.filter((r) => more.includes(key(r))).map((r) => r.itemId))];
+    const policy = await c.query<{ policy: ItemPolicy | null; window_days: number }>(
+      `SELECT c.return_policy AS policy, t.return_window_days AS window_days
+       FROM erp.items i LEFT JOIN erp.categories c ON c.id = i.category_id CROSS JOIN erp.tenants t
+       WHERE i.id = ANY($1::uuid[])`,
+      [items],
+    );
+    const { outsideWindow, nonReturnable } = returnNeeds({
+      sellerGrants: [],
+      branchId: ret.branchId,
+      original: ret.original === null ? null : { businessDate: ret.original.soldOn },
+      today,
+      windowDays: policy.rows[0]?.window_days ?? 0,
+      items: policy.rows.map((r) => r.policy ?? {}),
+    });
+    if (outsideWindow || nonReturnable) throw needs('pos.return.outside_policy');
+  }
+
+  // Labour Charges refunded that weren't (W2-39).
+  const refundedBefore = new Set(v.storedRefunds.map((r) => r.originalLineNo));
+  if (v.labourRefunds.some((l) => !refundedBefore.has(l.originalLineNo)) && !ctx.allowed('pos.return.labour'))
+    throw needs('pos.return.labour');
+
+  // A refund by a transfer (Raast, a bank, a wallet) raised.
+  const transfer = (p: { method: string; amount: number }) =>
+    p.amount < 0 && !NOT_TRANSFER.has(p.method) ? p.method : null;
+  if (
+    raised(
+      sum(ret.payments, transfer, (p) => -p.amount),
+      sum(v.tenders, transfer, (p) => -p.amount),
+    ).length > 0 &&
+    !ctx.allowed('pos.override.approve')
+  )
+    throw needs('pos.override.approve');
 }
 
 /** Makes the new version of the return `ret` (`POST /sales/bills/:id/correct`), posts it, and answers it. */
@@ -480,6 +587,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
   });
   if (tenders.reduce((t, p) => t + p.amount, 0) !== total)
     throw new Refusal(400, { error: 'payments_mismatch' });
+  await approvalsOf(c, ret, { storedReturned, storedRefunds, returned, labourRefunds, tenders }, today, ctx);
 
   const before = versionOf({
     customerId: ret.customerId,

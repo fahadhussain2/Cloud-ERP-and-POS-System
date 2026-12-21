@@ -128,7 +128,7 @@ const LINES = `
     SELECT m.source_id AS doc_id, m.source_line_id AS line_id,
       -sum(m.value_delta) FILTER (WHERE m.qty_delta <> 0) AS cost
     FROM erp.stock_movements m
-    WHERE m.source_type IN ('sale', 'sale_correction') AND m.source_id IN (SELECT id FROM docs) GROUP BY 1, 2
+    WHERE m.source_type IN ('sale', 'sale_correction', 'return_correction') AND m.source_id IN (SELECT id FROM docs) GROUP BY 1, 2
   ),
   -- Each document's own lines, and a correction's previous version's lines taken off, on the correction's day.
   own AS (

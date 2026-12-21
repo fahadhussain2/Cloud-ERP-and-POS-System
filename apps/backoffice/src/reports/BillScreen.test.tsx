@@ -639,6 +639,42 @@ describe('a corrected bill', () => {
   });
 });
 
+describe('a corrected return (W2-54 part B)', () => {
+  it('Correct this return opens the same correction page, for those who may', async () => {
+    await open({ ...RETURN, canCorrect: { problems: [] } });
+    expect(screen.getByRole('link', { name: b.correctReturn }).getAttribute('href')).toBe(
+      href.correctBill(RETURN.bill.number),
+    );
+    expect(screen.queryByRole('link', { name: b.correct })).toBeNull();
+    expect(untranslated()).toEqual([]);
+  });
+
+  it("says what it corrects in a return's words: the band, Refunded on the old number, and what the desk does", async () => {
+    const sheet = await open({
+      ...RETURN,
+      correction: {
+        replaces: { id: 'r0', number: 'C03-S000420' },
+        replacedBy: null,
+        reason: 'wrong_condition',
+        note: null,
+        by: 'Owner',
+        at: '2026-11-13T07:10:00.000Z',
+        paidBefore: { number: 'C03-S000420', total: -66600, payments: [{ name: 'Cash', amount: -66600 }] },
+        cashDue: 33300,
+      },
+      canCorrect: { problems: ['cash_waiting'] },
+    });
+    const banner = screen.getByRole('status');
+    expect(plain(banner.textContent)).toContain(en.correctReturn.reasons.wrong_condition);
+    const text = plain(sheet.textContent);
+    expect(text).toContain(sh.correctedReturnBand);
+    expect(text).not.toContain(sh.correctedBand);
+    expect(text).toContain(`${i18n.t('billDetails.sheet.refundedOn', { number: 'C03-S000420' })} (Cash)`);
+    expect(text).toMatch(/To collect\s*Rs\s?333/);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: b.correctReturn }).disabled).toBe(true);
+  });
+});
+
 function back(name: string) {
   return screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
 }

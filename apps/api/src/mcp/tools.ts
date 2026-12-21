@@ -373,7 +373,7 @@ export const TOOLS: readonly ToolDef[] = [
   route({
     name: 'get_sales_bill',
     title: 'One sales bill',
-    description: `A bill by its number: lines, prices, discounts, payments, the counter and the salesman, and any void or returns. ${UNITS}`,
+    description: `A bill, return or exchange by its number: lines, prices, discounts, payments, the counter and the salesman, any void or returns (their current versions), and a correction made in the back office (the version it replaces or was replaced by, why, by whom, and what the cash desk settles). ${UNITS}`,
     path: '/sales/bills/:number',
     params: { number: 'number' },
     input: z.object({ number: z.string().min(1).max(40).describe('The bill number as printed.') }),
@@ -381,14 +381,14 @@ export const TOOLS: readonly ToolDef[] = [
   route({
     name: 'list_sales_returns',
     title: 'Sales returns',
-    description: `The returns of a period (default today; up to 92 days). ${UNITS}`,
+    description: `The returns of a period (default today; up to 92 days), each as its current version: a return corrected in the back office is listed by its new number, with the number it replaces; search the old number to see it. ${UNITS}`,
     path: '/sales/returns',
     input: z.object({ ...period, salesmanId: id('salesman'), q: z.string().max(100).optional() }),
   }),
   route({
     name: 'get_voids_and_returns',
     title: 'Voids and returns report',
-    description: `Voided bills and returns of a period (default today), by person and reason. ${UNITS}`,
+    description: `Voided bills and returns of a period (default today), by person and reason, and the bills and returns corrected in the back office (before and after, the cash due and each bank answer). ${UNITS}`,
     path: '/reports/voids-returns',
     input: z.object({ from: date.optional(), to: date.optional(), branchId: id('branch') }),
   }),

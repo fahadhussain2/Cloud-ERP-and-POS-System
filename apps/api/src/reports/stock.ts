@@ -722,7 +722,7 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
            l.code AS location, (m.qty_delta * 1000)::bigint::text AS qty, m.value_delta::text AS value
          FROM erp.stock_movements m
          JOIN erp.locations l ON l.id = m.location_id
-         LEFT JOIN erp.sales_documents sd ON m.source_type IN ('sale', 'sale_correction') AND sd.id = m.source_id
+         LEFT JOIN erp.sales_documents sd ON m.source_type IN ('sale', 'sale_correction', 'return_correction') AND sd.id = m.source_id
          LEFT JOIN erp.goods_receipts g
            ON m.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = m.source_id
          LEFT JOIN erp.purchase_returns pr
@@ -1002,7 +1002,7 @@ export function registerStockReports(scope: FastifyInstance, { pool, now, requir
           await c.query<{ item_id: string; cost: string }>(
             `SELECT m.item_id, (-sum(m.value_delta))::text AS cost FROM erp.stock_movements m
              JOIN erp.sales_documents d ON d.id = m.source_id AND d.status IN ('finalized', 'replaced')
-             WHERE m.source_type IN ('sale', 'sale_correction') AND d.business_date BETWEEN $1 AND $2
+             WHERE m.source_type IN ('sale', 'sale_correction', 'return_correction') AND d.business_date BETWEEN $1 AND $2
              GROUP BY m.item_id`,
             [p.from, p.to],
           )

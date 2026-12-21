@@ -538,9 +538,12 @@
       "banks": "Bank amounts taken off",
       "received": "{{method}} {{amount}}: received, given back {{via}}",
       "notReceived": "{{method}} {{amount}}: not received",
+      "sent": "{{method}} {{amount}}: sent, collected back {{via}}",
+      "notSent": "{{method}} {{amount}}: never sent",
       "via": {
         "cash": "in cash",
-        "transfer": "by transfer"
+        "transfer": "by transfer",
+        "on_account": "on the customer’s account"
       }
     },
     "stock": {
@@ -851,7 +854,8 @@
       "expense": "Expense",
       "fund_transfer": "Money transfer",
       "journal_voucher": "Journal voucher",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "expenses": {
       "help": "Each expense account month by month. An account opens its ledger for the whole period.",
@@ -940,7 +944,8 @@
         "stock_transfer_receipt": "Transfer received",
         "stock_adjustment": "Adjustment",
         "costCorrection": "Cost correction: sold before it arrived",
-        "sale_correction": "Bill correction"
+        "sale_correction": "Bill correction",
+        "return_correction": "Return correction"
       },
       "reorder": {
         "help": "Items whose stock in the Shop and the Godown is at or below their minimum, with the quantity that brings them up to the maximum, by supplier. Filter one supplier to print their list.",
@@ -1165,7 +1170,8 @@
         "return_amendment": "Return amendment",
         "supplier_payment": "Bank payment",
         "cash_movement": "Paid at the desk",
-        "sale_correction": "Bill correction"
+        "sale_correction": "Bill correction",
+        "return_correction": "Return correction"
       },
       "balance": {
         "label": "Balance",
@@ -1759,7 +1765,8 @@
       "opening": "Opening balance",
       "other": "Entry",
       "report": "Ledger and statement",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "problems": {
       "limit": "Type the credit limit, or tick No limit.",
@@ -2433,7 +2440,8 @@
         "sale": "Sale",
         "sales_void": "Void",
         "opening": "Opening",
-        "sale_correction": "Correction"
+        "sale_correction": "Correction",
+        "return_correction": "Return correction"
       },
       "ledger": "Stock ledger",
       "what": "This stock card"
@@ -3122,9 +3130,13 @@
         "differenceDetail": "{{at}} · {{cashier}} · {{amount}}, the difference"
       },
       "correctedBand": "Corrected bill · replaces",
+      "correctedReturnBand": "Corrected return · replaces",
       "paidOn": "Paid on {{number}}",
+      "refundedOn": "Refunded on {{number}}",
       "toPayNow": "To pay now",
       "givenBack": "To give back",
+      "toCollect": "To collect",
+      "toRefund": "To refund",
       "difference": "Difference"
     },
     "voided": "Voided on {{number}}, {{at}}. Reason: {{reason}}. Approved by {{by}}.",
@@ -3169,11 +3181,13 @@
       "other": "Other"
     },
     "correct": "Correct this bill",
+    "correctReturn": "Correct this return",
     "cannotCorrectTitle": "Can’t be corrected",
     "correctionOf": "Correction of",
     "correctionOfRest": "(now Not current), {{at}}. {{reason}}. By {{by}}.",
     "correctionOfRestNote": "(now Not current), {{at}}. {{reason}}: “{{note}}”. By {{by}}.",
     "replacedBy": "Not current: this bill was corrected as",
+    "returnReplacedBy": "Not current: this return was corrected as",
     "replacedByRest": "The reports count this version on its own day and the correction on its day as the difference."
   },
   "salesDocuments": {
@@ -3347,7 +3361,8 @@
       "cash_movement": "Paid at the desk",
       "fitter_payback": "Paid back at the desk",
       "other": "Entry",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "one": "Fitter",
     "what": "This fitter",
@@ -3536,5 +3551,87 @@
       "pos.credit.over_limit": "going over the customer’s credit limit",
       "sales.bill.correct_transfer": "giving back by transfer"
     }
+  },
+  "correctReturn": {
+    "title": "Correct {{number}}",
+    "asReturned": "How it was returned",
+    "returnedFrom": "From bill",
+    "noReceipt": "No receipt",
+    "returned": "Returned",
+    "returnedCount_one": "{{count}} line · {{changed}} changed",
+    "returnedCount_other": "{{count}} lines · {{changed}} changed",
+    "col": {
+      "no": "#",
+      "code": "Code",
+      "item": "Item",
+      "sold": "Sold",
+      "before": "Returned before",
+      "back": "Returned",
+      "condition": "Condition",
+      "reason": "Why",
+      "refund": "Refund"
+    },
+    "backOf": "Returned of line {{n}}",
+    "priceOf": "Refund per piece of line {{n}}",
+    "conditionOf": "Condition of line {{n}}",
+    "reasonOf": "Why line {{n}} came back",
+    "changed": "Changed",
+    "backWas": "Returned was {{qty}}",
+    "conditionWas": "Condition was {{condition}}",
+    "priceWas": "Refund per piece was {{amount}}",
+    "labour": "Labour Charges refunded",
+    "labourOf": "Refund the charge of line {{n}}",
+    "labourElsewhere": "Refunded by another return",
+    "sold": "Sold in exchange",
+    "charged": "Labour Charges on the exchange stay as they are.",
+    "refund": "Refund",
+    "totals": "Totals",
+    "refunded": "Refund",
+    "soldTotal": "Sold",
+    "net": "Net",
+    "cancelReturn": "Cancel this return",
+    "cancelHelp": "Nothing came back: every line to 0 and every refund taken off.",
+    "question": "Has {{bank}} sent {{amount}} to the customer?",
+    "questionHelp": "Check the bank app. If it was sent, the customer has the extra and it comes back to the shop.",
+    "yesSent": "Yes, it was sent",
+    "notSent": "No, it never went",
+    "collectBack": "{{amount}} to collect back",
+    "viaDesk": "In cash at the desk",
+    "viaAccount": "On the customer’s account",
+    "reasons": {
+      "wrong_condition": "Wrong condition"
+    },
+    "problems": {
+      "not_permitted": "Only the owner and managers correct returns.",
+      "not_current": "It was corrected already: correct {{number}} instead.",
+      "voided": "It was voided.",
+      "cash_waiting": "Its refund hasn’t been paid at the cash desk yet. Void it at the counter and make it again.",
+      "too_old": "It is more than {{days}} days old.",
+      "original_replaced": "The bill it returns was corrected since. Make a new return from {{number}} at the counter.",
+      "has_return": "The exchange was returned since. Correct that return instead.",
+      "kind": "This can’t be corrected here."
+    },
+    "blockers": {
+      "qty": "Enter a quantity of 0 or more.",
+      "qty_whole": "This item comes back in whole pieces.",
+      "over": "More than is left of the line.",
+      "price": "Enter the refund per piece.",
+      "empty": "Nothing comes back and nothing is sold: use Cancel this return."
+    },
+    "refusals": {
+      "return_over_quantity": "More than is left of a line came back.",
+      "labour_refunded": "A Labour Charge was refunded by another return."
+    },
+    "bar": {
+      "oldRefund": "Old refund",
+      "newRefund": "New refund",
+      "oldNet": "Old net",
+      "newNet": "New net"
+    },
+    "collect": "Collect {{amount}}",
+    "payOut": "Pay out {{amount}}",
+    "nothing": "Nothing at the desk",
+    "save": "Correct the return",
+    "done": "{{number}} saved."
   }
 }

@@ -530,7 +530,8 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
       label: t('reports.col.reason'),
       sort: (c) => c.reasonCode,
       cell: (c) =>
-        `${t(`correctBill.reasons.${c.reasonCode}`, { defaultValue: c.reasonCode })}${c.note ? ` · ${c.note}` : ''}`,
+        // A return's own reason (W2-54: Wrong condition) is in the return's words.
+        `${t(`correctBill.reasons.${c.reasonCode}`, { defaultValue: t(`correctReturn.reasons.${c.reasonCode}`, { defaultValue: c.reasonCode }) })}${c.note ? ` · ${c.note}` : ''}`,
     },
     { key: 'by', label: t('reports.vr.correctedBy'), sort: (c) => c.byName, cell: (c) => c.byName },
     {
@@ -560,11 +561,20 @@ export function VoidsReturnsScreen({ api }: { api: Api; permissions?: readonly s
       cell: (c) =>
         c.answers
           .map((a) =>
-            t(a.received ? 'reports.vr.received' : 'reports.vr.notReceived', {
-              method: a.bankName ?? a.methodName,
-              amount: formatMoney(a.amount, m),
-              via: a.giveBack ? t(`reports.vr.via.${a.giveBack}`) : '',
-            }),
+            t(
+              a.direction === 'sent'
+                ? a.received
+                  ? 'reports.vr.sent'
+                  : 'reports.vr.notSent'
+                : a.received
+                  ? 'reports.vr.received'
+                  : 'reports.vr.notReceived',
+              {
+                method: a.bankName ?? a.methodName,
+                amount: formatMoney(a.amount, m),
+                via: a.giveBack ? t(`reports.vr.via.${a.giveBack}`) : '',
+              },
+            ),
           )
           .join(' · ') || '—',
     },
