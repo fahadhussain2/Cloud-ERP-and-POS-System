@@ -702,7 +702,10 @@ describe('a return (sync spec §6.2, posting rules §4.2)', () => {
     const a = returnOf(other, s, [{ lineNo: 1, units: 1 }]);
     await push(other, [a]);
     await push(other, [voidOf(other, a)]);
-    expect(results(await push(desk, [payout(a)]))).toEqual([['accepted', null, ['refund_paid_for_void']]]);
+    // Recorded only (as W2-50's kinds): a desk from before would refuse an unknown kind in its push result.
+    const h = payout(a);
+    expect(results(await push(desk, [h]))).toEqual([['accepted', null, []]]);
+    expect((await exceptionsOf(h.id)).map((e) => e.kind)).toEqual(['refund_paid_for_void']);
   });
 
   it('without a receipt: approved, at the manager’s price; not approved, flagged', async () => {
