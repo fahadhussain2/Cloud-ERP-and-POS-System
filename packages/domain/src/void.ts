@@ -4,7 +4,9 @@ import { DomainError } from './errors';
 import type { Money } from './money';
 import {
   answeredParts,
+  isRefund,
   paymentParts,
+  sentRefund,
   voidOrReturn,
   type BillPayment,
   type PaymentAnswer,
@@ -81,6 +83,10 @@ export type VoidProblem =
   | 'money_arrived'
   /** A bank, wallet or card part hasn't arrived while another part has: the customer completes it first. */
   | 'payment_missing'
+  /** A return's cash refund was paid out at the desk, by the person's answer (W2-54): it stays as it is. */
+  | 'refund_paid'
+  /** A return's refund was sent by bank, wallet or card at the counter (W2-54): the money has left the shop. */
+  | 'refund_sent'
   | 'not_permitted'
   | 'window_none'
   | 'reason_required'
@@ -123,9 +129,11 @@ export function checkVoid(input: VoidInput): VoidCheck {
   const withCash = bill.cashDue !== 0;
   if (withCash && (input.deskStatus === 'received' || input.deskStatus === 'paid_out'))
     return { ok: false, problem: 'handed_over' };
+  if (sentRefund(bill.payments) !== null) return { ok: false, problem: 'refund_sent' };
   const paymentChecks = answeredParts(paymentParts(bill.payments, input.deskStatus), input.answers);
   if (paymentChecks === null) return { ok: false, problem: 'payment_unanswered' };
   const decision = voidOrReturn(paymentChecks).decision;
+  if (decision !== 'void' && isRefund(bill.payments)) return { ok: false, problem: 'refund_paid' };
   if (decision !== 'void')
     return { ok: false, problem: decision === 'return' ? 'money_arrived' : 'payment_missing' };
   const denied = canVoid(input.approverGrants, input.branchId);
@@ -237,13 +245,24 @@ export type VoidFinding =
       order: 'before_void' | 'after_void';
       /** How the counter knew the cash wasn't at the desk (W1-23): the desk's status, a person's answer, or null (V1). */
       cashKnown: PaymentKnown | null;
+    }
+  | {
+      /** A voided return's refund paid out at the desk all the same (W2-54): the customer has cash the shop doesn't owe. */
+      kind: 'refund_paid_for_void';
+      handoverId: string;
+      handoverNumber: string;
+      handoverAt: string;
+      order: 'before_void' | 'after_void';
     };
 
 /** What the server holds when it reviews a void. */
 export interface VoidReview {
   /** The stored bill, or null until it arrives. */
   bill: { id: string; businessDate: string; cashDue: Money } | null;
-  /** A handover in of the bill's number that isn't a duplicate (an offline scan may have no bill yet), or null. */
+  /**
+   * A handover in of the bill's number that isn't a duplicate (an offline scan may have no bill yet), or for a return
+   * its refund's payout (W2-54), or null.
+   */
   handover: { id: string; number: string; at: string } | null;
   /** An earlier void of the bill that isn't itself a duplicate, or null. */
   existing: { id: string; number: string } | null;
@@ -273,7 +292,15 @@ export function reviewVoid(document: SaleVoidDocument, context: VoidReview): Voi
     findings.push({ kind: 'void_not_permitted', cause: 'other_day' });
   else if (document.paymentChecks !== undefined && voidOrReturn(document.paymentChecks).decision !== 'void')
     findings.push({ kind: 'void_not_permitted', cause: 'money_arrived' });
-  if (context.handover !== null)
+  if (context.handover !== null && document.saleCashDue < 0)
+    findings.push({
+      kind: 'refund_paid_for_void',
+      handoverId: context.handover.id,
+      handoverNumber: context.handover.number,
+      handoverAt: context.handover.at,
+      order: context.handover.at <= document.createdAt ? 'before_void' : 'after_void',
+    });
+  else if (context.handover !== null)
     findings.push({
       kind: 'cash_received_for_void',
       handoverId: context.handover.id,

@@ -26,6 +26,19 @@ export function averageAfterReceipt(state: CostState, receipt: { qty: Qty; netUn
   return { avgCost: money(Number(divRound(value, BigInt(onHand)))), onHand };
 }
 
+/**
+ * The cost after pieces leave at their own unit cost rather than the average (a voided return's pieces, W2-54):
+ * `(on_hand × avg − qty × unit_cost) / (on_hand − qty)`, rounded half away from zero, never below 0. Unchanged when
+ * nothing would be left, or the stock was already short (D-124), or no cost was known.
+ */
+export function averageAfterIssue(state: CostState, issue: { qty: Qty; unitCost: Money }): CostState {
+  const onHand = qty(state.onHand - issue.qty);
+  if (state.avgCost === null || state.onHand <= 0 || onHand <= 0) return { avgCost: state.avgCost, onHand };
+  const value = BigInt(state.onHand) * BigInt(state.avgCost) - BigInt(issue.qty) * BigInt(issue.unitCost);
+  if (value <= 0n) return { avgCost: money(0), onHand };
+  return { avgCost: money(Number(divRound(value, BigInt(onHand)))), onHand };
+}
+
 /** What `quantity` costs at the item's average, rounded half away from zero; 0 when no cost is known yet. */
 export const costOf = (quantity: Qty, avgCost: Money | null): Money =>
   avgCost === null ? money(0) : mulQty(quantity, avgCost);

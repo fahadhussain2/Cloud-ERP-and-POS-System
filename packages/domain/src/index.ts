@@ -555,8 +555,10 @@ export {
 export { reissueBill } from './reissue';
 export {
   answeredParts,
+  isRefund,
   paymentParts,
   returnWouldBeVoid,
+  sentRefund,
   voidOrReturn,
   type BillPayment,
   type PaymentAnswer,

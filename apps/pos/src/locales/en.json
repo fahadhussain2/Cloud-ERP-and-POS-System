@@ -975,6 +975,7 @@
     "empty": "No bills of today on this counter to void.",
     "approve": "Void {{number}}: it keeps its number and prints as VOID. Someone who may void enters their own PIN, with the reason.",
     "approveAsked": "Offline: the cash desk couldn't be asked, and you answered that the cash for {{number}} hasn't been handed over yet. Void it: it keeps its number and prints as VOID. Someone who may void enters their own PIN, with the reason.",
+    "approveAskedRefund": "Offline: the cash desk couldn't be asked, and you answered that the refund for {{number}} hasn't been paid out yet. Void it: it keeps its number and prints as VOID. Someone who may void enters their own PIN, with the reason.",
     "bill": "Bill",
     "total": "Total",
     "desk": "Cash desk",
@@ -984,6 +985,13 @@
       "unknown": "Can't be checked (offline)",
       "received": "Handed over",
       "paid_out": "Paid out"
+    },
+    "refundStatus": {
+      "pending": "Refund not paid out yet",
+      "not_applicable": "Refunded without cash",
+      "unknown": "Can't be checked (offline)",
+      "received": "Handed over",
+      "paid_out": "Refund paid out"
     },
     "answered": "{{method}}",
     "answer": {
@@ -1001,12 +1009,22 @@
       "account": "Has the shop's {{method}} account received {{amount}} for {{number}}?",
       "accountHelp": "Check the account's app or the payment SMS: once it has arrived, it is a return, so the refund is recorded.",
       "accountYes": "Yes, received",
-      "accountNo": "No, not received"
+      "accountNo": "No, not received",
+      "refundTitle": "Has the refund been paid out?",
+      "refund": "Has the cash desk already paid out the refund for {{number}}?",
+      "refundHelp": "The cash desk can't be asked right now. Check with the cashier: once the refund is paid out, the return can't be voided.",
+      "refundDue": "Refund",
+      "refundYes": "Yes, paid out",
+      "refundNo": "No, not yet"
     },
     "moneyArrived": "The money for {{number}} has reached the shop: return what comes back, so the refund is recorded.",
     "paymentMissing": "{{amount}} by {{method}} hasn't reached the shop. Ask the customer to complete it, then return the bill.",
     "handedOver": "{{number}} was handed over at {{at}} by {{by}}: it can't be voided. Use a return.",
     "handedOverHere": "{{number}} was handed over at this desk: it can't be voided. Use a return.",
+    "refundPaidOut": "{{number}}'s refund was paid out at {{at}} by {{by}}: it can't be voided.",
+    "refundPaidOutHere": "{{number}}'s refund was paid out at this desk: it can't be voided.",
+    "refundPaid": "The refund for {{number}} has been paid out: it can't be voided.",
+    "refundSent": "{{number}}'s refund was sent by {{method}}: it can't be voided.",
     "done": "{{number}} voided ({{void}}) and printed as VOID",
     "failed": "The bill couldn't be voided. Try again; if it keeps happening, call the manager.",
     "reissueTitle": "Reissue {{number}}?",
@@ -1027,7 +1045,9 @@
       "note_too_long": "The note can be at most 200 characters.",
       "payment_unanswered": "Answer the payment question first.",
       "money_arrived": "The money has reached the shop: use a return.",
-      "payment_missing": "A payment hasn't reached the shop yet: ask the customer to complete it, then return the bill."
+      "payment_missing": "A payment hasn't reached the shop yet: ask the customer to complete it, then return the bill.",
+      "refund_paid": "That return's refund has been paid out: it can't be voided.",
+      "refund_sent": "That return's refund was sent from the shop's account: it can't be voided."
     }
   },
   "return": {

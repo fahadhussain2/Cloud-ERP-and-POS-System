@@ -651,7 +651,8 @@
         "labour_over_limit": "Labour Charges above the limit without approval",
         "fitter_overpaid": "Fitter paid more than he was owed",
         "void_of_corrected_bill": "Counter voided a bill already corrected in the back office",
-        "return_of_corrected_bill": "Return of a bill already corrected in the back office"
+        "return_of_corrected_bill": "Return of a bill already corrected in the back office",
+        "refund_paid_for_void": "Refund paid out for a voided return"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",
