@@ -3,18 +3,22 @@ import { describe, expect, it } from 'vitest';
 
 import paymentCases from '../golden/corrected-payments.json';
 import problemCases from '../golden/correction-problems.json';
+import returnChangeCases from '../golden/return-version-changes.json';
 import changeCases from '../golden/sale-version-changes.json';
 import {
   CORRECTION_REASONS,
+  RETURN_CORRECTION_REASONS,
   correctedPayments,
   correctionProblems,
   correctionReasonProblem,
   replacedNumber,
+  returnVersionChanges,
   saleVersionChanges,
+  type AskedPayment,
   type BankAnswer,
   type CorrectionCheckInput,
+  type ReturnVersion,
   type SaleVersion,
-  type SaleVersionChanges,
   type CorrectionTender,
 } from './sale-correction';
 import { runGolden, type GoldenFile } from './testing/golden';
@@ -29,10 +33,14 @@ runGolden(changeCases as unknown as GoldenFile<{ before: SaleVersion; after: Sal
 runGolden(
   paymentCases as unknown as GoldenFile<{
     tenders: CorrectionTender[];
-    asked: SaleVersionChanges['asked'];
+    asked: AskedPayment[];
     answers: BankAnswer[];
   }>,
   correctedPayments,
+);
+// W2-54 (D-164): a return or exchange.
+runGolden(returnChangeCases as unknown as GoldenFile<{ before: ReturnVersion; after: ReturnVersion }>, (i) =>
+  returnVersionChanges(i.before, i.after),
 );
 
 describe('the reason', () => {
@@ -52,6 +60,21 @@ describe('the reason', () => {
     expect(correctionReasonProblem('other', 'customer brought it back the same hour')).toBeNull();
     expect(correctionReasonProblem('lost', null)).toBe('reason_invalid');
     expect(correctionReasonProblem('wrong_item', 'x'.repeat(201))).toBe('note_too_long');
+  });
+
+  it('for a return or exchange: the same, with Wrong condition and without Wrong customer (W2-54)', () => {
+    expect(RETURN_CORRECTION_REASONS).toEqual([
+      'wrong_item',
+      'wrong_price',
+      'wrong_payment',
+      'wrong_labour',
+      'wrong_condition',
+      'other',
+    ]);
+    expect(correctionReasonProblem('wrong_condition', null, 'return')).toBeNull();
+    expect(correctionReasonProblem('wrong_condition', null)).toBe('reason_invalid');
+    expect(correctionReasonProblem('wrong_customer', null, 'return')).toBe('reason_invalid');
+    expect(correctionReasonProblem('other', null, 'return')).toBe('note_required');
   });
 });
 
@@ -135,5 +158,58 @@ describe('replacedNumber (part C)', () => {
     expect(replacedNumber('C03-S000412')).toBeNull();
     expect(replacedNumber('D01-H000004')).toBeNull();
     expect(replacedNumber('C03-S000412-0')).toBeNull();
+  });
+});
+
+describe('return version change properties (W2-54)', () => {
+  const version = fc
+    .record({
+      returned: fc.array(
+        fc.record({
+          key: fc.constantFrom('line-1', 'line-2', 'item:item-oil'),
+          itemId: fc.constantFrom('item-a', 'item-b'),
+          qty: fc.integer({ min: 1, max: 3 }).map((n) => n * 1000),
+          condition: fc.constantFrom('resellable' as const, 'defective' as const),
+          reason: fc.constantFrom('wrong_part' as const, 'defective' as const),
+          refund: fc.integer({ min: 0, max: 90_000 }),
+        }),
+        { maxLength: 3 },
+      ),
+      method: fc.constantFrom('cash' as const, 'raast' as const, 'on_account' as const),
+    })
+    .map(({ returned, method }): ReturnVersion => {
+      const refund = returned.reduce((t, r) => t + r.refund, 0);
+      return {
+        customerId: 'cust-1',
+        returned,
+        sold: [],
+        billDiscount: 0,
+        labour: [],
+        payments: refund === 0 ? [] : [{ method, bankAccountId: null, amount: -refund }],
+        total: -refund,
+      };
+    });
+
+  it('a version against itself is unchanged and asks nothing', () => {
+    fc.assert(
+      fc.property(version, (v) => {
+        const c = returnVersionChanges(v, structuredClone(v));
+        expect(c.unchanged).toBe(true);
+        expect(c.asked).toEqual([]);
+        expect(c.cash).toBe(0);
+      }),
+    );
+  });
+
+  it("the desk's difference is the new cash less the old, and a refund lowered by Raast is asked as sent", () => {
+    fc.assert(
+      fc.property(version, version, (b, a) => {
+        const cashOf = (v: ReturnVersion) =>
+          v.payments.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
+        const c = returnVersionChanges(b, a);
+        expect(c.cash).toBe(cashOf(a) - cashOf(b));
+        for (const q of c.asked) expect(q).toMatchObject({ method: 'raast', direction: 'sent' });
+      }),
+    );
   });
 });

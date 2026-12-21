@@ -1,0 +1,1364 @@
+{
+  "description": "Posting a corrected return or exchange (posting rules §4.7, W2-54, D-164): only the difference from the version it replaces, dated the correction's business date",
+  "notes": "Accounts as post-sale-correction.json's, with 4110 Sales Returns. `back`: what the versions before it brought back, by original line (or `item:<id>` without a receipt) and location, pieces and value from their stock movements: fewer pieces leave at their share of it (D-044, as a voided return), more come in at the original line's cost (`returnUnitCost`). A piece moved between Shop and Damaged is a transfer at the cost it came in at, with no entry. `out`: what the versions' sold lines took out (an exchange), as a corrected bill's. A return D05-S000007 of 2 brake pads (original line ol-1, cost Rs 3,100 each) unless the case says otherwise.",
+  "cases": [
+    {
+      "name": "case 1: two recorded, one came back: one leaves at the cost it came in at; the desk collects Rs 4,500 back",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -900000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -900000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 2000, "value": 620000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+            "balances": { "loc-shop": { "item-pads": 4000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 1 the other way: one recorded, two came back: one more comes in at the original line's cost; the desk pays out Rs 4,500",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -900000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -900000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "4110", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 310000 },
+              { "accountId": "1300", "partyId": null, "debit": 310000, "credit": 0 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1v1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 310000,
+              "valueDelta": 310000,
+              "avgCostAfter": 318333
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 318333, "onHand": 6000 } },
+            "balances": { "loc-shop": { "item-pads": 6000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 3: resellable recorded, the part is defective: Shop to Damaged at the cost it came in at, no entry",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-damaged",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": { "branchId": "br-main", "memo": "D05-S000007-1 D05-S000007", "lines": [] },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 320000
+            },
+            {
+              "sourceLineId": "rl-1v1",
+              "itemId": "item-pads",
+              "locationId": "loc-damaged",
+              "qtyDelta": 1000,
+              "unitCost": 310000,
+              "valueDelta": 310000,
+              "avgCostAfter": 320000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {},
+            "balances": { "loc-shop": { "item-pads": 4000 }, "loc-damaged": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 2: the wrong line of the bill: the pads leave at their own cost, the disc comes in at its line's cost",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-disc",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 200000,
+                "originalLineId": "ol-2"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": {
+            "item-pads": { "avgCost": 320000, "onHand": 5000 },
+            "item-disc": { "avgCost": 210000, "onHand": 2000 }
+          },
+          "balances": { "loc-shop": { "item-pads": 5000, "item-disc": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "5100", "partyId": null, "debit": 110000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 110000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            },
+            {
+              "sourceLineId": "rl-1v1",
+              "itemId": "item-disc",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 200000,
+              "valueDelta": 200000,
+              "avgCostAfter": 206667
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-pads": { "avgCost": 322500, "onHand": 4000 },
+              "item-disc": { "avgCost": 206667, "onHand": 3000 }
+            },
+            "balances": { "loc-shop": { "item-pads": 4000, "item-disc": 3000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 4: a Raast refund lowered, No, it never went out: Meezan 1 gets back the Rs 2,800 never sent",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -480000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "raast", "amount": -480000, "bankAccountId": "bank-meezan-1" }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -200000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "raast", "amount": -200000, "bankAccountId": "bank-meezan-1" }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 2000, "value": 620000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1161", "partyId": null, "debit": 280000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 280000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+            "balances": { "loc-shop": { "item-pads": 4000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 4: a Raast refund lowered, Yes, it went out: Meezan 1 stays, the extra Rs 2,800 is collected back at the desk",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -480000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "raast", "amount": -480000, "bankAccountId": "bank-meezan-1" }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -200000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [
+              { "method": "raast", "amount": -200000, "bankAccountId": "bank-meezan-1" },
+              { "method": "raast", "amount": -280000, "bankAccountId": "bank-meezan-1" },
+              { "method": "cash", "amount": 280000 }
+            ]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 2000, "value": 620000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 280000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 280000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+            "balances": { "loc-shop": { "item-pads": 4000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 4: the transfer refund went from Meezan 2, not Meezan 1: Dr Meezan 1, Cr Meezan 2",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -480000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "bank_transfer", "amount": -480000, "bankAccountId": "bank-meezan-1" }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -480000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "bank_transfer", "amount": -480000, "bankAccountId": "bank-meezan-2" }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1161", "partyId": null, "debit": 480000, "credit": 0 },
+              { "accountId": "1162", "partyId": null, "debit": 0, "credit": 480000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    },
+    {
+      "name": "case 4: refunded in cash, should have gone on the account: the cash comes back, the customer is credited",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": "cust-1",
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": "cust-1",
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "on_account", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        },
+        "context": { "customer": { "paymentTermsDays": 30 } }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "1200", "partyId": "cust-1", "debit": 0, "credit": 450000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "cust-1", "role": "customer", "amount": -450000, "dueDate": "2026-12-16" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    },
+    {
+      "name": "case 5: Labour Charges refunded that shouldn't have been: the fitter is owed them again, the desk collects Rs 500",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -500000 }],
+            "labour": [{ "id": "lab-r1", "fitterId": "fit-1", "amount": -50000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }],
+            "labour": []
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 50000, "credit": 0 },
+              { "accountId": "2150", "partyId": "fit-1", "debit": 0, "credit": 50000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [
+            { "partyId": "fit-1", "role": "fitter", "amount": 50000, "dueDate": "2026-12-16" }
+          ],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    },
+    {
+      "name": "case 6: an exchange's replacement was the wrong item: B comes back at its own cost, C goes out at the average; JazzCash never received Rs 400",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              },
+              {
+                "id": "sl-1",
+                "lineNo": 2,
+                "itemId": "item-b",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 550000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [{ "method": "jazzcash", "amount": 100000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              },
+              {
+                "id": "sl-1v1",
+                "lineNo": 2,
+                "itemId": "item-c",
+                "locationId": "loc-shop",
+                "qty": 1000,
+                "lineTotal": 510000,
+                "taxAmount": 0
+              }
+            ],
+            "payments": [{ "method": "jazzcash", "amount": 60000 }]
+          },
+          "out": { "item-b": { "qty": 1000, "value": 400000 } },
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": {
+            "item-pads": { "avgCost": 320000, "onHand": 5000 },
+            "item-b": { "avgCost": 400000, "onHand": 3000 },
+            "item-c": { "avgCost": 380000, "onHand": 2000 }
+          },
+          "balances": { "loc-shop": { "item-pads": 5000, "item-b": 3000, "item-c": 2000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1170", "partyId": null, "debit": 0, "credit": 40000 },
+              { "accountId": "4100", "partyId": null, "debit": 40000, "credit": 0 },
+              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 20000 },
+              { "accountId": "1300", "partyId": null, "debit": 20000, "credit": 0 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "sl-1",
+              "itemId": "item-b",
+              "locationId": "loc-shop",
+              "qtyDelta": 1000,
+              "unitCost": 400000,
+              "valueDelta": 400000,
+              "avgCostAfter": 400000
+            },
+            {
+              "sourceLineId": "sl-1v1",
+              "itemId": "item-c",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 380000,
+              "valueDelta": -380000,
+              "avgCostAfter": 380000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": {
+              "item-b": { "avgCost": 400000, "onHand": 4000 },
+              "item-c": { "avgCost": 380000, "onHand": 1000 }
+            },
+            "balances": { "loc-shop": { "item-b": 4000, "item-c": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "case 7: cancel the whole return: the piece leaves at the cost it came in at, the refund is collected back",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [],
+            "payments": []
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+            "balances": { "loc-shop": { "item-pads": 4000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "fewer pieces when the item is now short (D-124): out all the same, flagged, the average kept",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -900000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -900000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 2000, "value": 620000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 500 } },
+          "balances": { "loc-shop": { "item-pads": 500 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 320000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [
+            {
+              "kind": "negative_stock",
+              "details": { "itemId": "item-pads", "locationId": "loc-shop", "balance": -500 }
+            }
+          ],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 320000, "onHand": -500 } },
+            "balances": { "loc-shop": { "item-pads": -500 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "in a locked month: posts the day after the lock date, flagged",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -2000,
+                "lineTotal": -900000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -900000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 2000, "value": 620000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+          "balances": { "loc-shop": { "item-pads": 5000 } }
+        },
+        "context": { "lockDate": "2026-12-20" }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-21",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "5100", "partyId": null, "debit": 310000, "credit": 0 },
+              { "accountId": "1300", "partyId": null, "debit": 0, "credit": 310000 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-1",
+              "itemId": "item-pads",
+              "locationId": "loc-shop",
+              "qtyDelta": -1000,
+              "unitCost": 310000,
+              "valueDelta": -310000,
+              "avgCostAfter": 322500
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [
+            {
+              "kind": "posted_after_lock",
+              "details": { "businessDate": "2026-12-16", "lockDate": "2026-12-20" }
+            }
+          ],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+            "balances": { "loc-shop": { "item-pads": 4000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "a correction of a correction (-2): one more came back, defective: in to Damaged at the original line's cost",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -450000 }]
+          },
+          "current": {
+            "id": "ret-2",
+            "number": "D05-S000007-2",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v2",
+                "lineNo": 1,
+                "itemId": "item-pads",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              },
+              {
+                "id": "rl-2v2",
+                "lineNo": 2,
+                "itemId": "item-pads",
+                "locationId": "loc-damaged",
+                "qty": -1000,
+                "lineTotal": -450000,
+                "taxAmount": 0,
+                "returnUnitCost": 310000,
+                "originalLineId": "ol-1"
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -900000 }]
+          },
+          "out": {},
+          "back": { "ol-1 loc-shop": { "qty": 1000, "value": 310000 } }
+        },
+        "state": {
+          "costs": { "item-pads": { "avgCost": 322500, "onHand": 4000 } },
+          "balances": { "loc-shop": { "item-pads": 4000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-2 D05-S000007-1",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 0, "credit": 450000 },
+              { "accountId": "4110", "partyId": null, "debit": 450000, "credit": 0 },
+              { "accountId": "5100", "partyId": null, "debit": 0, "credit": 310000 },
+              { "accountId": "1300", "partyId": null, "debit": 310000, "credit": 0 }
+            ]
+          },
+          "movements": [
+            {
+              "sourceLineId": "rl-2v2",
+              "itemId": "item-pads",
+              "locationId": "loc-damaged",
+              "qtyDelta": 1000,
+              "unitCost": 310000,
+              "valueDelta": 310000,
+              "avgCostAfter": 320000
+            }
+          ],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": {
+            "costs": { "item-pads": { "avgCost": 320000, "onHand": 5000 } },
+            "balances": { "loc-damaged": { "item-pads": 1000 } }
+          }
+        }
+      }
+    },
+    {
+      "name": "a no-receipt line's price lowered: the refund changes, the stock doesn't",
+      "input": {
+        "correction": {
+          "previous": {
+            "id": "ret-0",
+            "number": "D05-S000007",
+            "branchId": "br-main",
+            "businessDate": "2026-12-10",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1",
+                "lineNo": 1,
+                "itemId": "item-oil",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -120000,
+                "taxAmount": 0,
+                "returnUnitCost": null,
+                "originalLineId": null
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -120000 }]
+          },
+          "current": {
+            "id": "ret-1",
+            "number": "D05-S000007-1",
+            "branchId": "br-main",
+            "businessDate": "2026-12-16",
+            "customerId": null,
+            "amounts": { "billDiscount": 0, "rounding": 0, "taxTotal": 0 },
+            "lines": [
+              {
+                "id": "rl-1v1",
+                "lineNo": 1,
+                "itemId": "item-oil",
+                "locationId": "loc-shop",
+                "qty": -1000,
+                "lineTotal": -100000,
+                "taxAmount": 0,
+                "returnUnitCost": null,
+                "originalLineId": null
+              }
+            ],
+            "payments": [{ "method": "cash", "amount": -100000 }]
+          },
+          "out": {},
+          "back": { "item:item-oil loc-shop": { "qty": 1000, "value": 80000 } }
+        },
+        "state": {
+          "costs": { "item-oil": { "avgCost": 80000, "onHand": 3000 } },
+          "balances": { "loc-shop": { "item-oil": 3000 } }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "posting": {
+          "entryDate": "2026-12-16",
+          "journal": {
+            "branchId": "br-main",
+            "memo": "D05-S000007-1 D05-S000007",
+            "lines": [
+              { "accountId": "1120", "partyId": null, "debit": 20000, "credit": 0 },
+              { "accountId": "4110", "partyId": null, "debit": 0, "credit": 20000 }
+            ]
+          },
+          "movements": [],
+          "partyEntries": [],
+          "exceptions": [],
+          "state": { "costs": {}, "balances": {} }
+        }
+      }
+    }
+  ]
+}
