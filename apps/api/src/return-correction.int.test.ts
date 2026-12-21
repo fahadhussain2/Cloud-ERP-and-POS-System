@@ -9,8 +9,13 @@ import {
   type PushRequest,
   type PushResponse,
   type ReturnCorrectionRequest,
+  type BillView,
   type ReturnCorrectionView,
+  type ReturnListView,
   type SaleCorrectionResult,
+  type SalesProfitView,
+  type SalesRegisterView,
+  type VoidsReturnsView,
 } from '@erp/contracts';
 import { setupTenant, withTenant } from '@erp/db';
 import { createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
@@ -709,9 +714,11 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
     expect((await httpGet(`/api/sales/bills/${r.number}/correction`, cookies['ali']!)).statusCode).toBe(403);
     const same = await correct(r.id, request({ returned: [back(1, 1)], payments: [cash(-120000)] }));
     expect(same.json()).toEqual({ error: 'unchanged' });
-    // Not offered on Bill details until the return's own page (part B).
+    // Part B: offered on Bill details, under the return's own permission.
     const details = await httpGet(`/api/sales/bills/${r.number}`, cookies['fahad']!);
-    expect(details.json<{ canCorrect: { problems: string[] } }>().canCorrect.problems).toContain('kind');
+    expect(details.json<{ canCorrect: { problems: string[] } }>().canCorrect).toEqual({ problems: [] });
+    const salesman = await httpGet(`/api/sales/bills/${r.number}`, cookies['ali']!);
+    expect(salesman.json<{ canCorrect: unknown }>().canCorrect).toBeNull();
   });
 
   it('a Raast refund that never went out: the whole return cancelled, the bank credited back', async () => {
@@ -877,6 +884,275 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
     const cookie = await signIn(elsewhere.code, 'fahad');
     expect((await httpGet(`/api/sales/bills/${r.number}/correction`, cookie)).statusCode).toBe(404);
     expect((await httpPost(`/api/sales/bills/${r.id}/correct`, request(), cookie)).statusCode).toBe(404);
+  });
+});
+
+/** Sales less returns and discounts in the books (4100, 4110, 4120) for these dates. */
+const bookSales = async (from: string, to: string) =>
+  Number(
+    (
+      await q<{ sales: string }>(
+        `SELECT coalesce(sum(l.credit - l.debit), 0) AS sales
+         FROM erp.journal_lines l JOIN erp.journal_entries e ON e.id = l.entry_id
+         JOIN erp.accounts a ON a.id = l.account_id
+         WHERE a.code IN ('4100', '4110', '4120') AND e.entry_date BETWEEN $1 AND $2`,
+        [from, to],
+      )
+    )[0]!.sales,
+  );
+/** Sales returns in the books (4110), as a refund: above 0. */
+const bookReturns = async (from: string, to: string) =>
+  Number(
+    (
+      await q<{ returns: string }>(
+        `SELECT coalesce(sum(l.debit - l.credit), 0) AS returns
+         FROM erp.journal_lines l JOIN erp.journal_entries e ON e.id = l.entry_id
+         JOIN erp.accounts a ON a.id = l.account_id
+         WHERE a.code = '4110' AND e.entry_date BETWEEN $1 AND $2`,
+        [from, to],
+      )
+    )[0]!.returns,
+  );
+
+describe('a corrected return on its pages and in the reports (W2-54 part B)', () => {
+  /** Two cans sold three days ago, both returned two days ago; corrected today to one can: Rs 1,200 collected back. */
+  let s: SaleDocument;
+  let r: ReturnDocument;
+  let made: SaleCorrectionResult;
+  let today: string;
+  const day = 86_400_000;
+
+  beforeAll(async () => {
+    s = sale(counter, [['OIL001', 2, 120000]], 'cash', Date.now() - 3 * day);
+    expect(results(await push(counter, [s]))).toEqual([['accepted', null, []]]);
+    expect(results(await push(desk, [payout(s)]))).toEqual([['accepted', null, []]]);
+    r = returnOf(other, s, [{ lineNo: 1, units: 2 }], { atMs: Date.now() - 2 * day });
+    expect(results(await push(other, [r]))).toEqual([['accepted', null, []]]);
+    expect(results(await push(desk, [payout(r)]))).toEqual([['accepted', null, []]]);
+    const res = await correct(
+      r.id,
+      request({ returned: [back(1, 1)], payments: [cash(-120000)], note: 'One can was opened' }),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    made = res.json<SaleCorrectionResult>();
+    await push(desk, [
+      payout({ id: made.id, number: made.number, cashDue: made.cashDue } as unknown as ReturnDocument),
+    ]);
+    today = (
+      await q<{ d: string }>('SELECT business_date::text AS d FROM erp.sales_documents WHERE id = $1', [
+        made.id,
+      ])
+    )[0]!.d;
+    expect(r.businessDate < today).toBe(true);
+  });
+
+  it('Bill details: the new version says what it corrects and what was refunded before; the old one is Not current', async () => {
+    const now = (await httpGet(`/api/sales/bills/${made.number}`, cookies['fahad']!)).json<BillView>();
+    expect(now.bill.kind).toBe('return');
+    expect(now.correction).toMatchObject({
+      replaces: { id: r.id, number: r.number },
+      replacedBy: null,
+      reason: 'wrong_item',
+      note: 'One can was opened',
+      paidBefore: { number: r.number, total: -240000 },
+      cashDue: 120000,
+    });
+    expect(now.canCorrect).toEqual({ problems: [] });
+    expect(now.related.journal).not.toBeNull();
+    const before = (await httpGet(`/api/sales/bills/${r.number}`, cookies['fahad']!)).json<BillView>();
+    expect(before.bill.status).toBe('replaced');
+    expect(before.correction).toMatchObject({ replacedBy: { id: made.id, number: made.number } });
+    expect(before.canCorrect).toEqual({ problems: ['not_current'] });
+  });
+
+  it("the bill's page lists only the return's current version", async () => {
+    const bill = (await httpGet(`/api/sales/bills/${s.number}`, cookies['fahad']!)).json<BillView>();
+    expect(bill.related.returns.map((x) => x.number)).toEqual([made.number]);
+  });
+
+  it('Returns lists the current version; the replaced one only when its number is searched', async () => {
+    const list = async (extra = '') => {
+      const res = await httpGet(
+        `/api/sales/returns?from=${r.businessDate}&to=${today}${extra}`,
+        cookies['fahad']!,
+      );
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json<ReturnListView>();
+    };
+    const all = await list();
+    expect(all.rows.map((x) => x.number)).toContain(made.number);
+    expect(all.rows.map((x) => x.number)).not.toContain(r.number);
+    expect(all.rows.find((x) => x.number === made.number)).toMatchObject({ replacesNumber: r.number });
+    const found = await list(`&q=${r.number}`);
+    expect(found.rows.map((x) => [x.number, x.status])).toEqual([
+      [made.number, 'finalized'],
+      [r.number, 'replaced'],
+    ]);
+  });
+
+  it('sales take the difference on the correction’s day and agree with the books for any dates', async () => {
+    const salesOn = async (from: string, to: string) => {
+      const res = await httpGet(`/api/reports/sales-profit?from=${from}&to=${to}`, cookies['fahad']!);
+      expect(res.statusCode, res.body).toBe(200);
+      const cells = res.json<SalesProfitView>().total.cells;
+      return { sales: cells.sales, cost: cells.cost };
+    };
+    const cogs = async (from: string, to: string) =>
+      Number(
+        (
+          await q<{ cost: string }>(
+            `SELECT coalesce(sum(l.debit - l.credit), 0) AS cost
+             FROM erp.journal_lines l JOIN erp.journal_entries e ON e.id = l.entry_id
+             JOIN erp.accounts a ON a.id = l.account_id
+             WHERE a.code = '5100' AND e.entry_date BETWEEN $1 AND $2`,
+            [from, to],
+          )
+        )[0]!.cost,
+      );
+    for (const [from, to] of [
+      [r.businessDate, r.businessDate],
+      [today, today],
+      [s.businessDate, today],
+    ] as const) {
+      const got = await salesOn(from, to);
+      expect(got.sales).toBe(await bookSales(from, to));
+      expect(got.cost).toBe(await cogs(from, to));
+    }
+  });
+
+  it('the register lists both versions; its return totals equal Sales returns in the books', async () => {
+    const res = await httpGet(
+      `/api/reports/sales-register?from=${r.businessDate}&to=${today}`,
+      cookies['fahad']!,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    const v = res.json<SalesRegisterView>();
+    const byNumber = new Map(v.bills.map((b) => [b.number, b]));
+    expect(byNumber.get(r.number)).toMatchObject({ status: 'replaced', total: -240000, correction: null });
+    expect(byNumber.get(made.number)).toMatchObject({
+      status: 'finalized',
+      total: -120000,
+      correction: { replacesNumber: r.number, difference: 120000 },
+    });
+    // The returns of these days, each correction as its difference: what Sales returns holds in the books.
+    const returns = v.bills
+      .filter((b) => b.kind !== 'sale' && b.status !== 'voided')
+      .reduce((t, b) => t - (b.correction ? b.correction.difference : b.total), 0);
+    expect(returns).toBe(await bookReturns(r.businessDate, today));
+  });
+
+  it('Voids and returns: the current version’s lines, and the correction with the refund before and after', async () => {
+    const res = await httpGet(
+      `/api/reports/voids-returns?from=${r.businessDate}&to=${today}`,
+      cookies['fahad']!,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    const v = res.json<VoidsReturnsView>();
+    expect(
+      v.returns.filter((x) => x.originalBillNumber === s.number).map((x) => [x.billNumber, x.qty]),
+    ).toEqual([[made.number, 1000]]);
+    expect(v.corrections).toContainEqual(
+      expect.objectContaining({
+        number: made.number,
+        replacesNumber: r.number,
+        before: -240000,
+        after: -120000,
+        cashDue: 120000,
+        note: 'One can was opened',
+      }),
+    );
+  });
+
+  it('the ledgers name the correction’s rows by the new number; the day book takes return_correction', async () => {
+    const stock = await httpGet(
+      `/api/reports/stock-ledger?itemId=${shop.items['OIL001']}&from=${r.businessDate}&to=${today}`,
+      cookies['fahad']!,
+    );
+    expect(stock.statusCode, stock.body).toBe(200);
+    expect(stock.body).toContain(made.number);
+    const book = await httpGet(
+      `/api/reports/day-book?from=${today}&to=${today}&type=return_correction`,
+      cookies['fahad']!,
+    );
+    expect(book.statusCode, book.body).toBe(200);
+    expect(book.body).toContain(made.number);
+  });
+
+  it("the new version's own approvals: a no-receipt price, more back past the window, a refund by transfer", async () => {
+    const without = (permission: string) =>
+      q('UPDATE erp.roles SET permissions = array_remove(permissions, $1) WHERE template_key = $2', [
+        permission,
+        'manager',
+      ]);
+    const giveBack = (permission: string) =>
+      q('UPDATE erp.roles SET permissions = array_append(permissions, $1) WHERE template_key = $2', [
+        permission,
+        'manager',
+      ]);
+
+    // A no-receipt refund raised: the manager needs pos.return.no_receipt; lowered, nothing is asked.
+    const nr = noReceipt(other, 1, 100000, shop.manager);
+    expect(results(await push(other, [nr]))).toEqual([['accepted', null, []]]);
+    expect(results(await push(desk, [payout(nr)]))).toEqual([['accepted', null, []]]);
+    const priced = (price: number) =>
+      request({
+        returned: [
+          {
+            originalLineNo: null,
+            itemId: shop.items['OIL001']!,
+            qty: 1000,
+            unitPrice: price,
+            condition: 'resellable',
+            reason: 'changed_mind',
+            note: null,
+          },
+        ],
+        payments: [cash(-price)],
+        reason: 'wrong_price',
+      });
+    await without('pos.return.no_receipt');
+    try {
+      const raised = await correct(nr.id, priced(110000));
+      expect(raised.statusCode).toBe(403);
+      expect(raised.json()).toEqual({ error: 'needs_permission', permission: 'pos.return.no_receipt' });
+      expect((await correct(nr.id, priced(90000))).statusCode).toBe(201);
+    } finally {
+      await giveBack('pos.return.no_receipt');
+    }
+
+    // One more can back after the bill's window: pos.return.outside_policy; one fewer is no new return.
+    const old = sale(counter, [['OIL001', 3, 120000]], 'cash', Date.now() - 3 * day);
+    await push(counter, [old]);
+    await push(desk, [payout(old)]);
+    const rr = returnOf(other, old, [{ lineNo: 1, units: 2 }]);
+    expect(results(await push(other, [rr]))).toEqual([['accepted', null, []]]);
+    await push(desk, [payout(rr)]);
+    await without('pos.return.outside_policy');
+    await q('UPDATE erp.tenants SET return_window_days = 1');
+    try {
+      const more = await correct(rr.id, request({ returned: [back(1, 3)], payments: [cash(-360000)] }));
+      expect(more.json()).toEqual({ error: 'needs_permission', permission: 'pos.return.outside_policy' });
+    } finally {
+      await q('UPDATE erp.tenants SET return_window_days = 30');
+      await giveBack('pos.return.outside_policy');
+    }
+
+    // A cash refund moved to Raast: pos.override.approve.
+    const { r: cashBack } = await returned(1, 1);
+    await without('pos.override.approve');
+    try {
+      const raast = await correct(
+        cashBack.id,
+        request({
+          returned: [back(1, 1)],
+          payments: [{ method: 'raast', amount: -120000, bankAccountId: null, reference: 'RAAST-31' }],
+          reason: 'wrong_payment',
+        }),
+      );
+      expect(raast.json()).toEqual({ error: 'needs_permission', permission: 'pos.override.approve' });
+    } finally {
+      await giveBack('pos.override.approve');
+    }
   });
 });
 
