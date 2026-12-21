@@ -1722,3 +1722,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a facts block beside the fields like an invoice (R3 A1); the facts in a side column on a flat page (R3 B); a discount in percent; a discount-limit check for managers (none today on this page).
 - **Why:** the page reads like the bill being corrected, and a discount is called a discount, as on the printed bill (Disc column, W2-27).
 - **Status:** Accepted (owner, 2026-12-19, with the W2-53 plan). [Plan](modules/pos/plans/W2-53-correct-a-bill-sheet.md).
+
+### D-164 A return or exchange is corrected in the back office by a new version; the books, the stock and the cash desk take only the difference (2026-12-21)
+- **Context:** W2-54. After Correct a bill (D-159, D-163) the owner asked whether a return can be corrected too. Today a wrong return is fixed only by the counter's Void, the same day and before the refund is paid out; after that by a second return, a new sale, a stock move or a journal voucher, each reading as something it isn't.
+- **Decision:**
+  - **Amends D-159's scope:** the owner or a manager (`sales.return.correct`, answer 2) corrects a return or exchange (answer 1) in the back office: a new version **D05-S000007-1** replaces it, the old one is marked *Not current*, as bills, receipts and purchase returns are (D-143, D-144, D-159). A whole return can be cancelled (answer 5).
+  - **What may change:** the returned pieces and lines of the same original bill, each line's condition and reason, the Labour Charges refunded, an exchange's sold lines, and how the refund was given. **Not** the original bill or the customer (D-100).
+  - **The books take only the difference** (posting rules §4.7, source `return_correction`), dated the correction's own business date: more pieces come back at the original line's cost (D-044), fewer leave at the cost they came in at, a condition change moves stock between the Shop and Damaged at the same cost, and `SALES_RETURNS` moves by the refund's difference. A refund is always `refundFor`, never typed.
+  - **"Returned so far" counts only current versions** on the server, the counters and the reports.
+  - **Which returns:** up to `return_window_days` old (30, answer 3), not voided, not replaced, and **only once the desk has paid the refund out** (or with no cash part). Before that, the counter's Void stays the way.
+  - **The money:** a transfer refund removed, lowered or moved asks whether the bank sent it (required, kept with the name). The difference goes to the desk's queue as a *Correction* row, a payout or a collection. Too much refunded to a customer allowed credit may go on their account (answer 4).
+- **Alternatives:** keeping today's detours (a second return, a new sale, a journal voucher); correcting on the counter; correcting while the refund still waits at the desk; letting the original bill or the customer change.
+- **Why:** the same one-page fix the owner has for bills, with the printed return kept as it was, both versions and the reason kept, and the ledgers append-only, balanced and rebuildable.
+- **Status:** Accepted (owner, 2026-12-21, with the W2-54 plan as written: the five answers as recommended). [Plan](modules/pos/plans/W2-54-correct-a-return.md).
