@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | sales (the back office's bills and returns), with `packages/domain` (the checks and what changed), `packages/posting` (a new posting), `packages/db` (migration 0037), `packages/contracts`, the API, the reports that read returns, the cash desk (it settles the difference) and the counters (they count only a return's current version). **Not** `packages/ui` |
-| **Status** | Proposed. Waiting for the owner's answers (below) and acceptance. No code before then |
+| **Status** | Accepted by the owner (2026-12-21, in chat: "Accept as written"; the five answers as recommended). Next: part A, tests first |
 | **Refs** | POS-11 (void), POS-12 (returns and exchanges), CSH-02 (the queue), CSH-04 (payouts), ACC-03 (customer ledger); posting rules §1, §4.2–§4.6, §5.2a; D-002 (a printed document is never changed), D-008 (defective goes to Damaged), D-044 (a returned line comes back at its own cost), D-099 (void), D-100 (returns and exchanges), D-111 (no void once money moved), D-124 (stock sold before it arrived), D-131 (the bank per payment), D-144 (amend a purchase return by a new version), D-149 (Labour Charges), D-159 (correct a bill), D-163 (the correction sheet); CLAUDE.md rules 1–7, 10; D-164 (proposed here) |
 | **Issue** | #355 |
 | **Depends on** | W2-50 and W2-53 (merged): the versions, the bank question, the desk's Correction row and the sheet are reused |
@@ -186,7 +186,7 @@ Reports built from the ledgers are right by construction once they know `return_
 
 `pnpm check`, `pnpm test:integration`, `pnpm e2e`; `posting-check` (the rebuild) on a database with return corrections finds no difference; at the end of a day with corrections, `CASH_IN_TRANSIT` is 0 once the desk has settled and the trial balance balances. On staging: cases 1–7 above, and the Voids and returns report.
 
-## Questions for you
+## Questions for you (answered 2026-12-21: as recommended)
 
 1. **Exchanges too, or plain returns only?** *Recommended: exchanges too.* Their sold lines reuse Correct a bill's rules, and an exchange is where a wrong replacement item happens.
 2. **Who?** *Recommended: a new permission `sales.return.correct` for the owner and managers,* separate from `sales.bill.correct` so either can be given alone.
