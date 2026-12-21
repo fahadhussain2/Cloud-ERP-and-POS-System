@@ -279,6 +279,6 @@ Part B is two pull requests: B1 makes the readers count a correction right, B2 a
 
 
 - Correcting a bill while its cash still waits for the desk (point 12; possible later: the desk collects what the latest version still owes).
-- Correcting a return or an exchange document.
+- Correcting a return or an exchange document (planned as W2-54, D-164).
 - Correcting on the counter (dropped on 16 Dec).
 - Changing a bill's date, counter or salesman.
