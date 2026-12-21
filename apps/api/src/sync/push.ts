@@ -190,9 +190,12 @@ const RECORDED_ONLY: ReadonlySet<string> = new Set(RECORDED_ONLY_KINDS);
 const reported = (findings: readonly { kind: string }[]): ExceptionKind[] =>
   [...new Set(findings.map((f) => f.kind))].filter((k): k is ExceptionKind => !RECORDED_ONLY.has(k));
 
-/** What a bill's line has been returned by: the lines of returns that aren't voided (a voided return took nothing). */
+/**
+ * What a bill's line has been returned by: the lines of current returns (a voided return took nothing, and a corrected
+ * one counts as its current version only, W2-54, D-164).
+ */
 const RETURN_COUNTS = `WHERE r.original_line_id = l.id
-  AND EXISTS (SELECT 1 FROM erp.sales_documents rd WHERE rd.id = r.document_id AND rd.status <> 'voided')`;
+  AND EXISTS (SELECT 1 FROM erp.sales_documents rd WHERE rd.id = r.document_id AND rd.status = 'finalized')`;
 
 const sha256 = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest();
 
@@ -940,7 +943,8 @@ async function returnReview(
     }>(
       `SELECT status, business_date::text, number,
          EXISTS (SELECT 1 FROM erp.postings p
-                 WHERE p.source_type IN ('sale', 'sale_correction') AND p.source_id = d.id) AS posted,
+                 WHERE p.source_type IN ('sale', 'sale_correction', 'return_correction') AND p.source_id = d.id)
+           AS posted,
          (SELECT r.number FROM erp.sales_documents r WHERE r.replaces_id = d.id) AS replaced_by
        FROM erp.sales_documents d WHERE id = $1`,
       [d.returnOf.id],
@@ -974,7 +978,7 @@ async function returnReview(
         `SELECT l.line_no, l.fitter_party_id, l.amount,
            coalesce((SELECT -sum(r.amount) FROM erp.sales_labour_lines r
                      JOIN erp.sales_documents rd ON rd.id = r.document_id
-                     WHERE r.original_labour_line_id = l.id AND rd.status <> 'voided'), 0) AS refunded
+                     WHERE r.original_labour_line_id = l.id AND rd.status = 'finalized'), 0) AS refunded
          FROM erp.sales_labour_lines l WHERE l.document_id = $1 AND l.amount > 0 ORDER BY l.line_no`,
         [d.returnOf.id],
       );

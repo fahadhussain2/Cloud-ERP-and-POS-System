@@ -44,7 +44,13 @@ export function replacedNumber(number: string): string | null {
 }
 
 export type CorrectionProblem =
-  'not_permitted' | 'not_current' | 'voided' | 'has_return' | 'cash_waiting' | 'too_old' | 'original_replaced';
+  | 'not_permitted'
+  | 'not_current'
+  | 'voided'
+  | 'has_return'
+  | 'cash_waiting'
+  | 'too_old'
+  | 'original_replaced';
 
 export interface CorrectionCheckInput {
   /** The person holds `sales.bill.correct` for a sale, `sales.return.correct` for a return or exchange (W2-54). */
@@ -425,7 +431,12 @@ export function correctedPayments(input: {
       return { ok: false, problem: 'reference_missing' };
     // Money in is kept (+) and given back (−); a refund is kept as sent (−) and collected back (+).
     const sign = direction === 'received' ? 1 : -1;
-    payments.push({ method: q.method, bankAccountId: q.bankAccountId, amount: sign * q.amount, reference: null });
+    payments.push({
+      method: q.method,
+      bankAccountId: q.bankAccountId,
+      amount: sign * q.amount,
+      reference: null,
+    });
     payments.push(
       a.giveBack.via === 'transfer'
         ? {

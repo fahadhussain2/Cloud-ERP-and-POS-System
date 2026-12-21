@@ -491,6 +491,7 @@ export {
   canApproveReturn,
   isReturnedLine,
   lowestPrice90,
+  perUnit,
   refundFor,
   removeReturn,
   returnable,

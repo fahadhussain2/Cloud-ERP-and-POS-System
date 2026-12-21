@@ -193,7 +193,7 @@ describe('return version change properties (W2-54)', () => {
   it('a version against itself is unchanged and asks nothing', () => {
     fc.assert(
       fc.property(version, (v) => {
-        const c = returnVersionChanges(v, structuredClone(v));
+        const c = returnVersionChanges(v, JSON.parse(JSON.stringify(v)) as ReturnVersion);
         expect(c.unchanged).toBe(true);
         expect(c.asked).toEqual([]);
         expect(c.cash).toBe(0);

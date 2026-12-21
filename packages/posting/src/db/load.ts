@@ -10,6 +10,7 @@ import {
 import type pg from 'pg';
 
 import { returnOut } from '../purchasing';
+import { returnStock } from '../return-correction';
 import { saleOut } from '../sale-correction';
 
 import type {
@@ -23,6 +24,7 @@ import type {
   PostingRole,
   Posting,
   PostingSale,
+  PostingReturnCorrection,
   PostingSaleCorrection,
   PostingSessionEvent,
   PostingVoid,
@@ -129,7 +131,8 @@ export async function loadSale(
         // bill discount on its own (posting rules §4.1). A returned line has no share, so its refund is unchanged.
         lineTotal: add(toMoney(l.line_total), toMoney(l.bill_share)),
         taxAmount: toMoney(l.tax_amount),
-        ...(toQty(l.qty) < 0 ? { returnUnitCost: null } : {}),
+        // A returned line's original (W2-54 keys a corrected return's pieces by it); null without a receipt.
+        ...(toQty(l.qty) < 0 ? { returnUnitCost: null, originalLineId: l.original_line_id } : {}),
       })),
       amounts: {
         billDiscount: toMoney(d.bill_discount),
@@ -204,7 +207,10 @@ export async function loadCorrectedLines(
   return new Map(rows.map((r) => [r.line_id, { itemId: r.item_id, chain: r.chain }]));
 }
 
-/** The stored stock movements of a bill's versions (sale and corrections), for `correctedLineCost`. */
+/**
+ * The stored stock movements of a bill's versions (sale and corrections), for `correctedLineCost`: their sold lines'
+ * only, so a corrected exchange's returned pieces (W2-54) don't count as sold.
+ */
 export async function loadVersionMovements(c: pg.ClientBase, docIds: readonly string[]) {
   if (docIds.length === 0) return [];
   const { rows } = await c.query<{
@@ -213,9 +219,10 @@ export async function loadVersionMovements(c: pg.ClientBase, docIds: readonly st
     value: string;
     avg_cost_after: string | null;
   }>(
-    `SELECT item_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value, avg_cost_after::text
-     FROM erp.stock_movements
-     WHERE source_type IN ('sale', 'sale_correction') AND source_id = ANY($1::uuid[])`,
+    `SELECT m.item_id, (m.qty_delta * 1000)::bigint::text AS qty, m.value_delta::text AS value,
+       m.avg_cost_after::text
+     FROM erp.stock_movements m JOIN erp.sales_lines l ON l.id = m.source_line_id AND l.qty > 0
+     WHERE m.source_type IN ('sale', 'sale_correction', 'return_correction') AND m.source_id = ANY($1::uuid[])`,
     [docIds],
   );
   return rows.map((r) => ({
@@ -253,6 +260,76 @@ export async function loadSaleCorrection(
   if (!current || !previous) return null;
   const out = saleOut(await loadVersionMovements(c, chain));
   return { correction: { current: current.sale, previous: previous.sale, out }, chain };
+}
+
+/**
+ * A version of a return or exchange made in the back office (W2-54, D-164) and the one it replaces, both as stored;
+ * `chain` the versions before it (nearest first), `lines` every line of them, sold or returned with its key, and
+ * `originals` the new version's returned lines to the lines they return, for their costs. `out` and `back` come from
+ * the chain's stored movements; the rebuild swaps them for the replayed ones. Null when there is none.
+ */
+export async function loadReturnCorrection(
+  c: pg.ClientBase,
+  id: string,
+): Promise<{
+  correction: PostingReturnCorrection;
+  chain: string[];
+  lines: Map<string, { sold: boolean; key: string }>;
+  originals: Map<string, string>;
+} | null> {
+  const up = await c.query<{ id: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT d.replaces_id AS id, 1 AS depth FROM erp.sales_documents d
+       WHERE d.id = $1 AND d.replaces_id IS NOT NULL AND d.origin = 'backoffice'
+       UNION ALL
+       SELECT d.replaces_id, up.depth + 1 FROM erp.sales_documents d JOIN up ON d.id = up.id
+       WHERE d.replaces_id IS NOT NULL
+     )
+     SELECT id FROM up ORDER BY depth`,
+    [id],
+  );
+  const chain = up.rows.map((r) => r.id);
+  if (chain.length === 0) return null;
+  const current = await loadSale(c, id);
+  const previous = await loadSale(c, chain[0]!);
+  if (!current || !previous) return null;
+  const lines = new Map(
+    (
+      await c.query<{ id: string; sold: boolean; key: string }>(
+        `SELECT id, qty > 0 AS sold,
+           CASE WHEN qty > 0 THEN item_id::text ELSE coalesce(original_line_id::text, 'item:' || item_id) END AS key
+         FROM erp.sales_lines WHERE document_id = ANY($1::uuid[])`,
+        [chain],
+      )
+    ).rows.map((r) => [r.id, { sold: r.sold, key: r.key }] as const),
+  );
+  const movements = (
+    await c.query<{
+      source_line_id: string;
+      item_id: string;
+      location_id: string;
+      qty: string;
+      value: string;
+    }>(
+      `SELECT source_line_id, item_id, location_id, (qty_delta * 1000)::bigint::text AS qty, value_delta::text AS value
+       FROM erp.stock_movements
+       WHERE source_type IN ('sale', 'return_correction') AND source_id = ANY($1::uuid[])`,
+      [chain],
+    )
+  ).rows.map((m) => ({
+    sourceLineId: m.source_line_id,
+    itemId: m.item_id,
+    locationId: m.location_id,
+    qtyDelta: Number(m.qty),
+    valueDelta: Number(m.value),
+  }));
+  const { out, back } = returnStock(lines, movements);
+  return {
+    correction: { current: current.sale, previous: previous.sale, out, back },
+    chain,
+    lines,
+    originals: current.originals,
+  };
 }
 
 /** The stored stock movement of each of these sale lines (a sale line moves once). */

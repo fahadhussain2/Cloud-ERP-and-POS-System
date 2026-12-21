@@ -32,6 +32,7 @@ export {
 } from './purchasing';
 export { emptyState, replay, type ReplayStep } from './replay';
 export { postSale } from './sale';
+export { postReturnCorrection, returnStock } from './return-correction';
 export { postSaleCorrection, saleOut } from './sale-correction';
 export { postStockAdjustment, postStockTransfer } from './stock';
 export { postVoid } from './void';
@@ -60,6 +61,7 @@ export type {
   PostingResult,
   PostingRole,
   PostingSale,
+  PostingReturnCorrection,
   PostingSaleCorrection,
   PostingSaleLine,
   PostingSessionEvent,

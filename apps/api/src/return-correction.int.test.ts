@@ -490,14 +490,6 @@ const setCost = (item: string, avg: number) =>
      ON CONFLICT (tenant_id, item_id) DO UPDATE SET avg_cost = $3`,
     [shop.tenantId, shop.items[item], avg],
   );
-const averageOf = async (item: string) =>
-  Number(
-    (
-      await q<{ avg: string }>('SELECT avg_cost AS avg FROM erp.item_costs WHERE item_id = $1', [
-        shop.items[item],
-      ])
-    )[0]!.avg,
-  );
 const pull = async (device: Device, datasets: string) =>
   (
     await app().inject({
@@ -662,7 +654,7 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
 
     // The desk collects the Rs 1,200 from its queue, as for any bill.
     const queued = (await pull(desk, 'cash_queue'))['cash_queue']!.find((x) => x['number'] === out.number);
-    expect(queued).toMatchObject({ cashDue: 120000, status: 'pending' });
+    expect(queued).toMatchObject({ cash_due: '120000', handover_status: 'pending' });
     const collect = payout({ id: out.id, number: out.number, cashDue: 120000 } as unknown as ReturnDocument);
     expect(results(await push(desk, [collect]))).toEqual([['accepted', null, []]]);
     expect((await documentOf(out.id)).handover_status).toBe('received');
@@ -719,7 +711,7 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
     expect(same.json()).toEqual({ error: 'unchanged' });
     // Not offered on Bill details until the return's own page (part B).
     const details = await httpGet(`/api/sales/bills/${r.number}`, cookies['fahad']!);
-    expect(details.json<{ correction: { problems: string[] } }>().correction.problems).toContain('kind');
+    expect(details.json<{ canCorrect: { problems: string[] } }>().canCorrect.problems).toContain('kind');
   });
 
   it('a Raast refund that never went out: the whole return cancelled, the bank credited back', async () => {
@@ -846,6 +838,37 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
     expect((await push(other, [v])).results[0]!.status).toBe('accepted');
     expect(await posted(v.id, 'sales_void')).toBe(false);
     expect((await exceptionsOf(v.id)).map((e) => e.kind)).toContain('void_of_corrected_bill');
+  });
+
+  it('a return without a receipt at too high a refund: lowered, the desk collects the difference', async () => {
+    const r = noReceipt(other, 1, 100000, shop.manager);
+    expect(results(await push(other, [r]))).toEqual([['accepted', null, []]]);
+    expect(results(await push(desk, [payout(r)]))).toEqual([['accepted', null, []]]);
+    const res = await correct(
+      r.id,
+      request({
+        returned: [
+          {
+            originalLineNo: null,
+            itemId: shop.items['OIL001']!,
+            qty: 1000,
+            unitPrice: 80000,
+            condition: 'resellable',
+            reason: 'changed_mind',
+            note: null,
+          },
+        ],
+        payments: [cash(-80000)],
+        reason: 'wrong_price',
+      }),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const out = res.json<SaleCorrectionResult>();
+    expect(out.cashDue).toBe(20000);
+    expect(await journalOf(out.id, 'return_correction')).toEqual([
+      { code: '1120', debit: 20000, credit: 0 },
+      { code: '4110', debit: 0, credit: 20000 },
+    ]);
   });
 
   it("another shop's people can't see or correct it", async () => {

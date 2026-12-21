@@ -361,7 +361,8 @@ export function addReturn(
 /** Takes the returned lines off the bill again. */
 export const removeReturn = (bill: Bill): Bill => ({ ...bill, returns: null });
 
-const perUnit = (refund: Money, q: Qty): Money =>
+/** A returned line's refund per unit, as its document carries it (also a corrected return's, W2-54). */
+export const perUnit = (refund: Money, q: Qty): Money =>
   toSafeNumber(divRound(BigInt(refund) * BigInt(QTY_SCALE), BigInt(q))) as Money;
 
 /** A returned line as the document carries it (sync spec §6.1, `SaleDocumentV2`). */

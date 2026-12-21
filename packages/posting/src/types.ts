@@ -46,6 +46,19 @@ export interface PostingSaleCorrection {
   out: Record<string, { qty: Qty; value: Money }>;
 }
 
+/**
+ * A version of a return or exchange made in the back office (posting rules §4.7, W2-54, D-164): posted as a corrected
+ * bill's difference, with its returned pieces too. `out` covers the versions' sold lines only (an exchange's).
+ */
+export interface PostingReturnCorrection extends PostingSaleCorrection {
+  /**
+   * What the versions before it brought back, by `<original line id> <location id>` (`item:<item id>` for a line with
+   * no receipt): the pieces and their value, summed over their returned lines' stock movements (cost corrections left
+   * out). Pieces taken off the return leave at this cost.
+   */
+  back: Record<string, { qty: Qty; value: Money }>;
+}
+
 /** A stored cash handover or refund payout as posting needs it (posting rules §4.5, W1-10). */
 export interface PostingHandover {
   id: string;
@@ -332,6 +345,8 @@ export interface PostingSaleLine {
    * average (no receipt, or an original that left with no cost). Absent on a sold line.
    */
   returnUnitCost?: Money | null;
+  /** Returned lines only: the original bill's line, or null without a receipt (W2-54 keys its pieces by it). */
+  originalLineId?: string | null;
 }
 
 /**

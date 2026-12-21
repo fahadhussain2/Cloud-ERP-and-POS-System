@@ -66,7 +66,13 @@ describe("what a return's versions took out and brought back", () => {
       ['rl-2', { sold: false, key: 'item:item-oil' }],
       ['sl-1', { sold: true, key: 'item-b' }],
     ]);
-    const m = (sourceLineId: string, itemId: string, locationId: string, qtyDelta: number, valueDelta: number) => ({
+    const m = (
+      sourceLineId: string,
+      itemId: string,
+      locationId: string,
+      qtyDelta: number,
+      valueDelta: number,
+    ) => ({
       sourceLineId,
       itemId,
       locationId,
@@ -142,8 +148,14 @@ describe('return correction properties', () => {
     )
     .map(([lines, method]) => ({ lines, method, total: lines.reduce((s, l) => s + l[2], 0) }));
   const state: LedgerState = {
-    costs: { a: { avgCost: 1000 as Money, onHand: 20000 as Qty }, b: { avgCost: 1000 as Money, onHand: 20000 as Qty } },
-    balances: { 'loc-shop': { a: 10000 as Qty, b: 10000 as Qty }, 'loc-damaged': { a: 10000 as Qty, b: 10000 as Qty } },
+    costs: {
+      a: { avgCost: 1000 as Money, onHand: 20000 as Qty },
+      b: { avgCost: 1000 as Money, onHand: 20000 as Qty },
+    },
+    balances: {
+      'loc-shop': { a: 10000 as Qty, b: 10000 as Qty },
+      'loc-damaged': { a: 10000 as Qty, b: 10000 as Qty },
+    },
   };
   /** What the previous version brought back: each line at the original line's cost. */
   const backOf = (v: PostingSale): PostingReturnCorrection['back'] => {
@@ -183,7 +195,9 @@ describe('return correction properties', () => {
         expect(lines.reduce((s, l) => s + l.debit, 0)).toBe(lines.reduce((s, l) => s + l.credit, 0));
         for (const l of lines) expect(l.debit === 0 || l.credit === 0).toBe(true);
         const pieces = (v: PostingSale) => v.lines.reduce((s, l) => s - l.qty, 0);
-        expect(r.posting.movements.reduce((s, m) => s + m.qtyDelta, 0)).toBe(pieces(current) - pieces(previous));
+        expect(r.posting.movements.reduce((s, m) => s + m.qtyDelta, 0)).toBe(
+          pieces(current) - pieces(previous),
+        );
       }),
     );
   });
@@ -195,7 +209,11 @@ describe('return correction properties', () => {
         const previous = doc('r0', 0, p.lines, p.method, p.total);
         const current = doc('r1', 1, c.lines, c.method, c.total);
         const returned = postSale(previous, ctx, state);
-        const corrected = postReturnCorrection({ previous, current, out: {}, back: backOf(previous) }, ctx, state);
+        const corrected = postReturnCorrection(
+          { previous, current, out: {}, back: backOf(previous) },
+          ctx,
+          state,
+        );
         const right = postSale(current, ctx, state);
         expect(returned.ok && corrected.ok && right.ok).toBe(true);
         if (!returned.ok || !corrected.ok || !right.ok) return;

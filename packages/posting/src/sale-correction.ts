@@ -1,7 +1,7 @@
 import { add, divRound, money, negate, qty, sum, type Money, type PaymentMethodCode } from '@erp/domain';
 
 import { bankAccount, dated, guarded, roleOf, stockState, Unposted } from './build';
-import { costOf, settleShortfall } from './cost';
+import { averageAfterIssue, costOf, settleShortfall } from './cost';
 import { addDays } from './dates';
 import { Entry } from './sale';
 import type {
@@ -10,8 +10,10 @@ import type {
   PostingContext,
   PostingResult,
   PostingRole,
+  PostingReturnCorrection,
   PostingSale,
   PostingSaleCorrection,
+  PostingSaleLine,
   StockMovement,
 } from './types';
 
@@ -23,6 +25,10 @@ import type {
 //   transfer is credited, and one given back in cash at the desk nets to nothing.
 // - Stock, item by item: pieces taken off come back at the cost they went out at (`out`, their share of it), settling
 //   a shortfall first (D-124); pieces added go out at the average (INV-01), flagged with no cost or below zero.
+// - A return or exchange (posting rules §4.7, W2-54, D-164) posts the same way, with its returned pieces: the refund's
+//   difference to SALES_RETURNS; pieces taken off leave at the cost they came back at (`back`, their share of it),
+//   pieces added come back at the original line's cost (D-044), and pieces moved between Shop and Damaged are a
+//   transfer at the cost they came in at, with no entry.
 // Never throws for a business reason.
 
 /** What `quantity` of `out` is worth: its share, all of it when every piece comes back. */
@@ -66,7 +72,7 @@ export function correctedLineCost(
 }
 
 export function postSaleCorrection(
-  doc: PostingSaleCorrection,
+  doc: PostingSaleCorrection | PostingReturnCorrection,
   context: PostingContext,
   state: LedgerState,
 ): PostingResult {
@@ -104,6 +110,9 @@ export function postSaleCorrection(
       if (amount !== 0) entry.add(role(r), money(amount));
     };
     diff('SALES', sold(previous) - sold(current));
+    // A return's refunds (W2-54): returned lines debit SALES_RETURNS at their refund, as posting rules §4.2.
+    const refunds = (v: PostingSale) => negate(sum(v.lines.filter((l) => l.qty < 0).map((l) => l.lineTotal)));
+    diff('SALES_RETURNS', refunds(current) - refunds(previous));
     diff('SALES_DISCOUNT', current.amounts.billDiscount - previous.amounts.billDiscount);
     diff('ROUNDING', previous.amounts.rounding - current.amounts.rounding);
     diff('TAX_PAYABLE', previous.amounts.taxTotal - current.amounts.taxTotal);
@@ -211,6 +220,120 @@ export function postSaleCorrection(
           });
         toInventory = money(toInventory - value);
         toCogs = money(toCogs + value);
+      }
+    }
+
+    // Returned pieces (W2-54), original line by original line, location by location.
+    const came = new Map<string, { qty: number; value: Money }>(
+      Object.entries('back' in doc ? doc.back : {}),
+    );
+    /** `q` of what came back at `at`: its share of what the versions brought there, else the average now. */
+    const takeBack = (at: string, itemId: string, q: number): Money => {
+      const c = came.get(at);
+      if (c === undefined || c.qty <= 0) {
+        const now = s.costNow(itemId);
+        if (now.avgCost === null) noCost(itemId);
+        return costOf(qty(q), now.avgCost);
+      }
+      const value = shareOf(c.value, q, c.qty);
+      came.set(at, { qty: c.qty - q, value: money(c.value - value) });
+      return value;
+    };
+    const move = (
+      line: PostingSaleLine,
+      locationId: string,
+      delta: number,
+      value: Money,
+      avg: Money | null,
+    ) => {
+      const shelf = s.move(locationId, line.itemId, qty(0));
+      const balance = s.move(locationId, line.itemId, qty(delta));
+      movements.push({
+        sourceLineId: line.id,
+        itemId: line.itemId,
+        locationId,
+        qtyDelta: qty(delta),
+        unitCost: perPiece(value, Math.abs(delta)),
+        valueDelta: delta < 0 ? negate(value) : value,
+        avgCostAfter: avg,
+      });
+      if (delta < 0 && shelf >= 0 && balance < 0)
+        exceptions.push({ kind: 'negative_stock', details: { itemId: line.itemId, locationId, balance } });
+    };
+    const keyOf = (l: PostingSaleLine) => l.originalLineId ?? `item:${l.itemId}`;
+    const returnedOf = (v: PostingSale) => {
+      const m = new Map<string, Map<string, { qty: number; line: PostingSaleLine }>>();
+      for (const l of v.lines) {
+        if (l.qty >= 0) continue;
+        const byPlace = m.get(keyOf(l)) ?? new Map<string, { qty: number; line: PostingSaleLine }>();
+        const was = byPlace.get(l.locationId);
+        byPlace.set(l.locationId, { qty: (was?.qty ?? 0) - l.qty, line: was?.line ?? l });
+        m.set(keyOf(l), byPlace);
+      }
+      return m;
+    };
+    const backBefore = returnedOf(previous);
+    const backAfter = returnedOf(current);
+    for (const key of new Set([...backBefore.keys(), ...backAfter.keys()])) {
+      const b = backBefore.get(key);
+      const a = backAfter.get(key);
+      const fewer: { at: string; qty: number; line: PostingSaleLine }[] = [];
+      const more: { at: string; qty: number; line: PostingSaleLine }[] = [];
+      for (const at of new Set([...(b?.keys() ?? []), ...(a?.keys() ?? [])])) {
+        const was = b?.get(at)?.qty ?? 0;
+        const now = a?.get(at)?.qty ?? 0;
+        if (was > now) fewer.push({ at, qty: was - now, line: b!.get(at)!.line });
+        else if (now > was) more.push({ at, qty: now - was, line: a!.get(at)!.line });
+      }
+      // Moved between Shop and Damaged (the condition): a transfer at the cost it came in at, no entry (§5.4).
+      while (fewer.length > 0 && more.length > 0) {
+        const f = fewer[0]!;
+        const m = more[0]!;
+        const q = Math.min(f.qty, m.qty);
+        const value = takeBack(`${key} ${f.at}`, f.line.itemId, q);
+        const avg = s.costNow(f.line.itemId).avgCost;
+        move(f.line, f.at, -q, value, avg);
+        move(m.line, m.at, q, value, avg);
+        f.qty -= q;
+        m.qty -= q;
+        if (f.qty === 0) fewer.shift();
+        if (m.qty === 0) more.shift();
+      }
+      // Taken off: out at the cost it came back at (D-044, as a voided return), the average without them.
+      for (const f of fewer) {
+        const itemId = f.line.itemId;
+        const value = takeBack(`${key} ${f.at}`, itemId, f.qty);
+        const cost = averageAfterIssue(s.costNow(itemId), {
+          qty: qty(f.qty),
+          unitCost: perPiece(value, f.qty),
+        });
+        s.costs[itemId] = cost;
+        move(f.line, f.at, -f.qty, value, cost.avgCost);
+        toInventory = money(toInventory - value);
+        toCogs = money(toCogs + value);
+      }
+      // Added: in at the original line's cost (D-044), or the average without one; settling a shortfall (D-124).
+      for (const m of more) {
+        const itemId = m.line.itemId;
+        const costNow = s.costNow(itemId);
+        const unit = m.line.returnUnitCost ?? costNow.avgCost;
+        if (unit === null) noCost(itemId);
+        const value = costOf(qty(m.qty), unit);
+        const { after: cost, correction } = settleShortfall(costNow, { qty: qty(m.qty), value });
+        s.costs[itemId] = cost;
+        move(m.line, m.at, m.qty, value, cost.avgCost);
+        if (correction !== 0)
+          movements.push({
+            sourceLineId: m.line.id,
+            itemId,
+            locationId: m.at,
+            qtyDelta: qty(0),
+            unitCost: money(0),
+            valueDelta: negate(correction),
+            avgCostAfter: cost.avgCost,
+          });
+        toInventory = money(toInventory + value - correction);
+        toCogs = money(toCogs - value + correction);
       }
     }
     if (toCogs !== 0) entry.add(role('COGS'), toCogs);
