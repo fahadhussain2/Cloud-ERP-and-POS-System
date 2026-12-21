@@ -366,6 +366,7 @@ const KIND_KEYS: Record<string, string> = {
   sale: 'fitters.ledger.sale',
   sales_void: 'fitters.ledger.sales_void',
   sale_correction: 'fitters.ledger.sale_correction',
+  return_correction: 'fitters.ledger.return_correction',
   cash_movement: 'fitters.ledger.cash_movement',
   fitter_payback: 'fitters.ledger.fitter_payback',
 };

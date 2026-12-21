@@ -1,4 +1,4 @@
-import type { CorrectionLookups, CorrectionProblemCode } from '@erp/contracts';
+import type { CorrectionLookups, CorrectionProblemCode, TierPrice } from '@erp/contracts';
 import {
   correctionProblems,
   paymentBank,
@@ -368,4 +368,18 @@ export async function paymentMethodsOf(c: Client) {
     return chosen.bankAccountId;
   };
   return { methods, bankOf };
+}
+
+/** Each item's price in every tier, by item. */
+export async function pricesOf(c: Client, itemIds: readonly string[]): Promise<Map<string, TierPrice[]>> {
+  const out = new Map<string, TierPrice[]>();
+  const { rows } = await c.query<{ item_id: string; tier_id: string; price: string }>(
+    `SELECT p.item_id, p.tier_id, p.price::text FROM erp.item_prices p JOIN erp.price_tiers t ON t.id = p.tier_id
+     WHERE p.item_id = ANY($1::uuid[]) AND p.deleted_at IS NULL AND t.deleted_at IS NULL
+     ORDER BY p.item_id, t.sort, t.name`,
+    [itemIds],
+  );
+  for (const r of rows)
+    out.set(r.item_id, [...(out.get(r.item_id) ?? []), { tierId: r.tier_id, price: Number(r.price) }]);
+  return out;
 }

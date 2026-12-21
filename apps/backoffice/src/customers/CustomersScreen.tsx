@@ -650,6 +650,7 @@ const LEDGER_KINDS = new Set([
   'sale',
   'sales_void',
   'sale_correction',
+  'return_correction',
   'payment',
   'customer_receipt',
   'journal_voucher',

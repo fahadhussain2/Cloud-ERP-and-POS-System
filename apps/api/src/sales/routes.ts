@@ -3,7 +3,6 @@ import {
   type CorrectionCustomer,
   type CorrectionItem,
   type CorrectionProblemCode,
-  type TierPrice,
   type SaleCorrectionResult,
   type SaleCorrectionView,
 } from '@erp/contracts';
@@ -37,6 +36,7 @@ import {
   loadBill,
   lookupsOf,
   paymentMethodsOf,
+  pricesOf,
   problemsOf,
   versionOf,
   type Client,
@@ -58,8 +58,8 @@ interface Deps {
 }
 
 /**
- * Why a bill can't be corrected now, for Bill details' Correct this bill (W2-50 part B); none for no such bill. A return
- * or exchange is `kind` there: it is corrected from its own page (W2-54 part B).
+ * Why a bill, return or exchange can't be corrected now, for Bill details' Correct this bill or Correct this return
+ * (W2-50 part B, W2-54 part B); none for no such document.
  */
 export async function correctionProblemsOf(
   c: Client,
@@ -68,25 +68,10 @@ export async function correctionProblemsOf(
 ): Promise<CorrectionProblemCode[]> {
   const bill = await loadBill(c, id);
   if (!bill) return [];
-  const { problems } = await problemsOf(c, bill, now, true);
-  return bill.kind === 'sale' ? problems : [...problems, 'kind'];
+  return (await problemsOf(c, bill, now, true)).problems;
 }
 
 const likeEscape = (text: string) => text.replace(/[\\%_]/g, (x) => `\\${x}`);
-
-/** Each item's price in every tier, by item. */
-async function pricesOf(c: Client, itemIds: readonly string[]): Promise<Map<string, TierPrice[]>> {
-  const out = new Map<string, TierPrice[]>();
-  const { rows } = await c.query<{ item_id: string; tier_id: string; price: string }>(
-    `SELECT p.item_id, p.tier_id, p.price::text FROM erp.item_prices p JOIN erp.price_tiers t ON t.id = p.tier_id
-     WHERE p.item_id = ANY($1::uuid[]) AND p.deleted_at IS NULL AND t.deleted_at IS NULL
-     ORDER BY p.item_id, t.sort, t.name`,
-    [itemIds],
-  );
-  for (const r of rows)
-    out.set(r.item_id, [...(out.get(r.item_id) ?? []), { tierId: r.tier_id, price: Number(r.price) }]);
-  return out;
-}
 
 export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }: Deps) {
   // A bill needs sales.bill.correct, a return or exchange sales.return.correct (W2-54): judged once it is found.

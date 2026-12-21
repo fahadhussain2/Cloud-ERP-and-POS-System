@@ -227,6 +227,11 @@ export interface ReturnCorrectionView {
     businessDate: string;
     version: number;
     customer: { id: string; code: string; name: string } | null;
+    /** The price list an exchange's sold lines come from (W2-54 part B). */
+    tierId: string;
+    /** The counter that made it (its code) and the salesman, for the line under the heading. */
+    counter: string | null;
+    salesman: string;
     /** The bill it returns; null without a receipt. */
     original: { id: string; number: string; soldOn: string } | null;
     /** Its pieces back, as `returned` in the request, with the item and the refund. */
@@ -235,6 +240,7 @@ export interface ReturnCorrectionView {
       itemId: string;
       code: string;
       name: string;
+      allowsFraction: boolean;
       qty: number;
       unitPrice: number;
       refund: number;
@@ -263,15 +269,19 @@ export interface ReturnCorrectionView {
       refunded: boolean;
       elsewhere: boolean;
     }[];
-    /** An exchange's sold lines. */
+    /** An exchange's sold lines, as a bill's (W2-53: the list price its Disc is measured from). */
     lines: {
       itemId: string;
       code: string;
       name: string;
       qty: number;
       unitPrice: number;
+      listPrice: number | null;
       allowsFraction: boolean;
+      prices: TierPrice[];
     }[];
+    /** An exchange's own Labour Charges: kept as they are by a correction. */
+    charged: { fitterId: string; name: string; amount: number }[];
     billDiscount: number;
     payments: {
       method: PaymentMethod;

@@ -717,8 +717,18 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
     // Part B: offered on Bill details, under the return's own permission.
     const details = await httpGet(`/api/sales/bills/${r.number}`, cookies['fahad']!);
     expect(details.json<{ canCorrect: { problems: string[] } }>().canCorrect).toEqual({ problems: [] });
-    const salesman = await httpGet(`/api/sales/bills/${r.number}`, cookies['ali']!);
-    expect(salesman.json<{ canCorrect: unknown }>().canCorrect).toBeNull();
+    // A manager without sales.return.correct isn't offered it (a bill's permission doesn't do).
+    await q(
+      "UPDATE erp.roles SET permissions = array_remove(permissions, 'sales.return.correct') WHERE template_key = 'manager'",
+    );
+    try {
+      const manager = await httpGet(`/api/sales/bills/${r.number}`, cookies['tariq']!);
+      expect(manager.json<{ canCorrect: unknown }>().canCorrect).toBeNull();
+    } finally {
+      await q(
+        "UPDATE erp.roles SET permissions = array_append(permissions, 'sales.return.correct') WHERE template_key = 'manager'",
+      );
+    }
   });
 
   it('a Raast refund that never went out: the whole return cancelled, the bank credited back', async () => {
@@ -900,15 +910,17 @@ const bookSales = async (from: string, to: string) =>
       )
     )[0]!.sales,
   );
-/** Sales returns in the books (4110), as a refund: above 0. */
+/** Sales returns in the books (4110) of returns (not exchanges) and their corrections and voids: above 0. */
 const bookReturns = async (from: string, to: string) =>
   Number(
     (
       await q<{ returns: string }>(
         `SELECT coalesce(sum(l.debit - l.credit), 0) AS returns
          FROM erp.journal_lines l JOIN erp.journal_entries e ON e.id = l.entry_id
-         JOIN erp.accounts a ON a.id = l.account_id
-         WHERE a.code = '4110' AND e.entry_date BETWEEN $1 AND $2`,
+         JOIN erp.accounts a ON a.id = l.account_id JOIN erp.postings x ON x.seq = e.posting_seq
+         LEFT JOIN erp.sales_voids v ON x.source_type = 'sales_void' AND v.id = x.source_id
+         JOIN erp.sales_documents d ON d.id = coalesce(v.sale_document_id, x.source_id)
+         WHERE a.code = '4110' AND d.kind = 'return' AND e.entry_date BETWEEN $1 AND $2`,
         [from, to],
       )
     )[0]!.returns,
@@ -1036,7 +1048,7 @@ describe('a corrected return on its pages and in the reports (W2-54 part B)', ()
     });
     // The returns of these days, each correction as its difference: what Sales returns holds in the books.
     const returns = v.bills
-      .filter((b) => b.kind !== 'sale' && b.status !== 'voided')
+      .filter((b) => b.kind === 'return' && b.status !== 'voided')
       .reduce((t, b) => t - (b.correction ? b.correction.difference : b.total), 0);
     expect(returns).toBe(await bookReturns(r.businessDate, today));
   });

@@ -351,6 +351,32 @@ describe('voids and returns', () => {
               amount: 480000,
               received: false,
               giveBack: null,
+              direction: 'received',
+              reference: null,
+              answeredByName: 'Imran',
+            },
+          ],
+        },
+        // W2-54: a return whose Raast refund was lowered after the bank sent it; the extra on the customer's account.
+        {
+          number: 'S-C5-000031-1',
+          replacesNumber: 'S-C5-000031',
+          businessDate: '2026-11-19',
+          at: '2026-11-19T10:00:00.000Z',
+          reasonCode: 'wrong_condition',
+          note: null,
+          byName: 'Imran',
+          before: -240000,
+          after: -120000,
+          cashDue: 0,
+          answers: [
+            {
+              methodName: 'Raast',
+              bankName: 'Meezan 1',
+              amount: 120000,
+              received: true,
+              giveBack: 'on_account',
+              direction: 'sent',
               reference: null,
               answeredByName: 'Imran',
             },
@@ -364,6 +390,9 @@ describe('voids and returns', () => {
     expect(row).toContain('S-C1-000004-1S-C1-000004');
     expect(row).toContain(en.correctBill.reasons.wrong_payment);
     expect(row).toMatch(/Meezan 1 Rs 4,800: not received/);
+    const corrected = plain(within(list).getAllByRole('row')[2]!.textContent ?? '');
+    expect(corrected).toContain(en.correctReturn.reasons.wrong_condition);
+    expect(corrected).toMatch(/Meezan 1 Rs 1,200: sent, collected back on the customer’s account/);
   });
 });
 
