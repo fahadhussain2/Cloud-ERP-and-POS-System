@@ -17,6 +17,7 @@ import {
   buildReturnDocument,
   buildSaleDocument,
   buildSessionDocument,
+  buildVoidDocument,
   emptyBill,
   money,
   qty,
@@ -32,6 +33,7 @@ import {
   type ReturnDocument,
   type RoleGrant,
   type SaleDocument,
+  type SaleVoidDocument,
   type Tender,
 } from '@erp/domain';
 import { checkRebuild, postPending } from '@erp/posting';
@@ -80,6 +82,7 @@ const ITEMS = [
   { code: 'PAD001', name: 'BRAKE PADS', category: 'OIL', floor: 300000, prices: { RETAIL: 450000 } },
 ];
 const CASHIER_GRANTS: RoleGrant[] = [{ ...ROLE_TEMPLATES.cashier, branchId: null }];
+const MANAGER_GRANTS: RoleGrant[] = [{ ...ROLE_TEMPLATES.manager, branchId: null }];
 
 let db: TestDatabase;
 let pool: pg.Pool;
@@ -370,7 +373,33 @@ const payout = (r: ReturnDocument | SaleDocument): CashHandoverDocument =>
     context: context(desk, 'H'),
   });
 
-type AnyDocument = SaleDocument | ReturnDocument | CashHandoverDocument | CashSessionDocument;
+type AnyDocument =
+  SaleDocument | ReturnDocument | SaleVoidDocument | CashHandoverDocument | CashSessionDocument;
+
+/** The manager voids `doc` on the counter that made it, before its cash moved (D-099, D-111). */
+const voidOf = (device: Device, doc: SaleDocument | ReturnDocument): SaleVoidDocument =>
+  buildVoidDocument({
+    bill: {
+      id: doc.id,
+      number: doc.number,
+      deviceId: doc.deviceId,
+      businessDate: doc.businessDate,
+      total: doc.amounts.total,
+      cashDue: doc.cashDue,
+      status: 'finalized',
+      payments: doc.payments,
+    },
+    answers: Object.fromEntries(doc.payments.map((p) => [p.method, 'not_arrived' as const])),
+    deviceId: device.deviceId,
+    branchId: shop.branchId,
+    deskStatus: doc.cashDue === 0 ? 'not_applicable' : 'pending',
+    approverId: shop.manager,
+    approverGrants: MANAGER_GRANTS,
+    reason: 'wrong_price',
+    note: null,
+    userId: shop.seller,
+    context: context(device, 'V'),
+  });
 
 async function push(device: Device, docs: AnyDocument[]): Promise<PushResponse> {
   const documents: PushDocument[] = await Promise.all(
@@ -414,15 +443,16 @@ const exceptionsOf = (id: string) =>
     'SELECT kind, details FROM erp.exceptions WHERE document_id = $1 ORDER BY kind',
     [id],
   );
-const journalOf = (id: string) =>
+const journalOf = (id: string, source = 'sale') =>
   q<{ code: string; debit: number; credit: number }>(
     `SELECT a.code, l.debit::int AS debit, l.credit::int AS credit
      FROM erp.journal_entries e JOIN erp.journal_lines l ON l.entry_id = e.id JOIN erp.accounts a ON a.id = l.account_id
-     WHERE e.source_type = 'sale' AND e.source_id = $1 ORDER BY l.line_no`,
-    [id],
+     WHERE e.source_type = $2 AND e.source_id = $1 ORDER BY l.line_no`,
+    [id, source],
   );
-const posted = async (id: string) =>
-  (await q("SELECT 1 FROM erp.postings WHERE source_type = 'sale' AND source_id = $1", [id])).length === 1;
+const posted = async (id: string, source = 'sale') =>
+  (await q('SELECT 1 FROM erp.postings WHERE source_type = $2 AND source_id = $1', [id, source])).length ===
+  1;
 const shelf = async (item: string, kind: 'shop' | 'damaged') =>
   Number(
     (
@@ -641,6 +671,38 @@ describe('a return (sync spec §6.2, posting rules §4.2)', () => {
     expect(await exceptionsOf(b.id)).toEqual([
       { kind: 'return_over_quantity', details: { lineNo: 1, sold: 1000, returnedBefore: 1000, qty: 1000 } },
     ]);
+  });
+
+  it('voided before its refund is paid out: accepted, its posting reversed, the refund off the queue, the line free again (W2-54)', async () => {
+    const s = sale(counter, [['OIL001', 1, 120000]]);
+    await push(counter, [s]);
+    await push(desk, [payout(s)]);
+    const a = returnOf(other, s, [{ lineNo: 1, units: 1 }]);
+    expect(results(await push(other, [a]))).toEqual([['accepted', null, []]]);
+    const shopBefore = await shelf('OIL001', 'shop');
+    const v = voidOf(other, a);
+    expect(results(await push(other, [v]))).toEqual([['accepted', null, []]]);
+    expect(await posted(v.id, 'sales_void')).toBe(true);
+    // The return's entry turned around, and the piece goes back out of the shop.
+    const swapped = (await journalOf(a.id)).map((l) => ({ code: l.code, debit: l.credit, credit: l.debit }));
+    expect(await journalOf(v.id, 'sales_void')).toEqual(swapped);
+    expect(await shelf('OIL001', 'shop')).toBe(shopBefore - 1000);
+    // The desk's queue gets the return once more, voided: nothing to pay out.
+    const queued = (await pull(desk, 'cash_queue')).cash_queue!.find((x) => x.number === a.number);
+    expect(queued).toMatchObject({ status: 'voided' });
+    // A voided return took nothing: the same line comes back again with nothing flagged.
+    const b = returnOf(counter, s, [{ lineNo: 1, units: 1 }]);
+    expect(results(await push(counter, [b]))).toEqual([['accepted', null, []]]);
+  });
+
+  it("a return's refund paid out offline after its void is flagged, never refused (W2-54)", async () => {
+    const s = sale(counter, [['OIL001', 1, 120000]]);
+    await push(counter, [s]);
+    await push(desk, [payout(s)]);
+    const a = returnOf(other, s, [{ lineNo: 1, units: 1 }]);
+    await push(other, [a]);
+    await push(other, [voidOf(other, a)]);
+    expect(results(await push(desk, [payout(a)]))).toEqual([['accepted', null, ['refund_paid_for_void']]]);
   });
 
   it('without a receipt: approved, at the manager’s price; not approved, flagged', async () => {

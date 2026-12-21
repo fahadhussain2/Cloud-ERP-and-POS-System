@@ -406,6 +406,38 @@
         }
       },
       "expected": []
+    },
+    {
+      "name": "W2-54: a return's refund paid out before its void (the counter was offline): refund_paid_for_void",
+      "input": {
+        "void": {
+          "saleTotal": -120000,
+          "saleCashDue": -120000,
+          "handoverSeen": "unknown"
+        },
+        "context": {
+          "bill": {
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "businessDate": "2026-11-03",
+            "cashDue": -120000
+          },
+          "handover": {
+            "id": "019a7000-0000-7000-8000-000000000071",
+            "number": "D01-H000031",
+            "at": "2026-11-03T09:10:00.000Z"
+          },
+          "existing": null
+        }
+      },
+      "expected": [
+        {
+          "kind": "refund_paid_for_void",
+          "handoverId": "019a7000-0000-7000-8000-000000000071",
+          "handoverNumber": "D01-H000031",
+          "handoverAt": "2026-11-03T09:10:00.000Z",
+          "order": "before_void"
+        }
+      ]
     }
   ]
 }
