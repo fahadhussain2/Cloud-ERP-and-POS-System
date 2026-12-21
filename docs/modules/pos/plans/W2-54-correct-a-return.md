@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Module** | sales (the back office's bills and returns), with `packages/domain` (the checks and what changed), `packages/posting` (a new posting), `packages/db` (migration 0037), `packages/contracts`, the API, the reports that read returns, the cash desk (it settles the difference) and the counters (they count only a return's current version). **Not** `packages/ui` |
+| **Module** | sales (the back office's bills and returns), with `packages/domain` (the checks and what changed), `packages/posting` (a new posting), `packages/db` (migration 0038), `packages/contracts`, the API, the reports that read returns, the cash desk (it settles the difference) and the counters (they count only a return's current version). **Not** `packages/ui` |
 | **Status** | Accepted by the owner (2026-12-21, in chat: "Accept as written"; the five answers as recommended). Next: part A, tests first |
-| **Refs** | POS-11 (void), POS-12 (returns and exchanges), CSH-02 (the queue), CSH-04 (payouts), ACC-03 (customer ledger); posting rules §1, §4.2–§4.6, §5.2a; D-002 (a printed document is never changed), D-008 (defective goes to Damaged), D-044 (a returned line comes back at its own cost), D-099 (void), D-100 (returns and exchanges), D-111 (no void once money moved), D-124 (stock sold before it arrived), D-131 (the bank per payment), D-144 (amend a purchase return by a new version), D-149 (Labour Charges), D-159 (correct a bill), D-163 (the correction sheet); CLAUDE.md rules 1–7, 10; D-164 (proposed here) |
+| **Refs** | POS-11 (void), POS-12 (returns and exchanges), CSH-02 (the queue), CSH-04 (payouts), ACC-03 (customer ledger); posting rules §1, §4.2–§4.6, §5.2a; D-002 (a printed document is never changed), D-008 (defective goes to Damaged), D-044 (a returned line comes back at its own cost), D-099 (void), D-100 (returns and exchanges), D-111 (no void once money moved), D-165 (a return is voided while its refund is at the desk), D-124 (stock sold before it arrived), D-131 (the bank per payment), D-144 (amend a purchase return by a new version), D-149 (Labour Charges), D-159 (correct a bill), D-163 (the correction sheet); CLAUDE.md rules 1–7, 10; D-164 (proposed here) |
 | **Issue** | #355 |
 | **Depends on** | W2-50 and W2-53 (merged): the versions, the bank question, the desk's Correction row and the sheet are reused |
 | **Size** | about 5 days, in three PRs: **A** the data, the rules and the books (2); **B** the back office and the reports (2); **C** the cash desk and the counters (1) |
@@ -134,13 +134,13 @@ Every place that adds up a bill's returns must skip a replaced version (its curr
 
 | Where | Today |
 |---|---|
-| The server's review of a pushed return (`apps/api/src/sync/push.ts`, returned qty and refund per line) | sums **every** return line of the bill, with no status filter |
+| The server's review of a pushed return (`apps/api/src/sync/push.ts`, returned qty and refund per line, Labour Charges refunded) | skips voided returns (the void-of-a-return fix, D-165) |
 | The counter's `returnedByLine` and `refundedLabour` (`apps/pos/src/db/returns.ts`) | skips voided returns only |
 | The finalize check on the counter, Bill details' returned figures, the correction page's lookups, the AI connector's `list_sales_returns` | to check in part A |
 
-**Found while planning:** the server's sum includes **voided** returns too, while the counter skips them. A voided return would then make a later return of the same line look like `return_over_quantity`. Part A first proves it with a failing integration test, locked as a bug fix, then fixes both filters together.
+**Found while planning:** the counter offers **Void** on a return (§18, §19), but the server refused that void as `bad_schema` (the void's schema took no amount below zero): the counter took the return as voided, the server kept it, and its refund stayed in the desk's queue. Fixed on its own before this task (D-165, migration 0037): the server takes the void while the refund is still at the desk, posts it as any void, flags a refund paid out all the same (`refund_paid_for_void`), and its returned-so-far sums skip voided returns. Part A only adds the replaced versions to those filters.
 
-### Data (migration 0037)
+### Data (migration 0038)
 
 - **No new columns on `sales_documents`:** 0035 gave every `S` document `replaces_id`, `version`, `origin`, `correct_reason`, `correct_note`, `corrected_by_user_id` and the `replaced` status. A return's new version keeps `return_of_id`, its lines' `original_line_id`, the counter's `device_id`, and empty `seq`, `payload_hash` and `signature` (as a corrected bill).
 - `sales_correction_payments` is reused: for a return, `received` means *the refund was sent*. Its comment says so.
@@ -170,7 +170,7 @@ Reports built from the ledgers are right by construction once they know `return_
 
 ## Parts
 
-- **A: the data, the rules and the books** (2 days): the voided-return bug first (failing test, locked, fixed); migration 0037, contracts, `correctionProblems`, `returnVersionChanges`, `postReturnCorrection`, the rebuild, the API, "returned so far" on the server. Golden and integration tests first.
+- **A: the data, the rules and the books** (2 days): migration 0038 (0037 is the void-of-a-return fix, D-165), contracts, `correctionProblems`, `returnVersionChanges`, `postReturnCorrection`, the rebuild, the API, "returned so far" on the server. Golden and integration tests first.
 - **B: the back office and the reports** (2 days): Correct this return, the return's correction sheet, the banners and band, Voids and returns, the register and Bills, the ledgers' names. Component tests and e2e.
 - **C: the cash desk and the counters** (1 day): the desk's Correction row for a return and the corrected return's print; the counters' "returned so far" and Void's refusal. Component tests and the POS e2e run. The POS look pictures change only if the printed return's band does.
 
