@@ -363,5 +363,45 @@ describe('a corrected bill from the server', () => {
   });
 });
 
+// W2-54 part C (D-164): the desk prints a return corrected in the back office in a return's words.
+describe('a corrected return from the server', () => {
+  const corrected = (cashDue: number) => {
+    const number = `${back.number}-1`;
+    const view = viewOf(back);
+    return printJobFromBillView(
+      {
+        ...view,
+        bill: { ...view.bill, number, code: billCode({ number, cashDue: money(cashDue) }, money(100)) },
+        correction: {
+          replaces: { id: 'old', number: back.number },
+          replacedBy: null,
+          reason: 'wrong_qty',
+          note: null,
+          by: 'Owner',
+          at: '2026-11-02T12:00:00.000Z',
+          paidBefore: { number: back.number, total: -240000, payments: [] },
+          cashDue,
+        },
+      },
+      { ...BASE, reprint: null },
+      reason,
+    );
+  };
+
+  it('prints CORRECTED RETURN, what was refunded on the old number and what the customer gave back', () => {
+    const page = html(corrected(120000));
+    expect(page).toContain(`CORRECTED RETURN · replaces ${back.number}`);
+    expect(page).not.toContain('CORRECTED BILL');
+    expect(page).toMatch(new RegExp(`Refunded on ${back.number}</dt><dd>Rs(\\s|&nbsp;)?2,400`));
+    expect(page).toMatch(/Collected<\/dt><dd>Rs(\s|&nbsp;)?1,200/);
+    // The desk has settled it: no refund left to collect at the desk.
+    expect(page).not.toContain('collect at the cash desk');
+  });
+
+  it('a refund raised says what the desk paid out', () => {
+    expect(html(corrected(-50000))).toMatch(/Paid out<\/dt><dd>Rs(\s|&nbsp;)?500/);
+  });
+});
+
 /** The sale as a SaleDocument, for the type check of the fixture. */
 export const fixture: SaleDocument = sale;

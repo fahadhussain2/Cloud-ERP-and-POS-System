@@ -534,6 +534,52 @@ describe('Labour Charges on the counter (W2-39 part B)', () => {
     ]);
   });
 
+  // W2-54 part C (D-164): a return corrected in the back office counts as its current version only.
+  it("a corrected return counts as its current version, not the one it replaced, nor this counter's copy", () => {
+    returning(PULLED.id, 1);
+    const r = finalizeReturn(cash(-430000));
+    expect(returnableBill(db, PULLED.id)!.lines[0]!.returned).toEqual({ qty: 1000, refund: 430000 });
+    // The owner cancels it: the pull brings this counter's return as replaced and its new version with nothing back.
+    const returnRow = (id: string, number: string, status: string, total: string, replaces: string | null) =>
+      row({
+        id,
+        number,
+        device_id: r.deviceId,
+        kind: 'return',
+        status,
+        business_date: r.businessDate,
+        created_at_device: r.createdAt,
+        customer_party_id: null,
+        walkin_phone: null,
+        total,
+        return_of_id: PULLED.id,
+        replaces_id: replaces,
+      });
+    applyPull(
+      db,
+      {
+        bills: [
+          returnRow(r.id, r.number, 'replaced', '-430000', null),
+          returnRow(ID('b9'), `${r.number}-1`, 'finalized', '0', r.id),
+        ],
+        bill_lines: [
+          row({
+            id: ID('93'),
+            document_id: r.id,
+            line_no: 1,
+            item_id: PADS,
+            qty: '-1.000',
+            unit_price: '430000',
+            line_total: '-430000',
+            original_line_id: ID('91'),
+          }),
+        ],
+      },
+      'cursor2',
+    );
+    expect(returnableBill(db, PULLED.id)!.lines[0]!.returned).toEqual({ qty: 0, refund: 0 });
+  });
+
   it("a pulled bill's Labour Charges can come back once, here or on the server", () => {
     expect(returnableBill(db, PULLED.id)!.labour).toEqual([
       { lineNo: 2, fitterId: AKRAM, amount: 200000, refunded: false },
@@ -550,6 +596,47 @@ describe('Labour Charges on the counter (W2-39 part B)', () => {
       },
     ]);
     expect(returnableBill(db, PULLED.id)!.labour[0]!.refunded).toBe(true);
+  });
+
+  it('Labour Charges a corrected return no longer refunds can be refunded again (W2-54 part C)', () => {
+    refunding(PULLED.id);
+    const r = finalizeReturn(cash(-200000));
+    const returnRow = (id: string, number: string, status: string, total: string, replaces: string | null) =>
+      row({
+        id,
+        number,
+        device_id: r.deviceId,
+        kind: 'return',
+        status,
+        business_date: r.businessDate,
+        created_at_device: r.createdAt,
+        customer_party_id: null,
+        walkin_phone: null,
+        total,
+        return_of_id: PULLED.id,
+        replaces_id: replaces,
+      });
+    applyPull(
+      db,
+      {
+        bills: [
+          returnRow(r.id, r.number, 'replaced', '-200000', null),
+          returnRow(ID('b9'), `${r.number}-1`, 'finalized', '0', r.id),
+        ],
+        bill_labour: [
+          row({
+            id: ID('95'),
+            document_id: r.id,
+            line_no: 1,
+            fitter_party_id: AKRAM,
+            amount: '-200000',
+            original_labour_line_id: ID('93'),
+          }),
+        ],
+      },
+      'cursor2',
+    );
+    expect(returnableBill(db, PULLED.id)!.labour[0]!.refunded).toBe(false);
   });
 
   it("this counter's own bill: sold with Labour Charges, refundable, refused while one waits for an approval", () => {

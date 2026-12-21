@@ -45,7 +45,8 @@ export interface PrintJob {
   /**
    * A bill corrected in the back office (W2-50, D-159), printed by the desk once it settles the difference: the
    * version it replaces, what was paid on it, and the cash the desk collects (> 0) or gives back (< 0). Absent or null
-   * on any other bill.
+   * on any other bill. A corrected return or exchange (W2-54, D-164) prints in a return's words: what was refunded on
+   * the old version, and what the desk collected back or paid out.
    */
-  corrected?: { replaces: string; paidBefore: Money; cashDue: Money } | null;
+  corrected?: { replaces: string; paidBefore: Money; cashDue: Money; isReturn?: boolean } | null;
 }
