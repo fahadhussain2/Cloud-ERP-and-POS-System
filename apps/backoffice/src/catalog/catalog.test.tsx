@@ -1064,6 +1064,16 @@ describe('the categories (W1-15; W2-55, D-166)', () => {
     );
   });
 
+  it('the owner’s New window is only its fields: no explanations (owner, 2026-12-22)', async () => {
+    show(<CategoriesScreen api={fakeApi(lookups(TWO)).api} />);
+    expect(await screen.findByText('What kind of part an item is.')).toBeDefined();
+    const dialog = await openNew();
+    expect(dialog.getAttribute('aria-describedby')).toBeNull();
+    for (const name of ['Code', 'Name', c.margin])
+      expect(box(dialog, name).getAttribute('aria-describedby')).toBeNull();
+    expect(dialog.querySelectorAll('p')).toHaveLength(0);
+  });
+
   it('says each problem at its field before anything is sent', async () => {
     const f = fakeApi(lookups(TWO));
     show(<CategoriesScreen api={f.api} />);
