@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { TenantSpec } from '@erp/contracts';
 import { setupTenant, withTenant } from '@erp/db';
 import { createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
-import { checkRebuild, postDocument, wipePilot } from '@erp/posting';
+import { applyRebuild, checkRebuild, postDocument, wipePilot } from '@erp/posting';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -345,7 +345,14 @@ describe('an opening from a staged dump', () => {
       bankCustomerTotal: 0,
       costLines: 1,
       zeroStockNoCost: 1,
+      lastCosts: 3,
+      noLastCost: 1,
     });
+    // W2-56 (D-167): BBCD001, not bought in the dump, gets the legacy cost price as its last cost: above Retail, so
+    // listed; ABEA003 has none.
+    expect(draft.detail.lastCostSources).toEqual({ last_purchase: 2, cost_price: 1 });
+    expect(draft.detail.noLastCost).toEqual(['ABEA003']);
+    expect(draft.detail.costPriceAboveRetail).toEqual([{ code: 'BBCD001', cost: 50000, retail: 45000 }]);
     // W2-38 (D-148): ABEA002, sold out, keeps its legacy cost (the valuation rate 300); ABEA003 has none, listed.
     expect(draft.detail.costSources).toEqual({ valuation_rate: 1 });
     expect(draft.detail.zeroStockNoCost).toEqual(['ABEA003']);
@@ -405,8 +412,16 @@ describe('an opening from a staged dump', () => {
     expect(costs).toEqual([
       { code: 'ABEA001', avg_cost: '93333', on_hand: '13.000', last_cost: '100000' },
       { code: 'ABEA002', avg_cost: '30000', on_hand: '0.000', last_cost: '30000' },
-      { code: 'BBCD001', avg_cost: '50000', on_hand: '-3.000', last_cost: null },
+      { code: 'BBCD001', avg_cost: '50000', on_hand: '-3.000', last_cost: '50000' },
     ]);
+    // W2-56 (D-167): the legacy cost price has no supplier and no date; the counter's copy is the same.
+    expect(
+      await q(
+        `SELECT k.last_supplier_id, k.last_receipt_at, p.cost_price::text, p.bought_at FROM erp.item_costs k
+         JOIN erp.item_cost_prices p ON p.item_id = k.item_id AND p.deleted_at IS NULL WHERE k.item_id = $1`,
+        [items['BBCD001']],
+      ),
+    ).toEqual([{ last_supplier_id: null, last_receipt_at: null, cost_price: '50000', bought_at: null }]);
     // ABEA has a 5% margin: 93,333 × 1.05 = 97,999.65 → 98,000. BBCD has no margin: no cost floor (its explicit
     // floor stays on the item).
     // ABEA002's cost line sets a floor too: 30,000 × 1.05 = 31,500.
@@ -435,6 +450,7 @@ describe('an opening from a staged dump', () => {
       'Customers = legacy Customer Outstanding': 'pass',
       'Suppliers = legacy Supplier Outstanding': 'differs',
       'Items with no stock given their legacy cost (D-148)': 'pass',
+      'Items given a last cost have one (D-167)': 'pass',
     });
     const audit = await q<{ action: string }>(
       "SELECT action FROM erp.audit_log WHERE action = 'opening.posted'",
@@ -485,6 +501,8 @@ describe('an opening from a staged dump', () => {
         'closing-compare.csv',
         'cost-compare.csv',
         'zero-stock-no-cost.csv',
+        'no-last-cost.csv',
+        'cost-price-above-retail.csv',
         'summary.json',
         join('parties', 'top-customers.csv'),
         join('parties', 'bank-customers.csv'),
@@ -496,7 +514,8 @@ describe('an opening from a staged dump', () => {
 });
 
 // W2-38 (D-148): a shop whose opening was posted before cost lines existed (dcac, 9 Dec) gets its zero-stock items'
-// costs from a second, cost-only opening, `<label>-costs`: no journal entry, no stock, no balances.
+// costs from a second, cost-only opening, `<label>-costs`: no journal entry, no stock, no balances. W2-56 (D-167): it
+// also gives a last cost to every item without one, in stock or not.
 describe('a cost-only opening after a posted one', () => {
   let dcac: string;
   let dcacItems: Record<string, string>;
@@ -541,10 +560,16 @@ describe('a cost-only opening after a posted one', () => {
     expect(await q('SELECT 1 FROM erp.opening_balances WHERE tenant_id = $1', [dcac])).toEqual([]);
   });
 
-  it('finds the sold-out item without a cost, after an opening posted without cost lines', async () => {
-    // The opening as it was posted on dcac: written by the importer, its cost lines taken out before posting.
+  it('finds the items without a cost or a last cost, after an opening posted without them', async () => {
+    // The opening as it was posted on dcac: written by the importer, its cost lines and the last costs that aren't
+    // purchases taken out before posting.
     await importOpening(options({ tenantCode: 'dcac' }));
     await admin.query("DELETE FROM erp.opening_balance_lines WHERE tenant_id = $1 AND kind = 'cost'", [dcac]);
+    await admin.query(
+      `UPDATE erp.opening_balance_lines SET last_cost = NULL
+       WHERE tenant_id = $1 AND kind = 'stock' AND last_receipt_at IS NULL`,
+      [dcac],
+    );
     const id = (
       await q<{ id: string }>(
         "SELECT id FROM erp.opening_balances WHERE tenant_id = $1 AND label = 'fixture'",
@@ -574,12 +599,40 @@ describe('a cost-only opening after a posted one', () => {
       stockLines: 0,
       customers: 0,
       suppliers: 0,
+      lastCosts: 2,
+      noLastCost: 1,
     });
+    expect(dry.detail.lastCostSources).toEqual({ last_purchase: 1, cost_price: 1 });
     expect(dry.detail.zeroStockNoCost).toEqual(['ABEA003']);
     expect(await q("SELECT 1 FROM erp.opening_balances WHERE label = 'fixture-costs'")).toEqual([]);
   });
 
+  /** What the cost-only opening must leave as it was. */
+  const books = () =>
+    q(
+      `SELECT i.code, k.avg_cost::text, k.on_hand::text, f.floor::text,
+         (SELECT count(*)::int FROM erp.journal_lines WHERE tenant_id = $1) AS journal_lines,
+         (SELECT count(*)::int FROM erp.stock_movements WHERE tenant_id = $1) AS movements,
+         (SELECT count(*)::int FROM erp.party_ledger_entries WHERE tenant_id = $1) AS party_entries
+       FROM erp.items i JOIN erp.item_costs k ON k.item_id = i.id
+       LEFT JOIN erp.item_floors f ON f.item_id = i.id AND f.deleted_at IS NULL
+       WHERE i.tenant_id = $1 AND i.code <> 'ABEA002' ORDER BY i.code`,
+      [dcac],
+    );
+  const lastCosts = () =>
+    q<{ code: string; last_cost: string | null; supplier: string | null; at: string | null }>(
+      `SELECT i.code, k.last_cost::text, s.code AS supplier, k.last_receipt_at::text AS at,
+         p.cost_price::text AS counter, p.bought_at::text AS counter_at
+       FROM erp.item_costs k JOIN erp.items i ON i.id = k.item_id
+       LEFT JOIN erp.parties s ON s.id = k.last_supplier_id
+       LEFT JOIN erp.item_cost_prices p ON p.item_id = k.item_id AND p.deleted_at IS NULL
+       WHERE k.tenant_id = $1 ORDER BY i.code`,
+      [dcac],
+    );
+
   it('posts the costs: the average, last cost and floor, and no journal entry', async () => {
+    const before = await books();
+    const bought = (await lastCosts()).find((x) => x.code === 'ABEA001');
     const r = await costsOnly({ post: true });
     expect(r.status).toBe('posted');
     const doc = await q<{ id: string; status: string }>(
@@ -588,10 +641,26 @@ describe('a cost-only opening after a posted one', () => {
     );
     expect(doc.map((d) => d.status)).toEqual(['posted']);
     const lines = await q<{ kind: string; item_id: string; unit_cost: string }>(
-      'SELECT kind, item_id, unit_cost::text FROM erp.opening_balance_lines WHERE opening_id = $1',
+      'SELECT kind, item_id, unit_cost::text FROM erp.opening_balance_lines WHERE opening_id = $1 ORDER BY line_no',
       [doc[0]!.id],
     );
-    expect(lines).toEqual([{ kind: 'cost', item_id: dcacItems['ABEA002'], unit_cost: '30000' }]);
+    expect(lines).toEqual([
+      { kind: 'cost', item_id: dcacItems['ABEA002'], unit_cost: '30000' },
+      { kind: 'cost', item_id: dcacItems['BBCD001'], unit_cost: '50000' },
+    ]);
+    // W2-56: BBCD001 has stock and an average: it gets only its last cost, with no supplier and no date. ABEA001 was
+    // bought: it has no line, and keeps its purchase. No average, floor, stock or entry changes.
+    expect(await books()).toEqual(before);
+    const last = await lastCosts();
+    expect(last.find((x) => x.code === 'ABEA001')).toEqual(bought);
+    expect(last.find((x) => x.code === 'BBCD001')).toEqual({
+      code: 'BBCD001',
+      last_cost: '50000',
+      supplier: null,
+      at: null,
+      counter: '50000',
+      counter_at: null,
+    });
     expect(
       await q<{ avg_cost: string; on_hand: string; last_cost: string }>(
         'SELECT avg_cost::text, on_hand::text, last_cost::text FROM erp.item_costs WHERE item_id = $1',
@@ -625,6 +694,60 @@ describe('a cost-only opening after a posted one', () => {
     expect(
       await q('SELECT count(*)::int AS n FROM erp.opening_balances WHERE tenant_id = $1', [dcac]),
     ).toEqual([{ n: 2 }]);
+  });
+
+  it('a receipt after it replaces the legacy price, and a rebuild gives the same last costs', async () => {
+    await inDcac(async (c) => {
+      const id = (
+        await c.query<{ id: string }>(
+          `INSERT INTO erp.goods_receipts (tenant_id, number, branch_id, supplier_party_id, supplier_bill_no,
+             supplier_bill_date, business_date, location_id, bill_total, total, due_date, status, posted_at,
+             created_at, updated_at)
+           SELECT $1, 'GR900001', l.branch_id, p.id, '77', '2026-12-02', '2026-12-02', l.id, 520000, 520000,
+             '2026-12-02', 'draft', NULL, now(), now()
+           FROM erp.locations l, erp.parties p WHERE l.kind = 'shop' AND p.code = '0210' RETURNING id`,
+          [dcac],
+        )
+      ).rows[0]!.id;
+      await c.query(
+        `INSERT INTO erp.goods_receipt_lines (tenant_id, receipt_id, line_no, item_id, qty, unit_cost, value)
+         VALUES ($1, $2, 1, $3, 10, 52000, 520000)`,
+        [dcac, id, dcacItems['BBCD001']],
+      );
+      await c.query("UPDATE erp.goods_receipts SET status = 'posted', posted_at = now() WHERE id = $1", [id]);
+      expect(
+        await postDocument(c, { tenantId: dcac, type: 'goods_receipt', id, now: new Date() }),
+      ).toMatchObject({ status: 'posted' });
+    });
+    const live = await lastCosts();
+    expect(live.find((x) => x.code === 'BBCD001')).toMatchObject({
+      last_cost: '52000',
+      supplier: '0210',
+      counter: '52000',
+    });
+    // `posting-check` compares averages, not last costs, so the rebuild is applied and read back.
+    await applyRebuild(app.ownerUrl, dcac, { userId: null, now: new Date() });
+    expect(await lastCosts()).toEqual(live);
+  });
+
+  it('refuses a date without a last cost (the table check)', async () => {
+    await expect(
+      inDcac(async (c) => {
+        const branch = (await c.query<{ id: string }>('SELECT id FROM erp.branches LIMIT 1')).rows[0]!.id;
+        const id = (
+          await c.query<{ id: string }>(
+            `INSERT INTO erp.opening_balances (tenant_id, label, branch_id, as_of, business_date)
+             VALUES ($1, 'check', $2, '2026-11-30', '2026-11-30') RETURNING id`,
+            [dcac, branch],
+          )
+        ).rows[0]!.id;
+        await c.query(
+          `INSERT INTO erp.opening_balance_lines (tenant_id, opening_id, line_no, kind, item_id, unit_cost,
+             last_receipt_at) VALUES ($1, $2, 1, 'cost', $3, 30000, now())`,
+          [dcac, id, dcacItems['ABEA002']],
+        );
+      }),
+    ).rejects.toThrow(/check constraint/);
   });
 
   it('refuses a cost line with a quantity or an amount (the table check)', async () => {
