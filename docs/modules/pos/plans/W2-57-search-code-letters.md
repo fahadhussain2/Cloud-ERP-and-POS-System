@@ -61,7 +61,7 @@ The rule was made for part numbers (W1-03). It overlooked the shop's own codes: 
 1. Tests, seen failing.
 2. `search-index.ts`: rank 5 and its order.
 3. Docs: POS spec §9 (the table, the order), D-168.
-4. A check on this PC with the real `dec14` catalog: `CLCD` gives 50 of 120; for each of the 268 groups the items found today stay first and in the same order.
+4. A check on this PC with the real catalog (the rehearsal copy, 20,163 items): every one of the 267 groups is found by its letters (236 found nothing before); `CLCD` gives 50 of 120 in the order of the codes; for each group the items found before stay first and in the same order; 1,505 ordinary searches (words, codes and names of 301 items) give the same results in the same order; a median of 3 ms, 11 ms at most.
 5. `pnpm check`, the integration tests and the full `pnpm e2e`, then the PR to `staging` when the owner asks.
 
 ## Risks
