@@ -86,3 +86,54 @@ test('add an item with a number and a vehicle, edit it in one Save, deactivate i
   await expect(page.getByText(p.dormantText)).toHaveCount(0);
   await expect(page.getByRole('button', { name: p.deactivate, exact: true })).toBeVisible();
 });
+
+// W2-55 (D-166): a kind of product the shop never had. The category is added from the item form, in its own window,
+// without saving the item; the item is saved in it; renamed on the Categories screen, the item's page has the new name.
+test('add a category from the item form, save the item in it, then rename the category', async ({ page }) => {
+  const c = bo.catalog.categories;
+  await signInAsOwner(page);
+  await menu(page, bo.nav.items);
+  await page.getByRole('link', { name: bo.catalog.items.add }).click();
+  await page.getByRole('textbox', { name: field(bo.catalog.fields.code) }).fill('dcam001');
+  await page.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('DASH CAMERA 1080P');
+  const category = page.getByRole('combobox', { name: bo.catalog.fields.category, exact: true });
+  await pick(page, bo.catalog.fields.category, 'DASH CAMERA');
+
+  const dialog = page.getByRole('dialog', { name: c.new });
+  await expect(dialog.getByRole('textbox', { name: field(bo.catalog.fields.name) })).toHaveValue(
+    'DASH CAMERA',
+  );
+  // The window has the focus, on its first field.
+  const code = dialog.getByRole('textbox', { name: field(bo.catalog.fields.code) });
+  await expect(code).toBeFocused();
+  await page.keyboard.type('dcam');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'DCAM DASH CAMERA added.' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(category).toHaveValue('DCAM · DASH CAMERA');
+
+  // Still the item form, with what was typed.
+  await expect(page.getByRole('heading', { name: bo.catalog.newItem.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: field(bo.catalog.fields.code) })).toHaveValue('dcam001');
+  await choose(page, bo.catalog.fields.unit, 'PCS');
+  await page.getByLabel('Retail', { exact: true }).fill('9500');
+  await page.getByRole('button', { name: f.create, exact: true }).click();
+  await expect(page.getByRole('heading', { name: /DCAM001.*DASH CAMERA 1080P/, level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: p.details })).toContainText('DASH CAMERA');
+
+  await menu(page, bo.nav.categories);
+  await page.getByRole('searchbox', { name: c.search }).fill('dash');
+  await page.getByRole('button', { name: c.editOf.replace('{{code}}', 'DCAM') }).click();
+  const edit = page.getByRole('dialog', { name: c.editTitle });
+  await expect(edit.getByRole('textbox', { name: field(bo.catalog.fields.code) })).toBeDisabled();
+  await edit.getByRole('textbox', { name: field(bo.catalog.fields.name) }).fill('CAR CAMERA');
+  await edit.getByRole('button', { name: c.save, exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'DCAM saved.' })).toBeVisible();
+  await page.getByRole('searchbox', { name: c.search }).fill('car camera');
+  await expect(page.getByRole('row', { name: /DCAM.*CAR CAMERA.*5 %/ })).toBeVisible();
+
+  await menu(page, bo.nav.items);
+  await page.getByLabel(bo.catalog.items.search).fill('dcam001');
+  await page.getByRole('link', { name: 'DCAM001' }).click();
+  await expect(page.getByRole('region', { name: p.details })).toContainText('CAR CAMERA');
+});

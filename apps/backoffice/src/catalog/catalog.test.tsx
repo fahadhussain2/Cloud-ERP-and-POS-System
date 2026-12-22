@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import { CategoriesScreen, percentText, percentValue } from './CategoriesScreen';
-import { qtyText, qtyValue } from './data';
+import { CategoriesScreen } from './CategoriesScreen';
+import { percentText, percentValue, qtyText, qtyValue } from './data';
 import { ItemEditScreen, NewItemScreen } from './ItemForm';
 import { ItemPage } from './ItemPage';
 import { ItemsScreen } from './ItemsScreen';
@@ -17,7 +17,8 @@ import { chooseOption } from '../ui/testing/choose';
 
 // The catalog screens (W1-15) over a fake API: the list and its search; the item page to read, its edit page with one
 // Save and the new item on the same form (W2-24, D-136), prices only for the owner (owner answer 3) with a reason when
-// a price goes down (owner answer 2), a stale save, Deactivate; a new item's proposed tier prices; a category's margin.
+// a price goes down (owner answer 2), a stale save, Deactivate; a new item's proposed tier prices; a category's margin,
+// adding and renaming one, and adding one from the item form (W2-55, D-166).
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const lookups = (over: Partial<CatalogLookups> = {}): CatalogLookups => ({
@@ -991,20 +992,230 @@ describe('the size (W2-25, D-137): picked from the sizes in use, kept as text', 
   });
 });
 
-describe('the categories', () => {
-  it("saves a category's floor margin as basis points", async () => {
+describe('the categories (W1-15; W2-55, D-166)', () => {
+  const c = en.catalog.categories;
+  const TWO: Partial<CatalogLookups> = {
+    categories: [
+      ...lookups().categories,
+      { id: 'c2', code: 'BLJT', name: 'BALL JOINT', parentId: null, floorMarginBp: null, rowVersion: '9' },
+    ],
+  };
+  const manager = { can: { ...lookups().can, editPrices: false } };
+  const box = (dialog: HTMLElement, name: string) =>
+    within(dialog).getByRole<HTMLInputElement>('textbox', { name: new RegExp(`^${name}`) });
+  const type = (dialog: HTMLElement, name: string, value: string) =>
+    fireEvent.change(box(dialog, name), { target: { value } });
+  const press = (dialog: HTMLElement, name: string) =>
+    fireEvent.click(within(dialog).getByRole('button', { name }));
+  const openNew = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: c.new }));
+    return screen.findByRole('dialog', { name: c.new });
+  };
+  const openEdit = async (code: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: c.editOf.replace('{{code}}', code) }));
+    return screen.findByRole('dialog', { name: c.editTitle });
+  };
+
+  it('lists code, name and margin as text, with the count; the search finds by code or name', async () => {
+    show(<CategoriesScreen api={fakeApi(lookups(TWO)).api} />);
+    const row = await screen.findByRole('row', { name: /ABEA/ });
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .slice(0, 3)
+        .map((x) => x.textContent),
+    ).toEqual(['ABEA', 'Adjuster bearings', '5 %']);
+    expect(within(screen.getByRole('row', { name: /BLJT/ })).getByText('—')).toBeDefined();
+    expect(within(screen.getByRole('table')).queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('row', { name: 'Categories 2' })).toBeDefined();
+
+    const search = screen.getByRole('searchbox', { name: c.search });
+    fireEvent.change(search, { target: { value: 'joint ball' } });
+    expect(screen.queryByRole('row', { name: /ABEA/ })).toBeNull();
+    expect(screen.getByRole('row', { name: /BLJT/ })).toBeDefined();
+    fireEvent.change(search, { target: { value: 'abea' } });
+    expect(screen.queryByRole('row', { name: /BLJT/ })).toBeNull();
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.getByText(c.noMatch)).toBeDefined();
+  });
+
+  it('adds one: the code upper-cased, 5 % to start with, then the list again and a toast', async () => {
+    const f = fakeApi(lookups(TWO), {
+      'POST /api/catalog/categories': { status: 201, body: { id: 'c3', code: 'DCAM', name: 'DASH CAMERA' } },
+    });
+    show(<CategoriesScreen api={f.api} />);
+    const dialog = await openNew();
+    expect(box(dialog, c.margin).value).toBe('5');
+    type(dialog, 'Code', ' dcam ');
+    type(dialog, 'Name', 'DASH  CAMERA');
+    type(dialog, c.margin, '7.5');
+    press(dialog, c.add);
+    expect(await screen.findByText('DCAM DASH CAMERA added.')).toBeDefined();
+    expect(writes(f)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/catalog/categories',
+        body: { code: 'DCAM', name: 'DASH CAMERA', floorMarginBp: 750 },
+      },
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(f.calls.filter((x) => x.path === '/api/catalog/lookups').length).toBeGreaterThan(1),
+    );
+  });
+
+  it('says each problem at its field before anything is sent', async () => {
+    const f = fakeApi(lookups(TWO));
+    show(<CategoriesScreen api={f.api} />);
+    const dialog = await openNew();
+    type(dialog, c.margin, '101');
+    press(dialog, c.add);
+    expect(within(dialog).getByText('Type a code.')).toBeDefined();
+    expect(within(dialog).getByText('Type a name.')).toBeDefined();
+    expect(within(dialog).getByText('Type a percentage from 0 to 100.')).toBeDefined();
+    expect(document.activeElement).toBe(box(dialog, 'Code'));
+    type(dialog, 'Code', 'dash cameras');
+    expect(within(dialog).queryByText('Type a code.')).toBeNull();
+    press(dialog, c.add);
+    expect(within(dialog).getByText(en.catalog.problems.category_code_format)).toBeDefined();
+    expect(writes(f)).toEqual([]);
+  });
+
+  it('a code or name already there is said at its field, from the server', async () => {
+    const f = fakeApi(lookups(TWO), {
+      'POST /api/catalog/categories': {
+        status: 400,
+        body: {
+          error: 'invalid',
+          problems: [
+            { code: 'category_code_taken', at: 'code', category: { code: 'BLJT', name: 'BALL JOINT' } },
+            { code: 'category_name_taken', at: 'name', category: { code: 'BLJT', name: 'BALL JOINT' } },
+          ],
+        },
+      },
+    });
+    show(<CategoriesScreen api={f.api} />);
+    const dialog = await openNew();
+    type(dialog, 'Code', 'bljt');
+    type(dialog, 'Name', 'Ball Joint');
+    press(dialog, c.add);
+    expect(await within(dialog).findByText('BLJT is already BALL JOINT.')).toBeDefined();
+    expect(
+      within(dialog).getByText('There is already a category with this name: BLJT BALL JOINT.'),
+    ).toBeDefined();
+    expect(box(dialog, 'Name').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('edits the margin alone: the code locked, only the margin sent, and its floors follow', async () => {
     const f = fakeApi(lookups());
     show(<CategoriesScreen api={f.api} />);
-    const field = await screen.findByLabelText('Floor margin of ABEA');
-    expect((field as HTMLInputElement).value).toBe('5');
-    fireEvent.change(field, { target: { value: '7.5' } });
-    fireEvent.click(screen.getByRole('button', { name: en.catalog.categories.save }));
-    await waitFor(() =>
-      expect(f.calls.find((c) => c.method === 'PATCH')).toMatchObject({
+    const dialog = await openEdit('ABEA');
+    expect(box(dialog, 'Code').disabled).toBe(true);
+    expect(box(dialog, 'Code').value).toBe('ABEA');
+    type(dialog, c.margin, '7.5');
+    press(dialog, c.save);
+    expect(await screen.findByText('ABEA saved. Its floors follow the new margin.')).toBeDefined();
+    expect(writes(f)).toEqual([
+      {
+        method: 'PATCH',
         path: '/api/catalog/categories/c1',
         body: { rowVersion: '7', floorMarginBp: 750 },
-      }),
-    );
+      },
+    ]);
+  });
+
+  it('a manager renames one and adds one, with the margin greyed out and never sent', async () => {
+    const f = fakeApi(lookups(manager), {
+      'POST /api/catalog/categories': { status: 201, body: { id: 'c3', code: 'DCAM', name: 'DASH CAMERA' } },
+    });
+    show(<CategoriesScreen api={f.api} />);
+    const edit = await openEdit('ABEA');
+    expect(box(edit, c.margin).disabled).toBe(true);
+    expect(within(edit).getByText(c.marginOwner)).toBeDefined();
+    type(edit, 'Name', 'ADJUSTER BEARINGS');
+    press(edit, c.save);
+    expect(await screen.findByText('ABEA saved.')).toBeDefined();
+    const add = await openNew();
+    expect(box(add, c.margin).disabled).toBe(true);
+    type(add, 'Code', 'dcam');
+    type(add, 'Name', 'DASH CAMERA');
+    press(add, c.add);
+    expect(await screen.findByText('DCAM DASH CAMERA added.')).toBeDefined();
+    expect(writes(f).map((x) => x.body)).toEqual([
+      { rowVersion: '7', name: 'ADJUSTER BEARINGS' },
+      { code: 'DCAM', name: 'DASH CAMERA' },
+    ]);
+  });
+
+  it('a stale save keeps the window and says who changed it; a save of nothing sends nothing', async () => {
+    const f = fakeApi(lookups(), {
+      'PATCH /api/catalog/categories/c1': { status: 409, body: { error: 'stale', by: 'Maria' } },
+    });
+    show(<CategoriesScreen api={f.api} />);
+    const dialog = await openEdit('ABEA');
+    type(dialog, 'Name', 'BEARINGS');
+    press(dialog, c.save);
+    expect(await screen.findByText(/^Maria changed this/)).toBeDefined();
+    expect(box(dialog, 'Name').value).toBe('BEARINGS');
+    type(dialog, 'Name', 'Adjuster bearings');
+    press(dialog, c.save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes(f)).toHaveLength(1);
+  });
+
+  it('without cat.item.edit there is no New category, and the name is locked', async () => {
+    show(<CategoriesScreen api={fakeApi(lookups({ can: { ...lookups().can, editItems: false } })).api} />);
+    const dialog = await openEdit('ABEA');
+    expect(box(dialog, 'Name').disabled).toBe(true);
+    expect(box(dialog, c.margin).disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: c.new })).toBeNull();
+  });
+});
+
+describe('a category added from the item form (W2-55, D-166)', () => {
+  const c = en.catalog.categories;
+  const start = async (answers: Parameters<typeof fakeApi>[1] = {}) => {
+    const f = fakeApi(lookups(), answers);
+    show(<NewItemScreen api={f.api} />);
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'DASH CAMERA 1080P' } });
+    const category = screen.getByRole<HTMLInputElement>('combobox', { name: /^Category/ });
+    fireEvent.change(category, { target: { value: 'dash camera' } });
+    fireEvent.click(screen.getByRole('option', { name: 'Add category "dash camera"' }));
+    return { f, category, dialog: await screen.findByRole('dialog', { name: c.new }) };
+  };
+  const inDialog = (dialog: HTMLElement, name: RegExp) =>
+    within(dialog).getByRole<HTMLInputElement>('textbox', { name });
+
+  it('opens the window with the name, then picks it; the item is not saved and keeps what was typed', async () => {
+    const { f, category, dialog } = await start({
+      'POST /api/catalog/categories': { status: 201, body: { id: 'c3', code: 'DCAM', name: 'DASH CAMERA' } },
+    });
+    expect(inDialog(dialog, /^Name/).value).toBe('dash camera');
+    fireEvent.change(inDialog(dialog, /^Code/), { target: { value: 'dcam' } });
+    // The window's own form, submitted: the item's form around the picker must not hear it.
+    fireEvent.submit(inDialog(dialog, /^Code/).closest('form')!);
+    expect(await screen.findByText('DCAM DASH CAMERA added.')).toBeDefined();
+    await waitFor(() => expect(category.value).toBe('DCAM · DASH CAMERA'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes(f).map((x) => x.path)).toEqual(['/api/catalog/categories']);
+    expect(screen.queryByText('Type a code.')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe('DASH CAMERA 1080P');
+  });
+
+  it('Cancel keeps the typed text and picks nothing', async () => {
+    const { f, category, dialog } = await start();
+    fireEvent.click(within(dialog).getByRole('button', { name: en.app.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(category.value).toBe('dash camera');
+    expect(writes(f)).toEqual([]);
+  });
+
+  it('is not offered while the search still finds a category', async () => {
+    show(<NewItemScreen api={fakeApi(lookups()).api} />);
+    const category = await screen.findByRole('combobox', { name: /^Category/ });
+    fireEvent.change(category, { target: { value: 'bear' } });
+    expect(screen.getByRole('option', { name: /ABEA/ })).toBeDefined();
+    expect(screen.queryByRole('option', { name: /Add category/ })).toBeNull();
   });
 });
 

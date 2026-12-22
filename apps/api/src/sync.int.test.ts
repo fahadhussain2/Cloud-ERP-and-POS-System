@@ -411,6 +411,27 @@ describe('catalog pull (W1-03)', () => {
     }
   });
 
+  it('a category added and then renamed in the back office comes at the next pull (W2-55)', async () => {
+    const boss = await login('boss');
+    const added = await post('/api/catalog/categories', { code: 'DCAM', name: 'DASH CAMERA' }, boss);
+    expect(added.statusCode, added.body).toBe(201);
+    const { id } = added.json<{ id: string }>();
+    const start = await pullAllPages(token, 1000);
+    const row = start.rows['categories']!.find((r) => r['id'] === id)!;
+    expect(row).toMatchObject({ code: 'DCAM', name: 'DASH CAMERA' });
+
+    const renamed = await app().inject({
+      method: 'PATCH',
+      url: `/api/catalog/categories/${id}`,
+      headers: { origin: ORIGIN, host: HOST },
+      cookies: { erp_session: boss },
+      payload: { rowVersion: String(row['row_version']), name: 'CAR CAMERA' },
+    });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    const next = await pullAllPages(token, 1000, start.cursor);
+    expect(next.rows['categories']).toEqual([expect.objectContaining({ id, name: 'CAR CAMERA' })]);
+  });
+
   it('sends a removed identifier as a tombstone after the cursor', async () => {
     const { cursor } = await pullAllPages(token, 1000);
     await withTenant(pool, { tenantId: tenant }, (_db, c) =>

@@ -108,6 +108,11 @@ const asIs = (d: ItemDetail) => {
     vehicles: d.vehicles,
   };
 };
+type Category = { id: string; code: string; name: string; floorMarginBp: number | null; rowVersion: string };
+const categoryOf = async (code: string) =>
+  (await send('GET', '/api/catalog/lookups', 'owner'))
+    .json<{ categories: Category[] }>()
+    .categories.find((c) => c.code === code)!;
 const save = (id: string, who: string, body: unknown) => send('PUT', `/api/catalog/items/${id}`, who, body);
 const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await admin.query<T>(sql, params)).rows;
@@ -178,9 +183,10 @@ beforeAll(async () => {
   ]);
   await addUser('owner', 'owner');
   await addUser('maria', 'manager');
+  await addUser('pervez', 'purchaser');
   await addUser('sara', 'salesman');
   await addUser('otto', 'owner', other);
-  for (const u of ['owner', 'maria', 'sara']) await login(u);
+  for (const u of ['owner', 'maria', 'pervez', 'sara']) await login(u);
   await login('otto', OTHER);
 });
 
@@ -778,9 +784,160 @@ describe('the category margin', () => {
     expect((await detail(items['ABEA001']!)).floor.fromCost).toBe(330000);
   });
 
+  it('a stale version is refused, with who saved', async () => {
+    const abea = await categoryOf('ABEA');
+    const res = await send('PATCH', `/api/catalog/categories/${abea.id}`, 'owner', {
+      rowVersion: '1',
+      floorMarginBp: 500,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: 'stale' });
+    expect((await categoryOf('ABEA')).floorMarginBp).toBe(1000);
+  });
+
   it('says when the shop is live, so the screens stop warning that the final import overwrites them', async () => {
     await admin.query('UPDATE erp.tenants SET go_live_at = now() WHERE id = $1', [tenant]);
     expect((await send('GET', '/api/catalog/lookups', 'owner')).json<{ live: boolean }>().live).toBe(true);
+  });
+});
+
+describe('adding and renaming a category (W2-55, D-166)', () => {
+  const add = (who: string, body: unknown) => send('POST', '/api/catalog/categories', who, body);
+  const change = (who: string, id: string, body: unknown) =>
+    send('PATCH', `/api/catalog/categories/${id}`, who, body);
+
+  it('the owner adds one with its margin; without a margin it starts at 5 %', async () => {
+    const res = await add('owner', { code: ' dcam ', name: ' DASH   CAMERA ', floorMarginBp: 750 });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toEqual({ id: expect.any(String) as string, code: 'DCAM', name: 'DASH CAMERA' });
+    expect(await categoryOf('DCAM')).toMatchObject({ name: 'DASH CAMERA', floorMarginBp: 750 });
+
+    expect((await add('owner', { code: 'NOFL', name: 'NO FLOOR', floorMarginBp: null })).statusCode).toBe(
+      201,
+    );
+    expect((await categoryOf('NOFL')).floorMarginBp).toBeNull();
+  });
+
+  it('a manager and a purchaser add one at 5 %, but not with a margin; a salesman adds none', async () => {
+    expect((await add('maria', { code: 'WIPR', name: 'WIPER BLADE' })).statusCode).toBe(201);
+    expect((await add('pervez', { code: 'HORN', name: 'HORN' })).statusCode).toBe(201);
+    expect((await categoryOf('WIPR')).floorMarginBp).toBe(500);
+    expect((await categoryOf('HORN')).floorMarginBp).toBe(500);
+    expect((await add('maria', { code: 'CLUT', name: 'CLUTCH', floorMarginBp: 0 })).statusCode).toBe(403);
+    expect((await add('sara', { code: 'CLUT', name: 'CLUTCH' })).statusCode).toBe(403);
+    expect(await categoryOf('CLUT')).toBeUndefined();
+  });
+
+  it('refuses every problem at its field, with the category that has the code or the name', async () => {
+    const empty = await add('owner', { code: '', name: ' ', floorMarginBp: 10_001 });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'code_required', at: 'code' },
+        { code: 'name_required', at: 'name' },
+        { code: 'margin_invalid', at: 'floorMarginBp' },
+      ],
+    });
+    const dcam = { code: 'DCAM', name: 'DASH CAMERA' };
+    const wipr = { code: 'WIPR', name: 'WIPER BLADE' };
+    const taken = await add('owner', { code: 'dcam', name: 'wiper  blade' });
+    expect(taken.statusCode).toBe(400);
+    expect(taken.json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'category_code_taken', at: 'code', category: dcam },
+        { code: 'category_name_taken', at: 'name', category: wipr },
+      ],
+    });
+  });
+
+  it("another shop's codes and names are free to use, and its categories can't be changed", async () => {
+    expect((await add('otto', { code: 'DCAM', name: 'DASH CAMERA' })).statusCode).toBe(201);
+    const { id, rowVersion } = await categoryOf('DCAM');
+    expect((await change('otto', id, { rowVersion, name: 'THEIRS' })).statusCode).toBe(404);
+    expect((await categoryOf('DCAM')).name).toBe('DASH CAMERA');
+  });
+
+  it('two people adding one name at the same moment: one is saved, the other told', async () => {
+    const both = await Promise.all([
+      add('owner', { code: 'MIRR', name: 'SIDE MIRROR' }),
+      add('maria', { code: 'SMIR', name: 'Side Mirror' }),
+    ]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 400]);
+    expect(both.find((r) => r.statusCode === 400)!.json()).toMatchObject({
+      problems: [{ code: 'category_name_taken', at: 'name' }],
+    });
+    const same = await Promise.all([
+      add('owner', { code: 'JACK', name: 'JACK' }),
+      add('maria', { code: 'JACK', name: 'TROLLEY JACK' }),
+    ]);
+    expect(same.map((r) => r.statusCode).sort()).toEqual([201, 400]);
+  });
+
+  it('a manager renames one: its floors stay as they are, and its margin is not theirs to change', async () => {
+    const floors = () =>
+      q<{ floor: string; row_version: string }>(
+        'SELECT floor::text, row_version::text FROM erp.item_floors WHERE item_id = $1',
+        [items['ABEA001']],
+      );
+    const before = await floors();
+    const abea = await categoryOf('ABEA');
+    const both = { rowVersion: abea.rowVersion, name: 'ADJUSTER BEARINGS', floorMarginBp: 0 };
+    expect((await change('maria', abea.id, both)).statusCode).toBe(403);
+    const res = await change('maria', abea.id, { rowVersion: abea.rowVersion, name: 'ADJUSTER  BEARINGS ' });
+    expect(res.statusCode, res.body).toBe(200);
+    const after = await categoryOf('ABEA');
+    expect(after).toMatchObject({ code: 'ABEA', name: 'ADJUSTER BEARINGS', floorMarginBp: 1000 });
+    expect(res.json()).toEqual({ rowVersion: after.rowVersion });
+    expect(await floors()).toEqual(before);
+  });
+
+  it('a rename to a name in use, to none, or of nothing at all is refused; its own name in other letters is not', async () => {
+    const wipr = await categoryOf('WIPR');
+    const rename = (name: string) => change('owner', wipr.id, { rowVersion: wipr.rowVersion, name });
+    expect((await rename('dash camera')).json()).toEqual({
+      error: 'invalid',
+      problems: [
+        { code: 'category_name_taken', at: 'name', category: { code: 'DCAM', name: 'DASH CAMERA' } },
+      ],
+    });
+    expect((await rename(' ')).json()).toEqual({
+      error: 'invalid',
+      problems: [{ code: 'name_required', at: 'name' }],
+    });
+    expect((await change('owner', wipr.id, { rowVersion: wipr.rowVersion })).statusCode).toBe(400);
+    expect(
+      (await change('owner', wipr.id, { rowVersion: wipr.rowVersion, code: 'WIPE', name: 'X' })).statusCode,
+    ).toBe(400);
+    expect((await rename('Wiper Blade')).statusCode).toBe(200);
+    expect((await categoryOf('WIPR')).name).toBe('Wiper Blade');
+  });
+
+  it('an item saved in a new category gets its floor from the 5 % at its first cost', async () => {
+    const horn = await categoryOf('HORN');
+    const res = await send('POST', '/api/catalog/items', 'maria', {
+      code: 'HORN001',
+      name: 'HORN 12V',
+      categoryId: horn.id,
+      unitId: unitPcs,
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const { id } = res.json<{ id: string }>();
+    await admin.query(
+      `INSERT INTO erp.item_costs (tenant_id, item_id, avg_cost, on_hand, last_cost) VALUES ($1, $2, 100000, 1, 100000)`,
+      [tenant, id],
+    );
+    expect((await detail(id)).floor.fromCost).toBe(105000);
+  });
+
+  it('who added and who renamed is in the audit log', async () => {
+    const rows = await q<{ by: string }>(
+      `SELECT u.username AS by FROM erp.audit_log a JOIN erp.users u ON u.id = a.user_id
+       WHERE a.tenant_id = $1 AND a.entity = 'categories' AND a.entity_id = $2 ORDER BY a.at`,
+      [tenant, (await categoryOf('WIPR')).id],
+    );
+    expect(rows.map((r) => r.by)).toEqual(['maria', 'owner']);
   });
 });
 

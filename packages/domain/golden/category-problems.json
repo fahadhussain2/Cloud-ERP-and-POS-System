@@ -1,0 +1,235 @@
+{
+  "description": "A category as the back office adds or edits it (CAT-01, CAT-05, W2-55, D-166): the code trimmed and upper case, letters, digits and dashes only, at most 10, so an item's own code (20) can start with it; a name of 1 to 60 characters, its spaces made single; the floor margin in basis points, 0 to 10,000, or null for no floor from cost. Only the fields given are checked, so an edit never fails on what it leaves alone; one left out comes back empty. Each problem at its field, in this order.",
+  "cases": [
+    {
+      "name": "a good category: code upper-cased, both trimmed, spaces made single",
+      "input": {
+        "code": " dcam ",
+        "name": "  DASH   CAMERA ",
+        "floorMarginBp": 500
+      },
+      "expected": {
+        "code": "DCAM",
+        "name": "DASH CAMERA",
+        "problems": []
+      }
+    },
+    {
+      "name": "nothing filled in",
+      "input": {
+        "code": " ",
+        "name": "  ",
+        "floorMarginBp": null
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": [
+          {
+            "code": "code_required",
+            "at": "code"
+          },
+          {
+            "code": "name_required",
+            "at": "name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a space in the code",
+      "input": {
+        "code": "D CAM",
+        "name": "DASH CAMERA"
+      },
+      "expected": {
+        "code": "D CAM",
+        "name": "DASH CAMERA",
+        "problems": [
+          {
+            "code": "category_code_format",
+            "at": "code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a code of 10 is allowed, with digits and a dash",
+      "input": {
+        "code": "DASH-CAM-2",
+        "name": "DASH CAMERA"
+      },
+      "expected": {
+        "code": "DASH-CAM-2",
+        "name": "DASH CAMERA",
+        "problems": []
+      }
+    },
+    {
+      "name": "a code of 11 is too long",
+      "input": {
+        "code": "DASHCAMERAS",
+        "name": "DASH CAMERA"
+      },
+      "expected": {
+        "code": "DASHCAMERAS",
+        "name": "DASH CAMERA",
+        "problems": [
+          {
+            "code": "category_code_format",
+            "at": "code"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a name of 60 is allowed",
+      "input": {
+        "code": "A",
+        "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
+      },
+      "expected": {
+        "code": "A",
+        "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+        "problems": []
+      }
+    },
+    {
+      "name": "a name of 61 is too long",
+      "input": {
+        "code": "A",
+        "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
+      },
+      "expected": {
+        "code": "A",
+        "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+        "problems": [
+          {
+            "code": "category_name_too_long",
+            "at": "name"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no margin: no floor from cost",
+      "input": {
+        "code": "A",
+        "name": "B",
+        "floorMarginBp": null
+      },
+      "expected": {
+        "code": "A",
+        "name": "B",
+        "problems": []
+      }
+    },
+    {
+      "name": "margins of 0 and 100 % are allowed: 0",
+      "input": {
+        "floorMarginBp": 0
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": []
+      }
+    },
+    {
+      "name": "margins of 0 and 100 % are allowed: 100 %",
+      "input": {
+        "floorMarginBp": 10000
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": []
+      }
+    },
+    {
+      "name": "a margin below 0",
+      "input": {
+        "floorMarginBp": -1
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": [
+          {
+            "code": "margin_invalid",
+            "at": "floorMarginBp"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a margin above 100 %",
+      "input": {
+        "floorMarginBp": 10001
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": [
+          {
+            "code": "margin_invalid",
+            "at": "floorMarginBp"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a margin that isn't whole basis points",
+      "input": {
+        "floorMarginBp": 12.5
+      },
+      "expected": {
+        "code": "",
+        "name": "",
+        "problems": [
+          {
+            "code": "margin_invalid",
+            "at": "floorMarginBp"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a new name alone: the code left out isn't checked",
+      "input": {
+        "name": "DASH CAMERAS"
+      },
+      "expected": {
+        "code": "",
+        "name": "DASH CAMERAS",
+        "problems": []
+      }
+    },
+    {
+      "name": "everything wrong at once",
+      "input": {
+        "code": "D/CAM",
+        "name": "",
+        "floorMarginBp": 20000
+      },
+      "expected": {
+        "code": "D/CAM",
+        "name": "",
+        "problems": [
+          {
+            "code": "category_code_format",
+            "at": "code"
+          },
+          {
+            "code": "name_required",
+            "at": "name"
+          },
+          {
+            "code": "margin_invalid",
+            "at": "floorMarginBp"
+          }
+        ]
+      }
+    }
+  ]
+}
