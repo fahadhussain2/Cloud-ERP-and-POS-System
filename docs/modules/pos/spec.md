@@ -102,8 +102,9 @@ POS-02, CAT-02. One search box (`F2`) on the counter screen; it works the same o
 | 2 | The whole text equals an OEM, alternate or supplier number | `17801-0Y040` or `178010y040` |
 | 3 | An identifier starts with the text (only when it has a digit and at least 4 characters) | `17801` |
 | 4 | Every word starts a word of the item's name, variant, spec, brand, origin, category, vehicle make or model; a 4-digit year matches a vehicle tag whose range includes it | `brake pads corolla 2012`, `brak pad` |
+| 5 | As rank 4, but a word of 4 or more letters starts the item's own code (W2-57, D-168) | `clcd`, `clcd sony` |
 
-- Within a rank: active items first, then dormant and discontinued; then shorter names; then code.
+- Within a rank: active items first, then dormant and discontinued; then shorter names; then code. In rank 5 the names' length doesn't count: by code.
 - **At most 50 results.** Empty text shows a short hint instead of results.
 - A **scan** (characters typed faster than a person types, ending in Enter) adds the item it matches to the bill at once, even before the results are shown (§10).
 

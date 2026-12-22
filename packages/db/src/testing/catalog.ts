@@ -7,8 +7,10 @@ import type pg from 'pg';
 export interface TestItem {
   code: string;
   name: string;
-  /** Category code; its name is the code. */
+  /** Category code. */
   category: string;
+  /** The category's name when it is first made; none = the code. */
+  categoryName?: string;
   brand?: string;
   origin?: string;
   unit?: string;
@@ -85,7 +87,7 @@ export async function seedCatalog(
         tenantId,
         it.code,
         it.name,
-        await lookup('categories', 'code', it.category, { name: it.category }),
+        await lookup('categories', 'code', it.category, { name: it.categoryName ?? it.category }),
         it.brand ? await lookup('brands', 'name', it.brand) : null,
         it.origin ? await lookup('origins', 'name', it.origin) : null,
         await lookup('units', 'code', it.unit ?? 'PCS', {
