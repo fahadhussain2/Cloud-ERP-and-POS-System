@@ -4,7 +4,7 @@
 |---|---|
 | **From** | The owner in chat, 2026-12-22: `CLCD0` finds items, `CLCD` finds none |
 | **Module** | pos (`apps/pos/src/search/search-index.ts`). **Not** the screens, `packages/domain`, the API or the back office |
-| **Status** | Draft, awaiting the owner |
+| **Status** | Accepted (owner, 2026-12-23, in chat: "only that one change about search"), with the recommendation of question 1 |
 | **Refs** | POS-02, CAT-02; POS spec §9; W1-03, W2-48 (D-157). New decision: D-168 |
 | **Size** | Small: one PR, this plan in it. No migration, no sync change, no new text on screen |
 
@@ -27,16 +27,16 @@ The rule was made for part numbers (W1-03). It overlooked the shop's own codes: 
 - **Order inside rank 5:** active items first, then **by code**, so the list reads CLCD001, CLCD002, … (The other ranks put shorter names first, which means nothing here.)
 - **Only the item's own code,** not OEM or other numbers.
 - **3 letters or fewer** find nothing by code, as today: `CLC` would mix several groups.
-- **At most 50 results,** as today. 149 of the 268 groups fit; the other 119 are cut at 50 (`CLCD` has 120, the largest 550). Question 1 is about those.
+- **At most 50 results,** as today. 149 of the 268 groups fit; the other 119 are cut at 50 (`CLCD` has 120, the largest 550). The answer below is about those.
 
 **Where it applies:** the counter's search box, the Stock position (`Alt+I`) and the item search of a no-receipt return, since all three use the same search. It works offline, and needs no new data on the counter.
 
 **What changes for the person typing:** `CLCD` and `Enter` adds the first item of the list to the bill, as `belt` and `Enter` does today. Until now `CLCD` and `Enter` did nothing. A scanned label is a whole code (rank 1), so scanning doesn't change.
 
-## Question for the owner
+## Decided
 
-1. **May the letters be combined with other words?** `CLCD sony` would list only the items of that group with a word starting with *sony*, in any order, as words work today. Without it, a group of more than 50 can be narrowed only by adding digits.
-   **Recommended: yes.** It is what makes the 119 larger groups usable, and it is the same small piece of code: each word may start a word of the item, or, with 4 or more letters, its code. An item that needed its code to match gets rank 5.
+1. **The letters may be combined with other words** (question 1, as recommended). `CLCD sony` would list only the items of that group with a word starting with *sony*, in any order, as words work today. Without it, a group of more than 50 can be narrowed only by adding digits.
+   It is what makes the 119 larger groups usable, and it is the same small piece of code: each word may start a word of the item, or, with 4 or more letters, its code. An item that needed its code to match gets rank 5.
 
 ## Tests first
 
@@ -45,7 +45,7 @@ The rule was made for part numbers (W1-03). It overlooked the shop's own codes: 
 - 3 letters: nothing;
 - letters that also start a word: the name matches first, in today's order, then the rest of the group;
 - letters that start only an OEM number: nothing;
-- *(question 1)* letters and a word, in either order; letters and a word that isn't in the group: nothing.
+- letters and a word, in either order; letters and a word that isn't in the group: nothing.
 
 `search-index.test.ts`:
 - a group of 80 gives the first 50 by code;
@@ -76,4 +76,5 @@ The rule was made for part numbers (W1-03). It overlooked the shop's own codes: 
 
 - More than 50 results, or scrolling through a whole group.
 - The back office's search, and the customer search.
+- Long bank names in the payment windows, and the counter's refined look (mockup of 22 Dec): the owner discusses those later.
 - Matching the letters of a code from the middle.

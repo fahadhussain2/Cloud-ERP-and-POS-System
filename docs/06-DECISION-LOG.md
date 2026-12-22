@@ -1765,3 +1765,10 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** the average cost for every such item (the cost price is what salesmen see today, and where both a purchase and a cost price exist they are equal for 5,697 of 5,714); writing `item_costs` directly (a rebuild would lose it, rule 4); go-live only (the counters use the screen today); the 48 items with no cost price left blank.
 - **Trade-off:** a legacy price can be old, and nothing on the counter says so; the goods receipt's "10 % above the last purchase" warning shows more often.
 - **Status:** Accepted (owner, 2026-12-22, in chat, with the plan's two recommendations). [Plan](modules/migration/plans/W2-56-legacy-cost-price.md).
+
+### D-168 The counter finds items by the letters of their code (2026-12-23)
+- **Context:** W2-57. The counter took text as the start of a code only when it had a digit (W1-03, a rule made for part numbers), so `CLCD` found nothing though 120 codes start with it. All 20,252 codes are 4 letters, then digits, and the letters are the category.
+- **Decision:** a new last rank, 5: a word of **4 or more letters** may also match by starting the item's **own code**. It combines with other words (`CLCD sony`). Ranks 1–4 keep their items and their order; rank 5 comes after them, active items first, then by code. At most 50 results, as before.
+- **Alternatives:** letters in rank 3 (would put codes above names: `HORN`, `PLUG`); 3 letters (mixes several groups); the letters alone, without other words (119 of the 268 groups have more than 50 items); more than 50 results.
+- **Trade-off:** `CLCD` and `Enter` now adds the first item of the list, as `belt` and `Enter` already does; until now it did nothing.
+- **Status:** Accepted (owner, 2026-12-23, in chat). [Plan](modules/pos/plans/W2-57-search-code-letters.md).

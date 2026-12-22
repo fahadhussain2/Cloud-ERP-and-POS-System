@@ -101,6 +101,28 @@ describe('a search result', () => {
     expect(index.search('gasket', { limit: 10 })).toHaveLength(10);
     expect(index.size).toBe(80);
   });
+
+  it('the letters of a code give the first 50 of a larger group by code, as rank 5 (W2-57, D-168)', () => {
+    const index = new SearchIndex();
+    // The later the code, the shorter the name: by the names' length the order would be the reverse.
+    const items = Array.from({ length: 80 }, (_, i) => ({
+      id: `g${i}`,
+      code: `CLCD${String(i + 1).padStart(3, '0')}`,
+      name: `CASSETTE ${'X'.repeat(80 - i)}`,
+      status: 'active',
+    }));
+    index.apply({ items: withSync([...items].reverse()) });
+    const found = index.search('clcd');
+    expect(found.map((r) => r.code)).toEqual(items.slice(0, 50).map((i) => i.code));
+    expect(new Set(found.map((r) => r.rank))).toEqual(new Set([5]));
+    // An item its words already find keeps rank 4; the whole code is still rank 1.
+    expect(
+      loaded()
+        .search('plug')
+        .map((r) => r.rank),
+    ).toEqual([4, 4, 5, 5, 5]);
+    expect(index.search('clcd007').map((r) => [r.code, r.rank])).toEqual([['CLCD007', 1]]);
+  });
 });
 
 describe('an item for a bill line (POS spec §10)', () => {
@@ -247,6 +269,28 @@ describe('patches from a pull', () => {
     expect(codes(index, 'hiace 2010')).toEqual(['NEW001']);
   });
 
+  it('new, renamed, re-coded and deleted items are right in the group their code starts (W2-57)', () => {
+    const index = loaded();
+    expect(codes(index, 'fnbl')).toEqual(['FNBL001', 'FNBL002']);
+    const [i4, i5] = ['i4', 'i5'].map((id) => cases.catalog.items.find((i) => i.id === id)!);
+    index.apply({
+      items: withSync([
+        { id: 'n1', code: 'FNBL003', name: 'V BELT', status: 'active' },
+        // Its own name now starts with the letters: a word match, above the group.
+        { ...i5, name: 'FNBL MEHRAN', row_version: '2' },
+      ]),
+    });
+    expect(codes(index, 'fnbl')).toEqual(['FNBL002', 'FNBL001', 'FNBL003']);
+    index.apply({
+      items: withSync([
+        { ...i4, deleted_at: '2026-12-23T10:00:00Z' },
+        { id: 'n1', code: 'VBLT001', name: 'V BELT', status: 'active', row_version: '3' },
+      ]),
+    });
+    expect(codes(index, 'fnbl')).toEqual(['FNBL002']);
+    expect(codes(index, 'vblt')).toEqual(['VBLT001']);
+  });
+
   it('a renamed vehicle make is found by its new name', () => {
     const index = loaded();
     index.apply({ vehicle_makes: withSync([{ id: 'm-suzuki', name: 'PAK SUZUKI', row_version: '2' }]) });
@@ -321,6 +365,9 @@ describe('speed (POS-02: results within 100 ms of a key press)', () => {
       'clutch plate civic 2015',
       'f',
       'oil',
+      // The letters of a code, alone and with a word (W2-57): a quarter of the catalog each.
+      'BRPD',
+      'aflt corolla',
     ];
     index.search('warm up');
     const times: number[] = [];

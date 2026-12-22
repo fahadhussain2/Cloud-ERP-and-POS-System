@@ -95,9 +95,15 @@
         "name": "BEARING FRONT WHEEL",
         "category_id": "c-bear",
         "status": "discontinued"
-      }
+      },
+      { "id": "i20", "code": "PLUG001", "name": "IGNITION SET NGK", "status": "discontinued" },
+      { "id": "i21", "code": "PLUG002", "name": "IGNITION SET DENSO IRIDIUM", "status": "active" },
+      { "id": "i22", "code": "PLUG003", "name": "PLUG WRENCH SOCKET", "status": "active" },
+      { "id": "i23", "code": "PLUG004", "name": "IGNITION SET", "status": "active" },
+      { "id": "i24", "code": "TOOL001", "name": "PLUG SPANNER", "status": "active" }
     ],
     "item_identifiers": [
+      { "id": "x20", "item_id": "i21", "kind": "oem", "value": "DCPR-7E", "normalized_value": "DCPR7E" },
       { "id": "x1", "item_id": "i1", "kind": "barcode", "value": "BRPD001", "normalized_value": "BRPD001" },
       { "id": "x2", "item_id": "i2", "kind": "barcode", "value": "BRPD002", "normalized_value": "BRPD002" },
       { "id": "x3", "item_id": "i3", "kind": "barcode", "value": "BRPD003", "normalized_value": "BRPD003" },
@@ -267,6 +273,30 @@
       "name": "active items first, then dormant and discontinued",
       "text": "front",
       "expected": ["BRPD002", "BRPD001", "BEAR001"]
+    },
+    {
+      "name": "the letters of a code list its group by code, not by the names' length",
+      "text": "FNBL",
+      "expected": ["FNBL001", "FNBL002"]
+    },
+    { "name": "the letters in small letters", "text": "brpd", "expected": ["BRPD001", "BRPD002", "BRPD003"] },
+    {
+      "name": "letters that also start a word: the names first, then the group, active items first",
+      "text": "plug",
+      "expected": ["TOOL001", "PLUG003", "PLUG002", "PLUG004", "PLUG001"]
+    },
+    { "name": "3 letters of a code are too few", "text": "fnb", "expected": [] },
+    { "name": "more letters than the code has", "text": "fnblx", "expected": [] },
+    { "name": "letters that start only an OEM number", "text": "dcpr", "expected": [] },
+    { "name": "the same OEM number once it has a digit", "text": "dcpr7", "expected": ["PLUG002"] },
+    { "name": "the letters and a word", "text": "plug denso", "expected": ["PLUG002"] },
+    { "name": "a word and the letters", "text": "denso plug", "expected": ["PLUG002"] },
+    { "name": "the letters, a word and a year", "text": "brpd corolla 2012", "expected": ["BRPD001"] },
+    { "name": "the letters and a word not in the group", "text": "fnbl corolla", "expected": [] },
+    {
+      "name": "the letters and the digits apart are the whole code",
+      "text": "fnbl 002",
+      "expected": ["FNBL002"]
     },
     { "name": "nothing typed", "text": "   ", "expected": [] },
     { "name": "nothing matches", "text": "xyz", "expected": [] }

@@ -198,6 +198,12 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
   const dialog = page.getByRole('dialog', { name: pos.position.title });
   const row = dialog.getByRole('option').first();
   await expect(row.getByTestId('code')).toHaveText('ENOL001');
+  // The same search as the counter's: the letters of a code (W2-57, D-168).
+  const box = dialog.getByLabel(pos.position.search);
+  await box.fill('fnbl');
+  await expect(dialog.getByRole('option').getByTestId('code')).toHaveText(['FNBL001', 'FNBL002']);
+  await box.fill('enol001');
+  await expect(row.getByTestId('code')).toHaveText('ENOL001');
   await expect(row.getByTestId('in-hand')).toHaveText(server!.shop);
   await expect(row.getByTestId('sale')).toHaveText(rupees(server!.retail));
   await expect(row.getByTestId('cost')).toHaveText('•••');
