@@ -129,6 +129,13 @@ Failing tests → domain → contracts and API → window and Categories screen 
 - **Every category save takes the shop's lock**, a margin change too, so two saves of one category can't both pass the row-version check.
 - **Saving with nothing changed** closes the window and sends nothing.
 
+## After the merge (owner, 2026-12-22, with a new mockup first)
+
+- **The list is no wider than it needs:** the heading, the search, *New category* and the table share one 600 px column (option A, with the Name column made narrower). Not chosen: the full width in two columns.
+- **Fewer explanations.** Gone from the window: "It can be picked for items…", "Short, as item codes start with it…" and "The counter's floor is the item's cost…". Gone from the page's heading: "The floor margin sets the counter's floor…".
+- **A long name wraps on a phone**, so the margin and the pencil stay in sight.
+- **Kept:** on Edit, why the code is locked and what a new name does; for anyone but the owner, that only the owner changes the margin.
+
 ## Differences from the mockup
 
 - A code has up to **10** characters; the mockup's message said 20, which would leave no room for the item's number.

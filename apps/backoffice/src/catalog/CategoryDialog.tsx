@@ -18,9 +18,6 @@ import { catalogRefusal, percentText, percentValue } from './data';
 type Category = CatalogLookups['categories'][number];
 type Field = 'code' | 'name' | 'floorMarginBp';
 
-/** A code to show how item codes start, until a good one is typed. */
-const EXAMPLE = 'DCAM';
-
 export function CategoryDialog({
   api,
   category,
@@ -96,14 +93,13 @@ export function CategoryDialog({
       Object.fromEntries(problems.map((p) => [p.at, t(`catalog.problems.${p.code}`, { ...p.category })])),
     );
 
-  const typed = categoryProblems({ code });
   return (
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
       size="sm"
       title={t(isNew ? 'catalog.categories.new' : 'catalog.categories.editTitle')}
-      description={t(isNew ? 'catalog.categories.newHelp' : 'catalog.categories.editHelp')}
+      {...(isNew ? {} : { description: t('catalog.categories.editHelp') })}
       actionLabel={t(isNew ? 'catalog.categories.add' : 'catalog.categories.save')}
       actionIcon={isNew ? Plus : Save}
       busy={busy}
@@ -114,13 +110,7 @@ export function CategoryDialog({
     >
       <TextInput
         label={<span className={REQUIRED}>{t('catalog.fields.code')}</span>}
-        hint={
-          isNew
-            ? t('catalog.categories.codeHint', {
-                code: typed.problems.length === 0 ? typed.code : EXAMPLE,
-              })
-            : t('catalog.categories.codeLocked')
-        }
+        hint={isNew ? undefined : t('catalog.categories.codeLocked')}
         error={errors.code}
         className="font-mono uppercase"
         disabled={!isNew}
@@ -153,7 +143,7 @@ export function CategoryDialog({
             inputMode="decimal"
             disabled={!can.editPrices}
             aria-invalid={errors.floorMarginBp ? true : undefined}
-            aria-describedby={`${marginId}-note`}
+            aria-describedby={errors.floorMarginBp || !can.editPrices ? `${marginId}-note` : undefined}
             value={margin}
             onChange={(e) => {
               setMargin(e.target.value);
@@ -166,9 +156,7 @@ export function CategoryDialog({
           id={`${marginId}-note`}
           error={errors.floorMarginBp}
           hint={
-            can.editPrices ? (
-              t('catalog.categories.marginHint')
-            ) : (
+            can.editPrices ? undefined : (
               <>
                 <span>{t('catalog.categories.marginOwner')}</span>
                 {isNew && (
