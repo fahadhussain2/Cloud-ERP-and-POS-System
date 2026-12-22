@@ -133,7 +133,7 @@ test('add a category from the item form, save the item in it, then rename the ca
   await expect(page.getByRole('row', { name: /DCAM.*CAR CAMERA.*5 %/ })).toBeVisible();
 
   await menu(page, bo.nav.items);
-  await page.getByLabel(bo.catalog.items.search).fill('dcam001');
+  await page.getByRole('searchbox', { name: bo.catalog.items.search, exact: true }).fill('dcam001');
   await page.getByRole('link', { name: 'DCAM001' }).click();
   await expect(page.getByRole('region', { name: p.details })).toContainText('CAR CAMERA');
 });

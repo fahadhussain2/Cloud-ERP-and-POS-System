@@ -105,7 +105,7 @@ Built in migration `0006` (W0-13). Every catalog table has `legacy jsonb`: the o
 
 **units:** `code (PCS, SET, LITRE, METER, FOOT), name, allows_fraction` (LITRE, METER and FOOT for Delux)
 
-**categories:** `code (e.g. ABEA), name, parent_id, pricing_rule jsonb, return_policy jsonb`
+**categories:** `code (e.g. ABEA), name, parent_id, pricing_rule jsonb, return_policy jsonb`. Added and renamed in the back office (W2-55, D-166): the code never changes; one name per shop, checked by the API
 - `pricing_rule`: `{ tier_markups_bp: {RETAIL: 2500, MECHANIC: 2000, WHOLESALE: 1500}, floor_min_margin_bp: 500 }`
 - `return_policy`: `{ returnable: true, window_days: 30 }`
 

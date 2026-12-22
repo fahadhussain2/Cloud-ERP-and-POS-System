@@ -1,7 +1,8 @@
 import type { ItemDetail } from '@erp/contracts';
 import { withTenant } from '@erp/db';
 import { createTenant, createTestDatabase, seedCatalog, type TestDatabase } from '@erp/db/testing';
-import { ROLE_TEMPLATES, type RoleTemplateKey } from '@erp/domain';
+import { money, qty, ROLE_TEMPLATES, type RoleTemplateKey } from '@erp/domain';
+import { writeFloors } from '@erp/posting';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -924,11 +925,23 @@ describe('adding and renaming a category (W2-55, D-166)', () => {
     });
     expect(res.statusCode, res.body).toBe(201);
     const { id } = res.json<{ id: string }>();
-    await admin.query(
-      `INSERT INTO erp.item_costs (tenant_id, item_id, avg_cost, on_hand, last_cost) VALUES ($1, $2, 100000, 1, 100000)`,
-      [tenant, id],
+    // As a goods receipt's posting does with the item's first cost.
+    await withTenant(pool, { tenantId: tenant }, (_db, c) =>
+      writeFloors(c, tenant, { [id]: { avgCost: money(100000), onHand: qty(1000) } }, new Date()),
     );
     expect((await detail(id)).floor.fromCost).toBe(105000);
+  });
+
+  it('finds a name in use whatever its letters and spaces, as legacy typed them', async () => {
+    await admin.query(
+      "INSERT INTO erp.categories (tenant_id, code, name) VALUES ($1, 'GLAS', ' Glass  assembly parts')",
+      [tenant],
+    );
+    const res = await add('owner', { code: 'GLSS', name: 'GLASS ASSEMBLY PARTS' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      problems: [{ code: 'category_name_taken', category: { code: 'GLAS' } }],
+    });
   });
 
   it('who added and who renamed is in the audit log', async () => {

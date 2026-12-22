@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Issue** | To open with the PR |
+| **Issue** | [#361](https://github.com/fahadhussain2/Cloud-ERP-and-POS-System/issues/361) |
 | **Module** | catalog (`apps/backoffice/src/catalog`, `apps/api/src/catalog/routes.ts`, `packages/contracts/src/catalog.ts`, `packages/domain/src/catalog.ts`). **Not** `apps/pos` or `packages/ui` |
 | **Status** | Accepted by the owner in chat (2026-12-22), with the mockup, its four choices and the answer below. D-166 |
 | **Refs** | CAT-01, CAT-05; D-104 (amended here), D-127, D-136, D-153, D-156; W1-15 plan |
@@ -121,6 +121,13 @@ Failing tests → domain → contracts and API → window and Categories screen 
 ## Owner answer (2026-12-22)
 
 1. **A purchaser may add and rename categories too**, as with items and brands: `cat.item.edit`, no new permission.
+
+## As built
+
+- **`categoryProblems` checks only the fields it is given**, so an edit never fails on what it leaves alone (a legacy code, for example).
+- **A code or name in use is answered with the category that has it**: "BLJT is already BALL JOINT."
+- **Every category save takes the shop's lock**, a margin change too, so two saves of one category can't both pass the row-version check.
+- **Saving with nothing changed** closes the window and sends nothing.
 
 ## Differences from the mockup
 

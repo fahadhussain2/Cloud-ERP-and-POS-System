@@ -1027,7 +1027,7 @@ describe('the categories (W1-15; W2-55, D-166)', () => {
     ).toEqual(['ABEA', 'Adjuster bearings', '5 %']);
     expect(within(screen.getByRole('row', { name: /BLJT/ })).getByText('—')).toBeDefined();
     expect(within(screen.getByRole('table')).queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('row', { name: 'Categories 2' })).toBeDefined();
+    expect(screen.getByRole('row', { name: /^Categories ?2$/ })).toBeDefined();
 
     const search = screen.getByRole('searchbox', { name: c.search });
     fireEvent.change(search, { target: { value: 'joint ball' } });

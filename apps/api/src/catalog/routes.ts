@@ -1,11 +1,14 @@
 import {
   AddNameRequest,
+  CreateCategoryRequest,
   CreateItemRequest,
   ITEM_LEVEL_FILTERS,
   SaveItemRequest,
   SetItemStatusRequest,
   UpdateCategoryRequest,
   type CatalogLookups,
+  type CategoryAdded,
+  type CategoryRefusal,
   type ItemDetail,
   type ItemList,
   type ItemRow,
@@ -15,6 +18,8 @@ import {
 import { withTenant } from '@erp/db';
 import {
   can,
+  CATEGORY_FLOOR_MARGIN_BP,
+  categoryProblems,
   itemSaveCheck,
   money,
   normalizeIdentifier,
@@ -35,7 +40,8 @@ import { moneyOf } from '../reports/routes';
 // cat.price.edit, the owner's only (owner answer 3). Every save sends the row version it read (stale = 409). The
 // counters get the changes through the change feed (sync spec §3): every table here is synced. W2-24 (D-136): the
 // whole item is saved at once (PUT /catalog/items/:id), every problem at its place on the form; the status changes
-// only by its own route (Deactivate).
+// only by its own route (Deactivate). W2-55 (D-166): a category is added and renamed with cat.item.edit; its margin
+// stays the owner's.
 
 interface Deps {
   pool: pg.Pool;
@@ -80,6 +86,38 @@ async function checkVersion(c: Client, table: 'items' | 'categories', id: string
   if (!r) throw new Refusal(404, { error: 'not_found' });
   if (r.row_version !== rowVersion)
     throw new Refusal(409, { error: 'stale', by: r.by, at: r.at.toISOString(), rowVersion: r.row_version });
+}
+
+/** One category save at a time in a shop, so two people can't give two categories one name (W2-55). */
+const lockCategories = (c: Client, tenantId: string) =>
+  c.query("SELECT pg_advisory_xact_lock(hashtext('erp.categories:' || $1))", [tenantId]);
+
+/**
+ * The category that already has this code, or this name in any letter case and spacing. A code is one per shop even
+ * for a removed category (the table's own rule); a removed one's name is free.
+ */
+async function categoriesTaken(
+  c: Client,
+  wanted: { code?: string; name?: string; except?: string },
+): Promise<CategoryRefusal['problems']> {
+  const { rows } = await c.query<{ code: string; name: string; same_code: boolean; same_name: boolean }>(
+    `SELECT code, name, same_code, same_name FROM (
+       SELECT code, name, code = $1::text AS same_code,
+         deleted_at IS NULL AND lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = lower($2::text) AS same_name
+       FROM erp.categories WHERE id IS DISTINCT FROM $3::uuid) t
+     WHERE same_code OR same_name ORDER BY code`,
+    [wanted.code ?? null, wanted.name ?? null, wanted.except ?? null],
+  );
+  const code = rows.find((r) => r.same_code);
+  const name = rows.find((r) => r.same_name);
+  return [
+    ...(code
+      ? [{ code: 'category_code_taken', at: 'code', category: { code: code.code, name: code.name } }]
+      : []),
+    ...(name
+      ? [{ code: 'category_name_taken', at: 'name', category: { code: name.code, name: name.name } }]
+      : []),
+  ];
 }
 
 async function tiersOf(c: Client) {
@@ -253,7 +291,6 @@ async function writePrices(
 export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth }: Deps) {
   const read = requireAnyPermission(requireAuth, ['cat.item.edit', 'cat.price.edit']);
   const editItems = requirePermission(requireAuth, 'cat.item.edit');
-  const editPrices = requirePermission(requireAuth, 'cat.price.edit');
   const allowed = (req: FastifyRequest, p: Permission) => can(req.auth!.grants, p, null);
 
   /** One transaction as the signed-in person; a Refusal rolls back and becomes the answer. */
@@ -866,20 +903,59 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
       });
     });
 
-  scope.patch('/catalog/categories/:id', { preHandler: editPrices }, async (req, reply) => {
+  // A category added, from its screen or while editing an item (W2-55, D-166). Its return policy starts empty, so the
+  // shop's own return window applies.
+  scope.post('/catalog/categories', { preHandler: editItems }, async (req, reply) => {
+    const parsed = CreateCategoryRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const b = parsed.data;
+    if (b.floorMarginBp !== undefined && !allowed(req, 'cat.price.edit'))
+      return reply.code(403).send({ error: 'forbidden' });
+    return run(req, reply, async (c) => {
+      const tenantId = req.auth!.tenantId;
+      await lockCategories(c, tenantId);
+      const { code, name, problems } = categoryProblems(b);
+      const all: CategoryRefusal['problems'] = [...problems, ...(await categoriesTaken(c, { code, name }))];
+      if (all.length > 0) throw new Refusal(400, { error: 'invalid', problems: all });
+      const margin = b.floorMarginBp === undefined ? CATEGORY_FLOOR_MARGIN_BP : b.floorMarginBp;
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO erp.categories (tenant_id, code, name, pricing_rule) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [tenantId, code, name, margin === null ? {} : { floor_min_margin_bp: margin }],
+      );
+      return new Created({ id: rows[0]!.id, code, name } satisfies CategoryAdded);
+    });
+  });
+
+  // Its name (cat.item.edit) and its margin (cat.price.edit): only what is sent changes (W2-55, D-166).
+  scope.patch('/catalog/categories/:id', { preHandler: read }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const parsed = UpdateCategoryRequest.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
     const b = parsed.data;
+    if (
+      (b.name !== undefined && !allowed(req, 'cat.item.edit')) ||
+      (b.floorMarginBp !== undefined && !allowed(req, 'cat.price.edit'))
+    )
+      return reply.code(403).send({ error: 'forbidden' });
     return run(req, reply, async (c) => {
+      await lockCategories(c, req.auth!.tenantId);
       await checkVersion(c, 'categories', id, b.rowVersion);
+      const { name, problems } = categoryProblems({ name: b.name, floorMarginBp: b.floorMarginBp });
+      const all: CategoryRefusal['problems'] = [
+        ...problems,
+        ...(b.name === undefined ? [] : await categoriesTaken(c, { name, except: id })),
+      ];
+      if (all.length > 0) throw new Refusal(400, { error: 'invalid', problems: all });
       const { rows } = await c.query<{ row_version: string }>(
-        `UPDATE erp.categories SET pricing_rule = CASE WHEN $2::int IS NULL
-             THEN coalesce(pricing_rule, '{}'::jsonb) - 'floor_min_margin_bp'
-             ELSE jsonb_set(coalesce(pricing_rule, '{}'::jsonb), '{floor_min_margin_bp}', to_jsonb($2::int)) END
+        `UPDATE erp.categories SET name = coalesce($2, name), pricing_rule = CASE
+             WHEN NOT $3::boolean THEN pricing_rule
+             WHEN $4::int IS NULL THEN coalesce(pricing_rule, '{}'::jsonb) - 'floor_min_margin_bp'
+             ELSE jsonb_set(coalesce(pricing_rule, '{}'::jsonb), '{floor_min_margin_bp}', to_jsonb($4::int)) END
          WHERE id = $1 RETURNING row_version::text`,
-        [id, b.floorMarginBp],
+        [id, b.name === undefined ? null : name, b.floorMarginBp !== undefined, b.floorMarginBp ?? null],
       );
+      const saved = { rowVersion: rows[0]!.row_version };
+      if (b.floorMarginBp === undefined) return saved;
       // The category's floors from cost follow its new margin at once (CAT-05, D-101), written by the posting layer.
       const costs = (
         await c.query<{ item_id: string; avg_cost: string | null; on_hand: string }>(
@@ -902,7 +978,7 @@ export function registerCatalog(scope: FastifyInstance, { pool, now, requireAuth
         ),
         now(),
       );
-      return { rowVersion: rows[0]!.row_version };
+      return saved;
     });
   });
 }

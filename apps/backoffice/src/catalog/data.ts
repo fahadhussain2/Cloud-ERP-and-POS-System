@@ -97,5 +97,18 @@ export function qtyValue(text: string): number | null | undefined {
   }
 }
 
+/** Basis points as a percentage for a field: 500 → "5", 250 → "2.5" ("" for none). */
+export const percentText = (bp: number | null) => (bp === null ? '' : String(bp / 100));
+
+/** A percentage field as basis points: null when empty, undefined when not 0–100 with at most 2 decimals. */
+export function percentValue(text: string): number | null | undefined {
+  const s = text.trim();
+  if (s === '') return null;
+  const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) return undefined;
+  const bp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return bp <= 10_000 ? bp : undefined;
+}
+
 /** A select's value for "none". */
 export const NONE = '';

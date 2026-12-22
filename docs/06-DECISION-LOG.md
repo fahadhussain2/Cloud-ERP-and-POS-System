@@ -1746,3 +1746,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** the counter stops offering Void on a return (then a wrong return is paid out first and corrected later, W2-54).
 - **Why:** the counter and the server must agree on what a void is, and a refund is only undone while its money is still in the shop, as D-111 says for a bill.
 - **Status:** Accepted (owner, 2026-12-21, in chat: "Server accepts voids"). The refund question and `refund_sent` follow D-111; for review on the fix's PR.
+
+### D-166 Categories are added and renamed in the back office by whoever edits items; the margin stays the owner's (2026-12-22)
+- **Context:** W2-55. The W1-15 plan gave the Categories screen "name, parent and the floor margin", but only the margin was built, and nobody noticed: every category came from the legacy import. After go-live nothing is imported, so a new kind of product would have had no category.
+- **Decision:**
+  - **Adding and renaming need `cat.item.edit`** (owner, manager, purchaser), as items and brands do; no new permission. **The floor margin stays the owner's** (`cat.price.edit`, D-104). A category added without a margin starts at **5 %** (PRD Q2), one constant in `packages/domain`.
+  - **The code never changes** once added, as item codes start with it (`ABEA` → `ABEA001`): letters, digits and dashes, up to 10. **Two categories can't have one name**, whatever its letter case and spaces.
+  - **One window** adds and edits, on the Categories screen and from the item form's search (*Add category "…"*). The margin moved from a box in every row into it.
+  - **No delete:** a wrong name is corrected, and the new name shows in past reports too.
+- **Alternatives:** only the owner adds categories; a delete for unused ones; the margin box kept in every row; a parent category (the shop's list is flat).
+- **Why:** whoever enters a new product must be able to finish it; prices, and the floor under them, stay one person's decision.
+- **Trade-off:** until go-live, an import gives a category that is also in legacy its legacy name and the 5 % margin back; one added only here stays. On the go-live checklist.
+- **Status:** Accepted (owner, 2026-12-22, with the mockup, its four choices and the W2-55 plan). [Plan](modules/catalog/plans/W2-55-add-and-rename-categories.md).
