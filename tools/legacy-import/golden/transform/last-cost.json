@@ -1,0 +1,95 @@
+{
+  "description": "The last cost the opening gives an item (W2-56, D-167): its last purchase in the dump, else the legacy cost price (a purchase before the dump's period), else the opening's own unit cost (D-103), else none. Minor units; the cost price is text as staged.",
+  "cases": [
+    {
+      "name": "bought in the period: the last purchase, whatever the cost price",
+      "input": {
+        "lastPurchase": 125000,
+        "costPrice": "1300",
+        "unitCost": 120000
+      },
+      "expected": {
+        "cost": 125000,
+        "source": "last_purchase"
+      }
+    },
+    {
+      "name": "not bought since July: the legacy cost price (ABEA001)",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": "4000",
+        "unitCost": 400000
+      },
+      "expected": {
+        "cost": 400000,
+        "source": "cost_price"
+      }
+    },
+    {
+      "name": "the cost price wins over the average",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": "4200.50",
+        "unitCost": 400000
+      },
+      "expected": {
+        "cost": 420050,
+        "source": "cost_price"
+      }
+    },
+    {
+      "name": "a cost price of 0: the opening's unit cost",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": "0.00",
+        "unitCost": 11000
+      },
+      "expected": {
+        "cost": 11000,
+        "source": "opening_cost"
+      }
+    },
+    {
+      "name": "an empty cost price: the opening's unit cost",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": "  ",
+        "unitCost": 11000
+      },
+      "expected": {
+        "cost": 11000,
+        "source": "opening_cost"
+      }
+    },
+    {
+      "name": "no cost price at all: the opening's unit cost",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": null,
+        "unitCost": 11000
+      },
+      "expected": {
+        "cost": 11000,
+        "source": "opening_cost"
+      }
+    },
+    {
+      "name": "no cost anywhere: none",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": "0",
+        "unitCost": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a unit cost of 0 is no cost",
+      "input": {
+        "lastPurchase": null,
+        "costPrice": null,
+        "unitCost": 0
+      },
+      "expected": null
+    }
+  ]
+}

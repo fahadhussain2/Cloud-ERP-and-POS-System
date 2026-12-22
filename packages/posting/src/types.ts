@@ -299,7 +299,7 @@ export interface PostingOpening {
     locationId: string;
     qty: Qty;
     unitCost: Money | null;
-    lastPurchase: { cost: Money; supplierId: string | null; at: string } | null;
+    lastPurchase: OpeningLastPurchase | null;
   }[];
   /** A customer's amount > 0 is owed to us; a supplier's > 0 is owed by us. */
   parties: { id: string; partyId: string; role: 'customer' | 'supplier'; amount: Money }[];
@@ -307,14 +307,25 @@ export interface PostingOpening {
   accounts: { id: string; accountId: string; amount: Money }[];
   /**
    * Cost lines (W2-38, D-148): the legacy cost of an item with no stock line, and its last purchase. Applied after the
-   * stock lines, only to an item with no average and nothing on hand; no movement, no journal line.
+   * stock lines; the average only to an item with none and nothing on hand, the last cost only to an item with none
+   * (W2-56, D-167); no movement, no journal line.
    */
   costs?: {
     id: string;
     itemId: string;
     unitCost: Money;
-    lastPurchase: { cost: Money; supplierId: string | null; at: string } | null;
+    lastPurchase: OpeningLastPurchase | null;
   }[];
+}
+
+/**
+ * A last purchase as the opening knows it. `at` null (W2-56, D-167): the legacy cost price of an item with no purchase
+ * in the dump, so no supplier and no date.
+ */
+export interface OpeningLastPurchase {
+  cost: Money;
+  supplierId: string | null;
+  at: string | null;
 }
 
 /** An item's last purchase, kept on `item_costs` (migration doc §5). */
@@ -322,12 +333,14 @@ export interface LastPurchase {
   itemId: string;
   lastCost: Money;
   lastSupplierId: string | null;
-  lastReceiptAt: string;
+  /** Null: a legacy cost price, bought nobody knows when (W2-56, D-167). */
+  lastReceiptAt: string | null;
   /**
    * An amendment's (W2-31): `not_later` writes it only when no later receipt has the item; `{ was }` only when the
-   * item's last purchase is still the one at that time. Absent: always written.
+   * item's last purchase is still the one at that time. A cost line's (W2-56): `if_none` only when the item has no last
+   * cost. Absent: always written.
    */
-  when?: 'not_later' | { was: string };
+  when?: 'not_later' | 'if_none' | { was: string };
 }
 
 export interface PostingSaleLine {

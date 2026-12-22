@@ -21,8 +21,8 @@ const q = (t: number | null) => (t === null ? null : units(t));
 const m = (t: number | null) => (t === null ? null : rupees(t));
 const html = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-/** The cost lines by the source of their cost (W2-38): " (12 valuation rate, 3 cost price)", or nothing. */
-const costSources = (bySource: Record<string, number>) => {
+/** Costs by their source (W2-38, W2-56): " (12 valuation rate, 3 cost price)", or nothing. */
+export const costSources = (bySource: Record<string, number>) => {
   const parts = Object.entries(bySource).map(([source, n]) => `${n} ${source.replace('_', ' ')}`);
   return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 };
@@ -137,6 +137,20 @@ function reportsOf(r: OpeningResult): Report[] {
       rows: d.zeroStockNoCost.map((code) => [code]),
     },
     {
+      file: 'opening/no-last-cost.csv',
+      title: 'No last cost to give',
+      why: "The counter's Stock position shows no cost price for these until they are bought (W2-56, D-167).",
+      header: ['Item'],
+      rows: d.noLastCost.map((code) => [code]),
+    },
+    {
+      file: 'opening/cost-price-above-retail.csv',
+      title: 'Legacy cost price above the Retail price',
+      why: 'Loaded as it is, as the cost price on the counter. Check the price or the cost.',
+      header: ['Item', 'Cost price (Rs)', 'Retail (Rs)'],
+      rows: d.costPriceAboveRetail.map((x) => [x.code, rupees(x.cost), rupees(x.retail)]),
+    },
+    {
       file: 'opening/quantity-mismatch.csv',
       title: 'Closing stock differs from the legacy running balance',
       why: 'A missed document type, a wrong sign, or the period opening counted twice.',
@@ -240,6 +254,7 @@ export async function writeOpeningReports(r: OpeningResult, labelDir: string): P
         differences: r.differences,
         totals: r.totals,
         costSources: r.detail.costSources,
+        lastCostSources: r.detail.lastCostSources,
         checks: r.checks,
         closingCompare: r.closingCompare && {
           counts: r.closingCompare.counts,
@@ -276,6 +291,7 @@ tr.pass td:last-child{color:#166534}tr.differs td:last-child{color:#b91c1c;font-
 <body><h1>Opening balances: ${html(r.label)} (${r.status})</h1>
 <p>${t.stockLines} items in stock, ${units(t.stockQty)} units worth Rs ${rupees(t.stockValue)} (${t.noCost} without a cost);
 ${t.costLines} items with no stock given their legacy cost${costSources(r.detail.costSources)}, ${t.zeroStockNoCost} with none;
+${t.lastCosts} last costs${costSources(r.detail.lastCostSources)}, ${t.noLastCost} items with none;
 ${t.customers} customers Rs ${rupees(t.customerTotal)};${t.suppliers} suppliers Rs ${rupees(t.supplierTotal)}${t.bankCustomers > 0 ? `; ${t.bankCustomers} bank customers Rs ${rupees(t.bankCustomerTotal)}, carried in the banks, not as customers` : ''}.
 ${r.status === 'unchanged' ? `Already posted: ${r.differences} lines differ from this run (nothing was changed).` : ''}</p>
 <h2>Reconciliation (migration doc §8)</h2>

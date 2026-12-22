@@ -9,7 +9,7 @@ import type { ColumnPolicy } from './columns';
 import { DumpError } from './errors';
 import { GROUPS, importMasters } from './load';
 import { importOpening, type LegacyTotals, type OpeningInputs } from './opening-load';
-import { writeOpeningReports } from './opening-reports';
+import { costSources, writeOpeningReports } from './opening-reports';
 import { writeStagingReport } from './report';
 import { writeImportReports } from './reports';
 import { retireBankParties } from './retire';
@@ -125,11 +125,11 @@ try {
       `opening ${result.label}: ${result.status}${result.status === 'unchanged' ? `, ${result.differences} lines differ` : ''}`,
     );
     console.info(`stock      ${t.stockLines} items, value ${rs(t.stockValue)}, ${t.noCost} without a cost`);
-    const sources = Object.entries(result.detail.costSources)
-      .map(([s, n]) => `${n} ${s.replace('_', ' ')}`)
-      .join(', ');
     console.info(
-      `no stock   ${t.costLines} items given their legacy cost${sources ? ` (${sources})` : ''}, ${t.zeroStockNoCost} with none`,
+      `no stock   ${t.costLines} items given their legacy cost${costSources(result.detail.costSources)}, ${t.zeroStockNoCost} with none`,
+    );
+    console.info(
+      `last cost  ${t.lastCosts} given${costSources(result.detail.lastCostSources)}, ${t.noLastCost} items with none`,
     );
     console.info(`customers  ${t.customers}, total ${rs(t.customerTotal)}`);
     console.info(`suppliers  ${t.suppliers}, total ${rs(t.supplierTotal)}`);
