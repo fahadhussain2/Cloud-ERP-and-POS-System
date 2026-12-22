@@ -28,7 +28,7 @@ Counted in the `dec14` dump:
 | – without one, but with an average cost | 48 |
 | – with no cost at all | 184 |
 
-`CostPrice` can be trusted: of the 5,714 items with a purchase, it equals the last purchase rate for 5,697. Of the 14,306 to fill, 3 are above the item's sale price.
+`CostPrice` can be trusted: of the 5,714 items with a purchase, it equals the last purchase rate for 5,697. Of the 14,306 to fill, 3 are above the item's sale price *(built: 10 with the 7 whose Retail price is 0)*.
 
 The same items also have no *Last purchase* on the back office's item page, and no last cost or order value on the reorder list. The average cost, stock value, profit and floors are right, as they come from the average.
 
@@ -65,7 +65,7 @@ The posted opening can't change (rule 3). `--costs-only` already writes a second
 - **every item with no last cost**, in stock or not.
 
 ```bash
-pnpm legacy:opening --tenant dcac --label dec14 --as-of <its cutoff> --date <its date> --costs-only --dry-run
+pnpm legacy:opening --tenant dcac --label dec14 --as-of 2026-12-15 --date 2026-12-15 --costs-only --dry-run
 ```
 
 - It posts as `dec14-costs`, with no stock, no money and no journal entry.
@@ -80,7 +80,7 @@ The final run (31 Dec) has them in its one opening. Nothing extra to run. **This
 
 - The run's output and `reconciliation.html` count the last costs by source: last purchase, legacy cost price, opening cost, none.
 - `no-last-cost.csv`: the items left with none.
-- `cost-price-above-retail.csv`: the items whose legacy cost price is above Retail (3 in `dec14`). They are loaded as they are, for the owner to check.
+- `cost-price-above-retail.csv`: the items whose legacy cost price is above Retail (10 in `dec14`: 3, and 7 with no Retail price). They are loaded as they are, for the owner to check.
 - A new check: every line with a last cost has one on its item once posted.
 
 ## What people will see
@@ -119,6 +119,17 @@ The final run (31 Dec) has them in its one opening. Nothing extra to run. **This
 - **Rehearsal on this PC with the staged `dec14` dump:** the opening as posted, then `--costs-only`. Expected: about 14,350 last costs filled, 184 left, and the averages and trial balance the same before and after. ABEA001 gets Rs 4,000.
 - **How long a counter takes to pull the new rows** (about 14,350, once), measured on this PC.
 - **On `dcac`, after the release** (the owner runs it, from the runbook): dry run, draft, `--post`, `posting-check prod dcac`. Then `Alt+I`, `C` on a counter: ABEA001 shows Rs 4,000.
+
+## Built (2026-12-22)
+
+Rehearsed on this PC in a throwaway database, with the staged `dec14` dump:
+- **The full opening** gives 20,068 last costs (5,714 purchases, 14,306 cost prices, 48 opening costs) and 184 none.
+- **`--costs-only`** after the opening as `dcac` has it: 14,354 filled, 184 none; every average, floor, account balance and the count of stock, party and journal entries the same before and after. Run again: nothing to do. The rebuild check is clean, and an applied rebuild gives the same last costs.
+- **ABEA001** gets Rs 4,000, with no date; ABEA004 keeps its purchase.
+- **A counter's pull** of the 14,354 rows: 15 pages, 1.9 MB, about 1 s on the server and 0.7 s in the counter's database (91 ms for the slowest page).
+- **The cutoff** of `dcac`'s `dec14` opening is 15 December: only that date gives its posted counts.
+
+One change: a cost line's last cost is always written "only if the item has none", also when the line sets the average.
 
 ## Risks
 

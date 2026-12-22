@@ -140,6 +140,31 @@ export function openingCost(input: OpeningCostInput): {
   return { unitCost: null, source: null };
 }
 
+export interface LastCostInput {
+  /** The item's last purchase in the dump (paisa), or null. */
+  lastPurchase: number | null;
+  costPrice: Text;
+  /** The opening's own unit cost (openingCost), or null. */
+  unitCost: number | null;
+}
+
+/**
+ * The last cost the opening gives an item (W2-56, D-167): its last purchase in the dump, else the legacy cost price
+ * (bought before the dump's period), else the opening's own unit cost, else none. Only the first has a supplier and a
+ * date.
+ */
+export function lastCost(
+  input: LastCostInput,
+): { cost: number; source: 'last_purchase' | 'cost_price' | 'opening_cost' } | null {
+  if (input.lastPurchase !== null && input.lastPurchase > 0)
+    return { cost: input.lastPurchase, source: 'last_purchase' };
+  const text = input.costPrice;
+  const price = text === null || text === undefined || text.trim() === '' ? 0 : moneyOf(text);
+  if (price > 0) return { cost: price, source: 'cost_price' };
+  if (input.unitCost !== null && input.unitCost > 0) return { cost: input.unitCost, source: 'opening_cost' };
+  return null;
+}
+
 export interface ZeroStockCostsInput {
   /** Every legacy item, with what openingCost reads. */
   items: ({ itemId: string } & OpeningCostInput)[];

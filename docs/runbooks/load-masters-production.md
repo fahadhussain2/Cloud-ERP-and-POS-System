@@ -148,6 +148,20 @@ pnpm legacy:opening --tenant dcac --label dec08 --as-of 2026-12-09 --date 2026-1
 - Then `posting-check prod dcac`, and ABEA004, ABEA008 and ACCE005 show a cost on the items page.
 - An item a counter already sold below 0 is left out; its first receipt gives it a cost (D-124).
 
+## Cost prices for the counter: the cost-only opening again (W2-56, `dcac`)
+
+The `dec14` opening on `dcac` was posted before an item not bought since 1 July got its legacy cost price (D-167), so the counter's Stock position shows — for most items. Once W2-56 is **released** (its migration 0039 is needed), after closing time, with the tunnel, password and target set as in steps 2 and 3:
+
+```bash
+pnpm legacy:opening --tenant dcac --label dec14 --as-of 2026-12-15 --date 2026-12-15 --costs-only --dry-run
+```
+
+- It prints `opening dec14-costs: computed` and `last cost  14354 given (14306 cost price, 48 opening cost), 184 items with none`; a few fewer if items were received since. The stock, customer and supplier lines are 0: no balance changes.
+- Then the draft (the same command without `--dry-run`) and `--post`. The check *Items given a last cost have one (D-167)* must pass. Run again, it prints *unchanged, 0 lines differ*.
+- Then `posting-check prod dcac`, and on a counter after its next sync: `Alt+I`, `ABEA001`, `↓`, `C` shows Rs 4,000.
+- `out/dec14-costs/reports/opening/cost-price-above-retail.csv` lists 10 items to check (7 of them have no Retail price).
+- If `dcac` was wiped and opened again from a newer dump after the release, skip this: that opening has them.
+
 ## Looking at the data (optional, while the tunnel is open)
 
 A database client such as Beekeeper Studio can use the same tunnel:

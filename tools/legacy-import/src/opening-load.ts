@@ -9,6 +9,7 @@ import {
   closingStock,
   compareClosing,
   compareCost,
+  lastCost,
   lastPurchases,
   latestStockRecords,
   legacyQty,
@@ -115,6 +116,9 @@ export interface OpeningResult {
     /** W2-38 (D-148): items with no stock line given their legacy cost, and those with none to give. */
     costLines: number;
     zeroStockNoCost: number;
+    /** W2-56 (D-167): the lines that give an item its last cost, and the items with none to give. */
+    lastCosts: number;
+    noLastCost: number;
   };
   docTypes: DocTypeCount[];
   /** The legacy periods in the dump and each stock table's date range (dates only, no values). */
@@ -153,6 +157,10 @@ export interface OpeningResult {
     /** The cost lines by the source of their cost (D-103), and the no-stock items with no legacy cost (codes). */
     costSources: Record<string, number>;
     zeroStockNoCost: string[];
+    /** The last costs by source, the items left with none, and the legacy cost prices above Retail (W2-56). */
+    lastCostSources: Record<string, number>;
+    noLastCost: string[];
+    costPriceAboveRetail: { code: string; cost: number; retail: number }[];
     topCustomers: { code: string; name: string; amount: number }[];
     topSuppliers: { code: string; name: string; amount: number }[];
     legacyTrialBalance: { legacyCode: string; mapsTo: string; amount: number }[];
@@ -406,6 +414,8 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       bankCustomerTotal: 0,
       costLines: 0,
       zeroStockNoCost: 0,
+      lastCosts: 0,
+      noLastCost: 0,
     },
     docTypes,
     periods: staged.periods,
@@ -424,6 +434,9 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       bankParties: [],
       costSources: {},
       zeroStockNoCost: [],
+      lastCostSources: {},
+      noLastCost: [],
+      costPriceAboveRetail: [],
       topCustomers: [],
       topSuppliers: [],
       legacyTrialBalance: [],
@@ -558,9 +571,10 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
       if (!shop) throw new Error('the shop has no SHOP location');
 
       // W2-38 (D-148): a cost-only opening completes a posted one, for the items that still have no cost and nothing
-      // on hand. Nothing else: no stock, no balances.
+      // on hand, and, in stock or not, those with no last cost (W2-56, D-167). Nothing else: no stock, no balances.
       const costsOnly = opts.costsOnly === true;
-      let costless: Set<string> | null = null;
+      /** Cost-only: the items it covers, and of those the ones whose average it sets. */
+      let covered: { any: Set<string>; average: Set<string> } | null = null;
       if (costsOnly) {
         const main = (
           await c.query<{ status: string }>('SELECT status FROM erp.opening_balances WHERE label = $1', [
@@ -569,19 +583,46 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
         ).rows[0];
         if (main?.status !== 'posted')
           throw new Error(`post the opening ${opts.label} first: the cost-only opening completes it`);
-        const costed = new Set(
-          (
-            await c.query<{ item_id: string }>(
-              'SELECT item_id FROM erp.item_costs WHERE avg_cost IS NOT NULL OR on_hand <> 0',
-            )
-          ).rows.map((r) => r.item_id),
+        const { rows } = await c.query<{ item_id: string; costed: boolean; has_last: boolean }>(
+          `SELECT item_id, (avg_cost IS NOT NULL OR on_hand <> 0) AS costed, last_cost IS NOT NULL AS has_last
+           FROM erp.item_costs`,
         );
-        costless = new Set([...itemIds.values()].filter((id) => !costed.has(id)));
+        const costed = new Set(rows.filter((r) => r.costed).map((r) => r.item_id));
+        const done = new Set(rows.filter((r) => r.costed && r.has_last).map((r) => r.item_id));
+        covered = {
+          any: new Set([...itemIds.values()].filter((id) => !done.has(id))),
+          average: new Set([...itemIds.values()].filter((id) => !costed.has(id))),
+        };
       }
 
       // The opening's lines (posting rules §7), in a stable order: stock by item code, customers, suppliers, accounts.
       type Line = Record<string, unknown> & { kind: string };
       const lines: Line[] = [];
+      /** A line's last cost (W2-56, D-167), counted by source: only a purchase in the dump has a supplier and a date. */
+      const lastOf = (code: string, itemId: string, unitCost: number | null) => {
+        const p = last.get(code);
+        const l = lastCost({
+          lastPurchase: p?.cost ?? null,
+          costPrice: itemRows.get(code)?.['costprice'],
+          unitCost,
+        });
+        if (l === null) {
+          result.detail.noLastCost.push(code);
+          result.totals.noLastCost += 1;
+          return { last_cost: null, last_supplier_id: null, last_receipt_at: null };
+        }
+        result.detail.lastCostSources[l.source] = (result.detail.lastCostSources[l.source] ?? 0) + 1;
+        result.totals.lastCosts += 1;
+        const price = retail.get(itemId);
+        if (l.source === 'cost_price' && price !== undefined && l.cost > price)
+          result.detail.costPriceAboveRetail.push({ code, cost: l.cost, retail: price });
+        const bought = l.source === 'last_purchase' ? p : undefined;
+        return {
+          last_cost: l.cost,
+          last_supplier_id: bought?.supplierCode ? (partyIds.get(bought.supplierCode) ?? null) : null,
+          last_receipt_at: bought ? instantOf(bought.date) : null,
+        };
+      };
       for (const s of closing) {
         if (costsOnly) break;
         const itemId = itemIds.get(s.itemId);
@@ -640,15 +681,14 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
           location_id: shop.id,
           qty: s.qty,
           unit_cost: cost.unitCost,
-          last_cost: p?.cost ?? null,
-          last_supplier_id: p?.supplierCode ? (partyIds.get(p.supplierCode) ?? null) : null,
-          last_receipt_at: p ? instantOf(p.date) : null,
+          ...lastOf(s.itemId, itemId, cost.unitCost),
         });
         result.totals.stockLines += 1;
         result.totals.stockQty += s.qty;
         result.totals.stockValue += mulQty(qty(s.qty), money(cost.unitCost ?? 0));
       }
-      // The cost lines (W2-38, D-148): the items with no stock line, at their legacy cost (D-103), by item code.
+      // The cost lines (W2-38, D-148): the items with no stock line, at their legacy cost (D-103), by item code. A
+      // cost-only opening has no stock lines, so an item in stock may be one of its own.
       const zero = zeroStockCosts({
         items: staged.items.map((r) => {
           const code = (r['itemid'] ?? '').trim();
@@ -662,29 +702,30 @@ export async function importOpening(opts: OpeningOptions): Promise<OpeningResult
             retail: id === undefined ? null : (retail.get(id) ?? null),
           };
         }),
-        stocked: closing.filter((s) => s.qty !== 0).map((s) => s.itemId),
+        stocked: costsOnly ? [] : closing.filter((s) => s.qty !== 0).map((s) => s.itemId),
       });
       const inShop = (code: string) => {
         const id = itemIds.get(code);
-        return id !== undefined && (costless === null || costless.has(id)) ? id : undefined;
+        return id !== undefined && (covered === null || covered.any.has(id)) ? id : undefined;
       };
       for (const z of zero.costs) {
         const itemId = inShop(z.itemId);
         if (itemId === undefined) continue;
-        const p = last.get(z.itemId);
         lines.push({
           kind: 'cost',
           item_id: itemId,
           unit_cost: z.unitCost,
-          last_cost: p?.cost ?? null,
-          last_supplier_id: p?.supplierCode ? (partyIds.get(p.supplierCode) ?? null) : null,
-          last_receipt_at: p ? instantOf(p.date) : null,
+          ...lastOf(z.itemId, itemId, z.unitCost),
         });
+        // Cost-only: an item that has its average gets only its last cost.
+        if (covered !== null && !covered.average.has(itemId)) continue;
         result.totals.costLines += 1;
         result.detail.costSources[z.source] = (result.detail.costSources[z.source] ?? 0) + 1;
       }
       result.detail.zeroStockNoCost = zero.noCost.filter((code) => inShop(code) !== undefined);
       result.totals.zeroStockNoCost = result.detail.zeroStockNoCost.length;
+      result.detail.noLastCost.push(...result.detail.zeroStockNoCost);
+      result.totals.noLastCost += result.detail.zeroStockNoCost.length;
       for (const [role, list] of [
         ['customer', costsOnly ? [] : balances.customers],
         ['supplier', costsOnly ? [] : balances.suppliers],
@@ -916,10 +957,15 @@ async function reconcile(
 
   const posted = r.status === 'posted' || r.status === 'unchanged';
   // W2-38 (D-148): every cost line's item has a cost once posted (unless a receipt or stock came first).
+  // An item sold below zero at no cost keeps no average until its first receipt (D-124): not counted.
+  // W2-56 (D-167): every line that gives a last cost has an item with one.
   const cost = (
-    await c.query<{ n: number; costed: number }>(
-      `SELECT count(*)::int AS n, count(k.avg_cost)::int AS costed FROM erp.opening_balance_lines l
-       LEFT JOIN erp.item_costs k ON k.item_id = l.item_id WHERE l.opening_id = $1 AND l.kind = 'cost'`,
+    await c.query<{ n: number; costed: number; last: number; has_last: number }>(
+      `SELECT count(*) FILTER (WHERE l.kind = 'cost' AND (k.avg_cost IS NOT NULL OR coalesce(k.on_hand, 0) = 0))::int AS n,
+         count(k.avg_cost) FILTER (WHERE l.kind = 'cost')::int AS costed,
+         count(*) FILTER (WHERE l.last_cost IS NOT NULL)::int AS last,
+         count(*) FILTER (WHERE l.last_cost IS NOT NULL AND k.last_cost IS NOT NULL)::int AS has_last
+       FROM erp.opening_balance_lines l LEFT JOIN erp.item_costs k ON k.item_id = l.item_id WHERE l.opening_id = $1`,
       [openingId],
     )
   ).rows[0]!;
@@ -930,8 +976,19 @@ async function reconcile(
       `${r.totals.zeroStockNoCost} without a legacy cost`,
       posted ? cost.costed === cost.n : null,
     );
+  const lastCostCheck = () =>
+    add(
+      'Items given a last cost have one (D-167)',
+      posted
+        ? `${cost.has_last} of ${cost.last} have a last cost`
+        : `${r.totals.lastCosts} last costs, not posted yet`,
+      `${r.totals.noLastCost} with none to give`,
+      posted ? cost.has_last === cost.last : null,
+    );
   if (costsOnly) {
-    costCheck();
+    // Usually there is nothing but last costs left to give (W2-56).
+    if (r.totals.costLines > 0) costCheck();
+    lastCostCheck();
     return checks;
   }
   add('Items loaded = legacy items', String(loadedItems), String(stagedItems), loadedItems === stagedItems);
@@ -1036,5 +1093,6 @@ async function reconcile(
     r.detail.unknownItems.length + r.detail.unknownParties.length === 0,
   );
   costCheck();
+  lastCostCheck();
   return checks;
 }

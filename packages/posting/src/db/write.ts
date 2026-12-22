@@ -156,7 +156,8 @@ export async function writePosting(
     );
   // The last purchases an opening or a receipt sets (migration doc §5), on rows its stock lines just wrote. An
   // amendment's only when no later receipt has the item (`not_later`), or, for an item it takes away, only when the
-  // item's last purchase was this receipt (`was`, W2-31).
+  // item's last purchase was this receipt (`was`, W2-31). An opening's cost line's only when the item has no last cost
+  // (`if_none`, W2-56).
   const last = posting.lastPurchases ?? [];
   if (last.length > 0)
     await c.query(
@@ -165,6 +166,7 @@ export async function writePosting(
          AS p (item_id, cost, supplier_id, at, mode, was)
        WHERE k.item_id = p.item_id
          AND (p.mode = 'always'
+           OR (p.mode = 'if_none' AND k.last_cost IS NULL)
            OR (p.mode = 'not_later' AND (k.last_receipt_at IS NULL OR k.last_receipt_at <= p.at))
            OR (p.mode = 'was' AND k.last_receipt_at = p.was))`,
       [

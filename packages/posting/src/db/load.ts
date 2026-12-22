@@ -727,7 +727,11 @@ export async function loadOpening(c: pg.ClientBase, id: string): Promise<Posting
   const lastPurchaseOf = (r: (typeof rows)[number]) =>
     r.last_cost === null
       ? null
-      : { cost: toMoney(r.last_cost), supplierId: r.last_supplier_id, at: r.last_receipt_at!.toISOString() };
+      : {
+          cost: toMoney(r.last_cost),
+          supplierId: r.last_supplier_id,
+          at: r.last_receipt_at?.toISOString() ?? null,
+        };
   for (const r of rows) {
     if (r.kind === 'stock')
       opening.stock.push({
