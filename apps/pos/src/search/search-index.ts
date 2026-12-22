@@ -44,8 +44,8 @@ export interface SearchResult {
   status: string;
   /** Minor units in the requested tier (default: the default tier), or the default tier's when it has none there. */
   price: number | null;
-  /** 1 exact code or barcode · 2 exact identifier · 3 identifier prefix · 4 words. */
-  rank: 1 | 2 | 3 | 4;
+  /** 1 exact code or barcode · 2 exact identifier · 3 identifier prefix · 4 words · 5 words and the code's letters. */
+  rank: 1 | 2 | 3 | 4 | 5;
   /** The unit allows fractions (METER, FOOT, LITRE): its stock shows decimals. */
   fraction: boolean;
   /** The Shop first, then the Godown (W1-27); filled in by the database worker, empty before the first pull. */
@@ -73,6 +73,8 @@ type Row = Record<string, unknown>;
 interface Entry {
   id: string;
   code: string;
+  /** The code as identifiers are compared, for the letters it starts with. */
+  codeKey: string;
   name: string;
   active: boolean;
   /** Every word an item can be found by: name, variant, spec, brand, origin, category, vehicle make and model. */
@@ -85,6 +87,8 @@ const LIMIT = 50;
 /** Rank 3 only for text that looks like a part number: a digit and at least this many characters. */
 const PREFIX_MIN = 4;
 const YEAR = /^(19|20)\d\d$/;
+/** Rank 5: a word that may be the letters a code starts with. Fewer letters would mix several groups (D-168). */
+const CODE_LETTERS = /^\p{L}{4,}$/u;
 
 /** Pulled text, or a number as text (ids and codes are text; anything else is no value). */
 const text = (v: unknown): string | null =>
@@ -223,6 +227,7 @@ export class SearchIndex {
     return {
       id,
       code: String(item['code']),
+      codeKey: normalizeIdentifier(String(item['code'])),
       name,
       active: item['status'] === 'active',
       words: [...words],
@@ -356,11 +361,14 @@ export class SearchIndex {
     }
 
     // 4: every word starts a word of the item, or is a year inside one of its vehicle tags.
+    // 5: the same, but at least one word is only the letters the item's own code starts with (D-168).
     // Plain loops: this runs for every item on every key press.
     const years = words.map((w) => (YEAR.test(w) ? Number(w) : null));
+    const letters = words.map((w) => CODE_LETTERS.test(w));
     for (const e of this.entries.values()) {
       if (best.has(e.id)) continue;
       let all = true;
+      let byCode = false;
       for (let i = 0; i < words.length && all; i++) {
         const w = words[i]!;
         all = false;
@@ -368,8 +376,9 @@ export class SearchIndex {
         const y = years[i];
         if (!all && y !== null && y !== undefined)
           for (let j = 0; j < e.years.length && !all; j++) all = e.years[j]![0] <= y && y <= e.years[j]![1];
+        if (!all && letters[i] && e.codeKey.startsWith(w)) all = byCode = true;
       }
-      if (all) hit(e.id, 4);
+      if (all) hit(e.id, byCode ? 5 : 4);
     }
 
     const found: Entry[] = [];
@@ -377,11 +386,12 @@ export class SearchIndex {
       const e = this.entries.get(id);
       if (e) found.push(e);
     }
+    // Shorter names first, except in rank 5: a group found by its code reads in the order of the codes.
     found.sort(
       (a, b) =>
         best.get(a.id)! - best.get(b.id)! ||
         Number(b.active) - Number(a.active) ||
-        a.name.length - b.name.length ||
+        (best.get(a.id) === 5 ? 0 : a.name.length - b.name.length) ||
         (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
     );
     const tier = opts.tierId ?? this.defaultTier();

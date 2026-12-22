@@ -176,6 +176,15 @@ test('the salesman finds parts by code, scan, OEM number, words in any order, an
   await expect(options.nth(0)).toContainText('BRPD001');
   await expect(options.nth(1)).toContainText(pos.item.status.dormant);
 
+  // The letters of a code list its items by code; a word narrows them (W2-57, D-168).
+  options = await searchFor(page, 'fnbl');
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toContainText('FNBL001');
+  await expect(options.nth(1)).toContainText('FNBL002');
+  options = await searchFor(page, 'fnbl mehran');
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText('FNBL002');
+
   options = await searchFor(page, 'brake pads corolla 2012');
   await expect(options).toHaveCount(1);
   await expect(options.first()).toContainText('BRPD001');

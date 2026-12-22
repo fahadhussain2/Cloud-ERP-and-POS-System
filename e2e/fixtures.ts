@@ -73,6 +73,8 @@ export const CATALOG: TestItem[] = [
     code: 'FNBL001',
     name: 'FAN BELT CULTUS 4PK-855',
     category: 'FNBL',
+    // Its real name, so that FNBL finds these items only by their codes (W2-57).
+    categoryName: 'FAN BELT',
     spec: '4PK-855',
     oem: ['17521-77E00'],
     vehicles: [{ make: 'SUZUKI', model: 'CULTUS', from: 2017 }],
@@ -82,6 +84,8 @@ export const CATALOG: TestItem[] = [
     code: 'FNBL002',
     name: 'FAN BELT MEHRAN',
     category: 'FNBL',
+    // Its real name, so that FNBL finds these items only by their codes (W2-57).
+    categoryName: 'FAN BELT',
     oem: ['17521-80000'],
     vehicles: [{ make: 'SUZUKI', model: 'MEHRAN', from: 1989, to: 2019 }],
     prices: { RETAIL: 90000 },
