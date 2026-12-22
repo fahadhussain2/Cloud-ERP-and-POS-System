@@ -78,7 +78,7 @@ Allow-list for vehicle makes: Toyota, Suzuki, Honda, Daihatsu, Nissan, Hyundai, 
 | `SalePrice` | `item_prices(RETAIL)` | Converted to minor units. 258 items with price 0 → flagged. |
 | (none) | `item_prices(MECHANIC, WHOLESALE)` | Initialized from Retail by the rule agreed in PRD Q1 |
 | (none) | `items.floor_price` | Null → category rule (PRD Q2) |
-| `CostPrice` | `item_costs.last_cost` | Fallback cost only (see §4.1). 14 items with cost > sale price → flagged. |
+| `CostPrice` | `item_costs.last_cost` | The last cost of an item with no purchase in the dump, with no supplier or date (W2-56, D-167, §5); for the average, a fallback only (see §4.1). 14 items with cost > sale price → flagged. |
 | `OpeningQuantity`, `OpeningRate` | none | **Not used.** Opening stock comes from computed closing stock (§4.1). |
 | `BPAccountCode` | none | Ignored (legacy GL link) |
 | Not sold since a cutoff (e.g. 12 months) | `items.status = dormant` | Hidden from default search ranking but still searchable and sellable. Never deleted. |
@@ -154,7 +154,7 @@ As in [posting rules §7](04-ACCOUNTING-POSTING-RULES.md#7-opening-balances-at-c
 |---|---|---|
 | Sale bills, last 90 days | **No** (D-100, owner answer 4 to W1-13; MIG-03 dropped) | A part bought before go-live is a no-receipt return: the manager looks the bill up in the read-only legacy system and sets the refund price; the old number is kept as the return's reference. |
 | Older sales, purchases, GL vouchers | No | They stay in the legacy DB, which is kept **read-only** for reference |
-| Purchase history | Derived only | Last supplier and last cost per item → `item_costs.last_supplier_id/last_cost` (for reorder suggestions), items with no stock included (W2-38) |
+| Purchase history | Derived only | Last supplier and last cost per item → `item_costs.last_supplier_id/last_cost` (the counter's cost price, reorder suggestions), items with no stock included (W2-38). The dump's purchases start on 1 Jul 2026, so an item not bought since gets its legacy `CostPrice`, else its opening cost, with no supplier or date (W2-56, D-167). Items with none: `no-last-cost.csv` |
 | Sales history | Derived only | 30/90-day sales quantity per item for the **first** reorder suggestions, and "last sold date" for the dormant flag |
 | Physical stock counts | No | |
 

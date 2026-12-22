@@ -7,6 +7,7 @@ import type {
   JournalLine,
   LastPurchase,
   LedgerState,
+  OpeningLastPurchase,
   PartyEntry,
   PostingContext,
   PostingException,
@@ -93,12 +94,10 @@ export function postOpening(
   // Cost lines (W2-38, D-148), after the stock: an item with no stock line gets its legacy cost, only when it has no
   // average and nothing on hand. Stock already sold below zero at no cost keeps it: the next receipt's correction
   // (D-124) charges those units their real cost, which an average set now would understate.
-  const costed = new Set<string>();
   for (const l of opening.costs ?? []) {
     const before = costNow(l.itemId);
     if (before.avgCost !== null || before.onHand !== 0) continue;
     costs[l.itemId] = { avgCost: l.unitCost, onHand: before.onHand };
-    costed.add(l.itemId);
   }
 
   // `net` > 0 debits the account, < 0 credits it.
@@ -147,21 +146,18 @@ export function postOpening(
       credit: money(Math.max(negate(l.net), 0)),
     }));
 
-  const lastPurchases: LastPurchase[] = [
-    ...opening.stock,
-    ...(opening.costs ?? []).filter((l) => costed.has(l.itemId)),
-  ].flatMap((l) =>
-    l.lastPurchase === null
-      ? []
-      : [
-          {
-            itemId: l.itemId,
-            lastCost: l.lastPurchase.cost,
-            lastSupplierId: l.lastPurchase.supplierId,
-            lastReceiptAt: l.lastPurchase.at,
-          },
-        ],
-  );
+  // A stock line's last purchase is always written; a cost line's only when the item has no last cost yet (W2-56,
+  // D-167), whether or not it set the average: a purchase in this system is never replaced by a legacy price.
+  const lastPurchases: LastPurchase[] = [];
+  const fromStock = new Set<string>();
+  for (const l of opening.stock)
+    if (l.lastPurchase !== null) {
+      fromStock.add(l.itemId);
+      lastPurchases.push(lastOf(l.itemId, l.lastPurchase));
+    }
+  for (const l of opening.costs ?? [])
+    if (l.lastPurchase !== null && !fromStock.has(l.itemId))
+      lastPurchases.push({ ...lastOf(l.itemId, l.lastPurchase), when: 'if_none' });
 
   return {
     ok: true,
@@ -176,3 +172,10 @@ export function postOpening(
     },
   };
 }
+
+const lastOf = (itemId: string, p: OpeningLastPurchase): LastPurchase => ({
+  itemId,
+  lastCost: p.cost,
+  lastSupplierId: p.supplierId,
+  lastReceiptAt: p.at,
+});

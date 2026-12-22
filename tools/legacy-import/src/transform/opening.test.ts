@@ -1,6 +1,7 @@
 import compareCostCases from '../../golden/transform/compare-cost.json';
 import compareClosingCases from '../../golden/transform/compare-closing.json';
 import closingStockCases from '../../golden/transform/closing-stock.json';
+import lastCostCases from '../../golden/transform/last-cost.json';
 import lastPurchaseCases from '../../golden/transform/last-purchases.json';
 import legacyQtyCases from '../../golden/transform/legacy-qty.json';
 import openingMovementCases from '../../golden/transform/opening-movements.json';
@@ -13,6 +14,7 @@ import {
   closingStock,
   compareClosing,
   compareCost,
+  lastCost,
   lastPurchases,
   latestStockRecords,
   legacyQty,
@@ -23,6 +25,7 @@ import {
   type ClosingStockInput,
   type CompareClosingInput,
   type CompareCostInput,
+  type LastCostInput,
   type LastPurchasesInput,
   type OpeningCostInput,
   type OpeningMovementsInput,
@@ -41,6 +44,7 @@ runGolden(stockRecordCases as GoldenFile<StockRecordsInput>, latestStockRecords)
 runGolden(openingCostCases as GoldenFile<OpeningCostInput>, openingCost);
 runGolden(partyBalanceCases as GoldenFile<PartyBalancesInput>, partyBalances);
 runGolden(lastPurchaseCases as GoldenFile<LastPurchasesInput>, lastPurchases);
+runGolden(lastCostCases as GoldenFile<LastCostInput>, lastCost);
 runGolden(compareClosingCases as GoldenFile<CompareClosingInput>, compareClosing);
 runGolden(openingMovementCases as GoldenFile<OpeningMovementsInput>, openingMovements);
 runGolden(compareCostCases as GoldenFile<CompareCostInput>, compareCost);
