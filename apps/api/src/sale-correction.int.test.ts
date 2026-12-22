@@ -862,3 +862,116 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
     expect((await get())['correctionWindowDays']).toBe(120);
   });
 });
+
+// W2-53 (D-163): the page's line about the sale, and the bill discount changed on the page.
+describe('the correction page’s facts and the bill discount (W2-53, D-163)', () => {
+  const cash = (amount: number) => [
+    { method: 'cash' as const, amount, bankAccountId: null, reference: null },
+  ];
+
+  it('the view says when, at which counter, at what price list and by whom the bill was first sold', async () => {
+    const s = await soldAndHandedOver(1);
+    const v = (
+      await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['fahad']!)
+    ).json<SaleCorrectionView>();
+    const sold = (
+      await q<{ at: Date }>('SELECT created_at_device AS at FROM erp.sales_documents WHERE id = $1', [s.id])
+    )[0]!.at;
+    const tier = (
+      await q<{ name: string }>('SELECT name FROM erp.price_tiers WHERE id = $1', [shop.retail])
+    )[0]!;
+    expect(v.bill.soldAt).toBe(new Date(sold).toISOString());
+    expect(v.bill.counter).toBe(counter.code);
+    expect(v.bill.tierName).toBe(tier.name);
+    expect(v.bill.salesman).toBe('sara');
+
+    // A corrected version still says when the bill was first sold.
+    const made = await correct(s.id, cashCorrection([{ item: 'OIL001', units: 2 }]));
+    expect(made.statusCode, made.body).toBe(201);
+    const v1 = (
+      await httpGet(`/api/sales/bills/${made.json<{ id: string }>().id}/correction`, cookies['fahad']!)
+    ).json<SaleCorrectionView>();
+    expect(v1.bill.soldAt).toBe(v.bill.soldAt);
+    expect(v1.bill.counter).toBe(counter.code);
+  });
+
+  it('a bill discount given on the page is taken: the books move only the discount', async () => {
+    const s = await soldAndHandedOver(2);
+    const res = await correct(
+      s.id,
+      cashCorrection([{ item: 'OIL001', units: 2 }], { billDiscount: 10000, payments: cash(230000) }),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const made = res.json<{ id: string; cashDue: number }>();
+    expect(made.cashDue).toBe(-10000);
+    const journal = await journalOf('sale_correction', made.id);
+    expect(journal).toHaveLength(2);
+    expect(journal).toEqual(
+      expect.arrayContaining([
+        { code: '1120', party_id: null, debit: 0, credit: 10000 },
+        { code: '4120', party_id: null, debit: 10000, credit: 0 },
+      ]),
+    );
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('refuses a bill discount above the lines', async () => {
+    const s = await soldAndHandedOver(2);
+    const res = await correct(
+      s.id,
+      cashCorrection([{ item: 'OIL001', units: 2 }], { billDiscount: 250000, payments: cash(100) }),
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'discount_too_large' });
+  });
+
+  it('a bill discount that takes a line below its floor needs the floor permission; the old discount isn’t judged again', async () => {
+    // One can at Rs 1,200 with its floor at Rs 1,000: Rs 300 off takes it to Rs 900.
+    const s = await soldAndHandedOver(1);
+    const below = cashCorrection([{ item: 'OIL001', units: 1 }], {
+      billDiscount: 30000,
+      payments: cash(90000),
+    });
+    await q(
+      "UPDATE erp.roles SET permissions = array_remove(permissions, 'pos.price.below_floor') WHERE template_key = 'manager'",
+    );
+    try {
+      const refused = await correct(s.id, below, 'tariq');
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json()).toEqual({ error: 'needs_permission', permission: 'pos.price.below_floor' });
+    } finally {
+      await q(
+        "UPDATE erp.roles SET permissions = array_append(permissions, 'pos.price.below_floor') WHERE template_key = 'manager'",
+      );
+    }
+    const res = await correct(s.id, below);
+    expect(res.statusCode, res.body).toBe(201);
+
+    // Corrected again, the same line and discount, now to a customer: the discount as it was isn't judged again.
+    const made = res.json<{ id: string; number: string; cashDue: number }>();
+    expect(
+      (await push(desk, [settle({ id: made.id, number: made.number, cashDue: made.cashDue })])).results[0]!
+        .status,
+    ).toBe('accepted');
+    await q(
+      "UPDATE erp.roles SET permissions = array_remove(permissions, 'pos.price.below_floor') WHERE template_key = 'manager'",
+    );
+    try {
+      const again = await correct(
+        made.id,
+        cashCorrection([{ item: 'OIL001', units: 1 }], {
+          customerId: shop.customers.noCredit,
+          billDiscount: 30000,
+          payments: cash(90000),
+          reason: 'wrong_customer',
+        }),
+        'tariq',
+      );
+      expect(again.statusCode, again.body).toBe(201);
+    } finally {
+      await q(
+        "UPDATE erp.roles SET permissions = array_append(permissions, 'pos.price.below_floor') WHERE template_key = 'manager'",
+      );
+    }
+  });
+});

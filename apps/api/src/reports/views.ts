@@ -215,12 +215,17 @@ export async function voidsAndReturns(
     bank: string | null;
     amount: string;
     received: boolean;
-    give_back: 'cash' | 'transfer' | null;
+    give_back: 'cash' | 'transfer' | 'on_account' | null;
     reference: string | null;
     by: string;
+    sent: boolean;
   }>(
+    // A refund the version replaced paid by this bank (W2-54): the question was whether the bank sent it.
     `SELECT a.document_id, m.name AS method, b.name AS bank, a.amount, a.received, a.give_back, a.reference,
-       u.full_name AS by
+       u.full_name AS by,
+       coalesce((SELECT sum(p.amount) FROM erp.sales_documents d JOIN erp.sales_payments p ON p.document_id = d.replaces_id
+                 WHERE d.id = a.document_id AND p.deleted_at IS NULL AND p.method_id = a.method_id
+                   AND p.bank_account_id IS NOT DISTINCT FROM a.bank_account_id), 0) < 0 AS sent
      FROM erp.sales_correction_payments a
      JOIN erp.payment_methods m ON m.id = a.method_id
      LEFT JOIN erp.bank_accounts b ON b.id = a.bank_account_id
@@ -248,6 +253,7 @@ export async function voidsAndReturns(
           amount: Number(a.amount),
           received: a.received,
           giveBack: a.give_back,
+          direction: a.sent ? ('sent' as const) : ('received' as const),
           reference: a.reference,
           answeredByName: a.by,
         })),

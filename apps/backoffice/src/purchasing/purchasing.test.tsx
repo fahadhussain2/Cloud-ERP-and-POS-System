@@ -9,6 +9,7 @@ import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, navigate } from '../router';
 import { formatDateTime, notify, Toaster } from '../ui';
+import { chooseOption } from '../ui/testing/choose';
 import { ReceiptScreen } from './ReceiptScreen';
 import { ReturnScreen } from './ReturnScreen';
 import { SupplierScreen, SuppliersScreen } from './SuppliersScreen';
@@ -234,6 +235,31 @@ describe('a goods receipt', () => {
     expect(f.calls.find((c) => c.path.endsWith('/post'))!.body).toEqual({ rowVersion: '4' });
   });
 
+  // W2-51 (D-160): paid from the safe below its balance in the books, Post asks once, then posts anyway.
+  it('asks before a receipt paid from the safe takes it below zero, then posts anyway', async () => {
+    const f = fakeApi(lookups(), {
+      'POST /api/purchasing/receipts/r1/post': {
+        status: 409,
+        body: { error: 'safe_below_zero', balance: 0 },
+      },
+    });
+    show(<ReceiptScreen api={f.api} id="r1" />);
+    fireEvent.change(await screen.findByLabelText(en.purchasing.fields.billTotal), {
+      target: { value: '13401' },
+    });
+    await chooseOption(en.purchasing.fields.paid, 'Paid from Cash in safe');
+    fireEvent.click(screen.getByRole('button', { name: en.purchasing.post }));
+    const ask = await screen.findByRole('dialog', { name: en.purchasing.receipts.safeTitle });
+    expect(within(ask).getByText(/The books show Rs\s?0 in the safe/)).toBeDefined();
+    expect(f.calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ paidFrom: 'safe' });
+    fireEvent.click(within(ask).getByRole('button', { name: en.purchasing.receipts.postAnyway }));
+    await waitFor(() => expect(f.calls.filter((c) => c.path.endsWith('/post'))).toHaveLength(2));
+    expect(f.calls.filter((c) => c.path.endsWith('/post')).map((c) => c.body)).toEqual([
+      { rowVersion: '4' },
+      { rowVersion: '4', allowSafeBelowZero: true },
+    ]);
+  });
+
   // W2-16: the note is in the Paid dropdown, where someone looking for Cash finds it, not a line on every receipt.
   it('says a cash bill is paid at the desk, in the Paid dropdown, with no go-live notice (D-113)', async () => {
     show(<ReceiptScreen api={fakeApi(lookups()).api} id="r1" />);
@@ -340,9 +366,32 @@ describe('a supplier', () => {
     expect(await screen.findByText('SP000001 recorded.')).toBeDefined();
     expect(f.calls.find((c) => c.method === 'POST')!.body).toMatchObject({
       supplierId: 's1',
-      bankAccountId: 'hbl',
+      paidFrom: 'hbl',
       amount: 500000,
     });
+  });
+
+  // W2-51 (D-160): from the safe, never the drawer; below the safe's balance in the books it asks once.
+  it('pays a supplier from the safe, says the drawer is the desk, and asks once below zero', async () => {
+    const f = fakeApi(
+      lookups({ can: { receive: false, payByBank: true, amend: false, amendReturn: false } }),
+      {
+        'POST /api/purchasing/payments': { status: 409, body: { error: 'safe_below_zero', balance: 0 } },
+      },
+    );
+    show(<SupplierScreen api={f.api} id="s1" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.purchasing.pay.action }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(en.purchasing.pay.drawerHint)).toBeDefined();
+    await chooseOption(en.purchasing.pay.bank, en.purchasing.pay.safe, dialog);
+    fireEvent.change(within(dialog).getByLabelText(en.purchasing.pay.amount), { target: { value: '5000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.purchasing.pay.confirm }));
+    expect(await screen.findByText(/The books show Rs\s?0 in the safe/)).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: en.accounting.new.saveAnyway }));
+    await waitFor(() => expect(f.calls.filter((c) => c.method === 'POST')).toHaveLength(2));
+    const posts = f.calls.filter((c) => c.method === 'POST').map((c) => c.body);
+    expect(posts[0]).toMatchObject({ paidFrom: 'safe', amount: 500000, allowSafeBelowZero: false });
+    expect(posts[1]).toMatchObject({ paidFrom: 'safe', allowSafeBelowZero: true });
   });
 });
 
@@ -664,6 +713,8 @@ describe('a goods receipt line, field by field (W2-16)', () => {
     fireEvent.keyDown(payment, { key: 'ArrowDown' });
     const list = await screen.findByRole('listbox');
     expect(within(list).getByRole('option', { name: 'Paid from Bank: HBL' })).toBeDefined();
+    // W2-51 (D-160): the safe too.
+    expect(within(list).getByRole('option', { name: 'Paid from Cash in safe' })).toBeDefined();
     expect(within(list).getByText(en.purchasing.receipts.cashNote)).toBeDefined();
   });
 

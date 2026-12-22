@@ -209,9 +209,10 @@ export function returnedByLine(db: SqlDb, billId: string): Map<number, Returned>
     const r = out.get(lineNo) ?? { qty: qty(0), refund: money(0) };
     out.set(lineNo, { qty: qty(r.qty - q), refund: money(r.refund - lineTotal) });
   };
-  // Returns the server has (pulled), not voided.
+  // Returns the server has (pulled), not voided. A return corrected in the back office (W2-54, D-164) counts as its
+  // current version; the one it replaced is known here, so this counter's own copy of it isn't counted either.
   const pulled = db.selectObjects(
-    `SELECT o.line_no, r.qty, r.line_total, r.document_id FROM bill_lines r
+    `SELECT o.line_no, r.qty, r.line_total, r.document_id, d.status FROM bill_lines r
      JOIN bill_lines o ON o.id = r.original_line_id
      JOIN bills d ON d.id = r.document_id
      WHERE o.document_id = ? AND d.status <> 'voided' AND r.deleted_at IS NULL`,
@@ -220,8 +221,9 @@ export function returnedByLine(db: SqlDb, billId: string): Map<number, Returned>
   const seen = new Set<string>();
   for (const p of pulled) {
     seen.add(String(p['document_id']));
-    take(Number(p['line_no']), Number(p['qty']), Number(p['line_total']));
+    if (p['status'] !== 'replaced') take(Number(p['line_no']), Number(p['qty']), Number(p['line_total']));
   }
+  for (const id of replacedReturnsOf(db, billId)) seen.add(id);
   // This counter's own returns the pull doesn't have yet.
   for (const d of localBills(db, "json_extract(d.payload, '$.returnOf.id') = ?", [billId])) {
     if (seen.has(d.id) || d.version !== 2) continue;
@@ -231,11 +233,20 @@ export function returnedByLine(db: SqlDb, billId: string): Map<number, Returned>
   return out;
 }
 
+/** The returns of a bill the back office has corrected (W2-54): their new versions count instead. */
+const replacedReturnsOf = (db: SqlDb, billId: string): string[] =>
+  db
+    .selectObjects(
+      "SELECT id FROM bills WHERE return_of_id = ? AND status = 'replaced' AND deleted_at IS NULL",
+      [billId],
+    )
+    .map((r) => String(r['id']));
+
 /** The original's labour lines (by line number) a return has refunded, from the server's returns and this counter's. */
 function refundedLabour(db: SqlDb, billId: string): Set<number> {
   const out = new Set<number>();
   const pulled = db.selectObjects(
-    `SELECT o.line_no, r.document_id FROM bill_labour r
+    `SELECT o.line_no, r.document_id, d.status FROM bill_labour r
      JOIN bill_labour o ON o.id = r.original_labour_line_id
      JOIN bills d ON d.id = r.document_id
      WHERE o.document_id = ? AND d.status <> 'voided' AND r.deleted_at IS NULL`,
@@ -244,8 +255,9 @@ function refundedLabour(db: SqlDb, billId: string): Set<number> {
   const seen = new Set<string>();
   for (const p of pulled) {
     seen.add(String(p['document_id']));
-    out.add(Number(p['line_no']));
+    if (p['status'] !== 'replaced') out.add(Number(p['line_no']));
   }
+  for (const id of replacedReturnsOf(db, billId)) seen.add(id);
   for (const d of localBills(db, "json_extract(d.payload, '$.returnOf.id') = ?", [billId])) {
     if (seen.has(d.id)) continue;
     const labour: readonly (SaleDocumentLabour | ReturnedLabourLine)[] = d.labour ?? [];

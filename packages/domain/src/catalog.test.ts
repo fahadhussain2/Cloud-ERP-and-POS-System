@@ -1,15 +1,18 @@
 import catalogCodeCases from '../golden/catalog-codes.json';
+import categoryProblemCases from '../golden/category-problems.json';
 import itemProblemCases from '../golden/item-problems.json';
 import itemSaveCheckCases from '../golden/item-save-check.json';
 import priceChangeCases from '../golden/price-change.json';
 import tierProposalCases from '../golden/tier-proposal.json';
 import {
   catalogCodeProblems,
+  categoryProblems,
   itemProblems,
   itemSaveCheck,
   priceChange,
   proposeTierPrices,
   type CatalogCodesInput,
+  type CategoryInput,
   type ItemInput,
   type ItemSaveInput,
   type PriceChangeInput,
@@ -25,3 +28,4 @@ runGolden(catalogCodeCases as GoldenFile<CatalogCodesInput>, catalogCodeProblems
 runGolden(priceChangeCases as GoldenFile<PriceChangeInput>, priceChange);
 runGolden(tierProposalCases as GoldenFile<number>, (retail) => proposeTierPrices(money(retail)));
 runGolden(itemSaveCheckCases as GoldenFile<ItemSaveInput>, itemSaveCheck);
+runGolden(categoryProblemCases as GoldenFile<CategoryInput>, categoryProblems);

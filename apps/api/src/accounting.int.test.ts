@@ -115,7 +115,7 @@ async function journal(type: string, id: string) {
 
 const receipt = (over: Record<string, unknown> = {}) => ({
   customerId: customer,
-  bankAccountId: bank['hbl'],
+  receivedInto: bank['hbl'],
   amount: 2500000,
   receivedOn: '2026-11-08',
   reference: 'HBL 4471',
@@ -246,13 +246,21 @@ describe('back-office accounting', () => {
       { code: '6210', debit: '1850000', credit: '0', party_id: null },
       { code: '1150', debit: '0', credit: '1850000', party_id: null },
     ]);
-    const fromSafe = await send('POST', '/api/accounting/expenses', 'alia', {
+    const tea = {
       categoryId: category['GENERAL'],
       paidFrom: 'safe',
       amount: 45000,
       paidOn: '2026-11-08',
       reference: null,
       note: 'Tea',
+    };
+    // D-160: the safe would go below zero, so it asks once; confirmed, it saves.
+    const warned = await send('POST', '/api/accounting/expenses', 'alia', tea);
+    expect(warned.statusCode).toBe(409);
+    expect(warned.json()).toEqual({ error: 'safe_below_zero', balance: 0 });
+    const fromSafe = await send('POST', '/api/accounting/expenses', 'alia', {
+      ...tea,
+      allowSafeBelowZero: true,
     });
     expect(fromSafe.statusCode, fromSafe.body).toBe(201);
     expect(fromSafe.json<{ number: string }>().number).toBe('EX000002');
@@ -437,6 +445,52 @@ describe('back-office accounting', () => {
       expect(new Set((await of(type)).map((r) => r.kind))).toEqual(new Set([type]));
   });
 
+  // W2-51 (D-160): cash taken at the office goes into the safe, never the drawer.
+  it('a cash receipt into the safe: Cash in safe up, the customer owes less, CR000003', async () => {
+    const before = await owed(customer, 'customer');
+    const made = await send(
+      'POST',
+      '/api/accounting/receipts',
+      'alia',
+      receipt({ receivedInto: 'safe', amount: 100000, reference: null }),
+    );
+    expect(made.statusCode, made.body).toBe(201);
+    const body = made.json<{ id: string; number: string }>();
+    expect(body.number).toBe('CR000003');
+    expect(await journal('customer_receipt', body.id)).toEqual([
+      { code: '1130', debit: '100000', credit: '0', party_id: null },
+      { code: '1200', debit: '0', credit: '100000', party_id: customer },
+    ]);
+    expect(await owed(customer, 'customer')).toBe(before - 100000);
+    expect(await balance('1130')).toBe(55000);
+    const listed = (
+      await send(
+        'GET',
+        '/api/accounting/documents?type=customer_receipt&from=2026-11-08&to=2026-11-08',
+        'alia',
+      )
+    ).json<{ rows: { number: string | null; to: string | null }[] }>().rows;
+    expect(listed.find((r) => r.number === 'CR000003')?.to).toBe('Cash in safe');
+  });
+
+  it('with Rs 550 in the safe, Rs 100 out of it saves at once and Rs 1,000 asks first (D-160)', async () => {
+    const out = (amount: number, over: Record<string, unknown> = {}) =>
+      send('POST', '/api/accounting/transfers', 'alia', {
+        from: 'safe',
+        to: bank['hbl'],
+        amount,
+        movedOn: '2026-11-08',
+        reference: null,
+        note: null,
+        ...over,
+      });
+    expect((await out(10000)).statusCode).toBe(201);
+    const warned = await out(100000);
+    expect(warned.statusCode).toBe(409);
+    expect(warned.json()).toEqual({ error: 'safe_below_zero', balance: 45000 });
+    expect(await balance('1130')).toBe(45000);
+  });
+
   it('who may do what (owner answer 1): no accounting for the manager or a cashier', async () => {
     expect((await send('POST', '/api/accounting/receipts', 'maria', receipt())).statusCode).toBe(403);
     expect((await send('GET', '/api/accounting/lookups', 'cash')).statusCode).toBe(403);
@@ -479,7 +533,7 @@ describe('back-office accounting', () => {
     expect(posted.json()).toMatchObject({ error: 'date_locked', lockDate: '2026-10-31' });
     const payment = await send('POST', '/api/purchasing/payments', 'owner', {
       supplierId: supplier,
-      bankAccountId: bank['hbl'],
+      paidFrom: bank['hbl'],
       amount: 1000,
       paidOn: '2026-10-30',
       reference: null,
@@ -541,7 +595,8 @@ describe('back-office accounting', () => {
       { code: string; balance: number; postable: boolean }[]
     >();
     const hbl = rows.find((r) => r.code === '1160')!;
-    expect(hbl.balance).toBe(2500000 + 2500000 + 975000 - 2500000 + 100);
+    // + Rs 100 moved in from the safe (W2-51).
+    expect(hbl.balance).toBe(2500000 + 2500000 + 975000 - 2500000 + 100 + 10000);
     // A heading sums its children: Assets equal minus everything else, since the books balance.
     const total = rows.filter((r) => r.postable).reduce((s, r) => s + r.balance, 0);
     expect(total).toBe(0);

@@ -38,6 +38,9 @@ export const bankOf = (context: PostingContext, id: string): string => {
  */
 export const bankAccount = (context: PostingContext, id: string | null): string | null =>
   id === null ? null : (context.accounts.targets?.[id] ?? null);
+/** A bank account's account, or the safe's (CASH_SAFE) for null or 'safe' (D-108, D-160). Never the drawer. */
+export const placeOf = (context: PostingContext, place: string | null): string =>
+  place === null || place === 'safe' ? roleOf(context, 'CASH_SAFE') : bankOf(context, place);
 export const debit = (accountId: string, partyId: string | null, amount: Money): JournalLine => ({
   accountId,
   partyId,

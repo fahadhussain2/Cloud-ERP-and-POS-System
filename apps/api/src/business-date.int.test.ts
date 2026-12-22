@@ -181,7 +181,7 @@ describe('at 00:30 Karachi the shop is still on the day before', () => {
     const pay = (paidOn: string) =>
       send('POST', '/api/purchasing/payments', {
         supplierId: supplier,
-        bankAccountId: hbl,
+        paidFrom: hbl,
         amount: 100000,
         paidOn,
         reference: null,

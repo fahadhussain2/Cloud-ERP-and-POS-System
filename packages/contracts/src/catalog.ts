@@ -96,11 +96,42 @@ export interface ItemSaveRefusal {
   problems: { code: string; at: string; item?: string }[];
 }
 
-export const UpdateCategoryRequest = z.strictObject({
-  rowVersion: RowVersion,
-  floorMarginBp: z.number().int().min(0).max(10_000).nullable(),
+/**
+ * A new category (W2-55, D-166). What is wrong with a field is the domain's `categoryProblems`, answered at the field.
+ * The margin needs cat.price.edit; left out, the category starts at 5 %.
+ */
+export const CreateCategoryRequest = z.strictObject({
+  code: z.string().max(200),
+  name: z.string().max(200),
+  floorMarginBp: z.number().nullable().optional(),
 });
+export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequest>;
+
+/** What changed: the name (cat.item.edit), the margin (cat.price.edit) or both. The code never changes. */
+export const UpdateCategoryRequest = z
+  .strictObject({
+    rowVersion: RowVersion,
+    name: z.string().max(200).optional(),
+    floorMarginBp: z.number().nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.floorMarginBp !== undefined);
 export type UpdateCategoryRequest = z.infer<typeof UpdateCategoryRequest>;
+
+/** The category just added. */
+export interface CategoryAdded {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * A category refused (400 `invalid`): every problem at its field, plus `category_code_taken` (at `code`) and
+ * `category_name_taken` (at `name`), each with the category that has it.
+ */
+export interface CategoryRefusal {
+  error: 'invalid';
+  problems: { code: string; at: string; category?: { code: string; name: string } }[];
+}
 
 /** A brand, origin or vehicle make added while editing an item. */
 export const AddNameRequest = z.strictObject({ name: z.string().trim().min(1).max(60) });

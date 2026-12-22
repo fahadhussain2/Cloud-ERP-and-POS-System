@@ -61,8 +61,11 @@ export async function billOf(
   values: boolean,
   canTrace: boolean,
   branchId?: string,
-  /** Bill details in the back office (W2-50): whether the person may correct it, as of now; null for a counter. */
-  correcting?: { permitted: boolean; now: Date },
+  /**
+   * Bill details in the back office (W2-50, W2-54): whether the person may correct a sale (`sales.bill.correct`) and a
+   * return or exchange (`sales.return.correct`), as of now; none for a counter.
+   */
+  correcting?: { permitted: { sale: boolean; return: boolean }; now: Date },
 ): Promise<BillView | null> {
   const d = (
     await c.query<{
@@ -189,7 +192,8 @@ export async function billOf(
            SELECT m.item_id, (-sum(m.qty_delta) * 1000)::bigint::text AS qty, (-sum(m.value_delta))::text AS value,
              bool_and(m.avg_cost_after IS NULL) AS no_cost
            FROM erp.stock_movements m
-           WHERE m.source_type IN ('sale', 'sale_correction') AND m.source_id IN (SELECT id FROM chain)
+           WHERE m.source_type IN ('sale', 'sale_correction', 'return_correction')
+             AND m.source_id IN (SELECT id FROM chain)
              AND m.qty_delta <> 0
            GROUP BY m.item_id`,
           [d.id],
@@ -267,13 +271,14 @@ export async function billOf(
     )
   ).rows[0];
 
-  const returns = (
-    await c.query<{ number: string; date: string; status: 'finalized' | 'voided'; total: string }>(
-      `SELECT number, business_date::text AS date, status, total FROM erp.sales_documents
-       WHERE return_of_id = $1 AND deleted_at IS NULL ORDER BY created_at_device, number`,
-      [d.id],
-    )
-  ).rows;
+  const returns = // Each return's current version (W2-54): a corrected one by its new number, never twice.
+    (
+      await c.query<{ number: string; date: string; status: 'finalized' | 'voided'; total: string }>(
+        `SELECT number, business_date::text AS date, status, total FROM erp.sales_documents
+       WHERE return_of_id = $1 AND deleted_at IS NULL AND status <> 'replaced' ORDER BY created_at_device, number`,
+        [d.id],
+      )
+    ).rows;
   const reissue =
     d.status === 'voided'
       ? ((
@@ -288,7 +293,8 @@ export async function billOf(
     (
       await c.query<{ number: string }>(
         `SELECT number FROM erp.journal_entries
-         WHERE source_type IN ('sale', 'sale_correction') AND source_id = $1 AND reversal_of_id IS NULL
+         WHERE source_type IN ('sale', 'sale_correction', 'return_correction') AND source_id = $1
+           AND reversal_of_id IS NULL
          ORDER BY posted_at LIMIT 1`,
         [d.id],
       )
@@ -349,7 +355,7 @@ export async function billOf(
   const problems =
     correcting === undefined
       ? undefined
-      : correcting.permitted
+      : correcting.permitted[d.kind === 'sale' ? 'sale' : 'return']
         ? { problems: await correctionProblemsOf(c, d.id, correcting.now) }
         : null;
 
@@ -652,9 +658,11 @@ async function returnsOf(c: Client, q: Query, s: Shop) {
     total: string;
     handover_status: string;
     desk: string | null;
-    status: 'finalized' | 'voided';
+    status: 'finalized' | 'voided' | 'replaced';
+    replaces: string | null;
   }>(
     `SELECT d.id, d.number, d.created_at_device AS at, d.kind, d.return_of_number AS original, p.id AS party_id,
+       (SELECT r.number FROM erp.sales_documents r WHERE r.id = d.replaces_id) AS replaces,
        p.code AS party_code, p.name AS party_name, d.walkin_phone, d.total, d.handover_status, d.status,
        (SELECT (coalesce(-sum(l.qty), 0) * 1000)::bigint FROM erp.sales_lines l
         WHERE l.document_id = d.id AND l.qty < 0 AND l.deleted_at IS NULL) AS items_back,
@@ -664,6 +672,8 @@ async function returnsOf(c: Client, q: Query, s: Shop) {
         WHERE h.sales_document_id = d.id AND h.kind = 'payout' ORDER BY h.at_device LIMIT 1) AS desk
      FROM erp.sales_documents d LEFT JOIN erp.parties p ON p.id = d.customer_party_id
      WHERE d.kind IN ('return', 'exchange') AND ${SHARED}
+       -- A version corrected since (W2-54) only when its number is searched: the list shows the current one.
+       AND (d.status <> 'replaced' OR ($3::text IS NOT NULL AND d.number ILIKE $3))
        AND ($5::text IS NULL OR d.kind = $5)
        AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM erp.sales_lines l WHERE l.document_id = d.id
          AND l.qty < 0 AND l.deleted_at IS NULL AND l.return_reason_code = $6))
@@ -693,6 +703,7 @@ async function returnsOf(c: Client, q: Query, s: Shop) {
       refund,
       refundDesk: refund === 'paid' ? r.desk : null,
       status: r.status,
+      replacesNumber: r.replaces,
     };
   });
   return { p, all };
@@ -811,7 +822,10 @@ export function registerBill(scope: FastifyInstance, { pool, now, requireAuth }:
         { tenantId: req.auth!.tenantId, userId: req.auth!.userId, requestId: req.id },
         (_db, c) =>
           billOf(c, number, allowed(req, 'cost.view'), allowed(req, 'support.trace'), undefined, {
-            permitted: allowed(req, 'sales.bill.correct'),
+            permitted: {
+              sale: allowed(req, 'sales.bill.correct'),
+              return: allowed(req, 'sales.return.correct'),
+            },
             now: now(),
           }),
       );

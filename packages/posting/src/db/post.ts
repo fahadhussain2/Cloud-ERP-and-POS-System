@@ -19,6 +19,7 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
+import { postReturnCorrection } from '../return-correction';
 import { correctedLineCost, postSaleCorrection } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
@@ -29,6 +30,7 @@ import {
   loadContext,
   loadCorrectedLines,
   loadCustomerReceipt,
+  loadReturnCorrection,
   loadExpense,
   loadFundTransfer,
   loadJournalVoucher,
@@ -82,7 +84,8 @@ export type SourceType =
   | 'expense'
   | 'fund_transfer'
   | 'journal_voucher'
-  | 'sale_correction';
+  | 'sale_correction'
+  | 'return_correction';
 
 /**
  * Where each kind of document lives, which row holds it, and whom an exception on it belongs to. Constants, never
@@ -174,6 +177,12 @@ const SOURCES: Record<
   },
   // A version of a bill made in the back office (W2-50, D-159): posted in the transaction that makes it.
   sale_correction: {
+    table: 'sales_documents',
+    documentType: 'sales_document',
+    userColumn: 'corrected_by_user_id',
+  },
+  // A version of a return or exchange made in the back office (W2-54, D-164): the same.
+  return_correction: {
     table: 'sales_documents',
     documentType: 'sales_document',
     userColumn: 'corrected_by_user_id',
@@ -344,7 +353,7 @@ async function compute(
   if (type === 'goods_receipt') {
     const doc = await loadGoodsReceipt(c, id);
     if (!doc) throw missing();
-    const context = await loadContext(c, null, doc.paidFrom);
+    const context = await loadContext(c, null, doc.paidFrom === 'safe' ? null : doc.paidFrom);
     const state = await loadStateOf(
       c,
       doc.lines.map((l) => l.itemId),
@@ -462,6 +471,30 @@ async function compute(
     );
     return { context, result: postSaleCorrection(loaded.correction, context, state) };
   }
+  if (type === 'return_correction') {
+    const loaded = await loadReturnCorrection(c, id);
+    if (!loaded) throw missing();
+    const { current, previous } = loaded.correction;
+    const context = await loadContext(
+      c,
+      current.customerId,
+      [...previous.payments, ...current.payments].map((p) => p.bankAccountId ?? null),
+    );
+    // Pieces added come back at their original lines' costs, as a return's do (D-044).
+    const costs = await returnCosts(c, [...loaded.originals.values()]);
+    const priced = withReturnCosts(current, loaded.originals, (line) => costs.get(line));
+    if (priced === null) return { context, result: { ok: false, error: { code: 'original_not_posted' } } };
+    const lines = [...previous.lines, ...current.lines];
+    const state = await loadStateOf(
+      c,
+      lines.map((l) => l.itemId),
+      lines.map((l) => l.locationId),
+    );
+    return {
+      context,
+      result: postReturnCorrection({ ...loaded.correction, current: priced }, context, state),
+    };
+  }
   if (type === 'sales_void') {
     // A duplicate, or a void whose bill hasn't arrived, loads as null: it never posts (W1-12).
     const v = await loadVoid(c, id);
@@ -483,9 +516,18 @@ async function compute(
     loaded.sale.customerId,
     loaded.sale.payments.map((p) => p.bankAccountId ?? null),
   );
-  // A return comes back at its original lines' costs, so it posts only after them (W1-13). A line of a version made
-  // in the back office (W2-50) costs what its bill's versions took out of the item.
-  const originals = [...loaded.originals.values()];
+  // A return comes back at its original lines' costs, so it posts only after them (W1-13).
+  const costs = await returnCosts(c, [...loaded.originals.values()]);
+  const sale = withReturnCosts(loaded.sale, loaded.originals, (line) => costs.get(line));
+  if (sale === null) return { context, result: { ok: false, error: { code: 'original_not_posted' } } };
+  return { context, result: postSale(sale, context, await loadState(c, sale)) };
+}
+
+/**
+ * How each of these original lines left the stock, for a return of it (W1-13): its stored movement, or for a line of a
+ * version made in the back office (W2-50) what its bill's versions took out of the item.
+ */
+async function returnCosts(c: pg.ClientBase, originals: readonly string[]) {
   const costs = await loadLineCosts(c, originals);
   const corrected = await loadCorrectedLines(c, originals);
   for (const [line, { itemId, chain }] of corrected) {
@@ -493,9 +535,7 @@ async function compute(
     if (cost === undefined) costs.delete(line);
     else costs.set(line, cost);
   }
-  const sale = withReturnCosts(loaded.sale, loaded.originals, (line) => costs.get(line));
-  if (sale === null) return { context, result: { ok: false, error: { code: 'original_not_posted' } } };
-  return { context, result: postSale(sale, context, await loadState(c, sale)) };
+  return costs;
 }
 
 /** Returns of this bill that are waiting for it to post (W1-13): accepted, not posted yet, oldest first. */
@@ -550,7 +590,7 @@ export async function postPending(
                  AND NOT EXISTS (SELECT 1 FROM erp.sales_lines rl JOIN erp.sales_lines ol ON ol.id = rl.original_line_id
                                  WHERE rl.document_id = d.id
                                    AND NOT EXISTS (SELECT 1 FROM erp.postings p
-                                                   WHERE p.source_type IN ('sale', 'sale_correction')
+                                                   WHERE p.source_type IN ('sale', 'sale_correction', 'return_correction')
                                                      AND p.source_id = ol.document_id))
                UNION ALL
                SELECT h.id, 'cash_handover', h.received_at, h.device_id, h.seq FROM erp.cash_handovers h

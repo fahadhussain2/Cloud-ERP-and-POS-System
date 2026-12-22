@@ -479,6 +479,66 @@
           "cashKnown": "asked"
         }
       ]
+    },
+    {
+      "name": "W2-54: a refund paid out for a return voided earlier (the desk was offline): refund_paid_for_void",
+      "input": {
+        "handover": {
+          "kind": "payout",
+          "billNumber": "C03-S000415",
+          "amount": 45000
+        },
+        "context": {
+          "bill": {
+            "id": "019a5000-0000-7000-8000-000000000415",
+            "cashDue": -45000,
+            "voided": {
+              "id": "019a8000-0000-7000-8000-000000000081",
+              "number": "C03-V000001",
+              "at": "2026-11-02T10:00:00.000Z",
+              "cashKnown": "checked"
+            }
+          },
+          "existing": null
+        }
+      },
+      "expected": [
+        {
+          "kind": "refund_paid_for_void",
+          "voidId": "019a8000-0000-7000-8000-000000000081",
+          "voidNumber": "C03-V000001",
+          "voidedAt": "2026-11-02T10:00:00.000Z",
+          "order": "after_void"
+        }
+      ]
+    },
+    {
+      "name": "W2-54: a refund paid out before its return was voided (the counter was offline): refund_paid_for_void, before the void",
+      "input": {
+        "handover": { "kind": "payout", "billNumber": "C03-S000415", "amount": 45000 },
+        "context": {
+          "bill": {
+            "id": "019a5000-0000-7000-8000-000000000415",
+            "cashDue": -45000,
+            "voided": {
+              "id": "019a8000-0000-7000-8000-000000000081",
+              "number": "C03-V000001",
+              "at": "2026-11-02T10:30:00.000Z",
+              "cashKnown": "checked"
+            }
+          },
+          "existing": null
+        }
+      },
+      "expected": [
+        {
+          "kind": "refund_paid_for_void",
+          "voidId": "019a8000-0000-7000-8000-000000000081",
+          "voidNumber": "C03-V000001",
+          "voidedAt": "2026-11-02T10:30:00.000Z",
+          "order": "before_void"
+        }
+      ]
     }
   ]
 }

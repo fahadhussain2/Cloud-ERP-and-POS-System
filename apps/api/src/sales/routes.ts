@@ -2,9 +2,7 @@ import {
   SaleCorrectionRequest,
   type CorrectionCustomer,
   type CorrectionItem,
-  type CorrectionLookups,
   type CorrectionProblemCode,
-  type TierPrice,
   type SaleCorrectionResult,
   type SaleCorrectionView,
 } from '@erp/contracts';
@@ -13,28 +11,37 @@ import {
   billAmounts,
   can,
   correctedPayments,
-  correctionProblems,
   correctionReasonProblem,
   money,
   normalizeIdentifier,
-  paymentBank,
+  pendingApprovals,
   qty,
   saleVersionChanges,
   type BankAnswer,
   type Bill,
-  type MethodBanks,
   type PaymentMethodCode,
-  type SaleVersion,
 } from '@erp/domain';
 import { postDocument } from '@erp/posting';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
-import { requirePermission } from '../auth/routes';
-import { shopDay } from '../lock';
+import { requireAnyPermission } from '../auth/routes';
 import { IS_CUSTOMER } from '../parties';
 import { moneyOf } from '../reports/routes';
 import { holdBill } from '../sync/push';
+import {
+  Created,
+  Refusal,
+  UUID,
+  loadBill,
+  lookupsOf,
+  paymentMethodsOf,
+  pricesOf,
+  problemsOf,
+  versionOf,
+  type Client,
+} from './common';
+import { correctReturn, returnCorrectionView } from './return-correction';
 
 // Correcting a bill in the back office (W2-50, D-159; posting rules §4.6). The owner or a manager (sales.bill.correct)
 // makes a new version of a bill: the lines, the bill discount, Labour Charges, the customer and how it was really
@@ -42,6 +49,7 @@ import { holdBill } from '../sync/push';
 // posted in the same transaction as only the difference, and its cash difference waits in the desk's queue like any
 // bill's. Refused while the bill's cash waits for the desk (the counter voids it), after a return, past the window,
 // and for the second of two saves at once. A bank or wallet amount taken off is answered: did the bank receive it?
+// A return or exchange is corrected at the same addresses by return-correction.ts (W2-54, D-164).
 
 interface Deps {
   pool: pg.Pool;
@@ -49,296 +57,27 @@ interface Deps {
   requireAuth: preHandlerAsyncHookHandler;
 }
 
-type Client = pg.ClientBase;
-
-class Created {
-  constructor(readonly body: unknown) {}
-}
-
-class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: Record<string, unknown>,
-  ) {
-    super(String(body['error']));
-  }
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-interface StoredBill {
-  id: string;
-  number: string;
-  rootNumber: string;
-  branchId: string;
-  deviceId: string;
-  sellerId: string;
-  kind: 'sale' | 'return' | 'exchange';
-  status: 'finalized' | 'voided' | 'replaced';
-  businessDate: string;
-  soldOn: string;
-  version: number;
-  customerId: string | null;
-  walkinPhone: string | null;
-  tierId: string;
-  billDiscount: number;
-  total: number;
-  cashDue: number;
-  handoverStatus: 'not_applicable' | 'pending' | 'received' | 'paid_out';
-  replacedBy: { id: string; number: string } | null;
-  hasReturn: boolean;
-  lines: {
-    lineNo: number;
-    itemId: string;
-    code: string;
-    name: string;
-    qty: number;
-    unitPrice: number;
-    listPrice: number | null;
-    allowsFraction: boolean;
-    locationId: string | null;
-  }[];
-  labour: { fitterId: string; name: string; amount: number }[];
-  payments: {
-    method: PaymentMethodCode;
-    methodName: string;
-    bankAccountId: string | null;
-    bankName: string | null;
-    amount: number;
-    reference: string | null;
-  }[];
-}
-
-/** A bill as stored, with the facts the correction rules need; null when this shop has no such bill. */
-async function loadBill(c: Client, id: string): Promise<StoredBill | null> {
-  const { rows } = await c.query<{
-    id: string;
-    number: string;
-    root_number: string;
-    sold_on: string;
-    branch_id: string;
-    device_id: string;
-    salesperson_user_id: string;
-    kind: StoredBill['kind'];
-    status: StoredBill['status'];
-    business_date: string;
-    version: number;
-    customer_party_id: string | null;
-    walkin_phone: string | null;
-    price_tier_id: string;
-    bill_discount: string;
-    total: string;
-    cash_due: string;
-    handover_status: StoredBill['handoverStatus'];
-    replaced_by_id: string | null;
-    replaced_by_number: string | null;
-    has_return: boolean;
-  }>(
-    `WITH RECURSIVE up AS (
-       SELECT d.id, d.replaces_id, d.number, d.business_date FROM erp.sales_documents d WHERE d.id = $1
-       UNION ALL
-       SELECT x.id, x.replaces_id, x.number, x.business_date FROM erp.sales_documents x JOIN up ON x.id = up.replaces_id
-     )
-     SELECT d.id, d.number, root.number AS root_number, root.business_date::text AS sold_on, d.branch_id, d.device_id,
-       d.salesperson_user_id, d.kind, d.status, d.business_date::text, d.version, d.customer_party_id, d.walkin_phone,
-       d.price_tier_id, d.bill_discount, d.total, d.cash_due, d.handover_status,
-       r.id AS replaced_by_id, r.number AS replaced_by_number,
-       EXISTS (SELECT 1 FROM erp.sales_documents x WHERE x.return_of_id IN (SELECT id FROM up)) AS has_return
-     FROM erp.sales_documents d
-     JOIN up root ON root.replaces_id IS NULL
-     LEFT JOIN erp.sales_documents r ON r.replaces_id = d.id
-     WHERE d.id = $1`,
-    [id],
-  );
-  const d = rows[0];
-  if (!d) return null;
-  const lines = await c.query<{
-    line_no: number;
-    item_id: string;
-    code: string;
-    name: string;
-    qty: string;
-    unit_price: string;
-    list_price: string | null;
-    allows_fraction: boolean;
-    location_id: string | null;
-  }>(
-    `SELECT l.line_no, l.item_id, i.code, i.name, (l.qty * 1000)::bigint::text AS qty, l.unit_price, l.list_price,
-       u.allows_fraction, l.location_id
-     FROM erp.sales_lines l JOIN erp.items i ON i.id = l.item_id JOIN erp.units u ON u.id = i.unit_id
-     WHERE l.document_id = $1 AND l.qty > 0 ORDER BY l.line_no`,
-    [id],
-  );
-  const labour = await c.query<{ fitter_party_id: string; name: string; amount: string }>(
-    `SELECT l.fitter_party_id, p.name, l.amount FROM erp.sales_labour_lines l
-     JOIN erp.parties p ON p.id = l.fitter_party_id
-     WHERE l.document_id = $1 AND l.amount > 0 ORDER BY l.line_no`,
-    [id],
-  );
-  const payments = await c.query<{
-    code: PaymentMethodCode;
-    method_name: string;
-    bank_account_id: string | null;
-    bank_name: string | null;
-    amount: string;
-    reference: string | null;
-  }>(
-    `SELECT m.code, m.name AS method_name, p.bank_account_id, b.name AS bank_name, p.amount, p.reference
-     FROM erp.sales_payments p JOIN erp.payment_methods m ON m.id = p.method_id
-     LEFT JOIN erp.bank_accounts b ON b.id = p.bank_account_id
-     WHERE p.document_id = $1 ORDER BY p.line_no`,
-    [id],
-  );
-  return {
-    id: d.id,
-    number: d.number,
-    rootNumber: d.root_number,
-    branchId: d.branch_id,
-    deviceId: d.device_id,
-    sellerId: d.salesperson_user_id,
-    kind: d.kind,
-    status: d.status,
-    businessDate: d.business_date,
-    soldOn: d.sold_on,
-    version: d.version,
-    customerId: d.customer_party_id,
-    walkinPhone: d.walkin_phone,
-    tierId: d.price_tier_id,
-    billDiscount: Number(d.bill_discount),
-    total: Number(d.total),
-    cashDue: Number(d.cash_due),
-    handoverStatus: d.handover_status,
-    replacedBy:
-      d.replaced_by_id === null ? null : { id: d.replaced_by_id, number: d.replaced_by_number ?? '' },
-    hasReturn: d.has_return,
-    lines: lines.rows.map((l) => ({
-      lineNo: l.line_no,
-      itemId: l.item_id,
-      code: l.code,
-      name: l.name,
-      qty: Number(l.qty),
-      unitPrice: Number(l.unit_price),
-      listPrice: l.list_price === null ? null : Number(l.list_price),
-      allowsFraction: l.allows_fraction,
-      locationId: l.location_id,
-    })),
-    labour: labour.rows.map((l) => ({ fitterId: l.fitter_party_id, name: l.name, amount: Number(l.amount) })),
-    payments: payments.rows.map((p) => ({
-      method: p.code,
-      methodName: p.method_name,
-      bankAccountId: p.bank_account_id,
-      bankName: p.bank_name,
-      amount: Number(p.amount),
-      reference: p.reference,
-    })),
-  };
-}
-
-/** Why this bill can't be corrected now (the shop's window and day included), in the rules' order. */
-async function problemsOf(c: Client, bill: StoredBill, now: Date, permitted: boolean) {
-  const { today } = await shopDay(c, now);
-  const windowDays = (
-    await c.query<{ days: number }>('SELECT correction_window_days AS days FROM erp.tenants')
-  ).rows[0]!.days;
-  const problems = correctionProblems({
-    permitted,
-    replacedBy: bill.replacedBy?.number ?? null,
-    // A replaced version is never current, so its own status adds nothing.
-    status: bill.status === 'voided' ? 'voided' : 'finalized',
-    kind: bill.kind,
-    hasReturn: bill.hasReturn,
-    cashWaiting: bill.status === 'finalized' && bill.cashDue !== 0 && bill.handoverStatus === 'pending',
-    soldOn: bill.soldOn,
-    today,
-    windowDays,
-  });
-  return { problems: problems as CorrectionProblemCode[], today, windowDays };
-}
-
-/** Why a bill can't be corrected now, for Bill details' Correct this bill (W2-50 part B); none for no such bill. */
+/**
+ * Why a bill, return or exchange can't be corrected now, for Bill details' Correct this bill or Correct this return
+ * (W2-50 part B, W2-54 part B); none for no such document.
+ */
 export async function correctionProblemsOf(
   c: Client,
   id: string,
   now: Date,
 ): Promise<CorrectionProblemCode[]> {
   const bill = await loadBill(c, id);
-  return bill ? (await problemsOf(c, bill, now, true)).problems : [];
+  if (!bill) return [];
+  return (await problemsOf(c, bill, now, true)).problems;
 }
 
 const likeEscape = (text: string) => text.replace(/[\\%_]/g, (x) => `\\${x}`);
 
-/** Each item's price in every tier, by item. */
-async function pricesOf(c: Client, itemIds: readonly string[]): Promise<Map<string, TierPrice[]>> {
-  const out = new Map<string, TierPrice[]>();
-  const { rows } = await c.query<{ item_id: string; tier_id: string; price: string }>(
-    `SELECT p.item_id, p.tier_id, p.price::text FROM erp.item_prices p JOIN erp.price_tiers t ON t.id = p.tier_id
-     WHERE p.item_id = ANY($1::uuid[]) AND p.deleted_at IS NULL AND t.deleted_at IS NULL
-     ORDER BY p.item_id, t.sort, t.name`,
-    [itemIds],
-  );
-  for (const r of rows)
-    out.set(r.item_id, [...(out.get(r.item_id) ?? []), { tierId: r.tier_id, price: Number(r.price) }]);
-  return out;
-}
-
-/** The correction page's choices: the default tier, the methods with their banks, the fitters (and any on the bill). */
-async function lookupsOf(c: Client, billFitters: readonly string[]): Promise<CorrectionLookups> {
-  const methods = (
-    await c.query<{ id: string; code: PaymentMethodCode; name: string; requires_reference: boolean }>(
-      `SELECT id, code, name, requires_reference FROM erp.payment_methods
-       WHERE is_active AND deleted_at IS NULL ORDER BY sort, code`,
-    )
-  ).rows;
-  const banks = (
-    await c.query<{ method: string; id: string; name: string }>(
-      `SELECT mb.payment_method_id AS method, mb.bank_account_id AS id, mb.bank_name AS name
-       FROM erp.payment_method_banks mb
-       WHERE mb.is_active AND mb.deleted_at IS NULL ORDER BY mb.payment_method_id, mb.sort, mb.bank_name`,
-    )
-  ).rows;
-  return {
-    defaultTierId:
-      (
-        await c.query<{ id: string }>(
-          'SELECT id FROM erp.price_tiers WHERE is_default AND deleted_at IS NULL LIMIT 1',
-        )
-      ).rows[0]?.id ?? null,
-    methods: methods.map((m) => ({
-      code: m.code,
-      name: m.name,
-      requiresReference: m.requires_reference,
-      banks: banks.filter((b) => b.method === m.id).map((b) => ({ id: b.id, name: b.name })),
-    })),
-    fitters: (
-      await c.query<{ id: string; code: string; name: string }>(
-        `SELECT p.id, p.code, p.name FROM erp.parties p JOIN erp.fitter_accounts a ON a.party_id = p.id
-         WHERE a.deleted_at IS NULL AND p.deleted_at IS NULL AND (p.status = 'active' OR p.id = ANY($1::uuid[]))
-         ORDER BY p.code`,
-        [billFitters],
-      )
-    ).rows,
-  };
-}
-
-/** A version as the rules compare it: the same keys in the same order for both. */
-const versionOf = (v: {
-  customerId: string | null;
-  lines: readonly { itemId: string; qty: number; unitPrice: number }[];
-  billDiscount: number;
-  labour: readonly { fitterId: string; amount: number }[];
-  payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
-  total: number;
-}): SaleVersion => ({
-  customerId: v.customerId,
-  lines: v.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })),
-  billDiscount: v.billDiscount,
-  labour: v.labour.map((l) => ({ fitterId: l.fitterId, amount: l.amount })),
-  payments: v.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
-  total: v.total,
-});
-
 export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }: Deps) {
-  const correct = requirePermission(requireAuth, 'sales.bill.correct');
+  // A bill needs sales.bill.correct, a return or exchange sales.return.correct (W2-54): judged once it is found.
+  const correct = requireAnyPermission(requireAuth, ['sales.bill.correct', 'sales.return.correct']);
+  const permissionFor = (kind: string) => (kind === 'sale' ? 'sales.bill.correct' : 'sales.return.correct');
+  const forbidden = (permission: string) => new Refusal(403, { error: 'forbidden', permission });
 
   const run = async <T>(req: FastifyRequest, reply: FastifyReply, fn: (c: Client) => Promise<T>) => {
     try {
@@ -378,6 +117,13 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             ).rows[0]?.id;
         const bill = id === undefined ? null : await loadBill(c, id);
         if (!bill) throw new Refusal(404, { error: 'not_found' });
+        const permission = permissionFor(bill.kind);
+        if (!can(req.auth!.grants, permission, null)) throw forbidden(permission);
+        if (bill.kind !== 'sale')
+          return returnCorrectionView(c, bill, {
+            now: now(),
+            allowed: (p) => can(req.auth!.grants, p, null),
+          });
         const prices = await pricesOf(
           c,
           bill.lines.map((l) => l.itemId),
@@ -405,7 +151,11 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             number: bill.number,
             nextNumber: `${bill.rootNumber}-${bill.version + 1}`,
             soldOn: bill.soldOn,
+            soldAt: bill.soldAt,
             businessDate: bill.businessDate,
+            counter: bill.counter,
+            tierName: bill.tierName,
+            salesman: bill.salesman,
             version: bill.version,
             customer,
             tierId: bill.tierId,
@@ -509,9 +259,6 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
     { preHandler: correct },
     async (req, reply) => {
       if (!UUID.test(req.params.id)) return reply.code(404).send({ error: 'not_found' });
-      const parsed = SaleCorrectionRequest.safeParse(req.body);
-      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const body = parsed.data;
       const grants = req.auth!.grants;
       const allowed = (p: Parameters<typeof can>[1]) => can(grants, p, null);
       const needs = (permission: string) => new Refusal(403, { error: 'needs_permission', permission });
@@ -527,6 +274,19 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
         await holdBill(c, found.number);
         const bill = (await loadBill(c, req.params.id))!;
         if (bill.rootNumber !== bill.number) await holdBill(c, bill.rootNumber);
+        const permission = permissionFor(bill.kind);
+        if (!allowed(permission)) throw forbidden(permission);
+        if (bill.kind !== 'sale')
+          return correctReturn(c, bill, req.body, {
+            tenantId: req.auth!.tenantId,
+            userId: req.auth!.userId,
+            requestId: req.id,
+            now: now(),
+            allowed,
+          });
+        const parsed = SaleCorrectionRequest.safeParse(req.body);
+        if (!parsed.success) throw new Refusal(400, { error: 'invalid_request' });
+        const body = parsed.data;
         const { problems, today } = await problemsOf(c, bill, now(), true);
         if (problems.length > 0) throw new Refusal(409, { error: 'cannot_correct', problems });
         const reasonProblem = correctionReasonProblem(body.reason, body.note);
@@ -659,40 +419,24 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           billDiscount: money(body.billDiscount),
           billApproval: null,
         };
+        // The bill discount is typed on the page (W2-53, D-163). Never above the lines…
+        if (body.billDiscount > billAmounts({ ...draft, billDiscount: money(0) }).total)
+          throw new Refusal(400, { error: 'discount_too_large' });
+        // …and one whose share takes a line below its floor needs the floor permission, as a price does. The discount
+        // as it was isn't judged again, as an unchanged price isn't. No discount limit here, as for prices (W2-50).
+        if (
+          body.billDiscount !== bill.billDiscount &&
+          !allowed('pos.price.below_floor') &&
+          pendingApprovals(draft, 10_000).some((p) => p.target === 'bill' && p.need === 'below_floor')
+        )
+          throw needs('pos.price.below_floor');
         const amounts = billAmounts(draft);
         if (amounts.total < 0) throw new Refusal(400, { error: 'invalid_request' });
         const labourTotal = body.labour.reduce((t, l) => t + l.amount, 0);
         const total = amounts.total + labourTotal;
 
         // How it was paid: each bank as the counter names it (the method's own when there is one).
-        const methods = new Map(
-          (
-            await c.query<{
-              id: string;
-              code: PaymentMethodCode;
-              requires_reference: boolean;
-              bank_account_id: string | null;
-            }>('SELECT id, code, requires_reference, bank_account_id FROM erp.payment_methods')
-          ).rows.map((r) => [r.code, r]),
-        );
-        const links = (
-          await c.query<{ method: string; bank: string }>(
-            `SELECT payment_method_id AS method, bank_account_id AS bank FROM erp.payment_method_banks
-             WHERE is_active AND deleted_at IS NULL ORDER BY payment_method_id, sort, bank_account_id`,
-          )
-        ).rows;
-        const bankOf = (method: PaymentMethodCode, named: string | null) => {
-          const m = methods.get(method);
-          if (!m) throw new Refusal(400, { error: 'invalid_request' });
-          const banks: MethodBanks = {
-            code: method,
-            first: m.bank_account_id,
-            active: links.filter((l) => l.method === m.id).map((l) => l.bank),
-          };
-          const chosen = paymentBank(banks, named);
-          if (chosen.exception !== null) throw new Refusal(400, { error: chosen.exception });
-          return chosen.bankAccountId;
-        };
+        const { methods, bankOf } = await paymentMethodsOf(c);
         const tenders = body.payments.map((p) => {
           if (methods.get(p.method)?.requires_reference && p.reference === null)
             throw new Refusal(400, { error: 'reference_missing' });

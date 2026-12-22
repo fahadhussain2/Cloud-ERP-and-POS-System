@@ -523,7 +523,7 @@ beforeAll(async () => {
   );
   await created('/api/accounting/receipts', {
     customerId: khan,
-    bankAccountId: bank['soneri'],
+    receivedInto: bank['soneri'],
     amount: 200000,
     receivedOn: daysAgo(20),
     reference: 'SON 1',
@@ -531,7 +531,7 @@ beforeAll(async () => {
   });
   await created('/api/purchasing/payments', {
     supplierId: oilCo,
-    bankAccountId: bank['hbl'],
+    paidFrom: bank['hbl'],
     amount: 300000,
     paidOn: daysAgo(5),
     reference: 'CHQ 1',
@@ -1027,4 +1027,56 @@ describe('a year of a busy shop', () => {
     for (const [name, ms] of Object.entries(times)) expect(ms, name).toBeLessThan(2000);
     expect(statements.ms).toBeLessThan(5000);
   }, 300_000);
+});
+
+// Last, so the safe documents it adds leave the other reports alone.
+describe('collections and payments in the safe (W2-51, D-160)', () => {
+  // W2-51 (D-160): cash at the office goes into or out of the safe; the register names it like a bank.
+  it('names the safe on a receipt into it, a payment from it and a goods receipt paid from it', async () => {
+    const day = daysAgo(1);
+    await created('/api/accounting/receipts', {
+      customerId: khan,
+      receivedInto: 'safe',
+      amount: 500000,
+      receivedOn: day,
+      reference: null,
+      note: null,
+    });
+    await created('/api/purchasing/payments', {
+      supplierId: oilCo,
+      paidFrom: 'safe',
+      amount: 100000,
+      paidOn: day,
+      reference: null,
+      allowSafeBelowZero: true,
+    });
+    const r = await created('/api/purchasing/receipts', {
+      supplierId: oilCo,
+      billNo: 'OC-SAFE',
+      billDate: day,
+      receivedOn: day,
+      locationId: (await q<{ id: string }>("SELECT id FROM erp.locations WHERE code = 'SHOP'"))[0]!.id,
+      paidFrom: 'safe',
+      billDiscount: 0,
+      billTotal: 100000,
+      notes: null,
+      lines: [{ itemId: oil, qty: 1000, unitCost: 100000, lineDiscount: 0 }],
+    });
+    const posted = await send('POST', `/api/purchasing/receipts/${r.id}/post`, 'fahad', {
+      rowVersion: r.rowVersion,
+      allowSafeBelowZero: true,
+    });
+    expect(posted.statusCode, posted.body).toBe(200);
+    const of = async (side: string) =>
+      (await view<CollectionsView>(`/api/reports/collections?side=${side}&from=${day}&to=${day}`)).rows.map(
+        (x) => [x.kind, x.how, x.amount],
+      );
+    expect(await of('received')).toEqual([['customer_receipt', 'Cash in safe', 500000]]);
+    expect(await of('paid')).toEqual(
+      expect.arrayContaining([
+        ['supplier_payment', 'Cash in safe', 100000],
+        ['goods_receipt', 'Cash in safe', 100000],
+      ]),
+    );
+  });
 });

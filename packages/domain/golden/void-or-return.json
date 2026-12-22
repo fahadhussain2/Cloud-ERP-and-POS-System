@@ -1,5 +1,5 @@
 {
-  "description": "Void or return, from where the bill's money is (W1-23, D-111). The input is the bill's payments, what the desk says of its cash (the server's live answer, this desk's own records, or unknown) and the person's answers by method. The output is the parts that bring money in (never on account, never a refund row), the checks once every part is known (null while one is unanswered), and the decision: nothing arrived → void; everything arrived, or only the desk's cash still to come → return; a bank, wallet or card part not received while another part arrived → stop. Amounts in paisa: Rs 1,000 = 100000.",
+  "description": "Void or return, from where the bill's money is (W1-23, D-111). The input is the bill's payments, what the desk says of its cash (the server's live answer, this desk's own records, or unknown) and the person's answers by method. The output is the parts that bring money in (never on account) and, from W2-54, a return's cash refund (refund: true; arrived = the desk paid it out; a refund by transfer is never a part, see sentRefund), the checks once every part is known (null while one is unanswered), and the decision: nothing arrived → void; everything arrived, or only the desk's cash still to come → return; a bank, wallet or card part not received while another part arrived → stop. Amounts in paisa: Rs 1,000 = 100000.",
   "cases": [
     {
       "name": "a cash bill the desk hasn't been paid for: void, nothing asked",
@@ -97,15 +97,6 @@
       "input": {
         "payments": [{ "method": "on_account", "amount": 100000 }],
         "deskStatus": "not_applicable",
-        "answers": {}
-      },
-      "expected": { "parts": [], "checks": [], "decision": { "decision": "void" } }
-    },
-    {
-      "name": "a return's refund row brings nothing in: nothing asked (W1-12's rule stays for voiding a return)",
-      "input": {
-        "payments": [{ "method": "cash", "amount": -45000 }],
-        "deskStatus": "pending",
         "answers": {}
       },
       "expected": { "parts": [], "checks": [], "decision": { "decision": "void" } }
@@ -245,6 +236,36 @@
       },
       "expected": {
         "parts": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
+        "decision": { "decision": "return" }
+      }
+    },
+    {
+      "name": "W2-54: a return's cash refund the desk hasn't paid out: a refund part, void",
+      "input": {
+        "payments": [{ "method": "cash", "amount": -100000 }],
+        "deskStatus": "pending",
+        "answers": {}
+      },
+      "expected": {
+        "parts": [
+          { "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived", "refund": true }
+        ],
+        "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "not_arrived" }],
+        "decision": { "decision": "void" }
+      }
+    },
+    {
+      "name": "W2-54: a return's cash refund paid out: a return can't be voided",
+      "input": {
+        "payments": [{ "method": "cash", "amount": -100000 }],
+        "deskStatus": "paid_out",
+        "answers": {}
+      },
+      "expected": {
+        "parts": [
+          { "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived", "refund": true }
+        ],
         "checks": [{ "method": "cash", "amount": 100000, "known": "checked", "answer": "arrived" }],
         "decision": { "decision": "return" }
       }

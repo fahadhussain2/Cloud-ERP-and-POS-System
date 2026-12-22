@@ -538,9 +538,12 @@
       "banks": "Bank amounts taken off",
       "received": "{{method}} {{amount}}: received, given back {{via}}",
       "notReceived": "{{method}} {{amount}}: not received",
+      "sent": "{{method}} {{amount}}: sent, collected back {{via}}",
+      "notSent": "{{method}} {{amount}}: never sent",
       "via": {
         "cash": "in cash",
-        "transfer": "by transfer"
+        "transfer": "by transfer",
+        "on_account": "on the customer’s account"
       }
     },
     "stock": {
@@ -651,7 +654,8 @@
         "labour_over_limit": "Labour Charges above the limit without approval",
         "fitter_overpaid": "Fitter paid more than he was owed",
         "void_of_corrected_bill": "Counter voided a bill already corrected in the back office",
-        "return_of_corrected_bill": "Return of a bill already corrected in the back office"
+        "return_of_corrected_bill": "Return of a bill already corrected in the back office",
+        "refund_paid_for_void": "Refund paid out for a voided return"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",
@@ -850,7 +854,8 @@
       "expense": "Expense",
       "fund_transfer": "Money transfer",
       "journal_voucher": "Journal voucher",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "expenses": {
       "help": "Each expense account month by month. An account opens its ledger for the whole period.",
@@ -939,7 +944,8 @@
         "stock_transfer_receipt": "Transfer received",
         "stock_adjustment": "Adjustment",
         "costCorrection": "Cost correction: sold before it arrived",
-        "sale_correction": "Bill correction"
+        "sale_correction": "Bill correction",
+        "return_correction": "Return correction"
       },
       "reorder": {
         "help": "Items whose stock in the Shop and the Godown is at or below their minimum, with the quantity that brings them up to the maximum, by supplier. Filter one supplier to print their list.",
@@ -1053,6 +1059,7 @@
         "paidBy": "Payment",
         "paid": {
           "bank": "Paid by bank",
+          "safe": "Paid from the safe",
           "account": "Not paid yet"
         },
         "due": "Due",
@@ -1163,7 +1170,8 @@
         "return_amendment": "Return amendment",
         "supplier_payment": "Bank payment",
         "cash_movement": "Paid at the desk",
-        "sale_correction": "Bill correction"
+        "sale_correction": "Bill correction",
+        "return_correction": "Return correction"
       },
       "balance": {
         "label": "Balance",
@@ -1532,11 +1540,27 @@
     },
     "categories": {
       "title": "Categories",
-      "help": "The floor margin: the counter's floor is the item's cost plus this much, unless the item has its own floor.",
+      "help": "What kind of part an item is. The floor margin sets the counter's floor: the item's cost plus this much, unless the item has its own floor.",
+      "search": "Code or name",
+      "empty": "No categories yet.",
+      "noMatch": "No category matches.",
+      "actions": "Actions",
       "margin": "Floor margin",
-      "marginOf": "Floor margin of {{code}}",
+      "new": "New category",
+      "newHelp": "It can be picked for items as soon as it is added.",
+      "add": "Add category",
+      "editOf": "Edit {{code}}",
+      "editTitle": "Edit category",
+      "editHelp": "A new name shows on every item and report at once.",
+      "codeHint": "Short, as item codes start with it: {{code}}001. It can't change later.",
+      "codeLocked": "Item codes start with it, so it can't change.",
+      "marginHint": "The counter's floor is the item's cost plus this much, unless the item has its own floor.",
+      "marginOwner": "Only the owner changes the floor margin.",
+      "marginStart": "A new category starts at {{percent}} %.",
       "save": "Save",
-      "saved": "{{code}} saved. Its floors follow the new margin."
+      "added": "{{code}} {{name}} added.",
+      "saved": "{{code}} saved.",
+      "savedMargin": "{{code}} saved. Its floors follow the new margin."
     },
     "problems": {
       "row": "Row {{row}}: {{text}}",
@@ -1545,6 +1569,11 @@
       "name_required": "Type a name.",
       "name_too_long": "The name is too long (120 at most).",
       "category_required": "Pick a category.",
+      "category_code_format": "A code has letters, digits and dashes only, up to 10.",
+      "category_code_taken": "{{code}} is already {{name}}.",
+      "category_name_too_long": "The name is too long (60 at most).",
+      "category_name_taken": "There is already a category with this name: {{code}} {{name}}.",
+      "margin_invalid": "Type a percentage from 0 to 100.",
       "unit_required": "Pick a unit.",
       "qty_negative": "Quantities can't be negative.",
       "qty_fraction": "This unit has no fractions.",
@@ -1657,6 +1686,7 @@
       "keep": "Keep editing",
       "add": {
         "brands": "Add brand \"{{name}}\"",
+        "categories": "Add category \"{{name}}\"",
         "origins": "Add origin \"{{name}}\"",
         "makes": "Add make \"{{name}}\"",
         "sizes": "Add size \"{{name}}\""
@@ -1757,7 +1787,8 @@
       "opening": "Opening balance",
       "other": "Entry",
       "report": "Ledger and statement",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "problems": {
       "limit": "Type the credit limit, or tick No limit.",
@@ -1895,12 +1926,14 @@
       "report": "Ledger and statement"
     },
     "pay": {
-      "action": "Pay by bank",
-      "title": "Pay by bank",
+      "action": "Pay supplier",
+      "title": "Pay supplier",
+      "drawerHint": "From a bank or the cash in safe. Paying from the drawer? Do it at the cash desk.",
       "bank": "From",
+      "safe": "Cash in safe",
       "amount": "Amount",
       "date": "Paid on",
-      "reference": "Reference (cheque or transfer)",
+      "reference": "Reference (cheque, transfer or note)",
       "confirm": "Record the payment",
       "done": "{{number}} recorded."
     },
@@ -1919,7 +1952,9 @@
       "editHelp": "Type the bill as printed. Save keeps a draft; Post makes it final.",
       "onAccount": "Not paid yet (on the supplier's account)",
       "paidBy": "Paid from {{bank}}",
-      "cashNote": "Paid in cash? Choose Not paid yet, then pay it at the desk (Pay supplier).",
+      "cashNote": "Paid from the drawer? Choose Not paid yet, then pay it at the desk (Pay supplier).",
+      "safeTitle": "Not enough in the safe",
+      "postAnyway": "Post anyway",
       "due": "Due {{date}}",
       "saved": "Draft saved."
     },
@@ -2427,7 +2462,8 @@
         "sale": "Sale",
         "sales_void": "Void",
         "opening": "Opening",
-        "sale_correction": "Correction"
+        "sale_correction": "Correction",
+        "return_correction": "Return correction"
       },
       "ledger": "Stock ledger",
       "what": "This stock card"
@@ -2682,6 +2718,7 @@
       "charges_invalid": "Charges must be 0 or more, and less than the amount.",
       "charges_category_required": "Say where the charges go.",
       "possible_duplicate": "The same one looks recorded already on that date. Save anyway only if it really is a second one.",
+      "safe_below_zero": "The books show {{balance}} in the safe on {{date}}, less than this. Save anyway only if the cash really is there.",
       "narration_required": "Give a narration.",
       "lines_too_few": "A voucher needs at least two lines.",
       "unbalanced": "Debits and credits don't match.",
@@ -3025,7 +3062,6 @@
     "profit": "Gross profit",
     "noCostNote_one": "{{count}} line had no cost yet when sold. Its cost is settled when the stock is received, on Sales and gross profit's cost corrections.",
     "noCostNote_other": "{{count}} lines had no cost yet when sold. Their cost is settled when the stock is received, on Sales and gross profit's cost corrections.",
-    "readOnly": "Read only: a finalized bill is never changed. Corrections are a void and reissue, or a return, on the counter.",
     "sheet": {
       "billWord": "Bill",
       "label": "{{title}} {{number}}",
@@ -3081,7 +3117,6 @@
       "show": "Show the bill",
       "asPrinted": "As printed",
       "withCost": "With cost and profit",
-      "soldAt": "Sold at the counter · {{at}}",
       "lineProfitNote": "Line profit is after its share of the bill discount.",
       "sales": "Sales",
       "handoverNumber": "Handover",
@@ -3117,9 +3152,13 @@
         "differenceDetail": "{{at}} · {{cashier}} · {{amount}}, the difference"
       },
       "correctedBand": "Corrected bill · replaces",
+      "correctedReturnBand": "Corrected return · replaces",
       "paidOn": "Paid on {{number}}",
+      "refundedOn": "Refunded on {{number}}",
       "toPayNow": "To pay now",
       "givenBack": "To give back",
+      "toCollect": "To collect",
+      "toRefund": "To refund",
       "difference": "Difference"
     },
     "voided": "Voided on {{number}}, {{at}}. Reason: {{reason}}. Approved by {{by}}.",
@@ -3164,11 +3203,13 @@
       "other": "Other"
     },
     "correct": "Correct this bill",
-    "cannotCorrect": "Can’t be corrected: {{why}}",
+    "correctReturn": "Correct this return",
+    "cannotCorrectTitle": "Can’t be corrected",
     "correctionOf": "Correction of",
     "correctionOfRest": "(now Not current), {{at}}. {{reason}}. By {{by}}.",
     "correctionOfRestNote": "(now Not current), {{at}}. {{reason}}: “{{note}}”. By {{by}}.",
     "replacedBy": "Not current: this bill was corrected as",
+    "returnReplacedBy": "Not current: this return was corrected as",
     "replacedByRest": "The reports count this version on its own day and the correction on its day as the difference."
   },
   "salesDocuments": {
@@ -3342,7 +3383,8 @@
       "cash_movement": "Paid at the desk",
       "fitter_payback": "Paid back at the desk",
       "other": "Entry",
-      "sale_correction": "Bill correction"
+      "sale_correction": "Bill correction",
+      "return_correction": "Return correction"
     },
     "one": "Fitter",
     "what": "This fitter",
@@ -3370,7 +3412,6 @@
     "notFound": "There is no bill {{number}}.",
     "notAllowed": "Only the owner and managers correct bills.",
     "becomes": "Becomes {{number}}",
-    "help": "Starts as the bill is now. Change any line, add or remove one, and choose the payment again. Nothing changes until you press Correct the bill; the stock, the books and the cash desk then take only the difference.",
     "cannot": "This bill can’t be corrected:",
     "problems": {
       "not_permitted": "Only the owner and managers correct bills.",
@@ -3386,49 +3427,56 @@
     "makeWalkIn": "Make it walk-in",
     "wasCustomer": "was {{name}}",
     "lines": "Lines",
+    "labourTag": "Labour",
+    "itemPick": "Search by code or name",
+    "discOf": "Discount of line {{no}}",
+    "discWas": "Discount was {{value}}",
     "linesCount_one": "{{count}} line · {{changed}} changed",
     "linesCount_other": "{{count}} lines · {{changed}} changed",
     "col": {
       "item": "Item",
       "qty": "Quantity",
       "rate": "Rate",
+      "disc": "Disc",
       "amount": "Amount",
       "method": "Method",
       "bank": "Bank",
       "reference": "Reference",
-      "status": "Status"
+      "remove": "Remove"
     },
     "itemOf": "Item of line {{no}}",
     "qtyOf": "Quantity of line {{no}}",
     "rateOf": "Rate of line {{no}}",
     "removeLine": "Remove line {{no}}",
-    "wasItem": "Was {{code}} {{name}}",
-    "was": "Was {{value}}",
     "changed": "Changed",
     "new": "New",
-    "bargainedKept": "Bargained, kept",
+    "markChanged": "Line {{no}} changed",
+    "markNew": "Line {{no}} new",
+    "addedNow": "Added in this correction",
+    "itemWas": "Item was {{code}} {{name}}",
+    "qtyWas": "Quantity was {{value}}",
+    "rateWas": "Rate was {{value}}",
+    "fitterWas": "Fitter was {{name}}",
+    "amountWas": "Amount was {{value}}",
     "addLine": "Add a line",
-    "pricesRule": "Prices follow the usual rules: list price, a lower one only down to the floor.",
-    "labour": "Labour Charges",
     "fitterOf": "Fitter of charge {{no}}",
     "fitterPick": "Pick a fitter",
     "labourAmountOf": "Amount of charge {{no}}",
     "removeLabour": "Remove charge {{no}}",
-    "addLabour": "Add a charge",
-    "labourNote": "A charge taken off after the fitter was paid comes off their next pay.",
+    "addLabour": "Add labour charges",
     "payment": "Payment",
-    "paymentHelp": "As the old bill was paid. Change it to how the customer really paid: an amount, a bank, or remove a row.",
-    "covered": "New total {{total}} · covered {{covered}}",
+    "totals": "Totals",
+    "items": "Items",
+    "labourCharges": "Labour charges",
+    "billDiscount": "Bill discount",
+    "matched": "Payments add up to the new total",
     "methodOf": "Method of payment {{no}}",
     "bankOf": "Bank of payment {{no}}",
     "bankPick": "Pick a bank",
     "referenceOf": "Reference of payment {{no}}",
     "amountOf": "Amount of payment {{no}}",
     "removePayment": "Remove payment {{no}}",
-    "removed": "Removed",
-    "answerBelow": "Answer the question below",
     "undo": "Undo",
-    "atDeskSince": "{{amount}} at the desk since {{at}}",
     "addPayment": "Add a payment",
     "question": "Has {{bank}} received {{amount}} for this bill?",
     "questionRef": "Has {{bank}} received {{amount}} for this bill (ref {{ref}})?",
@@ -3441,14 +3489,12 @@
     "viaTransfer": "By transfer from {{bank}}",
     "sentReference": "Reference you sent",
     "ownerOnly": "Only the owner sends it, from the bank app.",
-    "collectNote": "The corrected bill joins the cash desk’s queue for {{amount}}; the desk prints it when the customer pays.",
-    "giveBackNote": "The corrected bill joins the cash desk’s refunds for {{amount}}; the desk prints it when it pays out.",
-    "nothingNote": "Nothing goes to the cash desk: the cash stays as it is.",
-    "collectTitle": "Collect at the cash desk",
-    "giveBackTitleDesk": "Give back at the cash desk",
-    "nothingTitle": "Difference Rs 0",
-    "cashAmount": "{{amount}} cash",
     "why": "Why",
+    "sheet": "Corrected bill",
+    "asSold": "The bill as sold",
+    "soldWord": "Sold",
+    "counterOf": "Counter {{code}}",
+    "salesmanWord": "Salesman",
     "reason": "What was wrong",
     "reasonPick": "Pick a reason",
     "reasons": {
@@ -3465,14 +3511,19 @@
     "cancel": "Cancel",
     "oldTotal": "Old total",
     "newTotal": "New total",
-    "atDesk": "At the cash desk",
     "deskOpen": "Answer the questions",
     "collect": "Collect {{amount}}",
     "giveBack": "Give back {{amount}}",
-    "nothing": "Nothing",
+    "nothing": "Nothing to settle",
     "save": "Correct the bill",
     "done": "Bill corrected: {{number}}.",
     "blockers": {
+      "item": "Pick an item, or remove the line",
+      "disc": "Enter the discount in rupees",
+      "disc_split": "Must split evenly over the quantity",
+      "disc_over": "More than the line’s amount",
+      "bill_discount": "Enter the discount in whole rupees",
+      "bill_discount_over": "More than the lines",
       "qty": "Enter a quantity above 0.",
       "qty_whole": "This item sells in whole pieces.",
       "price": "Enter a rate.",
@@ -3496,6 +3547,7 @@
       "replaced": "Someone else corrected this bill a moment ago. Open it again.",
       "payments_mismatch": "The payments must add up to the new total.",
       "unchanged": "Nothing is changed.",
+      "discount_too_large": "The bill discount is more than the lines.",
       "credit_not_allowed": "This customer can’t buy on account.",
       "cash_not_whole": "The cash difference must be in whole rupees.",
       "tax_not_supported": "A taxed shop can’t correct bills yet.",
@@ -3521,5 +3573,87 @@
       "pos.credit.over_limit": "going over the customer’s credit limit",
       "sales.bill.correct_transfer": "giving back by transfer"
     }
+  },
+  "correctReturn": {
+    "title": "Correct {{number}}",
+    "asReturned": "How it was returned",
+    "returnedFrom": "From bill",
+    "noReceipt": "No receipt",
+    "returned": "Returned",
+    "returnedCount_one": "{{count}} line · {{changed}} changed",
+    "returnedCount_other": "{{count}} lines · {{changed}} changed",
+    "col": {
+      "no": "#",
+      "code": "Code",
+      "item": "Item",
+      "sold": "Sold",
+      "before": "Returned before",
+      "back": "Returned",
+      "condition": "Condition",
+      "reason": "Why",
+      "refund": "Refund"
+    },
+    "backOf": "Returned of line {{n}}",
+    "priceOf": "Refund per piece of line {{n}}",
+    "conditionOf": "Condition of line {{n}}",
+    "reasonOf": "Why line {{n}} came back",
+    "changed": "Changed",
+    "backWas": "Returned was {{qty}}",
+    "conditionWas": "Condition was {{condition}}",
+    "priceWas": "Refund per piece was {{amount}}",
+    "labour": "Labour Charges refunded",
+    "labourOf": "Refund the charge of line {{n}}",
+    "labourElsewhere": "Refunded by another return",
+    "sold": "Sold in exchange",
+    "charged": "Labour Charges on the exchange stay as they are.",
+    "refund": "Refund",
+    "totals": "Totals",
+    "refunded": "Refund",
+    "soldTotal": "Sold",
+    "net": "Net",
+    "cancelReturn": "Cancel this return",
+    "cancelHelp": "Nothing came back: every line to 0 and every refund taken off.",
+    "question": "Has {{bank}} sent {{amount}} to the customer?",
+    "questionHelp": "Check the bank app. If it was sent, the customer has the extra and it comes back to the shop.",
+    "yesSent": "Yes, it was sent",
+    "notSent": "No, it never went",
+    "collectBack": "{{amount}} to collect back",
+    "viaDesk": "In cash at the desk",
+    "viaAccount": "On the customer’s account",
+    "reasons": {
+      "wrong_condition": "Wrong condition"
+    },
+    "problems": {
+      "not_permitted": "Only the owner and managers correct returns.",
+      "not_current": "It was corrected already: correct {{number}} instead.",
+      "voided": "It was voided.",
+      "cash_waiting": "Its refund hasn’t been paid at the cash desk yet. Void it at the counter and make it again.",
+      "too_old": "It is more than {{days}} days old.",
+      "original_replaced": "The bill it returns was corrected since. Make a new return from {{number}} at the counter.",
+      "has_return": "The exchange was returned since. Correct that return instead.",
+      "kind": "This can’t be corrected here."
+    },
+    "blockers": {
+      "qty": "Enter a quantity of 0 or more.",
+      "qty_whole": "This item comes back in whole pieces.",
+      "over": "More than is left of the line.",
+      "price": "Enter the refund per piece.",
+      "empty": "Nothing comes back and nothing is sold: use Cancel this return."
+    },
+    "refusals": {
+      "return_over_quantity": "More than is left of a line came back.",
+      "labour_refunded": "A Labour Charge was refunded by another return."
+    },
+    "bar": {
+      "oldRefund": "Old refund",
+      "newRefund": "New refund",
+      "oldNet": "Old net",
+      "newNet": "New net"
+    },
+    "collect": "Collect {{amount}}",
+    "payOut": "Pay out {{amount}}",
+    "nothing": "Nothing at the desk",
+    "save": "Correct the return",
+    "done": "{{number}} saved."
   }
 }

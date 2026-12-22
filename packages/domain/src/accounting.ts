@@ -65,17 +65,19 @@ export type MoneyDocumentInput = {
   amount: number;
   /** What is already recorded on that date, of the same kind: its key (see `moneyDocumentKey`) and amount. */
   sameDay: { key: string; amount: number }[];
-} & (
-  | { kind: 'receipt'; customerId: string | null; bankAccountId: string | null }
-  | { kind: 'expense'; categoryId: string | null; paidFrom: MoneyEnd }
-  | {
-      kind: 'transfer';
-      from: MoneyEnd;
-      to: MoneyEnd;
-      charges: number;
-      chargesCategoryId: string | null;
-    }
-);
+} &
+  /** Received into a bank or the safe (W2-51, D-160). */
+  (
+    | { kind: 'receipt'; customerId: string | null; bankAccountId: MoneyEnd }
+    | { kind: 'expense'; categoryId: string | null; paidFrom: MoneyEnd }
+    | {
+        kind: 'transfer';
+        from: MoneyEnd;
+        to: MoneyEnd;
+        charges: number;
+        chargesCategoryId: string | null;
+      }
+  );
 
 export type MoneyProblem =
   | DateProblem

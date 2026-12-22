@@ -104,7 +104,7 @@ Line price concessions (negotiated below list) are **not** separate GL entries. 
 §4.1 for the positive lines plus §4.2 for the negative lines, in **one** journal entry. Only the **net** settlement moves: `cash_due` > 0 is collected, < 0 is refunded.
 
 ### 4.4 Void
-A reversing journal entry with every line of the original entry swapped, dated the void's business date (the day after the lock date when locked). Stock movements are reversed at the same unit costs (the average recomputed as a receipt at that cost; a line that left with no cost comes back at 0 and leaves the average as it is), and party ledger entries are reversed on their own due dates (a fitter's Labour Charges too, W2-39: if already paid, the fitter's balance goes below zero). A void is only allowed before the cash handover, for every role (D-002 / PRD W5, owner answer 1 to W1-12), so `CASH_IN_TRANSIT` is cleared by the reversal itself. A void reaches the books only after its bill has posted; one whose bill hasn't arrived or hasn't posted waits (W1-12). Cash taken at the desk for a voided bill anyway still posts its handover, so `CASH_IN_TRANSIT` shows it until it is explained (`cash_received_for_void`, D-059).
+A reversing journal entry with every line of the original entry swapped, dated the void's business date (the day after the lock date when locked). Stock movements are reversed at the same unit costs (the average recomputed as a receipt at that cost; a line that left with no cost comes back at 0 and leaves the average as it is), and party ledger entries are reversed on their own due dates (a fitter's Labour Charges too, W2-39: if already paid, the fitter's balance goes below zero). A void is only allowed before the cash handover, for every role (D-002 / PRD W5, owner answer 1 to W1-12), so `CASH_IN_TRANSIT` is cleared by the reversal itself. A void reaches the books only after its bill has posted; one whose bill hasn't arrived or hasn't posted waits (W1-12). Cash taken at the desk for a voided bill anyway still posts its handover, so `CASH_IN_TRANSIT` shows it until it is explained (`cash_received_for_void`, D-059). **A voided return or exchange** (W2-54 fix, D-165) reverses the same way: its returned pieces leave at the cost they came back at, the average recomputed without them (`averageAfterIssue`: unchanged when nothing would be left or the stock was already short, never below 0), flagged `negative_stock` when the shelf crosses below zero; the refund's settlement is swapped, so a cash refund still at the desk leaves `CASH_IN_TRANSIT` at 0. A refund paid out all the same posts its payout and is flagged `refund_paid_for_void`.
 
 ### 4.5 Cash desk events
 | Event | Entry |
@@ -142,6 +142,20 @@ The owner or a manager makes a new version of a finalized sale. The old version 
 | A version that doesn't add up | `SUSPENSE`, as §4.1 |
 
 A return of the corrected version's lines takes the cost the bill's versions took out of the item (value over pieces), live and in the rebuild. A counter's void of a replaced bill is stored, not posted, and flagged `void_of_corrected_bill`. A return of a replaced bill's lines posts as §4.2 and is flagged `return_of_corrected_bill`.
+
+### 4.7 A return or exchange corrected in the back office (W2-54, D-164)
+The owner or a manager (`sales.return.correct`) makes a new version of a return or exchange whose refund the desk has settled, as §4.6: the old version is marked `replaced`, and the new one posts as source `return_correction`, **one entry for only the difference**, dated the correction's business date. A correction of a correction posts against the version it replaces. An exchange's sold lines, its Labour Charges, its payments and *No / Yes* answers post as §4.6.
+
+| What changed | Entry |
+|---|---|
+| A returned line's refund (more or fewer pieces, a line swapped, a no-receipt price) | `SALES_RETURNS` by the difference (§4.2) |
+| More pieces returned | `Dr INVENTORY / Cr COGS` at the original line's cost (§4.2, D-044; a corrected bill's line: what its versions took out). D-124 settles a shortfall |
+| Fewer pieces returned | `Dr COGS / Cr INVENTORY` at the cost they came back at: their share of what the versions before brought back to that place, the average recomputed without them (§4.4, `averageAfterIssue`); `negative_stock` when the shelf crosses below zero |
+| Condition changed (Shop ↔ Damaged) | A transfer at the cost it came back at (§5.4): no entry, both are Inventory |
+| A refund by bank or wallet lowered: *No, it never went out* | `Dr` that bank (its Cr is undone) |
+| *Yes, it went out* | The new version keeps the amount sent; the extra is collected back in cash at the desk (part of `cash_due`) or put on the customer's account (`Dr AR_CONTROL (customer)`) |
+
+Each version's returned pieces are keyed by the original bill's line (`item:<id>` without a receipt) and location, so the rebuild replays them from the versions' movements. A bill's later returns count only current versions: a replaced or voided return took nothing.
 | Drawer close, what doesn't stay in the drawer | `Dr CASH_SAFE / Cr CASH_DRAWER`: counted − left in the drawer (W1-11) |
 
 With `cash_handover_mode = off`, the automatic handover posts the same entry in the same transaction as the sale, so the posting logic is the same in both modes.
@@ -159,6 +173,7 @@ A handover always posts the bill's **cash due** (or refund amount). The salesman
 | Supplier on credit | `Cr AP_CONTROL (party)`: bill total; party ledger due date = bill date + terms |
 | Cash purchase from the drawer | `Cr CASH_DRAWER` |
 | Paid by bank | `Cr <bank account>` |
+| Paid from the safe (D-160) | `Cr CASH_SAFE` |
 | Tax (future) | `Dr TAX_RECOVERABLE` |
 
 **Average cost update** per item:
@@ -171,7 +186,7 @@ A handover always posts the bill's **cash due** (or refund amount). The salesman
 
 is posted in the same entry: above 0 `Dr COGS / Cr INVENTORY`, below 0 the reverse. It is also its own stock movement, with no quantity (`qty_delta` 0, `unit_cost` 0, `value_delta` −correction), on the same source, line and location as the movement that brought the stock in, so Σ `value_delta` stays equal to Inventory. The average becomes the incoming cost only when on-hand reaches 0 or above. Transfers and adjustments never need it (they don't change the on-hand, or come in at the average). The sale itself is never changed.
 
-**As built (W1-16, D-105):** `postGoodsReceipt` posts each line's exact net value (the bill discount already in it) and computes the average from that value; paid by bank adds `Dr AP_CONTROL / Cr <bank>` in the same entry. A cash purchase is paid at the desk (§4.5).
+**As built (W1-16, D-105):** `postGoodsReceipt` posts each line's exact net value (the bill discount already in it) and computes the average from that value; paid by bank adds `Dr AP_CONTROL / Cr <bank>` in the same entry. A cash purchase is paid at the desk (§4.5). **W2-51 (D-160):** a receipt paid from the safe adds `Dr AP_CONTROL / Cr CASH_SAFE` the same way (`paid_from_safe`); the drawer is never paid from the back office.
 
 ### 5.1a Amended or cancelled goods receipt (D-143, W2-31)
 
@@ -233,14 +248,15 @@ Stock ledger only (out of one location, into another, at the same cost). **No GL
 ## 6. Back-office documents
 | Document | Entry |
 |---|---|
-| Customer receipt (bank) | `Dr <bank> / Cr AR_CONTROL (party)` |
-| Supplier payment (bank) | `Dr AP_CONTROL (party) / Cr <bank>` |
+| Customer receipt (bank or safe) | `Dr <bank> or CASH_SAFE / Cr AR_CONTROL (party)` |
+| Supplier payment (bank or safe) | `Dr AP_CONTROL (party) / Cr <bank> or CASH_SAFE` |
 | Expense (bank) | `Dr <expense> / Cr <bank>` |
 | Bank-to-bank / bank-to-safe transfer | `Dr <to> / Cr <from>` |
 | Journal voucher | As entered (must balance). The party is required on AR/AP lines. |
 
 **As built (W1-19, D-108):**
 - `postCustomerReceipt` (source `customer_receipt`, `CR`), `postExpense` (`expense`, `EX`: paid from a bank or the safe, `CASH_SAFE`) and `postFundTransfer` (`fund_transfer`, `FT`) post when saved. A transfer's **charges** (owner answer 6) debit their expense category's account in the same entry: the destination gets the amount less the charges and the source goes down by the whole amount. This replaces the card-settlement voucher of §9.3.
+- **W2-51 (D-160):** a customer receipt and a supplier payment with no bank are into or from the safe (`CASH_SAFE`), as an expense is. Never `CASH_DRAWER`: the desk's cash-out pays a supplier from the drawer. A document paying out of the safe below its balance in the books is asked about once (`safe_below_zero`), never refused.
 - `postJournalVoucher` (`journal_voucher`, `JV`) posts the lines as entered; a line on AR or AP writes its party entry, due on the entry date. A voucher can't use `INVENTORY`, `CASH_DRAWER` or `CASH_IN_TRANSIT` (`checkJournalVoucher`): stock is corrected by an adjustment, the drawer at the desk.
 - **Reversal** (`postReversal`): a journal voucher that swaps every line of a posted back-office document's journal and reverses its party entries on their own due dates, once per document. Sales are corrected only by void and return.
 - **The lock date:** a back-office document dated on or before it is refused; a counter document still posts on the first open date (§1.6). Only the owner moves the lock date back, with a reason, audited.

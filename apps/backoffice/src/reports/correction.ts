@@ -9,6 +9,7 @@ import {
   billAmounts,
   correctedPayments,
   money,
+  mulQty,
   qty,
   saleVersionChanges,
   type BankAnswer,
@@ -23,7 +24,8 @@ import { moneyValue, qtyValue } from '../catalog/data';
 // The correction page's working (W2-50 part B, D-159; mockups B2–B4, B8, B9): the bill as it was, the corrector's
 // changes, and what they come to, worked out with the rules the server checks with (@erp/domain: billAmounts,
 // saleVersionChanges, correctedPayments), so the page shows the same total, the same bank questions and the same cash
-// difference the server will take. Nothing here calls the API.
+// difference the server will take. Nothing here calls the API. W2-53 (D-163): a line's discount below its list price,
+// typed to set the rate; the bill discount; an empty line from Add a line, left out until it has an item.
 
 type View = SaleCorrectionView;
 type Method = View['lookups']['methods'][number];
@@ -38,7 +40,14 @@ export interface DraftLine {
   prices: TierPrice[];
   qty: string;
   price: string;
-  was: { code: string; name: string; qty: number; unitPrice: number } | null;
+  /**
+   * W2-53: the list price the line's discount is measured from: the one it was sold against, a new line's the item's
+   * price in the bill's price list; null without one (the Disc box shows —).
+   */
+  list: number | null;
+  /** The discount as typed, until the rate or the quantity is typed again; null = worked out from the rate. */
+  disc: string | null;
+  was: { code: string; name: string; qty: number; unitPrice: number; disc: number | null } | null;
   /** The price was the tier's when the customer last changed: it follows a new customer's tier (the counter's rule). */
   bargained: boolean;
 }
@@ -48,6 +57,8 @@ export interface DraftLabour {
   fitterId: string;
   amount: string;
   was: number | null;
+  /** The fitter it had on the bill (W2-52: "Fitter was …"); null for a charge added here. */
+  wasFitterId: string | null;
 }
 
 /** A payment row: the old bill's (with what it was; `removed` strikes it through) or one added. */
@@ -77,6 +88,8 @@ export interface Draft {
   answers: Record<string, DraftAnswer>;
   reason: CorrectionReason | '';
   note: string;
+  /** W2-53: the bill discount, in the totals. */
+  billDiscount: string;
 }
 
 export const payKey = (p: { method: PaymentMethodCode; bankAccountId: string | null }) =>
@@ -104,6 +117,13 @@ const plain = (minor: number, minorUnits: number) => {
     ? `${sign}${Math.floor(a / unit)}`
     : `${sign}${Math.floor(a / unit)}.${String(rest).padStart(minorUnits, '0')}`;
 };
+/** Qty × rate, as the domain rounds it. */
+const amountOf = (thousandths: number, unitPrice: number) =>
+  Number(mulQty(qty(thousandths), money(unitPrice)));
+/** The discount below a list price: none at or above it. */
+const discountOf = (thousandths: number, unitPrice: number, list: number) =>
+  Math.max(0, amountOf(thousandths, list) - amountOf(thousandths, unitPrice));
+
 const qtyPlain = (thousandths: number) => {
   const rest = thousandths % 1000;
   return rest === 0 ? String(thousandths / 1000) : (thousandths / 1000).toFixed(3).replace(/0+$/, '');
@@ -140,7 +160,15 @@ export function draftOf(view: View): Draft {
       prices: l.prices,
       qty: qtyPlain(l.qty),
       price: plain(l.unitPrice, units),
-      was: { code: l.code, name: l.name, qty: l.qty, unitPrice: l.unitPrice },
+      list: l.listPrice,
+      disc: null,
+      was: {
+        code: l.code,
+        name: l.name,
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        disc: l.listPrice === null ? null : discountOf(l.qty, l.unitPrice, l.listPrice),
+      },
       bargained: priceIn(l.prices, tier, view.lookups.defaultTierId) !== l.unitPrice,
     })),
     labour: b.labour.map((l) => ({
@@ -148,12 +176,14 @@ export function draftOf(view: View): Draft {
       fitterId: l.fitterId,
       amount: plain(l.amount, units),
       was: l.amount,
+      wasFitterId: l.fitterId,
     })),
     // A give-back stored on a corrected version is no payment to offer again.
     payments: [...byKey.values()].filter((p) => (p.was ?? 0) > 0),
     answers: {},
     reason: '',
     note: '',
+    billDiscount: plain(b.billDiscount, units),
   };
 }
 
@@ -182,11 +212,14 @@ export function withCustomer(view: View, draft: Draft, customer: CorrectionCusto
     ...draft,
     customer: next,
     lines: draft.lines.map((l) => {
+      if (l.itemId === '') return l;
       const price = moneyValue(l.price, units);
       const atList = typeof price === 'number' && price === priceIn(l.prices, from, d);
       const listNow = priceIn(l.prices, to, d);
-      if (!atList || listNow === null) return { ...l, bargained: true };
-      return { ...l, price: plain(listNow, units), bargained: false };
+      // The discount is then measured from the new customer's price list (W2-53).
+      const list = listNow ?? l.list;
+      if (!atList || listNow === null) return { ...l, list, bargained: true };
+      return { ...l, price: plain(listNow, units), list, disc: null, bargained: false };
     }),
   };
 }
@@ -203,9 +236,78 @@ export function lineOf(view: View, draft: Draft, item: CorrectionItem): DraftLin
     prices: item.prices,
     qty: '1',
     price: price === null ? '' : plain(price, view.money.minorUnits),
+    list: price,
+    disc: null,
     was: null,
     bargained: false,
   };
+}
+
+/** W2-53, as on goods receipt: the empty line Add a line adds, its item to be picked. */
+export function blankLine(): DraftLine {
+  return {
+    key: newKey('l'),
+    itemId: '',
+    code: '',
+    name: '',
+    allowsFraction: false,
+    prices: [],
+    qty: '1',
+    price: '',
+    list: null,
+    disc: null,
+    was: null,
+    bargained: false,
+  };
+}
+
+/** A line not filled in yet (no item, nothing typed): not checked, counted, totalled or sent. */
+export const isBlank = (l: DraftLine) =>
+  l.itemId === '' &&
+  l.price.trim() === '' &&
+  (l.disc ?? '').trim() === '' &&
+  (l.qty.trim() === '' || l.qty.trim() === '1');
+
+/** A line's discount below its list price (none at or above it); null without a list price or a valid line. */
+export function lineDiscount(l: DraftLine, minorUnits: number): number | null {
+  const q = qtyValue(l.qty);
+  const p = moneyValue(l.price, minorUnits);
+  if (l.list === null || typeof q !== 'number' || q <= 0 || typeof p !== 'number') return null;
+  return discountOf(q, p, l.list);
+}
+
+/** What a line's Disc box shows: the discount as typed, else the one below its list price (empty for none). */
+export function discountText(l: DraftLine, minorUnits: number): string {
+  if (l.disc !== null) return l.disc;
+  const d = lineDiscount(l, minorUnits);
+  return d === null || d === 0 ? '' : plain(d, minorUnits);
+}
+
+/** Why a typed discount can't set the rate, else null with the rate it sets. */
+function discountRate(
+  l: DraftLine,
+  text: string,
+  minorUnits: number,
+): { problem: 'disc' | 'disc_split' | 'disc_over' } | { problem: null; unitPrice: number } {
+  const q = qtyValue(l.qty);
+  const typed = moneyValue(text, minorUnits);
+  const d = typed === null ? 0 : typed;
+  if (l.list === null || typeof d !== 'number' || d < 0) return { problem: 'disc' };
+  // The quantity's own problem shows at its box.
+  if (typeof q !== 'number' || q <= 0) return { problem: null, unitPrice: l.list };
+  if (d > amountOf(q, l.list)) return { problem: 'disc_over' };
+  // A whole-rupee rate: the discount must split evenly over the quantity, never rounded.
+  const off = (d * 1000) / q;
+  if (!Number.isInteger(off) || (l.list - off) % 10 ** minorUnits !== 0) return { problem: 'disc_split' };
+  return { problem: null, unitPrice: l.list - off };
+}
+
+/** A discount typed on a line: it sets the rate when it can; else the box keeps it, and its problem shows. */
+export function withDiscount(l: DraftLine, text: string, minorUnits: number): DraftLine {
+  const r = discountRate(l, text, minorUnits);
+  return r.problem === null
+    ? { ...l, disc: text, price: plain(r.unitPrice, minorUnits) }
+    : { ...l, disc: text };
 }
 
 /** A bank the method takes money into: the one named, else its first (as the server takes it). */
@@ -215,6 +317,12 @@ export function bankOf(method: Method | undefined, named: string | null): string
 }
 
 export type DraftProblem =
+  | 'item'
+  | 'disc'
+  | 'disc_split'
+  | 'disc_over'
+  | 'bill_discount'
+  | 'bill_discount_over'
   | 'qty'
   | 'qty_whole'
   | 'price'
@@ -237,6 +345,10 @@ export interface Worked {
   /** Field problems by row key (`l1:qty`, `p3:amount`…); the page shows them at their fields. */
   fields: Record<string, DraftProblem>;
   total: number;
+  /** W2-53, the totals: the lines after their discounts, the Labour Charges, the bill discount. */
+  items: number;
+  labourTotal: number;
+  billDiscount: number;
   covered: number;
   oldTotal: number;
   /** Each bank or wallet amount taken off, in the old bill's order: the page asks about each. */
@@ -248,6 +360,14 @@ export interface Worked {
   changes: SaleVersionChanges | null;
   /** The first thing stopping Correct the bill, else null. */
   blocker: DraftProblem | null;
+  /**
+   * W2-52, as on goods receipt: each problem shows at its own box. These are the ones with a box outside `fields`:
+   * each bank question's (by `payKey`) and the reason's or the note's. `whole` is the first of the bill's own, with no
+   * box (nothing changed, the payments don't add up, no line, a transfer give-back by a manager): a toast.
+   */
+  asks: Record<string, 'answer' | 'give_back' | 'give_back_reference'>;
+  why: 'reason' | 'note' | null;
+  whole: 'empty' | 'payments_mismatch' | 'unchanged' | 'transfer_owner' | null;
   request: SaleCorrectionRequest | null;
 }
 
@@ -257,21 +377,33 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   const fields: Record<string, DraftProblem> = {};
   const methods = new Map(view.lookups.methods.map((m) => [m.code, m]));
 
-  const lines = draft.lines.map((l) => {
-    const q = qtyValue(l.qty);
-    const p = moneyValue(l.price, units);
-    if (typeof q !== 'number' || q <= 0) fields[`${l.key}:qty`] = 'qty';
-    else if (!l.allowsFraction && q % 1000 !== 0) fields[`${l.key}:qty`] = 'qty_whole';
-    if (typeof p !== 'number' || p < 0) fields[`${l.key}:price`] = 'price';
-    return { itemId: l.itemId, qty: typeof q === 'number' ? q : 0, unitPrice: typeof p === 'number' ? p : 0 };
-  });
+  const lines = draft.lines
+    .filter((l) => !isBlank(l))
+    .map((l) => {
+      const q = qtyValue(l.qty);
+      const p = moneyValue(l.price, units);
+      if (l.itemId === '') fields[`${l.key}:item`] = 'item';
+      if (typeof q !== 'number' || q <= 0) fields[`${l.key}:qty`] = 'qty';
+      else if (!l.allowsFraction && q % 1000 !== 0) fields[`${l.key}:qty`] = 'qty_whole';
+      if (l.disc !== null) {
+        const r = discountRate(l, l.disc, units);
+        if (r.problem !== null) fields[`${l.key}:disc`] = r.problem;
+      }
+      if (typeof p !== 'number' || p < 0) fields[`${l.key}:price`] = 'price';
+      return {
+        itemId: l.itemId,
+        qty: typeof q === 'number' ? q : 0,
+        unitPrice: typeof p === 'number' ? p : 0,
+      };
+    });
   const labour = draft.labour.map((l) => {
     const a = moneyValue(l.amount, units);
     if (typeof a !== 'number' || a <= 0) fields[`${l.key}:amount`] = 'labour';
     if (l.fitterId === '') fields[`${l.key}:fitter`] = 'fitter';
     return { fitterId: l.fitterId, amount: typeof a === 'number' ? a : 0 };
   });
-  const bill: Bill = {
+  const b = view.bill;
+  const billOf = (discount: number): Bill => ({
     version: 1,
     sellerId: '',
     tierId: '',
@@ -285,10 +417,26 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
       unitPrice: money(l.unitPrice),
       approval: null,
     })),
-    billDiscount: money(view.bill.billDiscount),
+    billDiscount: money(discount),
     billApproval: null,
-  };
-  const total = Number(billAmounts(bill).total) + labour.reduce((t, l) => t + l.amount, 0);
+  });
+  const items = Number(billAmounts(billOf(0)).total);
+  // The bill discount (W2-53): whole rupees (unless kept as it was), never more than the lines.
+  const typedDiscount = moneyValue(draft.billDiscount, units);
+  let billDiscount = typedDiscount === null ? 0 : typedDiscount;
+  if (
+    typeof billDiscount !== 'number' ||
+    billDiscount < 0 ||
+    (billDiscount !== b.billDiscount && billDiscount % 10 ** units !== 0)
+  ) {
+    fields['bill:discount'] = 'bill_discount';
+    billDiscount = 0;
+  } else if (billDiscount > items) {
+    fields['bill:discount'] = 'bill_discount_over';
+    billDiscount = 0;
+  }
+  const labourTotal = labour.reduce((t, l) => t + l.amount, 0);
+  const total = Number(billAmounts(billOf(billDiscount)).total) + labourTotal;
 
   const live = draft.payments.filter((p) => !p.removed);
   const tenders = live.map((p) => {
@@ -309,7 +457,6 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     ps.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
   const oldCash = cashOf(view.bill.payments);
 
-  const b = view.bill;
   const changes = saleVersionChanges(
     {
       customerId: b.customer?.id ?? null,
@@ -326,7 +473,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     {
       customerId: draft.customer?.id ?? null,
       lines,
-      billDiscount: b.billDiscount,
+      billDiscount,
       labour,
       payments: tenders.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
       total,
@@ -334,11 +481,13 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   );
 
   const answers: BankAnswer[] = [];
+  const asks: Worked['asks'] = {};
   let answerProblem: DraftProblem | null = null;
   for (const q of changes.asked) {
     const a = draft.answers[payKey(q)];
     if (!a || a.received === null) {
       answerProblem ??= 'answer';
+      asks[payKey(q)] = 'answer';
       continue;
     }
     if (!a.received) {
@@ -347,11 +496,15 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     }
     if (a.via === null) {
       answerProblem ??= 'give_back';
+      asks[payKey(q)] = 'give_back';
       continue;
     }
     if (a.via === 'transfer') {
       if (!can.giveBackByTransfer) answerProblem ??= 'transfer_owner';
-      else if (a.reference.trim() === '') answerProblem ??= 'give_back_reference';
+      else if (a.reference.trim() === '') {
+        answerProblem ??= 'give_back_reference';
+        asks[payKey(q)] = 'give_back_reference';
+      }
       answers.push({
         method: q.method,
         bankAccountId: q.bankAccountId,
@@ -371,7 +524,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   const cashDue = stored?.ok ? cashOf(stored.payments) - oldCash : null;
 
   const fieldProblem = Object.values(fields)[0] ?? null;
-  const reasonProblem: DraftProblem | null =
+  const reasonProblem: 'reason' | 'note' | null =
     draft.reason === ''
       ? 'reason'
       : draft.reason === 'other' && draft.note.trim() === ''
@@ -379,21 +532,27 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
         : draft.note.length > 200
           ? 'note'
           : null;
-  const blocker: DraftProblem | null =
-    draft.lines.length + draft.labour.length === 0
-      ? 'empty'
-      : (fieldProblem ??
-        (live.length === 0 || covered !== total
-          ? 'payments_mismatch'
-          : changes.unchanged
-            ? 'unchanged'
-            : (answerProblem ?? reasonProblem)));
+  const empty = lines.length + draft.labour.length === 0;
+  const mismatch = live.length === 0 || covered !== total;
+  const blocker: DraftProblem | null = empty
+    ? 'empty'
+    : (fieldProblem ??
+      (mismatch ? 'payments_mismatch' : changes.unchanged ? 'unchanged' : (answerProblem ?? reasonProblem)));
+  const whole: Worked['whole'] = empty
+    ? 'empty'
+    : mismatch
+      ? 'payments_mismatch'
+      : changes.unchanged
+        ? 'unchanged'
+        : answerProblem === 'transfer_owner'
+          ? 'transfer_owner'
+          : null;
   const request: SaleCorrectionRequest | null =
     blocker === null && draft.reason !== ''
       ? {
           customerId: draft.customer?.id ?? null,
           lines,
-          billDiscount: b.billDiscount,
+          billDiscount,
           labour,
           payments: tenders,
           answers: answers.map((a) => ({
@@ -409,6 +568,9 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
   return {
     fields,
     total,
+    items,
+    labourTotal,
+    billDiscount,
     covered,
     oldTotal: b.total,
     asked: changes.asked,
@@ -416,6 +578,9 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     oldCash,
     changes,
     blocker,
+    asks,
+    why: reasonProblem,
+    whole,
     request,
   };
 }

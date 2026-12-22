@@ -10,8 +10,9 @@ export function documentHref(type: string, id: string, number: string | null): s
   if (type === 'purchase_return' || type === 'return_amendment') return href.purchaseReturn(id);
   if (type === 'stock_transfer' || type === 'stock_transfer_receipt') return href.transfer(id);
   if (type === 'stock_adjustment') return href.adjustment(id);
-  // A bill's correction (W2-50) is its new version: it opens as a bill.
-  if ((type === 'sale' || type === 'sale_correction') && number) return href.bill(number);
+  // A bill's or a return's correction (W2-50, W2-54) is its new version: it opens as a bill.
+  if ((type === 'sale' || type === 'sale_correction' || type === 'return_correction') && number)
+    return href.bill(number);
   // A void's number is the void's, not a bill's: it opens the bill's trace (PLT-12).
   if (type === 'sales_void' && number) return href.trace(number);
   return null;

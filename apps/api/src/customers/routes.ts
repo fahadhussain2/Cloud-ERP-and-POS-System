@@ -205,7 +205,7 @@ export function registerCustomers(scope: FastifyInstance, { pool, requireAuth }:
         `SELECT e.entry_date::text, e.due_date::text, e.source_type, e.source_id, e.amount,
            coalesce(s.number, v.number, pm.number, cr.number, jv.number, o.label, e.source_type) AS number
          FROM erp.party_ledger_entries e
-         LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction') AND s.id = e.source_id
+         LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction', 'return_correction') AND s.id = e.source_id
          LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
          LEFT JOIN erp.payments pm ON e.source_type = 'payment' AND pm.id = e.source_id
          LEFT JOIN erp.customer_receipts cr ON e.source_type = 'customer_receipt' AND cr.id = e.source_id

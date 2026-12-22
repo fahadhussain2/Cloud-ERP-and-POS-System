@@ -127,6 +127,7 @@ Push (sync spec §6.2) takes `H` and `Z` only from a cash desk. A handover is **
 | `handover_not_permitted` | low | the server says the cashier lacks the permission |
 | `cash_received_for_void` | high | the bill was voided (W1-12, D-059): before the handover was made, or after it while the counter was offline. The handover still posts, so cash in transit shows it until the cash is given back (§12a), which marks it reviewed by itself (`exception.settled`, owner answer 3); `cashKnown` says whether the counter's void was checked with the desk or answered by a person (W1-23) |
 | `refund_before_payment` | high | a return's refund was paid out while its original bill's cash was still pending (W1-23, guard 2): judged once both are in, in any push order; marked reviewed by the server when the original's handover arrives |
+| `refund_paid_for_void` | high | a return's refund was paid out although the return was voided (W2-54 fix, D-165): the void or the payout came offline, in either order. The payout still posts, so cash in transit shows it until the owner settles it with the customer. Recorded only: it isn't in the desk's push result, which a desk from before would refuse |
 
 Each handover posts `Dr CASH_DRAWER / Cr CASH_IN_TRANSIT` (a payout the reverse) for its own amount (posting rules §4.5), so its order against the bill doesn't matter. Cash received, corrections and change never post.
 

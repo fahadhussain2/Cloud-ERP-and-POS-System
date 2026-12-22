@@ -221,7 +221,7 @@ export function registerFitters(scope: FastifyInstance, { pool, now, requireAuth
            e.source_id, e.amount,
            coalesce(d.number, v.number, m.number, e.source_type) AS number
          FROM erp.party_ledger_entries e
-         LEFT JOIN erp.sales_documents d ON e.source_type IN ('sale', 'sale_correction') AND d.id = e.source_id
+         LEFT JOIN erp.sales_documents d ON e.source_type IN ('sale', 'sale_correction', 'return_correction') AND d.id = e.source_id
          LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
          LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
          WHERE e.party_id = $1 AND e.role = 'fitter'

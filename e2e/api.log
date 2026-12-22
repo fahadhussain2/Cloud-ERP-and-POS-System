@@ -1,0 +1,13 @@
+erp_e2e: tenant e2e ready
+{"level":"info","time":"2026-12-18T10:10:54.812Z","app":"api","env":"dev","version":"dev","msg":"Server listening at http://127.0.0.1:3100"}
+{"level":"info","time":"2026-12-18T10:10:54.813Z","app":"api","env":"dev","version":"dev","database":"configured","msg":"api started"}
+{"level":"info","time":"2026-12-18T10:10:55.482Z","app":"api","env":"dev","version":"dev","req":{"method":"GET","url":"/api/health","host":"127.0.0.1:3100","remoteAddress":"127.0.0.1","remotePort":60954},"msg":"incoming request"}
+{"level":"info","time":"2026-12-18T10:10:55.486Z","app":"api","env":"dev","version":"dev","request_id":"01a288a2-1d79-71a4-bf6f-c3d4fbbf97a9","res":{"statusCode":200},"responseTime":3.1616000000003623,"msg":"request completed"}
+{"level":"info","time":"2026-12-18T10:11:12.247Z","app":"api","env":"dev","version":"dev","req":{"method":"GET","url":"/api/auth/me","host":"localhost:4174","remoteAddress":"127.0.0.1","remotePort":58089},"msg":"incoming request"}
+{"level":"info","time":"2026-12-18T10:11:12.249Z","app":"api","env":"dev","version":"dev","request_id":"01a288a2-5ef7-7144-808d-aa9f1f62d953","res":{"statusCode":401},"responseTime":1.3094999999993888,"msg":"request completed"}
+{"level":"info","time":"2026-12-18T10:11:12.514Z","app":"api","env":"dev","version":"dev","req":{"method":"POST","url":"/api/auth/login","host":"localhost:4174","remoteAddress":"127.0.0.1","remotePort":54764},"msg":"incoming request"}
+{"level":"info","time":"2026-12-18T10:11:12.594Z","app":"api","env":"dev","version":"dev","request_id":"01a288a2-6002-7487-9b58-51f98cd44e36","tenant_id":"01a288a2-0df9-74cf-a1a8-99a6bddaa2de","res":{"statusCode":401},"responseTime":79.58380000000034,"msg":"request completed"}
+{"level":"info","time":"2026-12-18T10:11:19.330Z","app":"api","env":"dev","version":"dev","req":{"method":"GET","url":"/api/auth/me","host":"localhost:4174","remoteAddress":"127.0.0.1","remotePort":54423},"msg":"incoming request"}
+{"level":"info","time":"2026-12-18T10:11:19.331Z","app":"api","env":"dev","version":"dev","request_id":"01a288a2-7aa2-71ca-a702-4447a0b0c1b8","res":{"statusCode":401},"responseTime":0.40099999999802094,"msg":"request completed"}
+{"level":"info","time":"2026-12-18T10:11:19.535Z","app":"api","env":"dev","version":"dev","req":{"method":"POST","url":"/api/auth/login","host":"localhost:4174","remoteAddress":"127.0.0.1","remotePort":62334},"msg":"incoming request"}
+{"level":"info","time":"2026-12-18T10:11:19.585Z","app":"api","env":"dev","version":"dev","request_id":"01a288a2-7b6f-7679-8be1-87b90a745830","tenant_id":"01a288a2-0df9-74cf-a1a8-99a6bddaa2de","res":{"statusCode":401},"responseTime":49.48709999999846,"msg":"request completed"}

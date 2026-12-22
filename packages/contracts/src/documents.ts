@@ -365,8 +365,9 @@ const SALE_VOID_FIELDS = z.strictObject({
   saleId: z.uuid(),
   saleNumber: z.string().regex(/^[A-Z]\d{2,}-S\d{6,}$/),
   saleBusinessDate: z.iso.date(),
-  saleTotal: NonNegativeMoney,
-  saleCashDue: NonNegativeMoney,
+  // Below 0 for a return or exchange that refunds (W2-54): its void is taken too.
+  saleTotal: Money,
+  saleCashDue: Money,
   userId: z.uuid(),
   approvedBy: z.uuid(),
   reason: z.enum([

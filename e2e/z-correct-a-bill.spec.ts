@@ -93,7 +93,15 @@ test('the owner corrects a settled cash bill: the desk collects the difference, 
   await expect(page).toHaveURL(new RegExp(`#/sales/bills/${bill.number}/correct$`));
   await expect(page.getByText(`Becomes ${bill.nextNumber}`)).toBeVisible();
   const save = page.getByRole('button', { name: c.save });
-  await expect(save).toBeDisabled();
+  // As on goods receipt (W2-52): the button is always there to press; pressed unchanged, it says so and sends nothing.
+  await save.click();
+  await expect(page.getByText(c.blockers.unchanged)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#/sales/bills/${bill.number}/correct$`));
+  // W2-53: how the bill was sold, in one line under the heading.
+  await expect(page.getByRole('list', { name: c.asSold })).toContainText(/Counter /);
+  // Add a line adds an empty line with the cursor in its item; left empty, it isn't saved (as on goods receipt).
+  await page.getByRole('button', { name: c.addLine }).click();
+  await expect(page.getByRole('button', { name: `Item of line ${bill.lines.length + 1}` })).toBeFocused();
 
   // One more piece of the first line, and the cash paid to match: the desk collects one piece's price.
   await page.getByRole('textbox', { name: 'Quantity of line 1' }).fill(String(first.qty / 1000 + 1));

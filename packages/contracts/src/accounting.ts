@@ -19,7 +19,8 @@ const Amount = z.number().int().positive().max(1_000_000_000_000);
 
 export const CustomerReceiptRequest = z.strictObject({
   customerId: Id,
-  bankAccountId: Id,
+  /** A bank, or the safe for cash taken at the office (W2-51, D-160). */
+  receivedInto: End,
   amount: Amount,
   receivedOn: Day,
   reference: Text(60),
@@ -37,6 +38,8 @@ export const ExpenseRequest = z.strictObject({
   reference: Text(60),
   note: Text(300),
   allowDuplicate: z.boolean().default(false),
+  /** Paid from the safe although its balance in the books would go below zero (D-160: asked once, never refused). */
+  allowSafeBelowZero: z.boolean().default(false),
 });
 export type ExpenseRequest = z.input<typeof ExpenseRequest>;
 
@@ -51,6 +54,8 @@ export const FundTransferRequest = z.strictObject({
   reference: Text(60),
   note: Text(300),
   allowDuplicate: z.boolean().default(false),
+  /** From the safe although its balance in the books would go below zero (D-160). */
+  allowSafeBelowZero: z.boolean().default(false),
 });
 export type FundTransferRequest = z.input<typeof FundTransferRequest>;
 

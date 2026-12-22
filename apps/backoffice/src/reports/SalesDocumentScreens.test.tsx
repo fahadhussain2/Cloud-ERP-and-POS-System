@@ -105,6 +105,7 @@ const RETURNS: ReturnListView = {
       refund: 'paid',
       refundDesk: 'D01',
       status: 'finalized',
+      replacesNumber: null,
     },
     {
       id: 'r1',
@@ -120,6 +121,7 @@ const RETURNS: ReturnListView = {
       refund: 'pending',
       refundDesk: null,
       status: 'finalized',
+      replacesNumber: null,
     },
   ],
   truncated: false,
@@ -253,6 +255,22 @@ describe('Returns', () => {
     expect(within(table).getByRole('link', { name: 'C03-S000430' }).getAttribute('href')).toBe(
       href.bill('C03-S000430'),
     );
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('marks a corrected return with what it corrects, and an old version found by its number Not current (W2-54)', async () => {
+    window.location.hash = href.returns;
+    const rows = [
+      { ...RETURNS.rows[0]!, id: 'r3', number: 'C03-S000431-1', replacesNumber: 'C03-S000431' },
+      { ...RETURNS.rows[0]!, status: 'replaced' as const },
+    ];
+    const { api } = fakeApi({ 'GET /api/sales/returns': { ...RETURNS, rows }, ...CHOICES });
+    show(<SalesReturnsScreen api={api} />);
+    const table = await screen.findByRole('table', { name: en.nav.returns });
+    expect(plain(within(table).getByText('C03-S000431-1').closest('tr')!.textContent)).toContain(
+      'Corrects C03-S000431',
+    );
+    expect(plain(within(table).getByText('C03-S000431').closest('tr')!.textContent)).toContain(d.replaced);
     expect(untranslated()).toEqual([]);
   });
 

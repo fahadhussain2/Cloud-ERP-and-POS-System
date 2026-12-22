@@ -134,7 +134,10 @@ export interface CorrectionRow {
     bankName: string | null;
     amount: number;
     received: boolean;
-    giveBack: 'cash' | 'transfer' | null;
+    /** A refund lowered after the bank sent it (W2-54): the extra comes back in cash or on the customer's account. */
+    giveBack: 'cash' | 'transfer' | 'on_account' | null;
+    /** Money in taken off (was it received?), or a refund lowered (was it sent? W2-54). */
+    direction: 'received' | 'sent';
     reference: string | null;
     answeredByName: string;
   }[];
@@ -504,7 +507,10 @@ export interface ReturnListRow {
   /** A cash refund paid at the desk, not yet, or nothing to pay in cash. */
   refund: 'paid' | 'pending' | 'none';
   refundDesk: string | null;
-  status: 'finalized' | 'voided';
+  /** `replaced`: corrected since (W2-54), listed only when its number is searched. */
+  status: 'finalized' | 'voided' | 'replaced';
+  /** A version made in the back office: the number it replaces. */
+  replacesNumber: string | null;
 }
 
 export interface ReturnListView {

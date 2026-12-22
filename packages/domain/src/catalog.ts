@@ -52,6 +52,51 @@ export function itemProblems(input: ItemInput): { code: string; name: string; pr
   return { code, name, problems };
 }
 
+/** A new category's floor margin, as the import gave each one: cost + 5 % (PRD Q2; W2-55, D-166). */
+export const CATEGORY_FLOOR_MARGIN_BP = 500;
+
+const CATEGORY_CODE = /^[A-Z0-9-]{1,10}$/;
+const CATEGORY_NAME_MAX = 60;
+const MARGIN_MAX = 10_000;
+
+/** A category's fields to check: the ones being saved; one left out isn't checked. */
+export interface CategoryInput {
+  code?: string | undefined;
+  name?: string | undefined;
+  /** Basis points; null: no floor from cost. */
+  floorMarginBp?: number | null | undefined;
+}
+
+export type CategoryProblem =
+  'code_required' | 'category_code_format' | 'name_required' | 'category_name_too_long' | 'margin_invalid';
+
+/**
+ * A category as it is added or edited (W2-55, D-166): the code trimmed and upper case, up to 10, since item codes
+ * start with it; the name trimmed, its spaces made single; each problem at its field. A field left out comes back
+ * empty.
+ */
+export function categoryProblems(input: CategoryInput): {
+  code: string;
+  name: string;
+  problems: { code: CategoryProblem; at: 'code' | 'name' | 'floorMarginBp' }[];
+} {
+  const code = (input.code ?? '').trim().toUpperCase();
+  const name = (input.name ?? '').trim().replace(/\s+/g, ' ');
+  const problems: ReturnType<typeof categoryProblems>['problems'] = [];
+  if (input.code !== undefined) {
+    if (code === '') problems.push({ code: 'code_required', at: 'code' });
+    else if (!CATEGORY_CODE.test(code)) problems.push({ code: 'category_code_format', at: 'code' });
+  }
+  if (input.name !== undefined) {
+    if (name === '') problems.push({ code: 'name_required', at: 'name' });
+    else if (name.length > CATEGORY_NAME_MAX) problems.push({ code: 'category_name_too_long', at: 'name' });
+  }
+  const bp = input.floorMarginBp ?? null;
+  if (bp !== null && (!Number.isInteger(bp) || bp < 0 || bp > MARGIN_MAX))
+    problems.push({ code: 'margin_invalid', at: 'floorMarginBp' });
+  return { code, name, problems };
+}
+
 export type IdentifierKind = 'barcode' | 'oem' | 'alternate' | 'supplier_ref';
 
 export interface CatalogCodesInput {

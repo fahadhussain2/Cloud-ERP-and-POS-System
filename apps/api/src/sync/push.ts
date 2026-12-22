@@ -10,6 +10,7 @@ import {
   CustomerCollectionV1,
   fromBase64Url,
   PushRequestSchema,
+  RECORDED_ONLY_KINDS,
   SaleDocumentV1,
   SaleDocumentV2,
   SaleVoidV1,
@@ -179,7 +180,22 @@ const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>
   // W2-50 (D-159): the counter didn't know the bill was corrected; the owner sorts it out with the customer.
   void_of_corrected_bill: 'high',
   return_of_corrected_bill: 'high',
+  // W2-54: a customer holds a refund for a return that was voided.
+  refund_paid_for_void: 'high',
 };
+
+const RECORDED_ONLY: ReadonlySet<string> = new Set(RECORDED_ONLY_KINDS);
+
+/** The kinds a device is told in its push result: never a recorded-only one, which a device from before would refuse. */
+const reported = (findings: readonly { kind: string }[]): ExceptionKind[] =>
+  [...new Set(findings.map((f) => f.kind))].filter((k): k is ExceptionKind => !RECORDED_ONLY.has(k));
+
+/**
+ * What a bill's line has been returned by: the lines of current returns (a voided return took nothing, and a corrected
+ * one counts as its current version only, W2-54, D-164).
+ */
+const RETURN_COUNTS = `WHERE r.original_line_id = l.id
+  AND EXISTS (SELECT 1 FROM erp.sales_documents rd WHERE rd.id = r.document_id AND rd.status = 'finalized')`;
 
 const sha256 = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest();
 
@@ -927,7 +943,8 @@ async function returnReview(
     }>(
       `SELECT status, business_date::text, number,
          EXISTS (SELECT 1 FROM erp.postings p
-                 WHERE p.source_type IN ('sale', 'sale_correction') AND p.source_id = d.id) AS posted,
+                 WHERE p.source_type IN ('sale', 'sale_correction', 'return_correction') AND p.source_id = d.id)
+           AS posted,
          (SELECT r.number FROM erp.sales_documents r WHERE r.replaces_id = d.id) AS replaced_by
        FROM erp.sales_documents d WHERE id = $1`,
       [d.returnOf.id],
@@ -946,10 +963,8 @@ async function returnReview(
         returned_refund: string;
       }>(
         `SELECT l.id, l.line_no, l.item_id, (l.qty * 1000)::bigint AS qty, l.line_total,
-           coalesce((SELECT -sum(r.qty * 1000)::bigint FROM erp.sales_lines r WHERE r.original_line_id = l.id), 0)
-             AS returned_qty,
-           coalesce((SELECT -sum(r.line_total) FROM erp.sales_lines r WHERE r.original_line_id = l.id), 0)
-             AS returned_refund
+           coalesce((SELECT -sum(r.qty * 1000)::bigint FROM erp.sales_lines r ${RETURN_COUNTS}), 0) AS returned_qty,
+           coalesce((SELECT -sum(r.line_total) FROM erp.sales_lines r ${RETURN_COUNTS}), 0) AS returned_refund
          FROM erp.sales_lines l WHERE l.document_id = $1 ORDER BY l.line_no`,
         [d.returnOf.id],
       );
@@ -961,8 +976,9 @@ async function returnReview(
         refunded: string;
       }>(
         `SELECT l.line_no, l.fitter_party_id, l.amount,
-           coalesce((SELECT -sum(r.amount) FROM erp.sales_labour_lines r WHERE r.original_labour_line_id = l.id), 0)
-             AS refunded
+           coalesce((SELECT -sum(r.amount) FROM erp.sales_labour_lines r
+                     JOIN erp.sales_documents rd ON rd.id = r.document_id
+                     WHERE r.original_labour_line_id = l.id AND rd.status = 'finalized'), 0) AS refunded
          FROM erp.sales_labour_lines l WHERE l.document_id = $1 AND l.amount > 0 ORDER BY l.line_no`,
         [d.returnOf.id],
       );
@@ -1124,12 +1140,13 @@ async function acceptVoid(
       [v.saleNumber, v.id],
     )
   ).rows[0];
-  // Any handover in of the number, an offline scan whose bill hasn't arrived included.
+  // Any handover in of the number, an offline scan whose bill hasn't arrived included; for a return, its refund's
+  // payout (W2-54).
   const handover = (
     await c.query<{ id: string; number: string; at_device: Date }>(
       `SELECT id, number, at_device FROM erp.cash_handovers
-       WHERE bill_number = $1 AND kind = 'in' AND duplicate_of_id IS NULL ORDER BY at_device LIMIT 1`,
-      [v.saleNumber],
+       WHERE bill_number = $1 AND kind = $2 AND duplicate_of_id IS NULL ORDER BY at_device LIMIT 1`,
+      [v.saleNumber, v.saleCashDue < 0 ? 'payout' : 'in'],
     )
   ).rows[0];
   const grants = await grantsOf(c, [v.approvedBy]);
@@ -1190,7 +1207,7 @@ async function acceptVoid(
     result: {
       id: v.id,
       status: 'accepted',
-      exceptions: [...new Set(findings.map((f) => f.kind))],
+      exceptions: reported(findings),
       error: null,
     },
     post: bill !== undefined && bill.posted && !duplicate && corrected === null,
@@ -1406,7 +1423,7 @@ async function acceptHandover(
     result: {
       id: h.id,
       status: 'accepted',
-      exceptions: [...new Set(findings.map((f) => f.kind))],
+      exceptions: reported(findings),
       error: null,
     },
     duplicate,
@@ -1702,7 +1719,7 @@ async function acceptMovement(
     result: {
       id: m.id,
       status: 'accepted',
-      exceptions: [...new Set(findings.map((f) => f.kind))],
+      exceptions: reported(findings),
       error: null,
     },
     duplicate,

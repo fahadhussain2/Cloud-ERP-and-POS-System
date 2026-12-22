@@ -635,6 +635,177 @@
         "ok": false,
         "problem": "payment_missing"
       }
+    },
+    {
+      "name": "W2-54: a return refunded in cash, the refund not paid out yet: void (the refund is its cash part)",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": -120000,
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -120000
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "reason": "wrong_price",
+        "note": null,
+        "handoverSeen": "pending",
+        "warning": null,
+        "paymentChecks": [
+          {
+            "method": "cash",
+            "amount": 120000,
+            "known": "checked",
+            "answer": "not_arrived"
+          }
+        ]
+      }
+    },
+    {
+      "name": "W2-54: a return whose refund the desk has paid out: handed_over",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": -120000,
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "paid_out"
+      },
+      "expected": {
+        "ok": false,
+        "problem": "handed_over"
+      }
+    },
+    {
+      "name": "W2-54: offline, a return refunded in cash: the refund is asked first",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": -120000,
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "unknown"
+      },
+      "expected": {
+        "ok": false,
+        "problem": "payment_unanswered"
+      }
+    },
+    {
+      "name": "W2-54: offline, answered that the refund was paid out: refund_paid",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": -120000,
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "unknown",
+        "answers": {
+          "cash": "arrived"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "problem": "refund_paid"
+      }
+    },
+    {
+      "name": "W2-54: offline, answered that the refund wasn't paid out: void, with the warning",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": -120000,
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "unknown",
+        "answers": {
+          "cash": "not_arrived"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "reason": "wrong_price",
+        "note": null,
+        "handoverSeen": "unknown",
+        "warning": "desk_unknown",
+        "paymentChecks": [
+          {
+            "method": "cash",
+            "amount": 120000,
+            "known": "asked",
+            "answer": "not_arrived"
+          }
+        ]
+      }
+    },
+    {
+      "name": "W2-54: a return refunded by Raast: refund_sent, the money has left the shop",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": 0,
+          "payments": [
+            {
+              "method": "raast",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "not_applicable"
+      },
+      "expected": {
+        "ok": false,
+        "problem": "refund_sent"
+      }
+    },
+    {
+      "name": "W2-54: a return credited to the customer's account: void, nothing asked",
+      "input": {
+        "bill": {
+          "total": -120000,
+          "cashDue": 0,
+          "payments": [
+            {
+              "method": "on_account",
+              "amount": -120000
+            }
+          ]
+        },
+        "deskStatus": "not_applicable"
+      },
+      "expected": {
+        "ok": true,
+        "reason": "wrong_price",
+        "note": null,
+        "handoverSeen": "not_applicable",
+        "warning": null,
+        "paymentChecks": []
+      }
     }
   ]
 }

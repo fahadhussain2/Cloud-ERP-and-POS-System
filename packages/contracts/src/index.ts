@@ -262,6 +262,7 @@ export type {
 } from './partner-reports';
 export {
   AddNameRequest,
+  CreateCategoryRequest,
   CreateItemRequest,
   IdentifierKind,
   ITEM_LEVEL_FILTERS,
@@ -271,6 +272,8 @@ export {
   UpdateCategoryRequest,
   VehicleTag,
   type CatalogLookups,
+  type CategoryAdded,
+  type CategoryRefusal,
   type ItemDetail,
   type ItemLevelFilter,
   type ItemList,
@@ -305,7 +308,9 @@ export {
 } from './purchasing';
 export {
   CorrectionReason,
+  ReturnCorrectionRequest,
   SaleCorrectionRequest,
+  type ReturnCorrectionView,
   type CorrectionCustomer,
   type CorrectionItem,
   type CorrectionLookups,

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -74,6 +74,32 @@ describe('shortcuts', () => {
     rerender(<Screen enabled={false} />);
     press('F2');
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key pressed as soon as the screen changes runs the new action, not the one before', () => {
+    // The cash desk's Alt+M is `open !== null && …`: pressed just after the session appears, it must see the session.
+    // A layout effect later in the same commit stands for that key: it runs after the screen is on the page but
+    // before React's passive effects.
+    const seen: string[] = [];
+    function Screen({ state }: { state: string }) {
+      useShortcuts({ F2: () => seen.push(state) });
+      return null;
+    }
+    function PressOnChange({ state }: { state: string }) {
+      useLayoutEffect(() => {
+        if (state === 'open') press('F2');
+      }, [state]);
+      return null;
+    }
+    const both = (state: string) => (
+      <>
+        <Screen state={state} />
+        <PressOnChange state={state} />
+      </>
+    );
+    const { rerender } = render(both('closed'));
+    rerender(both('open'));
+    expect(seen).toEqual(['open']);
   });
 });
 

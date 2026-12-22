@@ -1,6 +1,6 @@
 import { money, negate, sum } from '@erp/domain';
 
-import { bankOf, credit, debit, dated, guarded, roleOf, Unposted } from './build';
+import { bankOf, credit, debit, dated, guarded, placeOf, roleOf, Unposted } from './build';
 import type {
   JournalLine,
   PartyEntry,
@@ -24,15 +24,11 @@ const noStock = (): Pick<Posting, 'movements' | 'state'> => ({
   state: { costs: {}, balances: {} },
 });
 
-/** A bank account's account, or the safe's (null). */
-const placeOf = (context: PostingContext, bankAccountId: string | null) =>
-  bankAccountId === null ? roleOf(context, 'CASH_SAFE') : bankOf(context, bankAccountId);
-
-/** Dr the bank / Cr AR_CONTROL (the customer); the customer owes less. */
+/** Dr the bank or CASH_SAFE (D-160) / Cr AR_CONTROL (the customer); the customer owes less. */
 export function postCustomerReceipt(doc: PostingCustomerReceipt, context: PostingContext): PostingResult {
   return guarded(() => {
     const ar = roleOf(context, 'AR_CONTROL');
-    const bank = bankOf(context, doc.bankAccountId);
+    const bank = placeOf(context, doc.bankAccountId);
     const { entryDate, exceptions } = dated(doc.businessDate, context);
     return {
       ok: true,

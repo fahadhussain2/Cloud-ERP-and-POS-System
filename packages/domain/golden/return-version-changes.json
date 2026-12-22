@@ -1,0 +1,756 @@
+{
+  "description": "What changed between two versions of a return or exchange (W2-54, D-164), for the correction page and the API: the returned pieces per original line (or `item:<id>` without a receipt) and condition, the refund, the sold lines, Labour Charges and the payments as saleVersionChanges has them, the bank and wallet amounts to ask about (direction received for money in, sent for a refund), and the cash for the desk (above 0 it collects, below 0 it pays out)",
+  "notes": "Money in paisa, quantities in thousandths. A version's `payments` are as stored: a refund is negative. `refund` is each returned line's refund (refundFor), positive.",
+  "cases": [
+    {
+      "name": "case 1: two brake pad sets recorded, one came back: the desk collects Rs 4,500 back",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 2000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 900000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -900000 }],
+          "total": -900000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 2000, "defective": 0 },
+            "after": { "resellable": 1000, "defective": 0 }
+          }
+        ],
+        "refund": { "before": 900000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": -900000, "after": -450000 }],
+        "asked": [],
+        "total": { "before": -900000, "after": -450000 },
+        "cash": 450000
+      }
+    },
+    {
+      "name": "case 1 the other way: one recorded, two came back: the desk pays out Rs 4,500 more",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 2000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 900000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -900000 }],
+          "total": -900000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 1000, "defective": 0 },
+            "after": { "resellable": 2000, "defective": 0 }
+          }
+        ],
+        "refund": { "before": 450000, "after": 900000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": -450000, "after": -900000 }],
+        "asked": [],
+        "total": { "before": -450000, "after": -900000 },
+        "cash": -450000
+      }
+    },
+    {
+      "name": "case 2: the wrong line of the bill: line 1 swapped for line 2 at the same refund",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-2",
+              "itemId": "item-disc",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 1000, "defective": 0 },
+            "after": { "resellable": 0, "defective": 0 }
+          },
+          {
+            "key": "line-2",
+            "itemId": "item-disc",
+            "before": { "resellable": 0, "defective": 0 },
+            "after": { "resellable": 1000, "defective": 0 }
+          }
+        ],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "case 3: resellable recorded, the part is defective: nothing for the desk",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "defective",
+              "reason": "defective",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 1000, "defective": 0 },
+            "after": { "resellable": 0, "defective": 1000 }
+          }
+        ],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "case 4: refunded in cash, should have gone on the account: the desk collects the cash back",
+      "input": {
+        "before": {
+          "customerId": "cust-1",
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": "cust-1",
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "on_account", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "before": -450000, "after": 0 },
+          { "method": "on_account", "bankAccountId": null, "before": 0, "after": -450000 }
+        ],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 450000
+      }
+    },
+    {
+      "name": "case 4: a Raast refund lowered from Rs 4,800 to Rs 2,000: asked whether Meezan 1 sent Rs 2,800",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 2000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 480000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -480000 }],
+          "total": -480000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 200000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -200000 }],
+          "total": -200000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 2000, "defective": 0 },
+            "after": { "resellable": 1000, "defective": 0 }
+          }
+        ],
+        "refund": { "before": 480000, "after": 200000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "before": -480000, "after": -200000 }
+        ],
+        "asked": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": 280000, "direction": "sent" }
+        ],
+        "total": { "before": -480000, "after": -200000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "case 4: the transfer refund went from the wrong bank: Meezan 1 is asked, Meezan 2 isn't",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 480000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": -480000 }],
+          "total": -480000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 480000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-2", "amount": -480000 }],
+          "total": -480000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 480000, "after": 480000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "before": -480000, "after": 0 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-2", "before": 0, "after": -480000 }
+        ],
+        "asked": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 480000,
+            "direction": "sent"
+          }
+        ],
+        "total": { "before": -480000, "after": -480000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "case 5: Labour Charges refunded that shouldn't have been: the desk collects Rs 500 back",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [{ "fitterId": "fit-1", "amount": -50000 }],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -500000 }],
+          "total": -500000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [{ "fitterId": "fit-1", "before": -50000, "after": 0 }],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": -500000, "after": -450000 }],
+        "asked": [],
+        "total": { "before": -500000, "after": -450000 },
+        "cash": 50000
+      }
+    },
+    {
+      "name": "case 6: an exchange's replacement item was the wrong one, and the card paid Rs 400 less",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [{ "itemId": "item-pads-b", "qty": 1000, "unitPrice": 550000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "card", "bankAccountId": "bank-card", "amount": 100000 }],
+          "total": 100000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [{ "itemId": "item-pads-c", "qty": 1000, "unitPrice": 510000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "card", "bankAccountId": "bank-card", "amount": 60000 }],
+          "total": 60000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [
+          { "itemId": "item-pads-b", "before": 1000, "after": 0, "removed": 1000, "added": 0 },
+          { "itemId": "item-pads-c", "before": 0, "after": 1000, "removed": 0, "added": 1000 }
+        ],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "card", "bankAccountId": "bank-card", "before": 100000, "after": 60000 }],
+        "asked": [
+          { "method": "card", "bankAccountId": "bank-card", "amount": 40000, "direction": "received" }
+        ],
+        "total": { "before": 100000, "after": 60000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "case 7: cancel the whole return: nothing came back, the refund is collected back",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [],
+          "total": 0
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [
+          {
+            "key": "line-1",
+            "itemId": "item-pads",
+            "before": { "resellable": 1000, "defective": 0 },
+            "after": { "resellable": 0, "defective": 0 }
+          }
+        ],
+        "refund": { "before": 450000, "after": 0 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": -450000, "after": 0 }],
+        "asked": [],
+        "total": { "before": -450000, "after": 0 },
+        "cash": 450000
+      }
+    },
+    {
+      "name": "only the reason changed: a change, though the books and the desk take nothing",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "unused_option",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a no-receipt line's price lowered: the refund changes, the pieces don't",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "item:item-oil",
+              "itemId": "item-oil",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 120000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -120000 }],
+          "total": -120000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "item:item-oil",
+              "itemId": "item-oil",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 100000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -100000 }],
+          "total": -100000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 120000, "after": 100000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [{ "method": "cash", "bankAccountId": null, "before": -120000, "after": -100000 }],
+        "asked": [],
+        "total": { "before": -120000, "after": -100000 },
+        "cash": 20000
+      }
+    },
+    {
+      "name": "the same return again: unchanged",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    }
+  ]
+}

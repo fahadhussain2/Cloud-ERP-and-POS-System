@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import averageCases from '../golden/average.json';
 import shortfallCases from '../golden/settle-shortfall.json';
-import { averageAfterReceipt, settleShortfall } from './cost';
+import { averageAfterIssue, averageAfterReceipt, settleShortfall } from './cost';
 import { runGolden, type GoldenFile } from './testing/golden';
 import type { CostState } from './types';
 
@@ -53,5 +53,29 @@ describe('stock sold before it arrived', () => {
         }
       }),
     );
+  });
+});
+
+// A voided return's pieces leave at the cost they came back at (W2-54, D-165, posting rules §4.4).
+describe('the average after pieces leave at their own cost', () => {
+  const out = (avgCost: number | null, onHand: number, q: number, unitCost: number) =>
+    averageAfterIssue(
+      { avgCost: avgCost === null ? null : money(avgCost), onHand: qty(onHand) },
+      {
+        qty: qty(q),
+        unitCost: money(unitCost),
+      },
+    );
+
+  it('takes their value out of what is left', () => {
+    expect(out(85000, 2000, 1000, 80000)).toEqual({ avgCost: 90000, onHand: 1000 });
+  });
+  it('stays as it is when nothing would be left, or the stock was already short, or no cost was known', () => {
+    expect(out(80000, 1000, 1000, 80000)).toEqual({ avgCost: 80000, onHand: 0 });
+    expect(out(90000, -500, 1000, 80000)).toEqual({ avgCost: 90000, onHand: -1500 });
+    expect(out(null, 2000, 1000, 80000)).toEqual({ avgCost: null, onHand: 1000 });
+  });
+  it('never goes below 0 when what is left was worth less than the pieces leaving', () => {
+    expect(out(60000, 3000, 1000, 310000)).toEqual({ avgCost: 0, onHand: 2000 });
   });
 });

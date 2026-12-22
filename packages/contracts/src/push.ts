@@ -78,6 +78,8 @@ export const RECORDED_ONLY_KINDS = [
   // W2-50 (D-159): a counter's void or return of a bill the back office corrected since.
   'void_of_corrected_bill',
   'return_of_corrected_bill',
+  // W2-54: a voided return's refund paid out at the desk all the same (the void or the payout came offline).
+  'refund_paid_for_void',
 ] as const;
 export type RecordedExceptionKind = ExceptionKind | (typeof RECORDED_ONLY_KINDS)[number];
 

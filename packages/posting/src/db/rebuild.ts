@@ -20,6 +20,7 @@ import {
   postSupplierPayment,
 } from '../purchasing';
 import { postSale } from '../sale';
+import { postReturnCorrection, returnStock } from '../return-correction';
 import { correctedLineCost, postSaleCorrection, saleOut } from '../sale-correction';
 import { postStockAdjustment, postStockTransfer } from '../stock';
 import { postVoid } from '../void';
@@ -38,6 +39,7 @@ import {
   loadPurchaseReturn,
   loadReceiptAmendment,
   loadReturnAmendment,
+  loadReturnCorrection,
   loadSale,
   loadSaleCorrection,
   loadSessionEvent,
@@ -100,6 +102,21 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
   const returned = new Map<string, Posting['movements']>();
   // Each sale's and correction's replayed movements, for the version that replaces it and a return of it (W2-50).
   const sold = new Map<string, Posting['movements']>();
+  // Each sale's and return correction's replayed movements, for the return version that replaces it (W2-54).
+  const moved = new Map<string, Posting['movements']>();
+  // A return takes its original lines' costs from their replayed movements (W1-13); a line of a corrected version,
+  // what its bill's versions took out of the item (W2-50).
+  const returnCostOf = async (originals: ReadonlyMap<string, string>) => {
+    const corrected = await loadCorrectedLines(c, [...originals.values()]);
+    return (line: string): LineCost | undefined => {
+      const v = corrected.get(line);
+      if (v === undefined) return lineCosts.get(line);
+      return correctedLineCost(
+        v.itemId,
+        v.chain.flatMap((id) => sold.get(id) ?? []),
+      );
+    };
+  };
   for (const r of rows.rows) {
     let result: PostingResult | null;
     if (r.source_type === 'cash_handover') {
@@ -165,26 +182,33 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
       // What the versions before it took out, as replayed, never as stored.
       const out = doc && saleOut(doc.chain.flatMap((id) => sold.get(id) ?? []));
       result = doc && out ? postSaleCorrection({ ...doc.correction, out }, r.context, state) : null;
+    } else if (r.source_type === 'return_correction') {
+      const doc = await loadReturnCorrection(c, r.source_id);
+      if (!doc) result = null;
+      else {
+        // What the versions before it took out and brought back, as replayed (W2-54); pieces it adds come back at
+        // their original lines' replayed costs, as a return's do.
+        const { out, back } = returnStock(
+          doc.lines,
+          doc.chain.flatMap((id) => moved.get(id) ?? []),
+        );
+        const current = withReturnCosts(
+          doc.correction.current,
+          doc.originals,
+          await returnCostOf(doc.originals),
+        );
+        result = current
+          ? postReturnCorrection({ ...doc.correction, current, out, back }, r.context, state)
+          : null;
+      }
     } else if (r.source_type === 'sales_void') {
       const v = await loadVoid(c, r.source_id);
       const original = v ? sales.get(v.saleId) : undefined;
       result = v && original ? postVoid(v.void, original, r.context, state) : null;
     } else {
       const loaded = await loadSale(c, r.source_id);
-      // A return takes its original lines' costs from their replayed movements (W1-13); a line of a corrected
-      // version, what its bill's versions took out of the item (W2-50).
-      const corrected = loaded
-        ? await loadCorrectedLines(c, [...loaded.originals.values()])
-        : new Map<string, { itemId: string; chain: string[] }>();
-      const costOf = (line: string): LineCost | undefined => {
-        const v = corrected.get(line);
-        if (v === undefined) return lineCosts.get(line);
-        return correctedLineCost(
-          v.itemId,
-          v.chain.flatMap((id) => sold.get(id) ?? []),
-        );
-      };
-      const sale = loaded && withReturnCosts(loaded.sale, loaded.originals, costOf);
+      const sale =
+        loaded && withReturnCosts(loaded.sale, loaded.originals, await returnCostOf(loaded.originals));
       result = sale ? postSale(sale, r.context, state) : null;
     }
     const posting = result?.ok ? result.posting : null;
@@ -194,8 +218,23 @@ async function replayTenant(c: pg.ClientBase): Promise<{ steps: Replayed[]; stat
         if (m.qtyDelta < 0)
           lineCosts.set(m.sourceLineId, { unitCost: m.unitCost, avgCostAfter: m.avgCostAfter });
     }
-    if (posting && (r.source_type === 'sale' || r.source_type === 'sale_correction'))
-      sold.set(r.source_id, posting.movements);
+    // A sale's sold lines only: an exchange's returned pieces came in (W2-54).
+    if (posting && r.source_type === 'sale')
+      sold.set(
+        r.source_id,
+        posting.movements.filter((m) => m.qtyDelta < 0),
+      );
+    if (posting && r.source_type === 'sale_correction') sold.set(r.source_id, posting.movements);
+    if (posting && (r.source_type === 'sale' || r.source_type === 'return_correction'))
+      moved.set(r.source_id, posting.movements);
+    if (posting && r.source_type === 'return_correction') {
+      // A corrected exchange's sold lines, for a later return of them (as a corrected bill's).
+      const lines = (await loadReturnCorrection(c, r.source_id))?.lines;
+      sold.set(
+        r.source_id,
+        posting.movements.filter((m) => lines?.get(m.sourceLineId)?.sold === true),
+      );
+    }
     if (posting && (r.source_type === 'purchase_return' || r.source_type === 'return_amendment'))
       returned.set(r.source_id, posting.movements);
     if (posting && posting.movements.length === 0) money.set(`${r.source_type} ${r.source_id}`, posting);

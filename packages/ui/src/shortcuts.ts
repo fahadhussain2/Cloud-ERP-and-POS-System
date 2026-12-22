@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 // The POS keyboard layer (POS-03, D-066: our own, not a library). A shortcut is written like `F2`, `Alt+L`,
 // `Shift+F9` or `Escape`; modifiers must match exactly, so F9 and Shift+F9 are different keys.
@@ -35,7 +35,9 @@ export type Shortcuts = Record<string, (e: KeyboardEvent) => void>;
  */
 export function useShortcuts(shortcuts: Shortcuts, enabled = true): void {
   const current = useRef(shortcuts);
-  useEffect(() => {
+  // A layout effect, in the same commit as the screen: a key pressed once the new screen shows runs its actions,
+  // never the render before's (a passive effect runs later, and the cash desk's Alt+M then saw no session).
+  useLayoutEffect(() => {
     current.current = shortcuts;
   });
   useEffect(() => {

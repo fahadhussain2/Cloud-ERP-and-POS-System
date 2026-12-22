@@ -1203,7 +1203,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** restyle `packages/ui` (would change the counter); a back-office copy of the shadcn components (two sets to keep in step); toasts for every problem, field ones too (far from the field, gone before they're read); Sonner for the toasts.
 - **Why:** the back office is used at a desk with a mouse and needs density; the counter is used at speed with a keyboard and big targets, and it already works.
 - **Trade-off:** two looks for the same building blocks; a change to the POS's look now needs its screenshots re-taken from staging in a PR of its own.
-- **Status:** Accepted (owner, 2026-11-27). Amends D-066 and D-053 for the back office. [Plan](modules/platform/plans/W2-12-back-office-restyle.md).
+- **Status:** Accepted (owner, 2026-11-27). Amends D-066 and D-053 for the back office. **Answer 6's red toasts amended by D-161** (2026-12-18): they close by themselves. [Plan](modules/platform/plans/W2-12-back-office-restyle.md).
 - **W2-16 (owner, 2026-11-28):** a document typed line by line (a goods receipt, a purchase return) keeps its totals, Save draft and Post in a **bar at the bottom of the window** (the kit's `ActionBar`); **Post stays clickable** and, with problems, sends nothing, marks them at their fields and puts the cursor on the first, in place of a greyed-out button; a line's problems show under their own box once the box is left or on Save draft / Post; Delete draft asks first. Dark-mode fields keep their faint fill, now set by the kit itself. [Plan](modules/purchasing/plans/W2-16-goods-receipt-layout.md).
 - **W2-17 (owner, 2026-11-28):** **Save draft marks nothing red**: it keeps the draft and its toast says what is left ("Draft saved. 2 to fix before posting."); the bar shows the same count, quietly on a saved draft and in red once Post is pressed. Red shows when a field is left and on Post. The one exception: a box that can't be stored (text that isn't a number, an amount over the D-128 limit) stops Save draft, which marks only those boxes. This replaces "every problem on Save draft" above. Save draft, Post and Delete run **one at a time** (the kit's `useOneAtATime` and `Button busy`), and a screen that fails shows an error screen with Reload in place of a blank page (the kit's `ScreenGuard`). [Plan](modules/purchasing/plans/W2-17-receipt-fixes.md).
 
@@ -1694,3 +1694,67 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** an edit inside a dialog (9 Dec mockup); the correction in the counter's cart (dropped 16 Dec); a return plus a new bill (today's detour); correcting while the cash still waits (later, not now); asking no bank question (a wrong guess either loses money or leaves a bank ledger wrong).
 - **Why:** the owner fixes a mistake in one page without accounting knowledge; the original stays as printed, both versions and the reason are kept; the ledgers stay append-only, balanced and rebuildable, and closed days and months never change.
 - **Status:** Accepted (owner, 2026-12-16; plan #341, as written: over a credit limit follows the counter's `pos.credit.over_limit`). [Plan](modules/pos/plans/W2-50-correct-a-bill.md).
+
+### D-160 The back office pays suppliers and takes customer receipts in cash from the safe; never from the drawer (2026-12-16)
+- **Context:** W2-51. A supplier payment, a customer receipt and a goods receipt paid with the bill could name only a bank; expenses and transfers already offered the safe (D-108). The owner pays suppliers from the safe and asked for cash there.
+- **Decision:**
+  - **Amends D-105 and D-108:** a supplier payment (`SP`), a customer receipt (`CR`) and a goods receipt paid with the bill may be paid from, or received into, **the safe** (`CASH_SAFE`) as well as a bank. A null bank on a payment or receipt means the safe, as on an expense; a goods receipt has `paid_from_safe`.
+  - **Never the drawer:** the back office still never posts to `CASH_DRAWER` (D-108). A supplier paid from the drawer is the desk's cash-out (W1-11).
+  - **The safe below zero is a warning, not a refusal:** any back-office document paying out of the safe (expenses and transfers too) is confirmed once when the safe's ledger balance on its date would go below zero.
+  - Permissions are unchanged (`acc.payment.create`, `acc.receipt.create`).
+- **Alternatives:** the drawer as well (would break the blind count, D-098); a journal voucher for each safe payment (today's detour); refusing a payment that takes the safe below zero (the ledger can trail the real safe).
+- **Why:** cash paid at the office comes from the safe, and the books should say so in one step; the drawer stays equal to its count.
+- **Status:** Accepted (owner, 2026-12-16, with the W2-51 plan). [Plan](modules/accounting/plans/W2-51-pay-from-safe.md).
+
+### D-161 Red toasts in the back office close by themselves after a few seconds (2026-12-18)
+- **Context:** D-127 (owner answer 6) kept a red toast (a problem that isn't one field's) until it was closed. On Correct a bill (W2-52) the whole bill's problems became red toasts, and the owner found them staying forever.
+- **Decision:** **amends D-127's answer 6:** every red toast in the back office closes by itself after **6 seconds**; the × still closes it sooner. Green toasts still close after 4 s. Problems with a field still show at the field and stay until fixed. The counter is unchanged.
+- **Alternatives:** Correct a bill only (the first version of this change; the owner then said "All screens"); the same 4 s as a green toast (a problem gets a little longer to be read).
+- **Why:** a toast that stays piles up with each press and has to be closed by hand; the problem that matters stays at its field.
+- **Status:** Accepted (owner, 2026-12-18, in chat: "All screens"). [Plan](modules/pos/plans/correct-bill-toast-fades.md).
+
+### D-163 Correct a bill shows and changes discounts, on one sheet (2026-12-19)
+- **Context:** W2-52 built Correct a bill as four cards. A line's discount could only be made by lowering its rate, and the bill discount wasn't shown: the page sent the old one back. The owner asked for a page that doesn't look like cards, and for discounts on each item and on the whole bill.
+- **Decision:**
+  - **One sheet:** a white page with the correction on one sheet. The bill's facts (sold, counter, price list, salesman) are in one line under the heading; Customer, What was wrong and Note are in one row; LINES, then PAYMENT beside the totals. Small outlined add buttons, as on Create goods receipt; **Add a line** adds an empty line.
+  - **A line's discount** is a Disc column: the rupees below the list price the line was sold against. Typing it sets the rate (whole rupees, D-056: one that doesn't split evenly over the quantity is refused, not rounded). The request still carries only the rate.
+  - **The bill discount** is a box in the totals. The server refuses one above the lines, and one whose share takes a line below its floor needs `pos.price.below_floor`, as a price does on this page (W2-50). An unchanged discount isn't judged again. There's no discount-limit check here, for prices or the bill discount, as W2-50 built it.
+- **Alternatives:** a facts block beside the fields like an invoice (R3 A1); the facts in a side column on a flat page (R3 B); a discount in percent; a discount-limit check for managers (none today on this page).
+- **Why:** the page reads like the bill being corrected, and a discount is called a discount, as on the printed bill (Disc column, W2-27).
+- **Status:** Accepted (owner, 2026-12-19, with the W2-53 plan). [Plan](modules/pos/plans/W2-53-correct-a-bill-sheet.md).
+
+### D-164 A return or exchange is corrected in the back office by a new version; the books, the stock and the cash desk take only the difference (2026-12-21)
+- **Context:** W2-54. After Correct a bill (D-159, D-163) the owner asked whether a return can be corrected too. Today a wrong return is fixed only by the counter's Void, the same day and before the refund is paid out; after that by a second return, a new sale, a stock move or a journal voucher, each reading as something it isn't.
+- **Decision:**
+  - **Amends D-159's scope:** the owner or a manager (`sales.return.correct`, answer 2) corrects a return or exchange (answer 1) in the back office: a new version **D05-S000007-1** replaces it, the old one is marked *Not current*, as bills, receipts and purchase returns are (D-143, D-144, D-159). A whole return can be cancelled (answer 5).
+  - **What may change:** the returned pieces and lines of the same original bill, each line's condition and reason, the Labour Charges refunded, an exchange's sold lines, and how the refund was given. **Not** the original bill or the customer (D-100).
+  - **The books take only the difference** (posting rules §4.7, source `return_correction`), dated the correction's own business date: more pieces come back at the original line's cost (D-044), fewer leave at the cost they came in at, a condition change moves stock between the Shop and Damaged at the same cost, and `SALES_RETURNS` moves by the refund's difference. A refund is always `refundFor`, never typed.
+  - **"Returned so far" counts only current versions** on the server, the counters and the reports.
+  - **Which returns:** up to `return_window_days` old (30, answer 3), not voided, not replaced, and **only once the desk has paid the refund out** (or with no cash part). Before that, the counter's Void stays the way.
+  - **The money:** a transfer refund removed, lowered or moved asks whether the bank sent it (required, kept with the name). The difference goes to the desk's queue as a *Correction* row, a payout or a collection. Too much refunded to a customer allowed credit may go on their account (answer 4).
+- **Alternatives:** keeping today's detours (a second return, a new sale, a journal voucher); correcting on the counter; correcting while the refund still waits at the desk; letting the original bill or the customer change.
+- **Why:** the same one-page fix the owner has for bills, with the printed return kept as it was, both versions and the reason kept, and the ledgers append-only, balanced and rebuildable.
+- **Status:** Accepted (owner, 2026-12-21, with the W2-54 plan as written: the five answers as recommended). [Plan](modules/pos/plans/W2-54-correct-a-return.md).
+
+### D-165 A return or exchange is voided like a bill while its refund is still at the desk; the server takes the void (2026-12-21)
+- **Context:** found while planning W2-54. The POS spec (§18, §19) says a return can be voided before its payout, and the counter offers it (`Alt+V` lists today's `S` documents). But the void's schema took no amount below zero, so the server refused the void as `bad_schema`: the counter took the return as voided while the server kept it, and its refund stayed in the desk's queue. No pilot void was affected (none from 10 to 21 Dec).
+- **Decision:**
+  - **The server takes a void of a return or exchange** (`SaleVoidV1`/`V2` take a negative `saleTotal` and `saleCashDue`). It posts as any void (posting rules §4.4): the return's entry swapped, its pieces back out at the cost they came back at, flagged below zero.
+  - **Amends D-099 and D-111 for refunds, the other way round:** a cash refund is known from the desk (paid out: no void), and offline the counter asks *Has the cash desk already paid out the refund for this return?* (`refund_paid` when Yes). A refund sent by bank, wallet or card left the shop at the counter: `refund_sent`, no void. A refund credited to the account asks nothing. Before, a void of a return asked nothing.
+  - **A refund paid out for a voided return all the same** (offline, either order) is accepted and flagged `refund_paid_for_void` (high), recorded only (a desk from before would refuse an unknown kind in its push result).
+  - **A voided return took nothing:** what a bill's line has been returned by, on the server, counts only returns that aren't voided (the counter already did).
+- **Alternatives:** the counter stops offering Void on a return (then a wrong return is paid out first and corrected later, W2-54).
+- **Why:** the counter and the server must agree on what a void is, and a refund is only undone while its money is still in the shop, as D-111 says for a bill.
+- **Status:** Accepted (owner, 2026-12-21, in chat: "Server accepts voids"). The refund question and `refund_sent` follow D-111; for review on the fix's PR.
+
+### D-166 Categories are added and renamed in the back office by whoever edits items; the margin stays the owner's (2026-12-22)
+- **Context:** W2-55. The W1-15 plan gave the Categories screen "name, parent and the floor margin", but only the margin was built, and nobody noticed: every category came from the legacy import. After go-live nothing is imported, so a new kind of product would have had no category.
+- **Decision:**
+  - **Adding and renaming need `cat.item.edit`** (owner, manager, purchaser), as items and brands do; no new permission. **The floor margin stays the owner's** (`cat.price.edit`, D-104). A category added without a margin starts at **5 %** (PRD Q2), one constant in `packages/domain`.
+  - **The code never changes** once added, as item codes start with it (`ABEA` → `ABEA001`): letters, digits and dashes, up to 10. **Two categories can't have one name**, whatever its letter case and spaces.
+  - **One window** adds and edits, on the Categories screen and from the item form's search (*Add category "…"*). The margin moved from a box in every row into it.
+  - **No delete:** a wrong name is corrected, and the new name shows in past reports too.
+- **Alternatives:** only the owner adds categories; a delete for unused ones; the margin box kept in every row; a parent category (the shop's list is flat).
+- **Why:** whoever enters a new product must be able to finish it; prices, and the floor under them, stay one person's decision.
+- **Trade-off:** until go-live, an import gives a category that is also in legacy its legacy name and the 5 % margin back; one added only here stays. On the go-live checklist.
+- **Status:** Accepted (owner, 2026-12-22, with the mockup, its four choices and the W2-55 plan). [Plan](modules/catalog/plans/W2-55-add-and-rename-categories.md).
