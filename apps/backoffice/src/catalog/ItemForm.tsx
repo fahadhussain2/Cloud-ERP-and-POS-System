@@ -34,7 +34,9 @@ import {
   TextInput,
   useLoad,
   type ListPickerAdd,
+  type ListPickerOption,
 } from '../ui';
+import { CategoryDialog } from './CategoryDialog';
 import { catalogRefusal, moneyText, moneyValue, NONE, qtyText, qtyValue, useLookups } from './data';
 
 // An item's form (W2-24, D-136): the edit page and New item share it. Six sections; one Save in a bar at the bottom
@@ -472,6 +474,21 @@ function ItemForm({
     },
   });
 
+  // W2-55 (D-166): a category needs a code too, so its Add opens the category window with the typed name; the picker
+  // waits for the window to close, with the new category or without one.
+  const [addingCategory, setAddingCategory] = useState<{
+    name: string;
+    done: (added: ListPickerOption | null) => void;
+  } | null>(null);
+  const addCategory: ListPickerAdd = {
+    label: (name) => t('catalog.form.add.categories', { name }),
+    add: (name) => new Promise((done) => setAddingCategory({ name, done })),
+  };
+  const categoryDone = (added: ListPickerOption | null) => {
+    addingCategory?.done(added);
+    setAddingCategory(null);
+  };
+
   // W2-25 (D-137): a size is text on the item, so it is its own id. The list is the sizes in use, and this item's
   // own size even when no other item has it; a new one needs nothing saved but the item.
   const sizes = useMemo(() => {
@@ -542,6 +559,7 @@ function ItemForm({
               value={f.categoryId}
               error={wrong('details.categoryId')}
               onChange={(v) => set('categoryId', v, 'details.categoryId')}
+              {...(lookups.can.editItems ? { onAdd: addCategory } : {})}
             />
             <ListPicker
               label={t('catalog.fields.brand')}
@@ -932,6 +950,17 @@ function ItemForm({
           </span>
         </ActionBar>
       </form>
+      {/* Beside the form, not in it: its Add must not also save the item (see CategoryDialog). */}
+      {addingCategory && (
+        <CategoryDialog
+          api={api}
+          category={null}
+          name={addingCategory.name}
+          can={lookups.can}
+          onClose={() => categoryDone(null)}
+          onDone={categoryDone}
+        />
+      )}
       <ConfirmDialog
         open={guard.asking !== null}
         onOpenChange={(open) => !open && guard.stay()}

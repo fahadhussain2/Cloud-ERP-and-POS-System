@@ -318,6 +318,8 @@ export {
 } from './labels';
 export {
   catalogCodeProblems,
+  CATEGORY_FLOOR_MARGIN_BP,
+  categoryProblems,
   itemProblems,
   itemSaveCheck,
   priceChange,
@@ -325,6 +327,8 @@ export {
   PRICE_REASONS,
   type CatalogCodeProblem,
   type CatalogCodesInput,
+  type CategoryInput,
+  type CategoryProblem,
   type IdentifierKind,
   type ItemInput,
   type ItemProblem,
