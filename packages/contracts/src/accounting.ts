@@ -251,6 +251,8 @@ export interface MoneyListRow {
   amount: number;
   /** The customer or the supplier. */
   party: string | null;
+  /** Their id, for the link to their page (W2-58). */
+  partyId: string | null;
   category: string | null;
   /** Paid from: a bank, the safe or the cash drawer. */
   from: string | null;
@@ -309,6 +311,9 @@ export interface JournalLineView {
 
 export interface AccountingDocumentView extends AccountingDocumentRow {
   note: string | null;
+  /** Paid from, and received into, as on its list (`MoneyListRow`). */
+  from: string | null;
+  to: string | null;
   createdBy: string | null;
   createdAt: string;
   /** Its posting as stored; empty for a draft voucher or a desk record not posted. */

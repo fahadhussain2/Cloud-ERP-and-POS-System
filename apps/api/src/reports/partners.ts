@@ -49,6 +49,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
+import { SAFE_NAME } from '../accounting/safe';
 import { requirePermission } from '../auth/routes';
 import { BadRequest, dateOr, LIST_DAYS, rangeOf, shop, SUMMARY_DAYS } from './financial';
 import { csv, moneyOf, sendCsv, type Cell } from './routes';
@@ -151,6 +152,7 @@ interface EntryRow {
   source_id: string;
   amount: string;
   number: string;
+  place: string | null;
   memo: string | null;
   void_of: string | null;
   voided: boolean;
@@ -169,6 +171,8 @@ async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | nul
          -- And a return's (W2-34): the old debit note's reversal, owed again, is named after the version before.
          CASE WHEN e.source_type = 'return_amendment' AND e.amount > 0 THEN prp.number ELSE pr.number END,
          sp.number, m.number, o.label, e.source_type) AS number,
+       -- Where a back-office payment went or came from (W2-58); no bank = the safe (D-160).
+       CASE WHEN cr.id IS NOT NULL OR sp.id IS NOT NULL THEN coalesce(b.name, ${SAFE_NAME}) END AS place,
        v.sale_document_id AS void_of,
        (e.source_type = 'sales_void'
          OR EXISTS (SELECT 1 FROM erp.sales_voids x WHERE e.source_type = 'sale' AND x.sale_document_id = e.source_id))
@@ -185,6 +189,7 @@ async function entriesOf(c: Client, role: PartyRoleView, parties: string[] | nul
        ON e.source_type IN ('purchase_return', 'return_amendment') AND pr.id = e.source_id
      LEFT JOIN erp.purchase_returns prp ON prp.id = pr.replaces_id
      LEFT JOIN erp.supplier_payments sp ON e.source_type = 'supplier_payment' AND sp.id = e.source_id
+     LEFT JOIN erp.bank_accounts b ON b.id = coalesce(cr.bank_account_id, sp.bank_account_id)
      LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
      LEFT JOIN erp.opening_balances o ON e.source_type = 'opening' AND o.id = e.source_id
      WHERE e.role = $1 AND ($2::uuid[] IS NULL OR e.party_id = ANY ($2)) AND e.entry_date <= $3
@@ -278,6 +283,7 @@ function ledgerBody(
       kind: l.kind,
       sourceId: l.sourceId,
       number: l.row.number,
+      place: l.row.place,
       memo: l.row.memo,
       debit: l.debit,
       credit: l.credit,
@@ -382,9 +388,6 @@ export async function limitRows(
 }
 
 /** Money received from customers, or paid to suppliers, dated in a period (RPT-17, owner answer 5). */
-/** The safe's name, for money paid from or received into it in the back office (W2-51, D-160). */
-const SAFE_NAME = `(SELECT name FROM erp.accounts WHERE system_role = 'CASH_SAFE' ORDER BY code LIMIT 1)`;
-
 export async function moneyRegister(c: Client, side: RegisterSide, p: Period): Promise<MoneyRegisterRow[]> {
   const { rows } = await c.query<{
     date: string;

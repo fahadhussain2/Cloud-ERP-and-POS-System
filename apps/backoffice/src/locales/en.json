@@ -850,7 +850,7 @@
       "stock_transfer": "Stock transfer",
       "stock_transfer_receipt": "Transfer received",
       "stock_adjustment": "Stock adjustment",
-      "customer_receipt": "Bank receipt",
+      "customer_receipt": "Customer receipt",
       "expense": "Expense",
       "fund_transfer": "Money transfer",
       "journal_voucher": "Journal voucher",
@@ -1058,7 +1058,7 @@
         "supplierBill": "Supplier's bill",
         "paidBy": "Payment",
         "paid": {
-          "bank": "Paid by bank",
+          "bank": "Paid by bank or wallet",
           "safe": "Paid from the safe",
           "account": "Not paid yet"
         },
@@ -1157,18 +1157,22 @@
         "customer": "Customers",
         "supplier": "Suppliers"
       },
+      "places": {
+        "customer_receipt": "Received into {{place}}",
+        "supplier_payment": "Paid from {{place}}"
+      },
       "kinds": {
         "sale": "Bill",
         "sales_void": "Void",
         "payment": "Payment at the desk",
-        "customer_receipt": "Bank receipt",
+        "customer_receipt": "Customer receipt",
         "journal_voucher": "Voucher",
         "opening": "Opening balance",
         "goods_receipt": "Goods receipt",
         "receipt_amendment": "Receipt amendment",
         "purchase_return": "Purchase return",
         "return_amendment": "Return amendment",
-        "supplier_payment": "Bank payment",
+        "supplier_payment": "Supplier payment",
         "cash_movement": "Paid at the desk",
         "sale_correction": "Bill correction",
         "return_correction": "Return correction"
@@ -1361,7 +1365,7 @@
           "cash_movements": "Cash-out",
           "cash_handovers": "Handover",
           "cash_sessions": "Cash session",
-          "customer_receipts": "Bank receipt",
+          "customer_receipts": "Customer receipt",
           "supplier_payments": "Supplier payment",
           "expenses": "Expense",
           "fund_transfers": "Transfer",
@@ -1779,7 +1783,7 @@
       "sale": "Bill",
       "sales_void": "Void",
       "payment": "Collection",
-      "customer_receipt": "Bank receipt",
+      "customer_receipt": "Received into {{place}}",
       "journal_voucher": "Journal voucher",
       "opening": "Opening balance",
       "other": "Entry",
@@ -1916,8 +1920,9 @@
       "receipt_amendment": "Receipt amendment",
       "purchase_return": "Purchase return",
       "return_amendment": "Return amendment",
-      "supplier_payment": "Paid by bank",
+      "supplier_payment": "Paid from {{place}}",
       "cash_movement": "Paid at the desk",
+      "journal_voucher": "Voucher",
       "opening": "Opening balance",
       "other": "Entry",
       "report": "Ledger and statement"
@@ -2499,7 +2504,7 @@
   "accounting": {
     "cancel": "Cancel",
     "types": {
-      "customer_receipt": "Bank receipt",
+      "customer_receipt": "Customer receipt",
       "expense": "Expense",
       "fund_transfer": "Transfer",
       "supplier_payment": "Supplier payment",
@@ -2522,6 +2527,7 @@
       "category": "Expense category",
       "intoBank": "Into",
       "paidFrom": "Paid from",
+      "receivedInto": "Received into",
       "from": "From",
       "to": "To",
       "charges": "Charges (taken on the way)",
@@ -2538,8 +2544,8 @@
       "saved": "{{number}} is posted."
     },
     "new": {
-      "receipt": "New bank receipt",
-      "receiptHelp": "A customer's payment into a bank account. Their balance drops at once, on the counters too.",
+      "receipt": "New customer payment",
+      "receiptHelp": "A customer's payment into a bank, a wallet or the safe. Their balance drops at once, on the counters too.",
       "expense": "New expense",
       "expenseHelp": "Paid from a bank or from the safe. An expense from the drawer is a cash-out at the desk.",
       "transfer": "New transfer",
@@ -2778,8 +2784,8 @@
     },
     "lists": {
       "help": {
-        "customer_receipt": "Money in from customers: bank receipts recorded here, and payments taken at the cash desk. The books are locked up to {{lockDate}}.",
-        "supplier_payment": "Money paid to suppliers: by bank from here or a supplier's page, and in cash at the desk. The books are locked up to {{lockDate}}.",
+        "customer_receipt": "Money in from customers: into a bank, a wallet or the safe here, and payments taken at the cash desk. The books are locked up to {{lockDate}}.",
+        "supplier_payment": "Money paid to suppliers: from a bank, a wallet or the safe here or on a supplier's page, and in cash at the desk. The books are locked up to {{lockDate}}.",
         "expense": "Expenses paid from a bank or the safe here, and shop expenses paid out of the drawer at the desk. The books are locked up to {{lockDate}}.",
         "fund_transfer": "Money moved between banks, wallets and the safe, and the desk's bank deposits and safe moves. The books are locked up to {{lockDate}}.",
         "journal_voucher": "Journal vouchers, drafts first, and the reversals. The books are locked up to {{lockDate}}."

@@ -608,6 +608,8 @@ describe('the partner ledger and the statement (RPT-16, owner answers 1 and 2)',
       [daysAgo(20), 'customer_receipt', 0, 200000, 3 * CAN - 200000],
       [today(), 'payment', 0, 50000, 3 * CAN - 250000],
     ]);
+    // Where a back-office payment went, by its name (W2-58); null for a bill and for the desk's.
+    expect(r.lines.map((l) => l.place)).toEqual([null, 'Bank: Soneri', null]);
     expect(r.closing).toBe(110000);
     expect(r.byKind).toEqual([
       { kind: 'customer_receipt', count: 1, debit: 0, credit: 200000 },
@@ -644,6 +646,7 @@ describe('the partner ledger and the statement (RPT-16, owner answers 1 and 2)',
     expect(supplier.lines.find((l) => l.kind === 'supplier_payment')).toMatchObject({
       debit: 300000,
       credit: 0,
+      place: 'Bank: HBL',
     });
     expect(supplier.lines.find((l) => l.date === daysAgo(50))).toMatchObject({ debit: 0, credit: 500000 });
   });

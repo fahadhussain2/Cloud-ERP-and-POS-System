@@ -67,7 +67,11 @@ const Wrapped = ({ children }: { children: ReactNode }) => (
 const statusSort = (r: MoneyListRow) => (r.reversedBy ? 'reversed' : r.status);
 
 /** Each list's columns between the number and date at the start and the amount, From and status at the end. */
-function middleColumns(t: TFunction, list: AccountingDocumentType): ListColumn<MoneyListRow>[] {
+function middleColumns(
+  t: TFunction,
+  list: AccountingDocumentType,
+  parties: boolean,
+): ListColumn<MoneyListRow>[] {
   const col = (
     key: string,
     value: (r: MoneyListRow) => string | null,
@@ -78,19 +82,26 @@ function middleColumns(t: TFunction, list: AccountingDocumentType): ListColumn<M
     sort: (r) => value(r) ?? '',
     cell: (r) => (wrap ? <Wrapped>{value(r) ?? '—'}</Wrapped> : (value(r) ?? '—')),
   });
+  // The name opens the customer's or the supplier's page, for whoever may open it (W2-58).
+  const party = (key: 'customer' | 'supplier'): ListColumn<MoneyListRow> => {
+    const plain = col(key, (r) => r.party);
+    return {
+      ...plain,
+      cell: (r) =>
+        parties && r.partyId !== null ? (
+          <a href={href[key](r.partyId)} className="underline-offset-4 hover:underline">
+            {r.party}
+          </a>
+        ) : (
+          plain.cell(r)
+        ),
+    };
+  };
   switch (list) {
     case 'customer_receipt':
-      return [
-        col('customer', (r) => r.party),
-        col('receivedBy', (r) => r.to),
-        col('reference', (r) => r.reference),
-      ];
+      return [party('customer'), col('receivedBy', (r) => r.to), col('reference', (r) => r.reference)];
     case 'supplier_payment':
-      return [
-        col('supplier', (r) => r.party),
-        col('paidFrom', (r) => r.from),
-        col('reference', (r) => r.reference),
-      ];
+      return [party('supplier'), col('paidFrom', (r) => r.from), col('reference', (r) => r.reference)];
     case 'expense':
       return [
         col('category', (r) => r.category),
@@ -190,7 +201,16 @@ function SupplierPayment({ api, onClose, onDone }: { api: Api; onClose: () => vo
   );
 }
 
-export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocumentType }) {
+/** `parties`: whether this person may open the page of the list's customers or suppliers. */
+export function MoneyListScreen({
+  api,
+  list,
+  parties = false,
+}: {
+  api: Api;
+  list: AccountingDocumentType;
+  parties?: boolean;
+}) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
   const lookups = useAccountingLookups(api, version).data;
@@ -222,7 +242,7 @@ export function MoneyListScreen({ api, list }: { api: Api; list: AccountingDocum
       ),
     },
     { key: 'date', label: s(t, 'col.date'), sort: (r) => r.date, cell: (r) => r.date },
-    ...middleColumns(t, list),
+    ...middleColumns(t, list, parties),
     {
       key: 'amount',
       label: s(t, 'col.amount'),
