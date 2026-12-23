@@ -68,6 +68,7 @@ const DETAIL: CustomerDetail = {
       number: 'A1-000123',
       amount: 450_000,
       balance: 450_000,
+      place: null,
     },
     {
       entryDate: '2026-11-09',
@@ -77,6 +78,7 @@ const DETAIL: CustomerDetail = {
       number: 'CR000001',
       amount: -100_000,
       balance: 350_000,
+      place: 'Cash in safe',
     },
   ],
 };
@@ -346,7 +348,7 @@ describe("a customer's page", () => {
     const table = await screen.findByRole('table', { name: en.customers.ledger.title });
     const rows = within(table).getAllByRole('row');
     expect(rows[1]!.textContent).toMatch(/Bill A1-000123.*Rs\s?4,500.*Rs\s?4,500/);
-    expect(rows[2]!.textContent).toMatch(/Bank receipt CR000001.*-Rs\s?1,000.*Rs\s?3,500/);
+    expect(rows[2]!.textContent).toMatch(/Received into Cash in safe CR000001.*-Rs\s?1,000.*Rs\s?3,500/);
   });
 
   it('links to the full ledger and statement for someone who may open the reports (W2-04)', async () => {

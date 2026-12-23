@@ -452,6 +452,7 @@ describe('the money lists (W2-21, D-129)', () => {
     expect(office).toMatchObject({
       source: 'office',
       party: 'Khan Motors',
+      partyId: khan,
       to: bankName['hbl'],
       reference: 'HBL 77',
       by: 'Alia',
@@ -463,6 +464,7 @@ describe('the money lists (W2-21, D-129)', () => {
     expect(atDesk).toMatchObject({
       source: 'desk',
       party: 'Khan Motors',
+      partyId: khan,
       to: 'Cash',
       amount: 50000,
       note: 'paid at the desk',
@@ -509,10 +511,12 @@ describe('the money lists (W2-21, D-129)', () => {
     expect(numbers(v)).toEqual([doc['SP']!.number, doc['M3']!.number].sort());
     expect(v.rows.find((r) => r.source === 'office')).toMatchObject({
       party: 'Oil Co',
+      partyId: oilCo,
       from: bankName['hbl'],
     });
     expect(v.rows.find((r) => r.source === 'desk')).toMatchObject({
       party: 'Oil Co',
+      partyId: oilCo,
       from: drawer,
       amount: 20000,
     });
@@ -624,6 +628,18 @@ describe('the money lists (W2-21, D-129)', () => {
       await send('GET', `/api/accounting/documents/payment/${doc['R1']!.id}`, 'alia')
     ).json<AccountingDocumentView>();
     expect(collection).toMatchObject({ list: 'customer_receipt', desk: { kind: 'collection', to: 'Cash' } });
+  });
+
+  // W2-58: its page says so in words, not only in the journal.
+  it("a payment's details: where the money went", async () => {
+    const receipt = (
+      await send('GET', `/api/accounting/documents/customer_receipt/${doc['CR']!.id}`, 'alia')
+    ).json<AccountingDocumentView>();
+    expect(receipt).toMatchObject({ from: null, to: bankName['hbl'] });
+    const payment = (
+      await send('GET', `/api/accounting/documents/supplier_payment/${doc['SP']!.id}`, 'alia')
+    ).json<AccountingDocumentView>();
+    expect(payment).toMatchObject({ from: bankName['hbl'], to: null });
   });
 
   it('a desk record that could not post says why', async () => {

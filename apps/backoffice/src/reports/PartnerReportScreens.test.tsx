@@ -102,6 +102,7 @@ const LEDGER: PartnerLedgerView = {
       debit: 120000,
       credit: 0,
       balance: 360000,
+      place: null,
       voided: false,
       items: [{ code: 'OIL001', name: 'ENGINE OIL 4L', qty: 1000, price: 120000, total: 120000 }],
     },
@@ -115,6 +116,7 @@ const LEDGER: PartnerLedgerView = {
       debit: 0,
       credit: 0,
       balance: 360000,
+      place: null,
       voided: true,
     },
     {
@@ -127,6 +129,7 @@ const LEDGER: PartnerLedgerView = {
       debit: 0,
       credit: 250000,
       balance: 110000,
+      place: 'Cash in safe',
       voided: false,
     },
   ],
@@ -173,6 +176,9 @@ describe('the partner ledger and the statement', () => {
     const rows = within(table).getAllByRole('row');
     expect(plain(rows[1]!.textContent)).toContain(r.kinds.sale);
     expect(within(rows[2]!).getByText(r.voided)).toBeTruthy();
+    // Where it went, not "Bank receipt" (W2-58); the totals by kind name the kind alone.
+    expect(within(rows[3]!).getByText('Received into Cash in safe')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: r.byKind })).getByText('Customer receipt')).toBeTruthy();
     expect(within(table).getByRole('link', { name: 'C01-S000012' }).getAttribute('href')).toBe(
       href.bill('C01-S000012'),
     );

@@ -137,6 +137,7 @@ const LEDGER: SupplierDetail = {
       number: 'GR000001',
       amount: 1340100,
       balance: 1340100,
+      place: null,
     },
     {
       entryDate: '2026-11-06',
@@ -146,6 +147,7 @@ const LEDGER: SupplierDetail = {
       number: 'PR000001',
       amount: -250000,
       balance: 1090100,
+      place: null,
     },
   ],
 };
@@ -350,6 +352,38 @@ describe('a supplier', () => {
       />,
     );
     expect(await screen.findByRole('button', { name: en.purchasing.pay.action })).toBeDefined();
+  });
+
+  // W2-58 (the owner, on staging): the safe read "Paid by bank", a reversal "Entry journal_voucher".
+  it('says where each payment came from, and names a reversal by its voucher', async () => {
+    const line = {
+      entryDate: '2026-11-07',
+      dueDate: '2026-11-07',
+      sourceId: 'x',
+      balance: 0,
+      place: null,
+    };
+    const ledger = [
+      { ...line, kind: 'supplier_payment', number: 'SP000003', amount: -895000, place: 'Cash in safe' },
+      { ...line, kind: 'supplier_payment', number: 'SP000004', amount: -100000, place: 'Wallet: JazzCash' },
+      { ...line, kind: 'journal_voucher', number: 'JV000001', amount: 895000 },
+      { ...line, kind: 'cash_movement', number: 'D01-M000001', amount: -5000 },
+    ];
+    const f = fakeApi(lookups(), {
+      'GET /api/purchasing/suppliers/s1': { status: 200, body: { ...LEDGER, ledger } },
+    });
+    show(<SupplierScreen api={f.api} id="s1" />);
+    const table = await screen.findByRole('table', { name: en.purchasing.ledger.title });
+    const documents = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell')[1]!.textContent);
+    expect(documents).toEqual([
+      'Paid from Cash in safe SP000003',
+      'Paid from Wallet: JazzCash SP000004',
+      'Voucher JV000001',
+      'Paid at the desk D01-M000001',
+    ]);
   });
 
   it('pays by bank with the amount in paisa', async () => {

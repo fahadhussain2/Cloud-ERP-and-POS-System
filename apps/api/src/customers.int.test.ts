@@ -138,7 +138,7 @@ type Detail = {
     notes: string | null;
   };
   balance: number;
-  ledger: { kind: string; number: string; amount: number; balance: number }[];
+  ledger: { kind: string; number: string; amount: number; balance: number; place: string | null }[];
 };
 const list = async (query = '', who = 'owner') =>
   (await send('GET', `/api/customers${query}`, who)).json<{ customers: Row[] }>().customers;
@@ -459,6 +459,39 @@ describe('the customer ledger (ACC-03)', () => {
       ['customer_receipt', 'CR', -100_000, 350_000],
     ]);
     expect((await list('?q=C0041'))[0]).toMatchObject({ balance: 350_000, deletable: false });
+  });
+
+  // W2-58 (the owner, on staging): money into the safe or a wallet read "Bank receipt".
+  it('says where each payment went: the bank, the wallet or the safe', async () => {
+    const id = (await list('?q=C0041'))[0]!.id;
+    const wallet = (
+      await admin.query<{ id: string; name: string }>(
+        "SELECT id, name FROM erp.bank_accounts WHERE tenant_id = $1 AND kind = 'wallet' ORDER BY code LIMIT 1",
+        [tenant],
+      )
+    ).rows[0]!;
+    for (const [receivedInto, amount] of [
+      ['safe', 20_000],
+      [wallet.id, 30_000],
+    ] as const) {
+      const res = await send('POST', '/api/accounting/receipts', 'owner', {
+        customerId: id,
+        receivedInto,
+        amount,
+        receivedOn: '2026-11-09',
+        reference: null,
+        note: null,
+      });
+      expect(res.statusCode, res.body).toBe(201);
+    }
+    const d = await detail(id);
+    expect(d.balance).toBe(300_000);
+    expect(d.ledger.map((e) => [e.kind, e.place])).toEqual([
+      ['journal_voucher', null],
+      ['customer_receipt', 'Bank: HBL'],
+      ['customer_receipt', 'Cash in safe'],
+      ['customer_receipt', wallet.name],
+    ]);
   });
 });
 
