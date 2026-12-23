@@ -47,3 +47,11 @@
 ## Risks
 
 - **A statement given to a customer names the shop's account** (*Received into Cash in safe*). It is true and helps to match a transfer; if the owner prefers a neutral *Payment received* on paper, it is one text.
+
+## As built (2026-12-24)
+
+- `place` is on each line of the customer's page, the supplier's page and the ledger report (screen, statement and all statements). The three queries share `SAFE_NAME` from `accounting/safe.ts`, moved there from the partner reports.
+- The document's page takes `from` and `to` from the money list's own row, so the two always agree.
+- `mayOpen(screen, permissions)` in `layout/menu.ts` is the rule the address bar already followed, now shared with the links.
+- A line that names a place may wrap: with the shop's longest bank name the amounts stay on the page and on paper.
+- CSV, posting, the POS and the database are unchanged.

@@ -87,7 +87,8 @@ const roleOf = (f: Filters): PartyRoleView => (f['role'] === 'supplier' ? 'suppl
 const kindWords = (t: TFunction, kind: string) => p(t, `kinds.${kind}`, { defaultValue: kind });
 
 /** A long bank name wraps, so the amounts stay on the page and on the paper (W2-58). */
-const lineWrap = (l: LedgerLineView) => (l.place === null ? undefined : 'min-w-40 whitespace-normal');
+const lineWrap = (l: LedgerLineView) =>
+  l.place === null ? undefined : 'min-w-40 whitespace-normal print:min-w-24';
 
 /** A ledger line's kind in words; a back-office payment says where the money went or came from (W2-58). */
 const lineWords = (t: TFunction, l: LedgerLineView) =>
