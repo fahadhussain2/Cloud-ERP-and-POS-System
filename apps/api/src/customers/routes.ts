@@ -11,6 +11,7 @@ import { can, DEFAULT_OFFLINE_DAILY_CAP, normalizePhone, type Permission } from 
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
+import { SAFE_NAME } from '../accounting/safe';
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { CUSTOMER_DELETABLE, IS_CUSTOMER, IS_SUPPLIER } from '../parties';
 import { moneyOf } from '../reports/routes';
@@ -203,12 +204,15 @@ export function registerCustomers(scope: FastifyInstance, { pool, requireAuth }:
       if (!r) throw new Refusal(404, { error: 'not_found' });
       const entries = await c.query<Row>(
         `SELECT e.entry_date::text, e.due_date::text, e.source_type, e.source_id, e.amount,
-           coalesce(s.number, v.number, pm.number, cr.number, jv.number, o.label, e.source_type) AS number
+           coalesce(s.number, v.number, pm.number, cr.number, jv.number, o.label, e.source_type) AS number,
+           -- Where a back-office payment went (W2-58); no bank = the safe (D-160).
+           CASE WHEN cr.id IS NOT NULL THEN coalesce(cb.name, ${SAFE_NAME}) END AS place
          FROM erp.party_ledger_entries e
          LEFT JOIN erp.sales_documents s ON e.source_type IN ('sale', 'sale_correction', 'return_correction') AND s.id = e.source_id
          LEFT JOIN erp.sales_voids v ON e.source_type = 'sales_void' AND v.id = e.source_id
          LEFT JOIN erp.payments pm ON e.source_type = 'payment' AND pm.id = e.source_id
          LEFT JOIN erp.customer_receipts cr ON e.source_type = 'customer_receipt' AND cr.id = e.source_id
+         LEFT JOIN erp.bank_accounts cb ON cb.id = cr.bank_account_id
          LEFT JOIN erp.journal_vouchers jv ON e.source_type = 'journal_voucher' AND jv.id = e.source_id
          LEFT JOIN erp.opening_balances o ON e.source_type = 'opening' AND o.id = e.source_id
          WHERE e.party_id = $1 AND e.role = 'customer'
@@ -224,6 +228,7 @@ export function registerCustomers(scope: FastifyInstance, { pool, requireAuth }:
           kind: e['source_type'] as string,
           sourceId: e['source_id'] as string,
           number: e['number'] as string,
+          place: (e['place'] as string | null) ?? null,
           amount: Number(e['amount']),
           balance: running,
         };

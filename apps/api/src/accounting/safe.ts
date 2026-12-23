@@ -4,6 +4,9 @@ import type pg from 'pg';
 // when the safe's balance in the books, up to and including its date, is less than the amount. Never refused: the
 // books can trail the real safe (a desk close not yet synced), so the person who counted it decides.
 
+/** SQL: the safe's name, for money paid from or received into it in the back office (no bank account, D-160). */
+export const SAFE_NAME = `(SELECT name FROM erp.accounts WHERE system_role = 'CASH_SAFE' ORDER BY code LIMIT 1)`;
+
 /** The safe's balance in the books on `date` when paying `amount` out of it would take it below zero; else null. */
 export async function safeShortBy(c: pg.ClientBase, amount: number, date: string): Promise<number | null> {
   const { rows } = await c.query<{ balance: string }>(

@@ -86,6 +86,13 @@ const roleOf = (f: Filters): PartyRoleView => (f['role'] === 'supplier' ? 'suppl
 /** A document's kind in words; an unknown one as it is. */
 const kindWords = (t: TFunction, kind: string) => p(t, `kinds.${kind}`, { defaultValue: kind });
 
+/** A long bank name wraps, so the amounts stay on the page and on the paper (W2-58). */
+const lineWrap = (l: LedgerLineView) => (l.place === null ? undefined : 'min-w-40 whitespace-normal');
+
+/** A ledger line's kind in words; a back-office payment says where the money went or came from (W2-58). */
+const lineWords = (t: TFunction, l: LedgerLineView) =>
+  l.place === null ? kindWords(t, l.kind) : p(t, `places.${l.kind}`, { place: l.place });
+
 /** A balance in words (owner answer 1): who owes whom. */
 function balanceWords(t: TFunction, role: PartyRoleView, amount: number): string {
   if (amount === 0) return p(t, 'balance.settled');
@@ -227,7 +234,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
       sort: (l) => l.kind,
       cell: (l) => (
         <span className="inline-flex items-center gap-2">
-          {kindWords(t, l.kind)}
+          <span className={lineWrap(l)}>{lineWords(t, l)}</span>
           {l.voided && <Badge variant="outline">{p(t, 'voided')}</Badge>}
         </span>
       ),
@@ -324,7 +331,7 @@ export function PartnerLedgerScreen({ api }: { api: Api }) {
           columns={columns}
           rows={report?.lines ?? null}
           rowKey={(l) => `${l.kind}-${l.sourceId}`}
-          text={(l) => `${l.number} ${l.memo ?? ''} ${kindWords(t, l.kind)}`}
+          text={(l) => `${l.number} ${l.memo ?? ''} ${lineWords(t, l)}`}
           footer={
             report && m
               ? [
@@ -439,7 +446,7 @@ function StatementLine({ line, money }: { line: LedgerLineView; money: MoneyForm
       <TableRow className="break-inside-avoid">
         <TableCell>{line.date}</TableCell>
         <TableCell>{line.number}</TableCell>
-        <TableCell>{kindWords(t, line.kind)}</TableCell>
+        <TableCell className={lineWrap(line)}>{lineWords(t, line)}</TableCell>
         <TableCell className="text-end tabular-nums">{moneyText(line.debit, money, true)}</TableCell>
         <TableCell className="text-end tabular-nums">{moneyText(line.credit, money, true)}</TableCell>
         <TableCell className="text-end tabular-nums">{moneyText(line.balance, money)}</TableCell>

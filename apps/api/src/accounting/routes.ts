@@ -546,6 +546,8 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
       const view: AccountingDocumentView = {
         ...d.head,
         note: d.note,
+        from: d.from,
+        to: d.to,
         createdBy: d.createdBy,
         createdAt: d.createdAt,
         journal: await journalOf(c, type, id),
