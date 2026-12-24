@@ -766,10 +766,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       recallBill: ({ id, userId, swap }) => {
         const i = held.findIndex((h) => h.id === id && h.userId === userId);
         if (i < 0) return Promise.reject(new DomainError('not_found', 'gone'));
-        const [h] = held.splice(i, 1);
         const open = bills.get(userId);
-        if (open && open.bill.lines.length > 0) {
-          if (!swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
+        const sold = open ? billLineCount(open.bill) : 0;
+        if (sold === 0 && open?.bill.returns)
+          return Promise.reject(new DomainError('return_open', 'a return is open'));
+        if (sold > 0 && !swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
+        const [h] = held.splice(i, 1);
+        if (open && sold > 0 && swap) {
           held.unshift({
             ...h!,
             id: `held-swap-${Date.now()}`,
@@ -1950,6 +1953,25 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         key('Enter');
         await waitFor(() => expect(labourRows()).toEqual([`1${en.labour.lineName}AkramRs 800`]));
       });
+
+      it('recalling over a bill of Labour Charges only asks, then swaps the two (W2-60)', async () => {
+        const f = labourCounter();
+        await sold(f.counter);
+        key('F8');
+        await screen.findByLabelText(en.hold.label);
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        await charge('f1', '800');
+        await waitFor(() => expect(labourRows()).toHaveLength(1));
+        key('F8', { shiftKey: true });
+        await waitFor(() => expect(screen.getByRole('listbox', { name: en.recall.title })).toBeDefined());
+        key('Enter');
+        expect(await screen.findByText(/Enter again holds it/)).toBeDefined();
+        key('Enter');
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(labourRows()).toEqual([]);
+        expect(f.held.map((h) => h.bill.bill.labour?.map((l) => l.amount))).toEqual([[80000]]);
+      });
     });
 
     describe('customers and credit (W1-09, POS spec §15)', () => {
@@ -2669,6 +2691,55 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             values: { lines: [{ lineNo: 1, suggested: null, price: 400000 }] },
           }),
         ]);
+      });
+
+      it('a marked return stays when a held bill is recalled over it; Alt+C clears it, then the recall opens (W2-60)', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        await payCash(f, 1);
+        f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        await add(box, 'hose');
+        key('F8');
+        await screen.findByLabelText(en.hold.label);
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+        await find.findByRole('option', { name: /C01-S000001/ });
+        enter(find.getByLabelText(en.return.search));
+        const marks = within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+        const back = marks.getByLabelText(`${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`);
+        fireEvent.change(back, { target: { value: '1' } });
+        enter(back);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+
+        const recallHeld = async () => {
+          key('F8', { shiftKey: true });
+          const list = within(await screen.findByRole('dialog', { name: en.recall.title }));
+          await list.findByRole('option');
+          key('Enter');
+          return list;
+        };
+        const list = await recallHeld();
+        expect((await list.findByRole('alert')).textContent).toBe(en.hold.error.return_open);
+        expect(f.held).toHaveLength(1);
+        fireEvent.click(action(en.dialog.cancel));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+
+        // The way out the message names.
+        fireEvent.keyDown(window, { key: 'c', altKey: true });
+        await screen.findByRole('dialog', { name: en.clear.title });
+        fireEvent.click(action(en.clear.action));
+        await waitFor(() => expect(screen.queryByTestId('returned-line')).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await recallHeld();
+        await waitFor(() => expect(total()).toBe('Rs 200'));
+        expect(f.held).toEqual([]);
       });
 
       it('F3 on a bill with lines asks to hold it first', async () => {
