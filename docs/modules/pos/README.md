@@ -81,7 +81,9 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Local catalog tables (schema 2), applying pages, loading the catalog | `apps/pos/src/db/migrate.ts`, `db/repo.ts` (`applyPull`, `loadCatalog`) |
 | The search index: four match ranks, patched per page, warmed after loads | `apps/pos/src/search/search-index.ts`, golden cases in `search/cases.json` |
 | One part-number normalizer for importer and counter | `normalizeIdentifier` in `packages/domain` |
-| The counter screen: search, bill panel, key bar, first-load progress | `apps/pos/src/screens/CounterScreen.tsx` |
+| The counter screen: what each key does, and its pop-ups | `apps/pos/src/screens/CounterScreen.tsx` |
+| The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
+| The counter's own colours, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css` |
 
 **Look and feel:** every screen is built from `packages/ui` ([README](../../../packages/ui/README.md)): shadcn/ui on Radix and Tailwind with the Tijara POS tokens (D-066).
 
