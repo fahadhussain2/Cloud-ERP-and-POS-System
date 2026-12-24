@@ -157,7 +157,6 @@
     "title": "Bill",
     "loading": "Opening your bill…",
     "empty": "Bill is empty",
-    "walkIn": "Walk-in",
     "tierPrices": "{{tier}} prices",
     "lines_one": "{{count, number}} line",
     "lines_other": "{{count, number}} lines",
@@ -166,26 +165,23 @@
       "item": "Item",
       "qty": "Qty",
       "price": "Price",
-      "amount": "Amount"
+      "amount": "Amount",
+      "discount": "Discount",
+      "delete": "Delete"
     },
-    "list": "List {{price}}",
     "noList": "No list price",
-    "floor": "Floor {{price}}",
     "noFloor": "Floor = list",
-    "bargained": "Bargained −{{amount}}",
     "aboveList": "Above list",
     "approved": "Approved by {{name}} · {{reason}}",
     "needsApproval": "Needs approval",
     "subtotal": "Subtotal",
-    "lineDiscounts": "Bargained",
+    "lineDiscounts": "Line discounts",
     "billDiscount": "Bill discount",
     "total": "Total",
-    "billApproved": "Bill discount approved by {{name}} · {{reason}}",
     "billNeedsApproval": "Bill discount needs approval",
     "saveFailed": "This bill can’t be saved on this counter. Don’t lock or reload: finish it, and call the manager.",
     "aboveListTotal": "Above list",
     "rounding": "Rounding",
-    "walkInPhone": "Walk-in · {{phone}}",
     "reissueOf": "Reissue of {{number}}",
     "returnedTitle": "Coming back",
     "returnedFrom": "Returned from {{number}}",
@@ -199,7 +195,14 @@
     "clearAction": "Clear",
     "clearHelp": "Clear bill (Alt+C)",
     "changeCustomer": "Change",
-    "changeCustomerHelp": "Change customer (F4)"
+    "changeCustomerHelp": "Change customer (F4)",
+    "walkInCustomer": "Walk-in customer",
+    "badPhone": "Check the phone number",
+    "phone": "Walk-in’s phone",
+    "phoneHint": "Phone (optional)",
+    "phoneHelp": "So the bill can be found later without the receipt",
+    "addCustomer": "Add customer",
+    "backToWalkIn": "Back to walk-in"
   },
   "keys": {
     "search": "Search",
@@ -223,13 +226,7 @@
   "dialog": {
     "cancel": "Cancel"
   },
-  "qty": {
-    "title": "Quantity",
-    "label": "How many",
-    "action": "Set quantity"
-  },
   "price": {
-    "title": "Price",
     "label": "Unit price (whole rupees)",
     "action": "Set price",
     "newTitle": "Price for a new item",
@@ -374,7 +371,10 @@
     "referenceOf": "{{method}}: {{label}}",
     "toCover": "{{amount}} still to cover",
     "tooMuch": "{{amount}} too much",
-    "covered": "Fully covered"
+    "covered": "Fully covered",
+    "short": {
+      "bank_transfer": "Bank"
+    }
   },
   "labour": {
     "title": "Labour Charges",
@@ -1166,5 +1166,16 @@
     "refundBy": "Refunded by {{method}}",
     "even": "Even exchange",
     "nothing": "Nothing to pay"
+  },
+  "line": {
+    "qty": "Quantity: {{item}}",
+    "price": "Price: {{item}}",
+    "discount": "Discount, in rupees or percent: {{item}}",
+    "normal": "Normal price",
+    "less": "One less: {{item}}",
+    "more": "One more: {{item}}",
+    "delete": "Delete: {{item}}",
+    "deleteHelp": "Delete line (Del)",
+    "discountTooLarge": "That’s more than the line’s price."
   }
 }

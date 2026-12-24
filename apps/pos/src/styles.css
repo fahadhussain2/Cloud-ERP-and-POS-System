@@ -17,6 +17,8 @@
   --head: #f9fbfd;
   --head-ink: #94a3b8;
   --field: #e0662c;
+  --lit: #fbeccb;
+  --accent-h: #a94214;
 }
 @theme inline {
   --color-hair: var(--hair);
@@ -39,6 +41,32 @@
   --color-faint: #a9b4be;
   /* Money that goes back to the customer. */
   --color-back: #b45309;
+  /* A box or a payment button: its edge, its quiet fill, and its words while it is off. */
+  --color-box: #d5dde7;
+  --color-soft: #f8fafc;
+  --color-off-ink: #7b8793;
+  --color-primary-strong: var(--accent-h);
+  /* The field that has the keys. */
+  --shadow-ring: 0 0 0 3px color-mix(in srgb, var(--field) 16%, transparent);
+}
+/* The line just added (W2-59 part B): two names for one light, so a second scan of the item starts it again. */
+@keyframes lit-a {
+  0%,
+  40% {
+    background-color: var(--lit);
+  }
+}
+@keyframes lit-b {
+  0%,
+  40% {
+    background-color: var(--lit);
+  }
+}
+tr[data-lit='a'] > td {
+  animation: lit-a 1.2s ease-out;
+}
+tr[data-lit='b'] > td {
+  animation: lit-b 1.2s ease-out;
 }
 [data-slot='input']:focus-visible {
   border-color: var(--field);

@@ -1,13 +1,5 @@
-import {
-  addLine,
-  billAmounts,
-  DomainError,
-  emptyBill,
-  money,
-  qty,
-  setUnitPrice,
-  type Bill,
-} from '@erp/domain';
+import type { DomainError } from '@erp/domain';
+import { addLine, billAmounts, emptyBill, money, qty, setUnitPrice, type Bill } from '@erp/domain';
 import { describe, expect, it } from 'vitest';
 
 import { applyBox, lineTexts, type BoxField } from './line-box';

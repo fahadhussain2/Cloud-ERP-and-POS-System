@@ -13,11 +13,10 @@ const typed = (keys: string, every: number, text = '4,500', rules = price) => {
   let run: KeyRun | null = null;
   let now = text;
   let selected = true;
-  let last: BoxKey | null = null;
   let at = 1000;
   for (const key of keys) {
     const rest = selected ? '' : now;
-    last = readBoxKey(run, { key, at, text: now, rest }, rules);
+    const last: BoxKey = readBoxKey(run, { key, at, text: now, rest }, rules);
     if (last.kind === 'scan') return { text: last.keep ?? text, search: last.keys };
     if (last.kind === 'type') {
       run = last.run;

@@ -2419,7 +2419,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       });
 
       it('the methods stand in one row, Bank transfer by its short name, and Split payment under them', async () => {
-        const bank = { ...METHODS[1]!, id: 'pm2', code: 'bank_transfer', name: 'Bank transfer', sort: 2 };
+        const bank = {
+          ...METHODS[1]!,
+          id: 'pm2',
+          code: 'bank_transfer' as const,
+          name: 'Bank transfer',
+          sort: 2,
+        };
         const f = payCounter({
           checkout: () => Promise.resolve({ ...SETTINGS, methods: [METHODS[0]!, bank, ...METHODS.slice(1)] }),
         });
