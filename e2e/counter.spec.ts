@@ -724,6 +724,18 @@ test('the counter fits 1366 × 768 and 1366 × 690; a message and More move noth
       await page.keyboard.press('F1');
       await expect(more).toHaveCount(0);
     }
+    // With the mouse, too, the keys stay in the search: a pop-up opened from More gives them back to it.
+    await actions(page)
+      .getByRole('button', { name: new RegExp(`^${pos.keys.more}`) })
+      .click();
+    await page
+      .getByRole('group', { name: pos.more.title })
+      .getByRole('button', { name: new RegExp(`^${pos.keys.findBill}`) })
+      .click();
+    await expect(page.getByRole('dialog', { name: pos.findBill.title })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('combobox')).toBeFocused();
   } finally {
     if (before) await page.setViewportSize(before);
   }

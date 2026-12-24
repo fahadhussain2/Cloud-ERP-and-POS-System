@@ -62,22 +62,7 @@ import {
   type PaymentMethodCode,
   type PaymentPart,
 } from '@erp/domain';
-import {
-  Badge,
-  formatMoney,
-  Input,
-  KeyBar,
-  Kbd,
-  Label,
-  LABEL_CLASS,
-  moveSelection,
-  OptionList,
-  Panel,
-  plainAmount,
-  useShortcuts,
-  type KeyHint,
-  type MoneyFormat,
-} from '@erp/ui';
+import { formatMoney, moveSelection, plainAmount, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -94,6 +79,11 @@ import {
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
+import { BillActions } from '../counter/BillActions';
+import { BottomBar, type BarAction } from '../counter/BottomBar';
+import { printedBill, type PrintedBill } from '../counter/printed-bill';
+import { SearchPanel } from '../counter/SearchPanel';
+import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { printJobFromBillView } from '../print/from-bill-view';
 import type { CounterCustomer } from '../db/customers';
@@ -102,7 +92,7 @@ import type { HeldBill } from '../db/held';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
 import type { PrintJob } from '../print/print-job';
-import type { BillItem, SearchResult, StockQty, Vehicle } from '../search/search-index';
+import type { BillItem, SearchResult } from '../search/search-index';
 import {
   approversAmong,
   checkApprover,
@@ -133,10 +123,13 @@ import { StockPositionDialog } from './StockPositionDialog';
 import { VoidDialog } from './VoidDialog';
 
 // The counter screen (POS spec §9–§11, §15, POS-02, POS-03, POS-04, POS-05, POS-07, PLT-07): search on the left, the bill on the right,
-// the key bar along the bottom. Every key press searches the local catalog; an older answer never replaces a newer
-// one. Enter (or a scan) adds the selected item; Tab moves to the bill lines, where single keys change a line.
+// a few buttons and the messages along the bottom (W2-59). Every key press searches the local catalog; an older answer
+// never replaces a newer one. Enter (a scan) or a click adds an item; Tab moves to the bill lines, where single keys
+// change a line.
 
 const CATALOG_POLL_MS = 1000;
+/** Within this time of a click, the next one belongs to the same double click. */
+const DOUBLE_CLICK_MS = 500;
 /** The counter's clock at finalize (the document's createdAt). */
 const nowMs = () => Date.now();
 
@@ -239,6 +232,7 @@ export function CounterScreen({
   deviceCode = null,
   offline,
   onLock,
+  onOpenHealth,
   onSaved,
 }: {
   counter: CounterScreenCounter;
@@ -255,6 +249,8 @@ export function CounterScreen({
   /** What the status bar shows: while offline, the offline daily cap applies (POS spec §15). */
   offline: boolean;
   onLock: () => void;
+  /** Counter health (`Alt+S`, POS spec §14), from More. */
+  onOpenHealth: () => void;
   /** A bill was saved: the unsynced count goes up (POS spec §7). */
   onSaved?: () => void;
 }) {
@@ -279,9 +275,11 @@ export function CounterScreen({
   const [zone, setZone] = useState<Zone>('search');
   const [lineSel, setLineSel] = useState(0);
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  /** What the last bill came to, until the next one starts (POS spec §12, after the commit). */
-  const [notice, setNotice] = useState<string | null>(null);
+  /** What the last key came to (W2-59): `setMessage` for what it could not do, `say` for what it did. */
+  const { shown: message, ok: say, bad: setMessage } = useMessages();
+  /** The bill just printed, until the next one starts (POS spec §12, after the commit). */
+  const [printed, setPrinted] = useState<PrintedBill | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   /** Rounding, payment methods and the print profile; null before the first pull. */
   const [settings, setSettings] = useState<CheckoutSettings | null>(null);
   /** The seller's discount limit; null until their roles have loaded, and no approval is judged before then. */
@@ -402,9 +400,12 @@ export function CounterScreen({
     };
   }, [counter, ready]);
 
-  // The bill lines take the keyboard when their zone is on.
+  // The bill lines take the keyboard when their zone is on. In the search, a pop-up closed with Esc gives the keys back
+  // to it, or the next scan would go nowhere (a pop-up whose own field took the keys at once leaves them with nobody).
   useEffect(() => {
-    if (zone === 'bill' && dialog === null) panel.current?.focus();
+    if (dialog !== null) return;
+    if (zone === 'bill') panel.current?.focus();
+    else if (document.activeElement === document.body) input.current?.focus();
   }, [zone, dialog]);
 
   const errorKey = (code: DomainErrorCode) =>
@@ -474,7 +475,7 @@ export function CounterScreen({
     const err = change((ob) => addItem(ob, item, qty, id, unitPrice));
     if (err) return err;
     setMessage(null);
-    setNotice(null);
+    setPrinted(null);
     const now = get()!.bill.lines;
     const added = now.findIndex((l) => l.id === id);
     setLineSel(added >= 0 ? added : now.findLastIndex((l) => l.itemId === item.itemId));
@@ -499,6 +500,21 @@ export function CounterScreen({
     const err = addBillItem(item, qty);
     if (err === 'price_required') setDialog({ kind: 'newPrice', item, qty });
     else if (err) show(err);
+  };
+
+  /** One click on a result adds it (W2-59); the second click of a double click adds nothing more. */
+  const clicked = useRef({ at: 0, adding: false });
+  const addClicked = async (index: number) => {
+    input.current?.focus();
+    if (clicked.current.adding) return;
+    clicked.current = { at: Date.now(), adding: true };
+    setSelected(index);
+    shown.current = { results, selected: index };
+    try {
+      await addSelected();
+    } finally {
+      clicked.current.adding = false;
+    }
   };
 
   /**
@@ -700,27 +716,6 @@ export function CounterScreen({
     }
   };
 
-  const describe = (d: AnySaleDocument) => {
-    if (d.version === 2) {
-      const refund = d.payments.find((p) => p.amount < 0);
-      if (d.payments.length === 0) return t('return.doneEven', { number: d.number });
-      if (refund?.method === 'cash')
-        return t('return.doneRefund', { number: d.number, cash: m(negate(refund.amount)) });
-      if (refund?.method === 'on_account')
-        return t('return.doneAccount', { number: d.number, amount: m(negate(refund.amount)) });
-      if (refund) return t('return.doneTransfer', { number: d.number, method: methodName(refund.method) });
-    }
-    const cash = d.payments.find((p) => p.changeDue !== null);
-    if (!cash)
-      return t('pay.doneNoCash', {
-        number: d.number,
-        methods: d.payments.map((p) => methodName(p.method)).join(' + '),
-      });
-    if (cash.changeDue)
-      return t('pay.doneChange', { number: d.number, cash: m(d.cashDue), change: m(cash.changeDue) });
-    return t('pay.done', { number: d.number, cash: m(d.cashDue) });
-  };
-
   /**
    * Finalize & print (POS spec §12): saved first, in one local transaction; printed only after the commit. An
    * on-account part over the customer's limit or the offline cap first asks for an approval (POS spec §15).
@@ -782,7 +777,7 @@ export function CounterScreen({
       );
     // The balances on screen stay as pulled; the next pull brings this bill into them.
     void counter.customers().then(setCustomers);
-    setNotice(describe(document));
+    setPrinted(printedBill(document, { methodName, customerName: ob?.customer?.name ?? null }));
     onSaved?.();
     focusSearch();
     return null;
@@ -921,7 +916,7 @@ export function CounterScreen({
     const err = change((ob) => addLabourLine(ob, fitter, amount, uuidv7(), limit, by));
     if (err) return err;
     setMessage(null);
-    setNotice(null);
+    setPrinted(null);
     setDialog(null);
     setLineSel(billLineCount(get()!.bill) - 1);
     focusSearch();
@@ -969,7 +964,7 @@ export function CounterScreen({
       // Printed after the hold is kept, as a bill prints after it is committed.
       if (pickList) await printPickList(held);
       const name = held.label ?? held.bill.customer?.name ?? t('hold.walkin');
-      setNotice(t(pickList ? 'hold.donePickList' : 'hold.done', { name }));
+      say(t(pickList ? 'hold.donePickList' : 'hold.done', { name }));
       await countHeld();
       focusSearch();
       return null;
@@ -987,7 +982,7 @@ export function CounterScreen({
       load(await counter.recallBill({ id: held.id, userId: user.id, swap: swap ? { label: null } : null }));
       setDialog(null);
       setMessage(null);
-      setNotice(null);
+      setPrinted(null);
       await countHeld();
       focusSearch();
       return null;
@@ -1068,7 +1063,7 @@ export function CounterScreen({
     if (d.decision === 'return') {
       // The money has reached the shop: the refund must be recorded, which only a return does.
       returnCleared.current = bill.id;
-      setNotice(t('void.moneyArrived', { number: bill.number }));
+      say(t('void.moneyArrived', { number: bill.number }));
       return void openReturn(bill.id);
     }
     setDialog(null);
@@ -1152,7 +1147,9 @@ export function CounterScreen({
         });
         printDocument(done.sale, (await itemsOf(done.sale)).items, null, done.void);
         setMessage(null);
-        setNotice(t('void.done', { number: bill.number, void: done.void.number }));
+        // Its cash is no longer to be brought to the desk.
+        setPrinted(null);
+        say(t('void.done', { number: bill.number, void: done.void.number }));
         onSaved?.();
         // A voided return isn't reissued: the return is started again with F3 (W1-13).
         if (done.sale.version === 1) setDialog({ kind: 'reissue', sale: done.sale });
@@ -1229,7 +1226,7 @@ export function CounterScreen({
     };
     await counter.saveOpenBill(user.id, ob);
     load(ob);
-    setNotice(t('void.reissuing', { number: sale.number }));
+    say(t('void.reissuing', { number: sale.number }));
     focusSearch();
   };
   /** `F3` Return / exchange (POS spec §19): on an empty bill; a bill with lines is held first (F8). */
@@ -1282,7 +1279,7 @@ export function CounterScreen({
     });
     if (err) return errorKey(err);
     setDialog(null);
-    setNotice(null);
+    setPrinted(null);
     setMessage(null);
     focusSearch();
     return null;
@@ -1384,6 +1381,10 @@ export function CounterScreen({
   };
 
   const ignore = () => {};
+  const startReturn = () => {
+    returnCleared.current = null;
+    void openReturn();
+  };
   // F1, F3, F5 never reach the browser on the counter (no help page, find bar or reload mid-bill).
   useShortcuts(
     {
@@ -1400,11 +1401,8 @@ export function CounterScreen({
       'Alt+V': openVoid,
       'Alt+B': () => void openLabour(),
       'Alt+I': openPosition,
-      F1: ignore,
-      F3: () => {
-        returnCleared.current = null;
-        void openReturn();
-      },
+      F1: () => setMoreOpen((open) => !open),
+      F3: startReturn,
       F5: ignore,
     },
     dialog === null,
@@ -1527,191 +1525,31 @@ export function CounterScreen({
     ];
   };
 
-  const vehicle = (v: Vehicle | null) => {
-    if (!v) return null;
-    const years =
-      v.yearFrom !== null && v.yearTo !== null
-        ? t('search.years', { from: v.yearFrom, to: v.yearTo })
-        : v.yearFrom !== null
-          ? t('search.yearsFrom', { from: v.yearFrom })
-          : v.yearTo !== null
-            ? t('search.yearsTo', { to: v.yearTo })
-            : null;
-    return [v.make, v.model, years].filter(Boolean).join(' ');
-  };
-
-  const count =
-    text.trim() === ''
-      ? t('search.items', { count: catalog?.items ?? 0 })
-      : results.length >= 50
-        ? t('search.top', { count: results.length })
-        : t('search.found', { count: results.length });
-
-  const common: KeyHint[] = [
-    {
-      keys: 'F9',
-      label: padMode === 'refund' ? t('keys.refund') : padMode === 'even' ? t('keys.even') : t('keys.pay'),
-      run: payOrRefund,
-    },
-    {
-      keys: 'F3',
-      label: t('keys.return'),
-      run: () => {
-        returnCleared.current = null;
-        void openReturn();
-      },
-    },
-    { keys: 'F4', label: t('keys.customer'), run: () => void openCustomer() },
+  /** The actions used less often, behind More (`F1`, W2-59). */
+  const more: BarAction[] = [
     { keys: 'F7', label: t('keys.tier'), run: openTier },
-    { keys: 'Alt+I', label: t('keys.position'), run: openPosition },
-    { keys: 'Alt+B', label: t('keys.labour'), run: () => void openLabour() },
-    { keys: 'F8', label: t('keys.hold'), run: openHold },
-    {
-      keys: 'Shift+F8',
-      label: heldCount > 0 ? t('keys.recallCount', { count: heldCount }) : t('keys.recall'),
-      run: openRecall,
-    },
-    { keys: 'Alt+C', label: t('keys.clearBill'), run: openClear },
     { keys: 'Alt+P', label: t('keys.findBill'), run: () => void openFindBill() },
     { keys: 'Alt+V', label: t('keys.void'), run: openVoid },
-    { keys: 'Alt+L', label: t('keys.lock'), run: onLock },
+    { keys: 'Alt+S', label: t('health.title'), run: onOpenHealth },
   ];
-  const hints: KeyHint[] =
-    zone === 'bill'
-      ? [
-          {
-            keys: '↑ ↓',
-            label: t('keys.line'),
-            run: () => setLineSel((s) => Math.min(s + 1, rowCount - 1)),
-          },
-          { keys: '+ −', label: t('keys.qty'), run: () => lineAction('+') },
-          { keys: 'Q', label: t('keys.setQty'), run: () => lineAction('q') },
-          { keys: 'P', label: t('keys.price'), run: () => lineAction('p') },
-          { keys: 'D', label: t('keys.discount'), run: () => lineAction('d') },
-          { keys: 'Del', label: t('keys.remove'), run: () => lineAction('Delete') },
-          { keys: 'Esc', label: t('keys.back'), run: focusSearch },
-          ...common,
-        ]
-      : [
-          { keys: 'F2', label: t('keys.search'), run: focusSearch },
-          { keys: '↑ ↓', label: t('keys.select'), run: () => void move('ArrowDown') },
-          { keys: 'Enter', label: t('keys.add'), run: () => void addSelected(), main: true },
-          { keys: 'Esc', label: t('keys.clear'), run: clearSearch },
-          { keys: 'Tab', label: t('keys.toLines'), run: toLines },
-          ...common,
-        ];
 
   const dialogLine = dialog && 'lineId' in dialog ? lineOf(dialog.lineId) : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-2.5 max-[780px]:grid-cols-1">
-        <Panel
-          aria-label={t('search.panel')}
-          className={`flex min-h-0 flex-col overflow-hidden ${zone === 'search' ? 'border-focus' : ''}`}
-        >
-          {!ready ? (
-            <div className="flex flex-col gap-2 px-3.5 py-5" role="status">
-              <p className="m-0 font-display text-xl font-semibold">
-                {t('catalog.loading', { count: catalog?.items ?? 0 })}
-              </p>
-              <p className="m-0 text-muted-foreground">{t('catalog.help')}</p>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-col gap-1.5 px-3.5 pt-3 pb-2">
-                <Label htmlFor="search" className={LABEL_CLASS}>
-                  {t('search.label')} <Kbd>F2</Kbd>
-                </Label>
-                <Input
-                  id="search"
-                  ref={input}
-                  autoFocus
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-11 bg-surface-2 font-mono text-base focus-visible:bg-surface"
-                  placeholder={t('search.placeholder')}
-                  role="combobox"
-                  aria-expanded={results.length > 0}
-                  aria-controls="results"
-                  aria-activedescendant={results.length > 0 ? `results-${selected}` : undefined}
-                  value={text}
-                  onFocus={() => setZone('search')}
-                  onChange={(e) => type(e.target.value)}
-                  onKeyDown={onSearchKey}
-                />
-              </div>
-              <div className="flex gap-2.5 px-3.5 pb-1.5 text-[11.5px] text-muted-foreground">
-                <span className="me-auto">{count}</span>
-                {(results[0]?.stock.length ?? 0) > 0 && (
-                  <span className="min-w-[92px] text-end">
-                    {results[0]!.stock.map((s) => s.name).join(' · ')}
-                  </span>
-                )}
-                <span className="min-w-[76px] text-end">{t('search.priceHead')}</span>
-              </div>
-              {text.trim() === '' ? (
-                <p className="m-0 px-3.5 py-4 text-muted-foreground">{t('search.hint')}</p>
-              ) : results.length === 0 ? (
-                <p className="m-0 px-3.5 py-4 text-muted-foreground">
-                  {t('search.none', { text: text.trim() })}
-                </p>
-              ) : (
-                <OptionList
-                  id="results"
-                  label={t('search.results')}
-                  items={results}
-                  selected={selected}
-                  itemKey={(r) => r.id}
-                  onSelect={(i) => {
-                    setSelected(i);
-                    input.current?.focus();
-                  }}
-                  onChoose={(i) => {
-                    setSelected(i);
-                    shown.current = { results, selected: i };
-                    void addSelected();
-                  }}
-                  className="flex-1 px-1.5 pb-2"
-                >
-                  {(r) => (
-                    <div className="grid grid-cols-[84px_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-2 py-[7px]">
-                      <span className="font-mono text-[12.5px] font-semibold">{r.code}</span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="font-medium wrap-anywhere">
-                          {r.name}{' '}
-                          {r.status !== 'active' && (
-                            <Badge variant="outline" className="border-transparent bg-warn-soft text-warn">
-                              {t(`item.status.${r.status}`)}
-                            </Badge>
-                          )}
-                        </span>
-                        <span className="text-xs text-muted-foreground wrap-anywhere">
-                          {[
-                            [r.variant, r.spec].filter(Boolean).join(' '),
-                            r.oem && t('search.oem', { oem: r.oem }),
-                            vehicle(r.vehicle),
-                            r.bin && t('search.bin', { bin: r.bin }),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </span>
-                      {r.stock.length > 0 ? <StockCell stock={r.stock} locale={money.locale} /> : <span />}
-                      <span className="min-w-[76px] text-end font-semibold whitespace-nowrap tabular-nums">
-                        {r.price === null ? (
-                          <span className="font-normal text-muted-foreground">{t('search.noPrice')}</span>
-                        ) : (
-                          formatMoney(r.price, money)
-                        )}
-                      </span>
-                    </div>
-                  )}
-                </OptionList>
-              )}
-            </>
-          )}
-        </Panel>
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,4fr)] gap-2.5 max-[780px]:grid-cols-1">
+        <SearchPanel
+          catalog={catalog}
+          text={text}
+          results={results}
+          selected={selected}
+          money={money}
+          inputRef={input}
+          onText={type}
+          onFocus={() => setZone('search')}
+          onKeyDown={onSearchKey}
+          onAdd={(i) => void addClicked(i)}
+        />
         <BillPanel
           openBill={openBill}
           amounts={amounts}
@@ -1730,10 +1568,20 @@ export function CounterScreen({
           reissueOf={openBill?.reissueOf?.number ?? null}
           selected={lineSel}
           active={zone === 'bill'}
-          message={saveFailed ? t('bill.saveFailed') : message}
-          notice={notice}
+          printed={printed}
+          onCustomer={() => void openCustomer()}
           money={money}
           nameOf={nameOf}
+          actions={
+            <BillActions
+              noItems={lines.length === 0}
+              empty={rowCount === 0 && returns === null}
+              onDiscount={() => setDialog({ kind: 'discount' })}
+              onLabour={() => void openLabour()}
+              onHold={openHold}
+              onClear={openClear}
+            />
+          }
           pad={
             <PaymentPad
               methods={settings?.methods ?? []}
@@ -1757,7 +1605,16 @@ export function CounterScreen({
           onKeyDown={onBillKey}
         />
       </div>
-      <KeyBar title={zone === 'bill' ? t('keys.lines') : t('keys.counter')} hints={hints} />
+      <BottomBar
+        more={more}
+        moreOpen={moreOpen && dialog === null}
+        onMore={setMoreOpen}
+        onReturn={startReturn}
+        onRecall={openRecall}
+        held={heldCount}
+        onPosition={openPosition}
+        message={saveFailed ? { tone: 'bad', text: t('bill.saveFailed') } : message}
+      />
 
       {dialog?.kind === 'position' && (
         <StockPositionDialog
@@ -1822,7 +1679,8 @@ export function CounterScreen({
           facts={[[t('approval.item'), dialog.item.name]]}
           initial=""
           actionLabel={t('price.action')}
-          onClose={() => setDialog(null)}
+          // Opened by a click on the result: the second click of a double click lands beside it.
+          onClose={() => Date.now() - clicked.current.at > DOUBLE_CLICK_MS && setDialog(null)}
           onSubmit={(value) => {
             const price = parse(() => parseWholeAmount(value, money.minorUnits));
             if (!price.ok) return price.key;
@@ -2278,30 +2136,5 @@ export function CounterScreen({
         />
       )}
     </div>
-  );
-}
-
-/**
- * A search result's stock (W1-27, POS-02): the Shop, then the Godown, as `8 · 4`. The Shop's 0 is amber when the
- * Godown has some (send someone to the godown), below zero is red, none anywhere is grey. Information only (INV-03).
- */
-function StockCell({ stock, locale }: { stock: StockQty[]; locale: string }) {
-  const none = stock.every((s) => s.qty === 0);
-  const elsewhere = stock.some((s) => s.kind !== 'shop' && s.qty > 0);
-  const tone = (s: StockQty) =>
-    s.qty < 0 ? 'text-destructive' : s.kind === 'shop' && s.qty === 0 && elsewhere ? 'text-warn' : '';
-  return (
-    <span
-      data-testid="stock"
-      aria-label={stock.map((s) => `${s.name} ${formatQty(s.qty, locale)}`).join(', ')}
-      className={`min-w-[92px] text-end whitespace-nowrap tabular-nums ${none ? 'text-muted-foreground' : ''}`}
-    >
-      {stock.map((s, i) => (
-        <span key={s.locationId}>
-          {i > 0 && ' · '}
-          <span className={tone(s)}>{formatQty(s.qty, locale)}</span>
-        </span>
-      ))}
-    </span>
   );
 }

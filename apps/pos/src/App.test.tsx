@@ -1319,7 +1319,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     const more = () => screen.queryByRole('group', { name: en.more.title });
     const results = async (box: HTMLElement, text: string) => {
       fireEvent.change(box, { target: { value: text } });
-      return screen.findAllByRole('option');
+      const list = await screen.findByRole('listbox', { name: en.search.results });
+      return within(list).findAllByRole('option');
     };
 
     it('one click adds the item, and a double click adds it once; the cursor stays in the search', async () => {
@@ -1377,6 +1378,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(more()).toBeNull();
         fireEvent.keyDown(dialog, { key: 'Escape' });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(box));
       }
       // The button does the same, and says whether it is open.
       const button = bar().getByRole('button', { name: new RegExp(`^${en.keys.more}`) });
@@ -1417,21 +1419,34 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
 
     it('the bottom bar has four buttons, each doing what its key does', async () => {
-      await start();
+      const { box } = await start({
+        checkout: () =>
+          Promise.resolve({
+            increment: 100,
+            timeZone: 'Asia/Karachi',
+            cutoffHour: 4,
+            methods: [],
+            labourLimit: 0,
+          } as never),
+      });
       expect(
         bar()
           .getAllByRole('button')
           .map((b) => plain(b.textContent)),
-      ).toEqual(['MoreF1', 'ReturnF3', 'RecallShift+F8', 'Stock positionAlt+I']);
+      ).toEqual(['More F1', 'Return F3', 'Recall Shift+F8', 'Stock position Alt+I']);
       for (const [entry, title] of [
         [en.keys.return, en.return.title],
         [en.keys.recall, en.recall.title],
         [en.keys.position, en.position.title],
       ] as const) {
-        fireEvent.click(bar().getByRole('button', { name: new RegExp(`^${entry}`) }));
+        const button = bar().getByRole('button', { name: new RegExp(`^${entry}`) });
+        // The mouse never takes the keys from the search, so the pop-up gives them back to it.
+        expect(fireEvent.mouseDown(button)).toBe(false);
+        fireEvent.click(button);
         const dialog = await screen.findByRole('dialog', { name: title });
         fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(box));
       }
     });
 

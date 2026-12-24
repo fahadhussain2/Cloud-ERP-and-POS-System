@@ -8,6 +8,42 @@
 @source './';
 @source '../../../packages/ui/src';
 
+/* The counter's own look (W2-59, D-169: the owner's mockups): a lighter page, thin lines, pale table heads, and an orange
+   ring on the field that has the keys. These override the shared theme here only; the back office keeps its own. */
+:root {
+  --bg: #f6f8fa;
+  --line: #e2e8f0;
+  --hair: #e4e9ed;
+  --head: #f9fbfd;
+  --head-ink: #94a3b8;
+  --field: #e0662c;
+}
+@theme inline {
+  --color-hair: var(--hair);
+  --color-head: var(--head);
+  --color-head-ink: var(--head-ink);
+  --color-field: var(--field);
+  /* A quiet keycap, inside a field or a button. */
+  --color-key: #e8edf4;
+  --color-key-ink: #475569;
+  /* The counter's code beside the shop's name. */
+  --color-tag: #fdf1ea;
+  --color-tag-line: #f0c9b3;
+  --color-tag-ink: #a94214;
+  --color-ok-line: #b4dec7;
+  --color-warn-line: #e6c96a;
+  --color-warn-ink: #6f4c00;
+  --color-warn-key: #f5dc8c;
+  /* Icons and dots that only decorate. */
+  --color-faint: #a9b4be;
+  /* Money that goes back to the customer. */
+  --color-back: #b45309;
+}
+[data-slot='input']:focus-visible {
+  border-color: var(--field);
+  --tw-ring-color: color-mix(in srgb, var(--field) 16%, transparent);
+}
+
 /* The printed bill (POS spec §13): only #print-root prints, black on white, no shading. Sizes in mm and pt for paper;
    logical properties throughout (rule 10). The page size, its margin and its white background come with the print
    (page-style.ts, W2-19). */
