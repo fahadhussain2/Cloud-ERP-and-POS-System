@@ -473,9 +473,11 @@ export function CounterScreen({
     setZone('bill');
     panel.current?.focus();
   };
-  /** The row goes or its numbers change: the cursor doesn't stay behind in one of its boxes. */
-  const leaveBox = () => {
-    if (document.activeElement?.closest('[role="grid"] input')) focusLines();
+  /** A row goes or its numbers change: keys that were in it go to the lines. False when they are elsewhere. */
+  const leaveRow = (id: string) => {
+    if (!document.getElementById(`line-${id}`)?.contains(document.activeElement)) return false;
+    focusLines();
+    return true;
   };
   const light = (id: string) => setLit((now) => ({ id, beat: now?.beat === 'a' ? 'b' : 'a' }));
   const clearSearch = () => {
@@ -603,7 +605,7 @@ export function CounterScreen({
   const step = (index: number, by: 1 | -1) => {
     const line = get()?.bill.lines[index];
     if (!line || (by < 0 && line.qty <= QTY_SCALE)) return;
-    leaveBox();
+    leaveRow(line.id);
     editLine((b) => setQty(b, line.id, (line.qty + by * QTY_SCALE) as Qty));
   };
   /** Takes a row off: an item, or Labour Charges (W2-39). */
@@ -615,12 +617,12 @@ export function CounterScreen({
     const line = ob.bill.lines[index];
     const charge = labourOf(ob.bill)[index - ob.bill.lines.length];
     if (!line && !charge) return;
-    leaveBox();
+    const hadKeys = leaveRow((line ?? charge)!.id) || zone === 'bill';
     editLine((b) => (line ? removeLine(b, line.id) : removeLabour(b, charge!.id)));
     const left = billLineCount(get()!.bill);
     if (left > 0) setLineSel((s) => Math.min(index < s ? s - 1 : s, left - 1));
     // The search keeps the keys when it had them.
-    else if (zone === 'bill') focusSearch();
+    else if (hadKeys) focusSearch();
   };
 
   const lineAction = (key: string) => {

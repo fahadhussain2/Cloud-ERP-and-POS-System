@@ -124,6 +124,8 @@ POS-04, PLT-07, D-004. The rules are pure functions in `packages/domain` (`bill.
 
 **Amounts:** line amount = quantity × unit price (rounded half away from zero to the paisa). The **bill discount** is an amount (or a percent of the lines, rounded down to whole rupees); it is split over the lines in proportion to their amounts by largest remainder, and may not exceed them. Total = lines − bill discount. Prices and discounts are typed in **whole rupees** (D-056); cash rounding is in §12.
 
+**A line's discount** (W2-59, D-169, `discountedPrice`, golden cases `discounted-price.json`) is another way to type its price: rupees off the whole line, or a percent off the price of one piece (`10%`). The line still keeps one unit price in whole rupees, so rupees that don't split over the pieces take a little more off: Rs 100 off 3 pieces at Rs 500 is Rs 466 each, and the discount shows Rs 102 (owner answer 3). It follows the quantity, as the price does. More than the line's price is refused, and an item without a list price has nothing to discount. The document, sync and the server's checks are as before.
+
 **What a price needs**, per line, after its share of the bill discount (compared as line totals, never as rounded unit prices):
 
 | Line amount | Needs |
@@ -145,7 +147,15 @@ POS-04, PLT-07, D-004. The rules are pure functions in `packages/domain` (`bill.
 
 **The open bill is kept on the counter** (`open_bills`, one per person, never pushed) and saved after every change. When the counter locks or the page reloads, it waits for the same person's next unlock; another person starts with their own. `Alt+C` clears it after a confirm. An app update waits while someone is unlocked with lines on their bill (§8).
 
-**The bill panel:** a context strip (*Walk-in · Retail prices*, or the customer and their credit, §15), the lines (number, name, code, list, floor, quantity, price, amount; chips *Bargained −Rs 150*, *Above list*, *Approved by Tariq · Customer bargain*, *Needs approval*), and the totals pinned at the bottom (items, subtotal, discount, **Total** in large figures). The payment pad goes under the total (§12). Since W2-59: *Change* `F4` beside the customer; small buttons under the lines, *% Discount* `D`, *+ Labour* `Alt+B`, *Hold* `F8` and *Clear* (`Alt+C`), off while there is nothing for them to act on; and an empty bill says how to start one, or shows the bill just printed (§12).
+**The bill panel** (W2-59, D-169), from the top: who the bill is for (§15), the lines, the small buttons, the totals and the payment (§12). Only the lines scroll; nothing else moves, whatever is on the bill.
+
+- **The lines:** number, name (two lines at most) with the code under it, *Qty* with − and +, *Price*, *Discount*, amount and a bin. Every line has the same height. Under a price that isn't the normal one stands the normal price, crossed out, and under a discount its percent; the list price and the floor aren't shown otherwise. Beside the code: *Needs approval* (a button: it opens the approval again; the price box is red), *Approved by Tariq · Customer bargain*, or *Above list*. Labour Charges show their fitter and amount, and only the bin.
+- **Typing on a line:** `Q`, `P` or the first click selects the whole value, so the first key replaces it. Price and discount follow each other, and the total follows, while typing. `Enter` keeps the value and opens the approval it needs, if any; `Esc` leaves it as it was; `Tab` goes on: quantity, price, discount, search. Leaving with the mouse keeps it too, without opening an approval. A value that breaks a rule stays in the box with the reason in the bottom bar; if the cursor leaves the box, the old value comes back. **Every action first keeps what is being typed**, so `F9` right after a price takes that price, and it doesn't start while the value can't be kept; a lock keeps it as well.
+- **A scan never lands in a box** (`counter/box-keys.ts`): a letter, 8 or more digits, or a sign inside a run of keys less than 50 ms apart goes to the search, with the keys of the scan before it, and the box keeps what was typed before the scan.
+- **Adding an item** brings its line into view and lights it for a moment, and again when it joins a line that is there; the cursor stays in the search.
+- **The totals** are always there, Rs 0 on an empty bill: *Subtotal* with the number of lines, *Line discounts* (*Above list* when the lines come to more), *Bill discount* with its approval, and **Total** in large figures. A bill with a return shows only the rows that apply, and *Returned*.
+
+Small buttons under the lines, *% Discount* `D`, *+ Labour* `Alt+B`, *Hold* `F8` and *Clear* (`Alt+C`), off while there is nothing for them to act on; and an empty bill says how to start one, or shows the bill just printed (§12).
 
 ## 11. Keyboard map (W1-05)
 
@@ -158,7 +168,9 @@ POS-03, D-053.
 | Where | Keys |
 |---|---|
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
-| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` set quantity · `P` price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search |
+| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search |
+| **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |
+| **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
 | **Dialogs** | `Enter` the main button · `Esc` cancel · `Tab` next field · `Space` ticks a tick box |
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` recall · `Del` clear · `Alt+K` print its pick list (W2-28) |
@@ -173,12 +185,13 @@ POS-06, POS-13, POS-15, POS-17, PRD W1 and W3, D-047, D-053. The rules are in `p
 
 **Total and rounding** (POS-15, owner answer 4): the bill's total is `roundCash(lines − bill discount, tenant.cash_rounding_increment)`, half away from zero, **for every bill whatever the tender**. The difference is the document's `rounding`. The bill panel shows a *Rounding* row only when it isn't zero; with whole-rupee prices that happens only with fractional quantities (1.5 m × Rs 333 = Rs 499.50 → Rs 500, rounding +0.50). Every payment amount is a multiple of the increment.
 
-**The payment pad** sits under the total and never moves (POS-17): *Cash `F9`* (large, accent colour), then one button per other active payment method in its `sort` order (*Bank transfer*, *Raast*, *JazzCash*, *Easypaisa*, *Card*), *On account*, and *Split payment `Shift+F9`*. Only methods the tenant has active are shown.
+**The payment pad** sits under the total and never moves (POS-17), in two rows that are always as high (W2-59): *Cash `F9`* (large, accent colour), one button per other active payment method in its `sort` order (*Bank* for Bank transfer, *Raast*, *JazzCash*, *Easypaisa*, *Card*) and *On account*; then *Split payment `Shift+F9`*. Only methods the tenant has active are shown.
 
 - All buttons are disabled while the bill is empty.
 - **A bill with returned lines** (§19): below 0 the pad offers *Refund cash at desk* (`F9`), *Credit to account* and *Refund by transfer*; at 0, *Finalize even exchange* (`F9`).
 - **Pay is refused while any approval is pending** (§10): *Approve the prices first*.
-- *On account* is enabled for a credit customer when the seller holds `pos.credit.sell` (§15); otherwise it is disabled with its reason as a hint.
+- **And while the walk-in's phone isn't a phone number** (W2-59, §15): *Check the phone number*, with the cursor in it.
+- *On account* works for a credit customer when the seller holds `pos.credit.sell` (§15); otherwise it looks off, and a press on it says why in the bottom bar (W2-59). So does *Credit to account*.
 
 **Cash popup** (`F9` or the button): the total in large green figures, *Cash received* (optional, whole rupees), the quick-cash buttons and the change in large figures.
 
@@ -293,11 +306,13 @@ POS-05, POS-07, PRD W1 step 3 and W2, D-013, D-085, D-096. The rules are `checkC
 
 Each result: code, name, city, the phone's **last four digits** (`•••• 4567`, owner answer 4), the tier, and for a credit customer *Balance · Limit · Available* (*No limit* when the limit is empty). **Walk-in** is the first row, with an optional *Walk-in phone* field. `↑ ↓` select, Enter picks, Esc cancels and leaves the bill as it was. `F4` on a bill with a customer opens on them, with *Back to walk-in*.
 
-**Phone rule** (`normalizePhone`): keep the digits; a leading `+92`, `0092` or `92` before 10 digits becomes `0`; valid = 7 to 15 digits. `0300-1234567`, `+92 300 1234567` and `923001234567` are all `03001234567`. The walk-in phone is stored normalized; one that isn't valid is refused in the dialog.
+**Phone rule** (`normalizePhone`): keep the digits; a leading `+92`, `0092` or `92` before 10 digits becomes `0`; valid = 7 to 15 digits. `0300-1234567`, `+92 300 1234567` and `923001234567` are all `03001234567`. The walk-in phone is stored normalized; one that isn't valid is refused in the dialog, and stops the payment when it was typed on the bill.
 
-**The bill and the customer:** the open bill keeps `customerId` and `walkinPhone` (both empty = walk-in; an open bill from before W1-09 is a walk-in bill). **Picking a customer sets the bill's tier to theirs**, as `F7` does (§10); **back to walk-in returns to the default tier** (owner answer 3). `F7` still works afterwards. The context strip shows *Khan Motors (C0042) · Mechanic prices · Balance Rs 45,000 · Available Rs 55,000*, or *Walk-in · •••• 4567*.
+**The bill and the customer:** the open bill keeps `customerId` and `walkinPhone` (both empty = walk-in; an open bill from before W1-09 is a walk-in bill). **Picking a customer sets the bill's tier to theirs**, as `F7` does (§10); **back to walk-in returns to the default tier** (owner answer 3). `F7` still works afterwards.
 
-**On account** (PRD W2): enabled when the bill's customer has `credit_allowed` and the seller holds `pos.credit.sell`; otherwise disabled with the reason as a hint (*Choose a credit customer*, *Your role can't sell on account*). *Split payment* may include an on-account row; only its amount is checked. The **On account popup** shows the total, the balance and when it was pulled (*as of 14:32*), this counter's unsynced on-account amount, the balance after this bill, the limit, and while offline what is used of today's cap. A bill fully on account has cash due 0 (`not_applicable`).
+**On top of the bill** (W2-59, D-169), always as high: a customer large on blue, with *C0042 · Karachi · •••• 4567 · Mechanic prices*, *Change* `F4` and × *Back to walk-in*; or *Walk-in customer* and their prices, a box for a phone (*Phone (optional)*) and *Add customer* `F4`. The balance is in the `F4` dialog and the On account popup. The phone is kept with the open bill as it is typed, so a held bill has it when it is recalled, and it is the same one as in the dialog; paying, holding or clearing the bill empties the box. One that isn't a phone number says *Check the phone number* once the cursor leaves it. On a return from a bill the customer is that bill's (§19): no box and no buttons.
+
+**On account** (PRD W2): enabled when the bill's customer has `credit_allowed` and the seller holds `pos.credit.sell`; otherwise off, and a press says why (*Choose a credit customer*, *Your role can't sell on account*; §12). *Split payment* may include an on-account row; only its amount is checked. The **On account popup** shows the total, the balance and when it was pulled (*as of 14:32*), this counter's unsynced on-account amount, the balance after this bill, the limit, and while offline what is used of today's cap. A bill fully on account has cash due 0 (`not_applicable`).
 
 **The checks** (`checkCredit`), with `amount` = the bill's on-account part:
 

@@ -73,7 +73,7 @@ export function BillTotals({
     </div>
   );
   return (
-    <div className="flex flex-none flex-col gap-[5px] border-t border-line px-3.5 pt-[9px] pb-2.5">
+    <div className="flex flex-none flex-col gap-[5px] border-t border-line px-3.5 pt-[9px] pb-[7px]">
       {(returns === null || rows > 0) &&
         // Items and Labour Charges (W2-39): the discounts below never reduce the charges.
         row(

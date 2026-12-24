@@ -83,6 +83,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | One part-number normalizer for importer and counter | `normalizeIdentifier` in `packages/domain` |
 | The counter screen: what each key does, and its pop-ups | `apps/pos/src/screens/CounterScreen.tsx` |
 | The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
+| The bill on the counter (W2-59 part B): the customer strip with the walk-in's phone, the lines and what is typed in their boxes, a scan that lands in one, the totals and the payment pad | `apps/pos/src/counter/` (`CustomerStrip.tsx`, `BillLines.tsx`, `use-line-box.ts`, `box-keys.ts`, `BillTotals.tsx`, `PaymentPad.tsx`), `apps/pos/src/bill/line-box.ts`; the discount rule `discountedPrice` in `packages/domain/src/bill.ts` |
 | The counter's own colours, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css` |
 
 **Look and feel:** every screen is built from `packages/ui` ([README](../../../packages/ui/README.md)): shadcn/ui on Radix and Tailwind with the Tijara POS tokens (D-066).
@@ -97,7 +98,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | What a line takes from the catalog (tier price with the default tier as fallback, floor, fractional units), the tiers | `billItem`, `tierPrices`, `tiers` in `apps/pos/src/search/search-index.ts` |
 | The open bill per person (local schema 4), saved after every change | `apps/pos/src/bill/` (`open-bill.ts`, `bill-state.ts`, `use-open-bill.ts`), `open_bills` in `db/repo.ts` |
 | An approver's PIN, checked offline | `apps/pos/src/unlock/approve.ts` |
-| The bill panel, the dialogs (quantity, price, bill discount, tier, clear, approval), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
+| The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear, approval), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
 | App updates wait while a bill has lines | `apps/pos/src/bill/bill-open.ts`, `main.tsx` |
 
 ## Finalize and print (W1-06)
@@ -111,7 +112,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The bill code's Code 128 bars as SVG (D-146; golden `golden/code128.json`); Code 39 for the item labels | `packages/print/src/code128.ts`, `code39.ts` |
 | The checkout datasets (payment methods, print profiles, the device's own row) | `CHECKOUT_COLUMNS` in `packages/contracts/src/sync.ts`, `datasetSource` in `apps/api/src/sync/routes.ts` |
 | Local schema 5, the finalize transaction, recent bills, reprints | `apps/pos/src/db/checkout.ts`; signing after the commit in `counter-browser.ts` |
-| The payment pad and the Cash, method and Split popups | `apps/pos/src/screens/PaymentPad.tsx`, `PaymentDialogs.tsx` |
+| The payment pad and the Cash, method and Split popups | `apps/pos/src/counter/PaymentPad.tsx`, `apps/pos/src/screens/PaymentDialogs.tsx` |
 | The printed bill and printing; its Unit column and the Disc column on a bill with a line below list (W2-27, D-139) | `apps/pos/src/print/` (`BillPrint.tsx`, `print-bill.tsx`); print styles in `styles.css` |
 | Reprint (`Alt+P`) | `apps/pos/src/screens/ReprintDialog.tsx` |
 
