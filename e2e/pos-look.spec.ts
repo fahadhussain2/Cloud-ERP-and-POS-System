@@ -14,6 +14,9 @@ import { OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 // (W2-12 to W2-15) must not change a single pixel of the POS (owner, 2026-11-27), so this compares the counter's
 // screens with pictures taken from staging before the restyle began. A difference fails CI.
 //
+// The counter's own redesign (W2-59, D-169) changes them on purpose: each of its parts re-takes the pictures it changes
+// from its CI run and names them in its pull request.
+//
 // After counter.spec (the salesman's own PIN, the customers). It sets up a counter of its own in a fresh profile, so
 // the shared counter the other flows build on is untouched, and it finishes no bill. The pictures are Linux Chromium's
 // (CI's); fonts render differently elsewhere, so other platforms skip it. A new baseline is only ever taken from
@@ -41,7 +44,7 @@ const look = async (page: Page, name: string) => {
   });
 };
 
-// One test, so a first run without a baseline writes all six pictures (a failed test restarts the worker).
+// One test, so a first run without a baseline writes all seven pictures (a failed test restarts the worker).
 test("the counter's screens look as before: setup, unlock, the counter, a bill, the Cash and customer popups", async ({
   browser,
   channel,
@@ -108,6 +111,12 @@ async function screens(page: Page, browser: Browser) {
   }
   await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s6,100/);
   await look(page, 'counter-bill');
+
+  // W2-59 part A: More, over the bottom bar.
+  await page.keyboard.press('F1');
+  await expect(page.getByRole('group', { name: pos.more.title })).toBeVisible();
+  await look(page, 'counter-more');
+  await page.keyboard.press('Escape');
 
   await page.keyboard.press('F9');
   await expect(page.getByRole('dialog').getByLabel(pos.pay.cashReceived)).toBeVisible();

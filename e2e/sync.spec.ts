@@ -57,11 +57,10 @@ const storedSeqs = async (code: string) =>
     )
   ).map((r) => r.seq);
 
-const waiting = (page: Page, n: number) =>
-  page.getByText(n === 1 ? '1 bill waiting to sync' : `${n} bills waiting to sync`);
+const waiting = (page: Page, n: number) => page.getByText(`${n} pending`, { exact: true });
 /** Nothing left to sync: once the status bar shows what the counter really holds (it starts at 0 before reading). */
 const synced = async (page: Page) => {
-  await expect(page.getByText(/^Last sync/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.status-bar time')).toBeVisible({ timeout: 15_000 });
   await expect(waiting(page, 0)).toBeVisible({ timeout: 15_000 });
 };
 const billPanel = (page: Page) => page.getByRole('region', { name: pos.bill.title });

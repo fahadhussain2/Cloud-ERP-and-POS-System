@@ -82,8 +82,8 @@ The 31 boards, round by round (22 to 24 Dec, in chat). In short: **today's layou
 
 | Part | What |
 |---|---|
-| **A. The frame** | Colours, top bar, search panel, bottom bar and *More*, messages, the printed-bill panel, the empty bill |
-| **B. The bill** | The customer strip and walk-in phone, the lines and their boxes, scroll and light, the small buttons, the totals, the payment block |
+| **A. The frame** | Colours, top bar, search panel, bottom bar and *More*, messages, the printed-bill panel, the empty bill; the small buttons and *Change* customer (moved here from B while building: the old key bar was their only mouse path) |
+| **B. The bill** | The customer strip and walk-in phone, the lines and their boxes, scroll and light, the totals, the payment block |
 | **C. Pop-ups for selling** | The pop-up frame (one size, stacking); customer, bill discount, cash, bank and the other methods, split, on account, labour, price tier, clear |
 | **D. Approval, hold and void** | The one-step approval; hold, recall; void, its questions, reissue |
 | **E. Returns** | Find, lines, no receipt; the return on the bill, *Change*, exchange, refunds |

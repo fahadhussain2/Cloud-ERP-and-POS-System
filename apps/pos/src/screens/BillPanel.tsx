@@ -13,21 +13,16 @@ import {
   type PendingApproval,
   type SaleTotal,
 } from '@erp/domain';
-import {
-  Alert,
-  AlertDescription,
-  Badge,
-  cn,
-  formatMoney,
-  OptionList,
-  Panel,
-  type MoneyFormat,
-} from '@erp/ui';
+import { Badge, cn, formatMoney, OptionList, Panel, type MoneyFormat } from '@erp/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatQty } from '../bill/bill-state';
 import type { OpenBill } from '../bill/open-bill';
+import { EmptyBill, PrintedBillPanel } from '../counter/EmptyBill';
+import { keepKeys } from '../counter/keep-keys';
+import { Key } from '../counter/Key';
+import type { PrintedBill } from '../counter/printed-bill';
 import { maskPhone } from '../search/customer-search';
 
 // The bill on the counter screen (POS spec §10, prototype layout): what the bill is priced at, the lines with their
@@ -50,12 +45,13 @@ export function BillPanel({
   reissueOf = null,
   selected,
   active,
-  message,
-  notice,
+  printed,
   money,
   nameOf,
+  actions,
   pad,
   panelRef,
+  onCustomer,
   onSelect,
   onKeyDown,
 }: {
@@ -76,16 +72,17 @@ export function BillPanel({
   /** The selected line, when the lines have the keyboard. */
   selected: number;
   active: boolean;
-  /** What the last key could not do (an i18n text). */
-  message: string | null;
-  /** What the last bill came to (an i18n text), shown until the next one starts. */
-  notice: string | null;
+  /** The bill just printed, shown while this one is empty (W2-59). */
+  printed: PrintedBill | null;
   money: MoneyFormat;
   /** A person's name, for "Approved by". */
   nameOf: (userId: string) => string;
+  /** The small buttons under the lines (W2-59). */
+  actions: ReactNode;
   /** The payment pad, under the total. */
   pad: ReactNode;
   panelRef: Ref<HTMLElement>;
+  onCustomer: () => void;
   onSelect: (index: number) => void;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
@@ -117,11 +114,11 @@ export function BillPanel({
       aria-label={t('bill.title')}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex min-h-0 flex-col overflow-hidden outline-none',
+        'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[14px] outline-none',
         active && 'border-focus shadow-[0_0_0_1px_var(--focus)]',
       )}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 pt-2.5 pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
         <h2 className="m-0 font-display text-[15px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
           {t('bill.title')}
         </h2>
@@ -134,25 +131,25 @@ export function BillPanel({
           {customerText ??
             (walkinPhone ? t('bill.walkInPhone', { phone: maskPhone(walkinPhone) }) : t('bill.walkIn'))}{' '}
           · <span className="font-semibold">{t('bill.tierPrices', { tier: tierName })}</span>
+          <button
+            type="button"
+            aria-label={t('bill.changeCustomerHelp')}
+            title={t('bill.changeCustomerHelp')}
+            aria-keyshortcuts="F4"
+            {...keepKeys}
+            onClick={onCustomer}
+            className="ms-2.5 inline-flex h-8 cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-3 font-medium hover:border-muted-foreground"
+          >
+            {t('bill.changeCustomer')} <Key>F4</Key>
+          </button>
         </span>
       </div>
-      {message && (
-        <Alert variant="destructive" className="mx-3.5 mb-1 w-auto">
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
-      )}
-      {notice && (
-        <div
-          role="status"
-          className="mx-3.5 mb-1 rounded-lg border border-ok bg-ok-soft px-3 py-2 font-semibold text-ok"
-        >
-          {notice}
-        </div>
-      )}
       {openBill === null ? (
         <p className="m-0 px-3.5 py-4 text-muted-foreground">{t('bill.loading')}</p>
       ) : !hasAny ? (
-        <p className="m-0 flex-1 px-3.5 py-4 text-muted-foreground">{t('bill.empty')}</p>
+        <div className="flex min-h-0 flex-1 border-t border-line">
+          {printed ? <PrintedBillPanel printed={printed} money={money} /> : <EmptyBill />}
+        </div>
       ) : (
         <>
           {returns !== null && (
@@ -197,7 +194,7 @@ export function BillPanel({
               ))}
             </section>
           )}
-          <div className="grid grid-cols-[22px_minmax(0,1fr)_52px_86px_96px] gap-2 px-5 pb-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">
+          <div className="grid h-8 flex-none grid-cols-[22px_minmax(0,1fr)_52px_86px_96px] items-center gap-2 border-y border-line bg-head px-5 text-[11.5px] font-semibold tracking-[.06em] text-head-ink uppercase">
             <span>{t('bill.head.no')}</span>
             <span>{t('bill.head.item')}</span>
             <span className="text-end">{t('bill.head.qty')}</span>
@@ -296,8 +293,9 @@ export function BillPanel({
           </OptionList>
         </>
       )}
+      {openBill !== null && actions}
       {amounts && hasAny && (
-        <div className="flex flex-col gap-1 border-t border-line bg-surface-2 px-3.5 pt-2.5 pb-3">
+        <div className="flex flex-col gap-1 border-t border-line px-3.5 pt-2.5 pb-3">
           <div className="flex justify-between gap-3 text-muted-foreground tabular-nums">
             <span>{t('bill.lines', { count: rows.length })}</span>
             <span>
@@ -362,7 +360,7 @@ export function BillPanel({
           </div>
         </div>
       )}
-      <div className="border-t border-line bg-surface-2 px-3.5 pb-3">{pad}</div>
+      <div className="border-t border-line px-3.5 pb-3">{pad}</div>
     </Panel>
   );
 }

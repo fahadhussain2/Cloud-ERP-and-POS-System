@@ -5,7 +5,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [staging, main]
+    # w2-59-counter collects the parts of the counter's redesign until they go to staging together (D-169).
+    branches: [staging, main, w2-59-counter]
     # `labeled`: adding the deploy:staging label deploys the pull request to staging.
     types: [opened, synchronize, reopened, labeled]
     paths-ignore: ['docs/**', '**/*.md']

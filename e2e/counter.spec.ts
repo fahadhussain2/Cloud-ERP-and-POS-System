@@ -328,6 +328,8 @@ test('the manager signs in to the back office and can only give temporary PINs',
 // discount, and the bill kept across lock and reload.
 
 const total = (page: Page) => page.getByTestId('bill-total');
+/** The bottom bar: its buttons, and what the last key came to (W2-59). */
+const actions = (page: Page) => page.getByRole('contentinfo', { name: pos.keys.actions });
 const billLines = (page: Page) => page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option');
 const billPanel = (page: Page) => page.getByRole('region', { name: pos.bill.title });
 const unlockAs = async (page: Page, fullName: string, pin: string) => {
@@ -516,7 +518,7 @@ test('F8 holds the bill and Shift+F8 recalls it; recalling over a bill with line
   await dialog.getByLabel(pos.hold.label).fill('Blue Suzuki');
   await dialog.getByLabel(pos.hold.label).press('Enter');
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
-  await expect(billPanel(page)).toContainText('Bill held: Blue Suzuki');
+  await expect(actions(page)).toContainText('Bill held: Blue Suzuki');
 
   // Another customer meanwhile, then the first comes back: Enter asks, a second Enter swaps.
   await addToBill(page, 'brpd001');
@@ -532,7 +534,7 @@ test('F8 holds the bill and Shift+F8 recalls it; recalling over a bill with line
   // The bill set aside by the swap waits for the same person after a lock; Del twice clears it.
   await page.keyboard.press('Alt+L');
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
-  await expect(page.getByRole('button', { name: /Recall \(1\)/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible();
   await page.keyboard.press('Shift+F8');
   await expect(dialog.getByRole('listbox')).toContainText(/Rs\s4,500/);
   await page.keyboard.press('Delete');
@@ -551,6 +553,7 @@ const recordPrints = (page: Page) =>
     window.print = () => void w.printed.push(document.getElementById('print-root')?.innerText ?? '');
   });
 const printed = (page: Page) => page.evaluate(() => (window as unknown as { printed: string[] }).printed);
+/** The bill just printed, in the empty cart (W2-59). */
 const notice = (page: Page) => billPanel(page).getByRole('status');
 const payDialog = (page: Page) => page.getByRole('dialog');
 
@@ -576,7 +579,7 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.hold.actionPickList}`) })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
-  await expect(billPanel(page)).toContainText('White Corolla, bay 2 · pick list printed');
+  await expect(actions(page)).toContainText('White Corolla, bay 2 · pick list printed');
 
   const [list] = await printed(page);
   expect(list).toContain(pos.pickList.title);
@@ -614,7 +617,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   // The bill from the last flow still has a bill discount waiting for an approval.
   await expect(billPanel(page)).toContainText(pos.bill.billNeedsApproval);
   await page.keyboard.press('F9');
-  await expect(billPanel(page)).toContainText(pos.pay.approveFirst);
+  await expect(actions(page).getByRole('alert')).toHaveText(pos.pay.approveFirst);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await page.keyboard.press('Alt+C');
@@ -627,8 +630,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await expect(payDialog(page).getByTestId('pay-total')).toHaveText(/Rs\s4,500/);
   // Enter with the field empty: the exact amount.
   await payDialog(page).getByLabel(pos.pay.cashReceived).press('Enter');
-  await expect(notice(page)).toHaveText(/^Bill C\d+-S000001 printed · bring Rs\s4,500 to the cash desk$/);
-  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await expect(notice(page)).toHaveText(/^Bill C\d+-S000001 printed\s*Bring to the cash desk\s*Rs\s4,500$/);
   await expect(page.getByRole('combobox')).toBeFocused();
   const [bill] = await printed(page);
   expect(bill).toContain(pos.print.saleBill);
@@ -636,7 +638,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   expect(bill).toContain(SALESMAN.fullName);
   expect(bill).toMatch(/C\d+-S000001 4500/);
   // Online, a finalized bill is pushed at once (SYN-02, W1-07): nothing is left waiting within seconds.
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 });
 
 /** BRPD001's Shop quantity as the search result shows it (W1-27), the search then cleared. */
@@ -651,14 +653,14 @@ const shopStock = async (page: Page) => {
   await expect(cell).toBeVisible();
   const text = (await cell.textContent()) ?? '';
   await box.fill('');
-  return Number(text.split(' · ')[0]!.replace('−', '-'));
+  return Number(text.replace('−', '-'));
 };
 
 test('cash with change, typed and by quick cash; less than the total is refused', async ({ page }) => {
   await recordPrints(page);
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
-  // W1-27: each result shows its Shop and Godown stock; a sale here comes off the Shop at once.
+  // W1-27: each result shows the Shop's stock; a sale here comes off it at once.
   const before = await shopStock(page);
   await addToBill(page, 'fnbl001');
   await page.keyboard.press('F9');
@@ -668,7 +670,7 @@ test('cash with change, typed and by quick cash; less than the total is refused'
   await expect(payDialog(page).getByTestId('pay-change')).toHaveText(/Rs\s700/);
   await payDialog(page).getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(
-    /S000002 printed · bring Rs\s1,300 to the cash desk, change Rs\s700$/,
+    /S000002 printed\s*Bring to the cash desk\s*Rs\s1,300\s*Change for the customer\s*Rs\s700$/,
   );
 
   await addToBill(page, 'brpd001');
@@ -678,13 +680,71 @@ test('cash with change, typed and by quick cash; less than the total is refused'
     .getByRole('button', { name: /Rs\s5,000/ })
     .click();
   await expect(notice(page)).toHaveText(
-    /S000003 printed · bring Rs\s4,500 to the cash desk, change Rs\s500$/,
+    /S000003 printed\s*Bring to the cash desk\s*Rs\s4,500\s*Change for the customer\s*Rs\s500$/,
   );
   expect(await printed(page)).toHaveLength(2);
   // Online, both bills reach the server at once (SYN-02, W1-07).
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
   // One BRPD001 sold: one fewer in the Shop, before and after the server has it.
   await expect.poll(() => shopStock(page)).toBe(before - 1);
+});
+
+// W2-59 part A: the counter fits the shop's screens, full and with a title bar and the taskbar: the page never scrolls,
+// the total and the payment are always in view, and a message or More moves nothing.
+test('the counter fits 1366 × 768 and 1366 × 690; a message and More move nothing', async ({ page }) => {
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  for (const item of ['brpd001', 'fnbl001', '1.5*hose']) await addToBill(page, item);
+  const parts = [
+    total(page),
+    billPanel(page).getByRole('group', { name: pos.pay.pad }),
+    page.getByRole('combobox'),
+    actions(page),
+  ];
+  const places = () => Promise.all(parts.map((p) => p.boundingBox()));
+  const before = page.viewportSize();
+  try {
+    for (const height of [768, 690]) {
+      await page.setViewportSize({ width: 1366, height });
+      for (const p of parts) await expect(p).toBeInViewport({ ratio: 1 });
+      const scrolls = await page.evaluate(() =>
+        [document.documentElement, document.body, ...document.querySelectorAll('.frame, .frame-work')]
+          .filter((el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)
+          .map((el) => el.className || el.tagName),
+      );
+      expect(scrolls).toEqual([]);
+      const still = await places();
+      await page.keyboard.press('F3');
+      await expect(actions(page).getByRole('alert')).toHaveText(pos.return.holdFirst);
+      expect(await places()).toEqual(still);
+      await page.keyboard.press('F1');
+      const more = page.getByRole('group', { name: pos.more.title });
+      await expect(more).toBeInViewport({ ratio: 1 });
+      expect(await places()).toEqual(still);
+      await page.keyboard.press('F1');
+      await expect(more).toHaveCount(0);
+    }
+    // With the mouse, too, the keys stay in the search: a pop-up opened from More gives them back to it.
+    await actions(page)
+      .getByRole('button', { name: new RegExp(`^${pos.keys.more}`) })
+      .click();
+    await page
+      .getByRole('group', { name: pos.more.title })
+      .getByRole('button', { name: new RegExp(`^${pos.keys.findBill}`) })
+      .click();
+    await expect(page.getByRole('dialog', { name: pos.findBill.title })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('combobox')).toBeFocused();
+  } finally {
+    if (before) await page.setViewportSize(before);
+  }
+  await page.keyboard.press('Alt+C');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+    .click();
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
 });
 
 test('Raast needs its reference; a split pays cash and JazzCash with cash received', async ({ page }) => {
@@ -706,7 +766,7 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await payDialog(page).getByLabel(pos.pay.reference.raast).press('Enter');
   await expect(payDialog(page).getByRole('alert')).toHaveText(pos.tender.reference_required);
   await answer(page, pos.pay.reference.raast, 'RST-5512');
-  await expect(notice(page)).toHaveText(/S000004 printed · paid by Raast$/);
+  await expect(notice(page)).toHaveText(/S000004 printed\s*Paid by Raast\s*Rs\s4,200$/);
   const raast = (await printed(page))[0];
   expect(raast).toContain('Raast · RST-5512');
   // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
@@ -727,13 +787,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(split.getByTestId('pay-change')).toHaveText(/Rs\s3,000/);
   await split.getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(
-    /S000005 printed · bring Rs\s2,000 to the cash desk, change Rs\s3,000$/,
+    /S000005 printed\s*Bring to the cash desk\s*Rs\s2,000\s*Change for the customer\s*Rs\s3,000\s*Paid by JazzCash\s*Rs\s2,500$/,
   );
   const bill = (await printed(page))[1];
   expect(bill).toContain('JazzCash · JC-88123');
   expect(bill).toMatch(/C\d+-S000005 2000/);
   // Both reach the server before the next flow takes the counter offline.
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 });
 
 test('offline, numbering goes on after a reload, the bill prints, and Alt+P prints a copy marked REPRINT', async ({
@@ -753,7 +813,7 @@ test('offline, numbering goes on after a reload, the bill prints, and Alt+P prin
   await payDialog(page).getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(/S000006 printed/);
   // Offline it waits; the five bills before it reached the server while online (W1-07).
-  await expect(page.getByText('1 bill waiting to sync')).toBeVisible();
+  await expect(page.getByText('1 pending', { exact: true })).toBeVisible();
 
   // Find bill (W2-49): this counter's own bills open and print offline, from its own documents.
   await page.keyboard.press('Alt+P');
@@ -808,7 +868,7 @@ test('F4 finds a customer by phone: their prices, part cash and part on account,
   await split.getByLabel('On account amount', { exact: true }).fill('2275');
   await expect(split.getByTestId('split-left')).toHaveText(pos.pay.covered);
   await split.getByLabel(pos.pay.cashReceived).press('Enter');
-  await expect(notice(page)).toHaveText(/printed · bring Rs\s2,000 to the cash desk$/);
+  await expect(notice(page)).toHaveText(/printed\s*Bring to the cash desk\s*Rs\s2,000/);
   const bill = (await printed(page))[0];
   expect(bill).toContain('Khan Motors (C0042)');
   expect(bill).toContain('On account');
@@ -823,8 +883,8 @@ test('F4 finds a customer by phone: their prices, part cash and part on account,
   await payDialog(page)
     .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
     .click();
-  await expect(notice(page)).toHaveText(/printed · paid by On account$/);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(notice(page)).toHaveText(/printed\s*Added to .+$/);
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 });
 
 test('over the limit, On account needs the manager’s own PIN and a reason', async ({ page }) => {
@@ -847,8 +907,8 @@ test('over the limit, On account needs the manager’s own PIN and a reason', as
   await approval.getByLabel(pos.unlock.shortCode).fill(MANAGER.shortCode);
   await approval.getByLabel(pos.override.reason.regular_customer).check();
   await answer(page, pos.approval.pin, MANAGER.pin);
-  await expect(notice(page)).toHaveText(/printed · paid by On account$/);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(notice(page)).toHaveText(/printed\s*Added to .+$/);
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 });
 
 test('offline, a customer buys on account up to the day’s cap without a PIN; past it needs one; a walk-in leaves a phone', async ({
@@ -870,7 +930,7 @@ test('offline, a customer buys on account up to the day’s cap without a PIN; p
   await payDialog(page)
     .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
     .click();
-  await expect(notice(page)).toHaveText(/printed · paid by On account$/);
+  await expect(notice(page)).toHaveText(/printed\s*Added to .+$/);
 
   // Rs 1,300 already today offline, Rs 1,300 more: Rs 600 past the Rs 2,000 cap.
   await addToBill(page, 'fnbl001');
@@ -896,11 +956,11 @@ test('offline, a customer buys on account up to the day’s cap without a PIN; p
   await expect(billPanel(page)).toContainText('Walk-in · •••• 2222');
   await page.keyboard.press('F9');
   await payDialog(page).getByLabel(pos.pay.cashReceived).press('Enter');
-  await expect(notice(page)).toHaveText(/printed · bring Rs\s1,300 to the cash desk$/);
+  await expect(notice(page)).toHaveText(/printed\s*Bring to the cash desk\s*Rs\s1,300$/);
   expect((await printed(page))[1]).not.toContain('2222');
-  await expect(page.getByText('2 bills waiting to sync')).toBeVisible();
+  await expect(page.getByText('2 pending', { exact: true })).toBeVisible();
   await context.setOffline(false);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 15000 });
 });
 
 // W1-15 plan: the owner changes an item's Retail price and adds a new item in the back office; the counter has both
@@ -998,8 +1058,8 @@ test('a customer added in the back office buys on account at a counter; credit o
   await payDialog(page)
     .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
     .click();
-  await expect(notice(page)).toHaveText(/printed · paid by On account$/);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(notice(page)).toHaveText(/printed\s*Added to .+$/);
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 
   // The bill is on their ledger, and they can't be deactivated while they owe.
   await expect(async () => {
@@ -1089,9 +1149,9 @@ test('the owner gives Bank transfer three banks; the salesman picks Meezan 3 by 
   await expect(payDialog(page).getByLabel(pos.pay.reference.bank_transfer)).toBeFocused();
   await page.keyboard.type('TRF-7001');
   await page.keyboard.press('Enter');
-  await expect(notice(page)).toHaveText(/printed · paid by Bank transfer$/);
+  await expect(notice(page)).toHaveText(/printed\s*Paid by Bank transfer\s*Rs\s4,500$/);
   expect((await printed(page))[0]).toContain('Bank transfer · Bank: Meezan 3 · TRF-7001');
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 
   // Posted to Meezan 3's account: its balance on Bank accounts.
   await menu(bop, bo.nav.bankAccounts);
