@@ -317,6 +317,10 @@ export const menuFor = (permissions: readonly string[]): MenuGroup[] =>
     (g) => g.items.length > 0,
   );
 
+/** Whether someone may open a screen: a link to it is plain text for anyone else (W2-58). */
+export const mayOpen = (screen: Route['screen'], permissions: readonly string[]) =>
+  (needsOf(screen) ?? []).some((p) => permissions.includes(p));
+
 /**
  * Where a screen sits in the menu: a detail screen sits with its list (an item under Catalog → Items), a money
  * document's details with the list it belongs to (W2-21).

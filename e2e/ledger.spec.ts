@@ -73,6 +73,17 @@ test('the owner records money in and out, a voucher and a reversal, and locks la
   expect(await owes()).toBe(before - 2_500_000);
   await expect(page.getByRole('table', { name: bo.nav.customerPayments })).toContainText('CR000001');
 
+  // Her name opens her page, whose ledger says where the money went (W2-58).
+  await page
+    .getByRole('table', { name: bo.nav.customerPayments })
+    .getByRole('row', { name: /CR000001/ })
+    .getByRole('link', { name: 'Rehman Autos' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Rehman Autos', level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: bo.customers.ledger.title }).getByRole('row', { name: /CR000001/ }),
+  ).toContainText('Received into Bank: HBL CR000001');
+
   // The electricity bill, Rs 18,500 from Soneri.
   await menu(page, bo.nav.expenses);
   await page.getByRole('button', { name: a.lists.new.expense }).click();

@@ -14,6 +14,7 @@ import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { PrintProvider } from '../reports/frame/ReportFrame';
+import { mayOpen } from '../layout/menu';
 import { href, parseHash, queryOf } from '../router';
 import { notify, Toaster } from '../ui';
 import { chooseValue } from '../ui/testing/choose';
@@ -69,6 +70,7 @@ const row = (over: Partial<MoneyListRow>): MoneyListRow => ({
   status: 'posted',
   amount: 1800000,
   party: null,
+  partyId: null,
   category: 'Tea',
   from: 'Cash in safe',
   to: null,
@@ -298,6 +300,60 @@ describe('Expenses', () => {
   });
 });
 
+// W2-58 (the owner): the name opens the customer or the supplier, for whoever may open that page.
+describe('the names on the payment lists', () => {
+  const party = (over: Partial<MoneyListRow>) =>
+    row({ category: null, from: null, party: 'Khan Motors', partyId: 'c1', ...over });
+  const desk = { source: 'desk', by: 'Nadia', branch: 'Main', desk: 'D01' } as const;
+
+  it("open the customer's page, for the back office's payments and the desk's", async () => {
+    const rows = [
+      party({ kind: 'customer_receipt', id: 'r1', number: 'CR000001', to: 'Cash in safe' }),
+      party({ kind: 'payment', id: 'p1', number: 'D01-R000001', to: 'Cash', ...desk }),
+    ];
+    const { api } = fakeApi({}, { customer_receipt: listOf(rows) });
+    show(<MoneyListScreen api={api} list="customer_receipt" parties />);
+    const table = await screen.findByRole('table', { name: en.nav.customerPayments });
+    const links = within(table).getAllByRole('link', { name: 'Khan Motors' });
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([href.customer('c1'), href.customer('c1')]);
+  });
+
+  it("open the supplier's page", async () => {
+    const rows = [
+      party({
+        kind: 'supplier_payment',
+        number: 'SP000003',
+        party: 'Oil Co',
+        partyId: 's1',
+        from: 'Cash in safe',
+      }),
+    ];
+    const { api } = fakeApi({}, { supplier_payment: listOf(rows) });
+    show(<MoneyListScreen api={api} list="supplier_payment" parties />);
+    const table = await screen.findByRole('table', { name: en.nav.supplierPayments });
+    expect(within(table).getByRole('link', { name: 'Oil Co' }).getAttribute('href')).toBe(
+      href.supplier('s1'),
+    );
+  });
+
+  it('stay plain text for someone who may not open the page, and for a desk record with no party', async () => {
+    const rows = [
+      party({ kind: 'customer_receipt', id: 'r1', number: 'CR000001', to: 'Bank: HBL' }),
+      party({ kind: 'payment', id: 'p2', number: 'D01-R000002', party: null, partyId: null, ...desk }),
+    ];
+    const { api } = fakeApi({}, { customer_receipt: listOf(rows) });
+    show(<MoneyListScreen api={api} list="customer_receipt" />);
+    const table = await screen.findByRole('table', { name: en.nav.customerPayments });
+    expect(within(table).getByText('Khan Motors')).toBeTruthy();
+    expect(within(table).queryByRole('link', { name: 'Khan Motors' })).toBeNull();
+    // The menu's own rule decides.
+    expect(mayOpen('customer', ['acc.receipt.create'])).toBe(false);
+    expect(mayOpen('customer', ['acc.receipt.create', 'cust.edit'])).toBe(true);
+    expect(mayOpen('supplier', ['reports.financial'])).toBe(false);
+    expect(mayOpen('supplier', ['acc.payment.create'])).toBe(true);
+  });
+});
+
 describe('the other pages', () => {
   it('Customer payments: the customer and what it was received by; New customer payment', async () => {
     window.location.hash = href.customerPayments;
@@ -343,7 +399,8 @@ describe('the other pages', () => {
       href.accountingDocument('payment', 'p1'),
     );
     fireEvent.click(screen.getByRole('button', { name: l.new.customer_receipt }));
-    expect(await screen.findByRole('dialog')).toBeTruthy();
+    // The window is named as its button: the money may go into the safe or a wallet (W2-58).
+    expect(await screen.findByRole('dialog', { name: l.new.customer_receipt })).toBeTruthy();
   });
 
   it('Supplier payments: New supplier payment asks for the supplier first, then pays by bank', async () => {
@@ -542,6 +599,8 @@ describe("a desk record's details", () => {
       ],
     },
     canReverse: false,
+    from: 'Cash drawer',
+    to: null,
     source: 'desk',
     desk: {
       branch: 'Main',
@@ -590,6 +649,25 @@ describe("a desk record's details", () => {
     expect(screen.getByRole('link', { name: en.accounting.lists.seeExceptions }).getAttribute('href')).toBe(
       href.exceptions,
     );
+  });
+
+  // W2-58: "Bank receipt", with the place only in the journal.
+  it.each([
+    ['customer_receipt', 'CR000002', 'Customer receipt CR000002', 'Received into', null, 'Wallet: JazzCash'],
+    ['supplier_payment', 'SP000003', 'Supplier payment SP000003', 'Paid from', 'Cash in safe', null],
+  ] as const)('a %s says where the money went', async (type, number, title, label, from, to) => {
+    const { api } = fakeApi({
+      [`GET /api/accounting/documents/${type}/x1`]: [
+        {
+          status: 200,
+          body: view({ type, list: type, id: 'x1', number, from, to, source: 'office', desk: null }),
+        },
+      ],
+    });
+    show(<DocumentScreen api={api} type={type} id="x1" />);
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.getByText(label).parentElement!.textContent).toBe(`${label}${from ?? to}`);
+    expect(untranslated()).toEqual([]);
   });
 
   it("a voucher's page goes back to Journal vouchers", async () => {

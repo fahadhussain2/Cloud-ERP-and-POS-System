@@ -461,6 +461,7 @@ const KIND_KEYS: Record<string, string> = {
   return_amendment: 'purchasing.ledger.return_amendment',
   supplier_payment: 'purchasing.ledger.supplier_payment',
   cash_movement: 'purchasing.ledger.cash_movement',
+  journal_voucher: 'purchasing.ledger.journal_voucher',
   opening: 'purchasing.ledger.opening',
 };
 
@@ -586,8 +587,9 @@ export function SupplierScreen({ api, id, reports = false }: { api: Api; id: str
               {detail.ledger.map((e, n) => (
                 <TableRow key={n}>
                   <TableCell>{e.entryDate}</TableCell>
-                  <TableCell>
-                    {t(KIND_KEYS[e.kind] ?? 'purchasing.ledger.other')}{' '}
+                  {/* A long bank name wraps, so the amounts stay on the page (W2-58). */}
+                  <TableCell className={e.place ? 'min-w-48 whitespace-normal' : undefined}>
+                    {t(KIND_KEYS[e.kind] ?? 'purchasing.ledger.other', { place: e.place })}{' '}
                     {e.kind === 'goods_receipt' || e.kind === 'receipt_amendment' ? (
                       <a
                         href={href.receipt(e.sourceId)}

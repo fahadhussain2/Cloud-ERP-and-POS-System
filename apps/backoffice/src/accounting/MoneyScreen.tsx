@@ -376,7 +376,16 @@ export function DocumentScreen({ api, type, id }: { api: Api; type: string; id: 
             {doc.desk.to && <Fact label={t('accounting.fields.to')} value={doc.desk.to} />}
           </>
         ) : (
-          <Fact label={t('accounting.document.by')} value={doc.createdBy ?? '—'} />
+          <>
+            {/* Where the money went (W2-58): an expense and a transfer already say it in their details. */}
+            {doc.type === 'customer_receipt' && (
+              <Fact label={t('accounting.fields.receivedInto')} value={doc.to ?? '—'} />
+            )}
+            {doc.type === 'supplier_payment' && (
+              <Fact label={t('accounting.fields.paidFrom')} value={doc.from ?? '—'} />
+            )}
+            <Fact label={t('accounting.document.by')} value={doc.createdBy ?? '—'} />
+          </>
         )}
         {doc.note && <Fact label={t('accounting.fields.note')} value={doc.note} />}
         {doc.status === 'not_posted' && (

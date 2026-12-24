@@ -35,7 +35,8 @@ export interface RecallRequest {
   /** The held bill to recall. */
   id: string;
   userId: string;
-  /** Hold the open bill first (the swap), when it has lines; without it such a recall is refused. */
+  /** Hold the open bill first (the swap), when it has lines (items or Labour Charges); without it such a recall is
+   * refused. A return with nothing sold can't be held, so a recall over one is always refused. */
   holdCurrent: Omit<HoldRequest, 'userId'> | null;
 }
 
@@ -150,7 +151,8 @@ export function heldBills(db: SqlDb, userId: string, nowMs: number): HeldBill[] 
 
 /**
  * Recalls one of the person's held bills as their open bill (`Shift+F8`), in one transaction: with `holdCurrent`, an
- * open bill with lines is held first (the swap), so neither bill can be lost halfway.
+ * open bill with lines is held first (the swap), so neither bill can be lost halfway. What counts as lines is what
+ * `holdOpen` holds: items and Labour Charges (W2-60).
  */
 export function recallBill(db: SqlDb, req: RecallRequest): OpenBill {
   return db.transaction(() => {
@@ -163,10 +165,11 @@ export function recallBill(db: SqlDb, req: RecallRequest): OpenBill {
     // The recalled bill leaves first, so a swap never counts against the cap.
     db.exec('DELETE FROM held_bills WHERE id = ?', [req.id]);
     const open = openBillOf(db, req.userId);
-    if ((open?.bill.lines.length ?? 0) > 0) {
+    if (open !== null && billLineCount(open.bill) > 0) {
       if (req.holdCurrent === null) throw new DomainError('bill_open', 'hold or finish the open bill first');
       holdOpen(db, { ...req.holdCurrent, userId: req.userId });
-    }
+    } else if ((open?.bill.returns ?? null) !== null)
+      throw new DomainError('return_open', 'finish or clear the open return first');
     saveOpenBill(db, req.userId, held.bill);
     return held.bill;
   });

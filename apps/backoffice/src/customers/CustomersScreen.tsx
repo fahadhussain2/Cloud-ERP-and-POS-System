@@ -766,8 +766,11 @@ export function CustomerScreen({ api, id, reports = false }: { api: Api; id: str
               {detail.ledger.map((e, n) => (
                 <TableRow key={n}>
                   <TableCell>{e.entryDate}</TableCell>
-                  <TableCell>
-                    {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`)}{' '}
+                  {/* A long bank name wraps, so the amounts stay on the page (W2-58). */}
+                  <TableCell className={e.place ? 'min-w-48 whitespace-normal' : undefined}>
+                    {t(`customers.ledger.${LEDGER_KINDS.has(e.kind) ? e.kind : 'other'}`, {
+                      place: e.place,
+                    })}{' '}
                     {e.kind === 'customer_receipt' || e.kind === 'journal_voucher' ? (
                       <a
                         href={href.accountingDocument(e.kind, e.sourceId)}

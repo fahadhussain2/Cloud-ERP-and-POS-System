@@ -46,7 +46,7 @@ import { billHeaderLines } from '@erp/print';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
-import { safeShortBy } from '../accounting/safe';
+import { SAFE_NAME, safeShortBy } from '../accounting/safe';
 import { requireAnyPermission, requirePermission } from '../auth/routes';
 import { dateRefusal, lockedOn, shopDay } from '../lock';
 import { SUPPLIER_DELETABLE } from '../parties';
@@ -524,7 +524,9 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         `SELECT e.entry_date::text, e.due_date::text, e.source_type, e.source_id, e.amount,
            coalesce(CASE WHEN e.source_type = 'receipt_amendment' AND e.amount < 0 THEN gp.number ELSE g.number END,
              CASE WHEN e.source_type = 'return_amendment' AND e.amount > 0 THEN prp.number ELSE pr.number END,
-             sp.number, m.number, o.label, e.source_type) AS number
+             sp.number, jv.number, m.number, o.label, e.source_type) AS number,
+           -- Where a back-office payment came from (W2-58); no bank = the safe (D-160).
+           CASE WHEN sp.id IS NOT NULL THEN coalesce(sb.name, ${SAFE_NAME}) END AS place
          FROM erp.party_ledger_entries e
          LEFT JOIN erp.goods_receipts g
            ON e.source_type IN ('goods_receipt', 'receipt_amendment') AND g.id = e.source_id
@@ -535,6 +537,9 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
            ON e.source_type IN ('purchase_return', 'return_amendment') AND pr.id = e.source_id
          LEFT JOIN erp.purchase_returns prp ON prp.id = pr.replaces_id
          LEFT JOIN erp.supplier_payments sp ON e.source_type = 'supplier_payment' AND sp.id = e.source_id
+         LEFT JOIN erp.bank_accounts sb ON sb.id = sp.bank_account_id
+         -- A reversal, or a voucher on the supplier's account.
+         LEFT JOIN erp.journal_vouchers jv ON e.source_type = 'journal_voucher' AND jv.id = e.source_id
          LEFT JOIN erp.cash_movements m ON e.source_type = 'cash_movement' AND m.id = e.source_id
          LEFT JOIN erp.opening_balances o ON e.source_type = 'opening' AND o.id = e.source_id
          WHERE e.party_id = $1 AND e.role = 'supplier'
@@ -552,6 +557,7 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
           kind: e['source_type'] as string,
           sourceId: e['source_id'] as string,
           number: e['number'] as string,
+          place: (e['place'] as string | null) ?? null,
           amount: Number(e['amount']),
           balance: running,
         };

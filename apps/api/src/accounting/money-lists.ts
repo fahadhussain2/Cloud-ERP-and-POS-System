@@ -32,6 +32,7 @@ const DOCS = `
   docs AS (
     SELECT 'customer_receipt' AS list, 'customer_receipt' AS kind, r.id, r.number, r.business_date,
       r.created_at AS at, 'posted' AS status, r.amount, p.name AS party, p.code AS party_code,
+      p.id AS party_id,
       NULL::uuid AS category_id, NULL::text AS category, NULL::text AS from_place,
       coalesce(b.name, (SELECT name FROM safe)) AS to_place, r.reference,
       r.note, 'office' AS source, r.created_by_user_id AS by_id, NULL::uuid AS branch_id, NULL::uuid AS device_id,
@@ -40,19 +41,19 @@ const DOCS = `
     LEFT JOIN erp.bank_accounts b ON b.id = r.bank_account_id
     UNION ALL
     SELECT 'expense', 'expense', e.id, e.number, e.business_date, e.created_at, 'posted', e.amount, NULL, NULL,
-      e.expense_category_id, k.name, coalesce(b.name, (SELECT name FROM safe)), NULL, e.reference, e.note, 'office',
+      NULL, e.expense_category_id, k.name, coalesce(b.name, (SELECT name FROM safe)), NULL, e.reference, e.note, 'office',
       e.created_by_user_id, NULL, NULL, NULL, e.created_at, NULL, NULL
     FROM erp.expenses e JOIN erp.expense_categories k ON k.id = e.expense_category_id
     LEFT JOIN erp.bank_accounts b ON b.id = e.paid_from_bank_account_id
     UNION ALL
     SELECT 'fund_transfer', 'fund_transfer', f.id, f.number, f.business_date, f.created_at, 'posted', f.amount, NULL,
-      NULL, NULL, NULL, coalesce(fb.name, (SELECT name FROM safe)), coalesce(tb.name, (SELECT name FROM safe)),
+      NULL, NULL, NULL, NULL, coalesce(fb.name, (SELECT name FROM safe)), coalesce(tb.name, (SELECT name FROM safe)),
       f.reference, f.note, 'office', f.created_by_user_id, NULL, NULL, NULL, f.created_at, NULL, NULL
     FROM erp.fund_transfers f LEFT JOIN erp.bank_accounts fb ON fb.id = f.from_bank_account_id
     LEFT JOIN erp.bank_accounts tb ON tb.id = f.to_bank_account_id
     UNION ALL
     SELECT 'supplier_payment', 'supplier_payment', s.id, s.number, s.business_date, s.created_at, 'posted', s.amount,
-      p.name, p.code, NULL, NULL, coalesce(b.name, (SELECT name FROM safe)), NULL, s.reference, NULL, 'office',
+      p.name, p.code, p.id, NULL, NULL, coalesce(b.name, (SELECT name FROM safe)), NULL, s.reference, NULL, 'office',
       s.created_by_user_id, NULL, NULL, NULL,
       s.created_at, NULL, NULL
     FROM erp.supplier_payments s JOIN erp.parties p ON p.id = s.supplier_party_id
@@ -64,12 +65,12 @@ const DOCS = `
         JOIN erp.journal_lines l ON l.entry_id = j.id
         WHERE x.source_type = 'journal_voucher' AND x.source_id = v.id), 0)
       ELSE coalesce((SELECT sum(l.debit) FROM erp.journal_voucher_lines l WHERE l.voucher_id = v.id), 0) END,
-      NULL, NULL, NULL, NULL, NULL, NULL, NULL, v.narration, 'office', v.created_by_user_id, NULL, NULL, NULL,
+      NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, v.narration, 'office', v.created_by_user_id, NULL, NULL, NULL,
       v.created_at, v.reverses_type, v.reverses_id
     FROM erp.journal_vouchers v
     UNION ALL
     SELECT 'customer_receipt', 'payment', x.id, x.number, x.business_date, x.at_device, 'posted', x.amount, p.name,
-      p.code, NULL, NULL, NULL, pm.name, x.reference, x.note, 'desk', x.cashier_user_id, x.branch_id, x.device_id,
+      p.code, p.id, NULL, NULL, NULL, pm.name, x.reference, x.note, 'desk', x.cashier_user_id, x.branch_id, x.device_id,
       'collection', x.created_at, NULL, NULL
     FROM erp.payments x LEFT JOIN erp.parties p ON p.id = x.party_id
     LEFT JOIN erp.payment_methods pm ON pm.id = x.method_id
@@ -77,7 +78,7 @@ const DOCS = `
     UNION ALL
     SELECT CASE m.kind WHEN 'expense' THEN 'expense' WHEN 'supplier_payment' THEN 'supplier_payment'
         ELSE 'fund_transfer' END,
-      'cash_movement', m.id, m.number, m.business_date, m.at_device, 'posted', m.amount, p.name, p.code,
+      'cash_movement', m.id, m.number, m.business_date, m.at_device, 'posted', m.amount, p.name, p.code, p.id,
       m.expense_category_id, k.name,
       CASE WHEN m.kind = 'from_safe' THEN (SELECT name FROM safe) ELSE (SELECT name FROM drawer) END,
       CASE m.kind WHEN 'bank_deposit' THEN b.name WHEN 'to_safe' THEN (SELECT name FROM safe)
@@ -91,7 +92,7 @@ const DOCS = `
     WHERE m.kind NOT IN ('void_cash', 'fitter_payment', 'fitter_payback') AND m.duplicate_of_id IS NULL AND m.deleted_at IS NULL
   )
   SELECT d.list, d.kind, d.id, d.number, d.business_date::text AS date, d.at, d.amount::text AS amount, d.party,
-    d.party_code, d.category_id, d.category, d.from_place, d.to_place, d.reference, d.note, d.source, d.desk_kind, d.created_at,
+    d.party_code, d.party_id, d.category_id, d.category, d.from_place, d.to_place, d.reference, d.note, d.source, d.desk_kind, d.created_at,
     -- A desk record is posted once its posting exists; until then (or for good, with an exception) it isn't.
     CASE WHEN d.source = 'desk' AND NOT EXISTS (
       SELECT 1 FROM erp.postings x WHERE x.source_type = d.kind AND x.source_id = d.id) THEN 'not_posted'
@@ -122,6 +123,7 @@ function rowOf(r: Row): MoneyListRow {
     status: r['status'] as MoneyListRow['status'],
     amount: Number(r['amount']),
     party: text(r['party']),
+    partyId: text(r['party_id']),
     category: text(r['category']),
     from: text(r['from_place']),
     to: text(r['to_place']),
@@ -286,6 +288,8 @@ export async function documentOf(c: Client, kind: MoneyDocumentKind, id: string)
   return {
     head,
     note: row.note,
+    from: row.from,
+    to: row.to,
     createdBy: row.by,
     createdAt: (r['created_at'] as Date).toISOString(),
     source: row.source,

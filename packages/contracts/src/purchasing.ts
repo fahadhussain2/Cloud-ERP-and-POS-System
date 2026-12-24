@@ -145,6 +145,8 @@ export interface SupplierDetail {
     kind: string;
     sourceId: string;
     number: string;
+    /** Where a back-office payment went or came from, by name: a bank, a wallet or the safe; null for any other line (W2-58). */
+    place: string | null;
     amount: number;
     balance: number;
   }[];

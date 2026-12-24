@@ -27,7 +27,8 @@ import { FitterScreen, FittersScreen } from './fitters/FittersScreen';
 import { SalesSettingsScreen } from './fitters/SalesSettingsScreen';
 import { CustomerScreen, CustomersScreen } from './customers/CustomersScreen';
 import { BootSkeleton } from './layout/BootSkeleton';
-import { allowed, MENU, needsOf, Shell } from './layout/Shell';
+import { mayOpen } from './layout/menu';
+import { allowed, MENU, Shell } from './layout/Shell';
 import { navigate, queryOf, useRoute, type Route } from './router';
 import { CountersScreen } from './screens/CountersScreen';
 import { ShopSettingsScreen } from './screens/ShopSettingsScreen';
@@ -107,8 +108,7 @@ export interface Me {
 /** The screen to show: the one addressed if this person may open it, otherwise the first one they may. */
 function screenFor(route: Route, permissions: readonly string[]): Route | null {
   const items = MENU.flatMap((g) => g.items);
-  const needs = needsOf(route.screen);
-  if (needs && needs.some((p) => permissions.includes(p))) return route;
+  if (mayOpen(route.screen, permissions)) return route;
   const first = items.find((i) => allowed(i, permissions));
   return first ? ({ screen: first.screens[0]! } as Route) : null;
 }
@@ -377,9 +377,19 @@ export function App({ api: rawApi }: { api: Api }) {
             ) : shown.screen === 'stockSettings' ? (
               <StockSettingsScreen api={api} />
             ) : shown.screen === 'customerPayments' ? (
-              <MoneyListScreen key="customer_receipt" api={api} list="customer_receipt" />
+              <MoneyListScreen
+                key="customer_receipt"
+                api={api}
+                list="customer_receipt"
+                parties={mayOpen('customer', me.permissions)}
+              />
             ) : shown.screen === 'supplierPayments' ? (
-              <MoneyListScreen key="supplier_payment" api={api} list="supplier_payment" />
+              <MoneyListScreen
+                key="supplier_payment"
+                api={api}
+                list="supplier_payment"
+                parties={mayOpen('supplier', me.permissions)}
+              />
             ) : shown.screen === 'expenses' ? (
               <MoneyListScreen key="expense" api={api} list="expense" />
             ) : shown.screen === 'fundTransfers' ? (

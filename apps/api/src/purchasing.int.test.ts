@@ -91,7 +91,14 @@ const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = [
 type Ledger = {
   supplier: { id: string; code: string; name: string; termsDays: number | null; labelAbbr: string | null };
   balance: number;
-  ledger: { kind: string; number: string; amount: number; balance: number; dueDate: string }[];
+  ledger: {
+    kind: string;
+    number: string;
+    amount: number;
+    balance: number;
+    dueDate: string;
+    place: string | null;
+  }[];
 };
 /** The safe's balance in the books (1130, CASH_SAFE). */
 const safeBalance = async () =>
@@ -340,6 +347,7 @@ describe('a goods receipt (PUR-02)', () => {
         number: 'GR000001',
         amount: 1340100,
         dueDate: '2026-12-05',
+        place: null,
       }),
     ]);
   });
@@ -652,6 +660,8 @@ describe('a supplier payment by bank (PUR-09)', () => {
       number: 'SP000001',
       amount: -500000,
       balance: l.balance,
+      // Where the money went from, by its name (W2-58).
+      place: 'Bank: HBL',
     });
   });
 
@@ -684,6 +694,47 @@ describe('a supplier payment by bank (PUR-09)', () => {
       )
     ).json<{ rows: { number: string | null; from: string | null }[] }>().rows;
     expect(rows.find((r) => r.number === 'SP000002')?.from).toBe('Cash in safe');
+  });
+
+  // W2-58 (the owner, on staging): it read "Paid by bank", and its reversal "Entry journal_voucher".
+  it('the ledger says it was paid from the safe, and names the voucher that reverses a payment', async () => {
+    expect((await ledgerOf(naveed)).ledger.find((e) => e.number === 'SP000002')?.place).toBe('Cash in safe');
+    const report = (
+      await send(
+        'GET',
+        `/api/reports/partner-ledger?role=supplier&partyId=${naveed}&from=2026-11-06&to=2026-11-06`,
+        'owner',
+      )
+    ).json<{ lines: { kind: string; number: string; place: string | null }[] }>().lines;
+    expect(report.filter((l) => l.kind === 'supplier_payment').map((l) => [l.number, l.place])).toEqual([
+      ['SP000001', 'Bank: HBL'],
+      ['SP000002', 'Cash in safe'],
+    ]);
+    expect(report.find((l) => l.kind === 'goods_receipt')?.place).toBeNull();
+
+    const before = (await ledgerOf(naveed)).balance;
+    const wrong = await send('POST', '/api/purchasing/payments', 'owner', {
+      supplierId: naveed,
+      paidFrom: hbl,
+      amount: 100000,
+      paidOn: '2026-11-06',
+      reference: null,
+    });
+    expect(wrong.statusCode, wrong.body).toBe(201);
+    const reversal = await send('POST', '/api/accounting/reverse', 'owner', {
+      type: 'supplier_payment',
+      id: wrong.json<{ id: string }>().id,
+      date: '2026-11-06',
+    });
+    expect(reversal.statusCode, reversal.body).toBe(201);
+    const l = await ledgerOf(naveed);
+    expect(l.balance).toBe(before);
+    expect(l.ledger.at(-1)).toMatchObject({
+      kind: 'journal_voucher',
+      number: reversal.json<{ number: string }>().number,
+      amount: 100000,
+      place: null,
+    });
   });
 });
 
