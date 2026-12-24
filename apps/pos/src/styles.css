@@ -23,8 +23,9 @@
   --color-head: var(--head);
   --color-head-ink: var(--head-ink);
   --color-field: var(--field);
-  /* A quiet keycap, inside a field or a button. */
-  --color-key: #e8edf4;
+  /* A key's flat label, and the darker one inside the search. */
+  --color-key: #eef2f6;
+  --color-key-strong: #e8edf4;
   --color-key-ink: #475569;
   /* The counter's code beside the shop's name. */
   --color-tag: #fdf1ea;

@@ -1,9 +1,10 @@
-import { cn, Kbd } from '@erp/ui';
+import { cn } from '@erp/ui';
 import { Check, History, Menu, Package, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { keepKeys } from './keep-keys';
+import { Key } from './Key';
 import type { CounterMessage } from './use-messages';
 
 // The bottom bar (POS spec §11, W2-59): the few actions used all day, More for the rest, and what the last key came to.
@@ -38,7 +39,7 @@ const BarButton = ({
   >
     <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} aria-hidden />
     {action.label} {badge}
-    <Kbd>{action.keys}</Kbd>
+    <Key>{action.keys}</Key>
   </button>
 );
 
@@ -167,7 +168,7 @@ function MorePanel({ actions, onClose }: { actions: readonly BarAction[]; onClos
               a.run();
             }}
           >
-            {a.label} <Kbd>{a.keys}</Kbd>
+            {a.label} <Key>{a.keys}</Key>
           </button>
         ))}
       </div>
@@ -175,7 +176,7 @@ function MorePanel({ actions, onClose }: { actions: readonly BarAction[]; onClos
         <span className="text-[11.5px] font-semibold tracking-[.06em] uppercase">{t('more.lineKeys')}</span>
         {tips.map(([keys, label]) => (
           <span key={keys}>
-            <Kbd>{keys}</Kbd> {label}
+            <Key>{keys}</Key> {label}
           </span>
         ))}
       </div>

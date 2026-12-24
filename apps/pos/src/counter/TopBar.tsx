@@ -64,7 +64,7 @@ export function TopBar({
 
   return (
     <header className="status-bar border-b border-line bg-surface">
-      <div className="flex h-[54px] items-center gap-3 px-4">
+      <div className="flex h-[53px] items-center gap-3 px-4">
         <span
           aria-hidden
           className="grid size-[38px] flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#dd6428,var(--accent)_60%)] text-base font-bold text-white"

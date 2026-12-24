@@ -1,8 +1,9 @@
-import { cn, Kbd } from '@erp/ui';
+import { cn } from '@erp/ui';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { keepKeys } from './keep-keys';
+import { Key } from './Key';
 
 const Small = ({ className, ...props }: ComponentProps<'button'>) => (
   <button
@@ -14,9 +15,6 @@ const Small = ({ className, ...props }: ComponentProps<'button'>) => (
     )}
     {...props}
   />
-);
-const Key = ({ className, ...props }: ComponentProps<'kbd'>) => (
-  <Kbd className={cn('border-0 bg-key py-0.5 text-key-ink', className)} {...props} />
 );
 
 /** The small buttons under the lines (W2-59): the bill's discount, labour, hold and clear, as their keys do. */

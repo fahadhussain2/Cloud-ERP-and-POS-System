@@ -1,10 +1,11 @@
-import { Badge, formatMoney, Input, Kbd, OptionList, Panel, type MoneyFormat } from '@erp/ui';
+import { Badge, formatMoney, Input, OptionList, Panel, type MoneyFormat } from '@erp/ui';
 import { Search } from 'lucide-react';
 import type { KeyboardEvent, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatQty } from '../bill/bill-state';
 import type { SearchResult, StockQty, Vehicle } from '../search/search-index';
+import { Key } from './Key';
 
 /** The search answers with at most this many, best first. */
 const TOP = 50;
@@ -96,12 +97,12 @@ export function SearchPanel({
               onChange={(e) => onText(e.target.value)}
               onKeyDown={onKeyDown}
             />
-            <Kbd
+            <Key
               aria-hidden
-              className="pointer-events-none absolute end-[26px] top-1/2 -translate-y-1/2 bg-key font-semibold text-key-ink"
+              className="pointer-events-none absolute end-[26px] top-1/2 -translate-y-1/2 bg-key-strong font-semibold text-key-ink"
             >
               F2
-            </Kbd>
+            </Key>
           </div>
           <div className={`${columns} h-8 flex-none border-y border-line bg-head text-head-ink`}>
             <span className="col-span-2 text-[12.5px]">{count}</span>

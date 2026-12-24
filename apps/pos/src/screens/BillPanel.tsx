@@ -13,7 +13,7 @@ import {
   type PendingApproval,
   type SaleTotal,
 } from '@erp/domain';
-import { Badge, cn, formatMoney, Kbd, OptionList, Panel, type MoneyFormat } from '@erp/ui';
+import { Badge, cn, formatMoney, OptionList, Panel, type MoneyFormat } from '@erp/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,6 +21,7 @@ import { formatQty } from '../bill/bill-state';
 import type { OpenBill } from '../bill/open-bill';
 import { EmptyBill, PrintedBillPanel } from '../counter/EmptyBill';
 import { keepKeys } from '../counter/keep-keys';
+import { Key } from '../counter/Key';
 import type { PrintedBill } from '../counter/printed-bill';
 import { maskPhone } from '../search/customer-search';
 
@@ -139,7 +140,7 @@ export function BillPanel({
             onClick={onCustomer}
             className="ms-2.5 inline-flex h-8 cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-3 font-medium hover:border-muted-foreground"
           >
-            {t('bill.changeCustomer')} <Kbd>F4</Kbd>
+            {t('bill.changeCustomer')} <Key>F4</Key>
           </button>
         </span>
       </div>
