@@ -896,7 +896,10 @@ export function CounterScreen({
     const ob = get();
     return ob ? billLineCount(ob.bill) : 0;
   };
-  const openClear = () => lineCount() > 0 && setDialog({ kind: 'clear' });
+  /** Clear (`Alt+C`): the whole bill, a marked return with nothing sold too (POS spec §19). */
+  const openClear = () => {
+    if (lineCount() > 0 || (get()?.bill.returns ?? null) !== null) setDialog({ kind: 'clear' });
+  };
   /** `Alt+B` Labour Charges (W2-39, D-149): the active fitters, under the shop's limit as this counter knows it. */
   const openLabour = async () => {
     if (!get()) return;

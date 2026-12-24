@@ -75,6 +75,7 @@ export type DomainErrorCode =
   | 'label_too_long'
   | 'not_found'
   | 'bill_open'
+  | 'return_open'
   | 'other_device'
   | 'already_voided'
   // A void of a bill corrected in the back office (W2-50): its new version is the bill now.

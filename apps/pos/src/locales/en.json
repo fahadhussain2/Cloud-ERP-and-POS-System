@@ -932,7 +932,8 @@
       "empty_bill": "The bill is empty: there is nothing to hold.",
       "not_permitted": "Your role can't hold bills.",
       "not_found": "That held bill isn't on this counter any more.",
-      "bill_open": "Hold or finish the open bill first."
+      "bill_open": "Hold or finish the open bill first.",
+      "return_open": "Your open bill is a return. Finish the refund or clear it (Alt+C) first."
     }
   },
   "recall": {
