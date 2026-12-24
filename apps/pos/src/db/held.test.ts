@@ -112,6 +112,45 @@ const bill = (sellerId: string, unitPrice: number, lines = 1): OpenBill =>
     customer: { id: ID('p1'), code: 'C0042', name: 'Khan Motors' },
   }) as unknown as OpenBill;
 
+/** A bill with Labour Charges and no item (W2-39). */
+const labourOnly = (amount: number): OpenBill => {
+  const b = bill(SARA, 0, 0);
+  return {
+    ...b,
+    bill: { ...b.bill, labour: [{ id: 'w1', fitterId: ID('f7'), amount, approval: null }] },
+  } as unknown as OpenBill;
+};
+
+/** A return marked on the bill, with nothing sold (POS spec §19). */
+const returnOnly = (refund: number): OpenBill => {
+  const b = bill(SARA, 0, 0);
+  return {
+    ...b,
+    bill: {
+      ...b.bill,
+      returns: {
+        source: { kind: 'none', ref: null },
+        lines: [
+          {
+            id: 'r1',
+            itemId: ID('c1'),
+            qty: 1000,
+            allowsFraction: false,
+            reason: 'wrong_part',
+            note: null,
+            condition: 'resellable',
+            originalLineNo: null,
+            unitPrice: refund,
+            suggested: null,
+            refund,
+          },
+        ],
+        approval: null,
+      },
+    },
+  } as unknown as OpenBill;
+};
+
 const hold = (
   n: number,
   userId = SARA,
@@ -268,6 +307,38 @@ describe('recalling a held bill', () => {
       ['second customer', 200000],
     ]);
     expect(count('held_bills')).toBe(MAX_HELD_BILLS);
+  });
+
+  it('over a bill of Labour Charges only holds it too: no bill is lost (W2-60)', () => {
+    saveOpenBill(db, SARA, bill(SARA, 100000));
+    const first = holdBill(db, hold(1));
+    const open = labourOnly(80000);
+    saveOpenBill(db, SARA, open);
+    // Without the swap nothing changes.
+    expect(codeOf(() => recallBill(db, { id: first.id, userId: SARA, holdCurrent: null }))).toBe('bill_open');
+    expect(loadOpenBill(db, SARA)).toEqual(open);
+    expect(count('held_bills')).toBe(1);
+    const swap = hold(2);
+    recallBill(db, {
+      id: first.id,
+      userId: SARA,
+      holdCurrent: { id: swap.id, label: null, atMs: swap.atMs },
+    });
+    expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(100000);
+    expect(heldBills(db, SARA, T0).map((h) => h.bill)).toEqual([open]);
+  });
+
+  it('over a marked return with nothing sold is refused, and both stay (W2-60)', () => {
+    saveOpenBill(db, SARA, bill(SARA, 100000));
+    const first = holdBill(db, hold(1));
+    const open = returnOnly(50000);
+    saveOpenBill(db, SARA, open);
+    const swap = hold(2);
+    for (const holdCurrent of [null, { id: swap.id, label: null, atMs: swap.atMs }]) {
+      expect(codeOf(() => recallBill(db, { id: first.id, userId: SARA, holdCurrent }))).toBe('return_open');
+      expect(loadOpenBill(db, SARA)).toEqual(open);
+      expect(heldBills(db, SARA, T0).map((h) => h.id)).toEqual([first.id]);
+    }
   });
 
   it('over an empty bill needs no swap', () => {
