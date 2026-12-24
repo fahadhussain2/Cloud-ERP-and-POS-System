@@ -1,7 +1,8 @@
 {
   "app": {
     "title": "POS",
-    "checking": "Checking this counter…"
+    "checking": "Checking this counter…",
+    "tagline": "Auto Parts & Spares Terminal"
   },
   "stop": {
     "title": "This counter cannot sell yet",
@@ -73,6 +74,8 @@
     "online": "Online",
     "offlineSince": "Offline since {{time}}",
     "refused": "The server does not accept this counter. Call the manager.",
+    "pending_one": "{{count, number}} pending",
+    "pending_other": "{{count, number}} pending",
     "waiting_one": "{{count}} bill waiting to sync",
     "waiting_other": "{{count}} bills waiting to sync",
     "lastSync": "Last sync {{time}}",
@@ -82,7 +85,9 @@
     "offlineStrong": "This counter has not reached the server for {{days}} days. Bills are safe here, but tell the manager now.",
     "attention_one": "{{count}} bill needs attention",
     "attention_other": "{{count}} bills need attention",
-    "openHealth": "Counter health (Alt+S)"
+    "openHealth": "Counter health (Alt+S)",
+    "thisCounter": "This counter",
+    "lock": "Lock (Alt+L)"
   },
   "catalog": {
     "loading_one": "Loading the catalog… {{count, number}} item so far",
@@ -92,7 +97,7 @@
   "search": {
     "panel": "Search items",
     "label": "Search",
-    "placeholder": "Part name, code, OEM number or vehicle",
+    "placeholder": "Search part name, code, OEM or vehicle…",
     "results": "Search results",
     "hint": "Type words of the part name in any order, a code, an OEM number, or a car and year: fan belt cultus · 17801 · brake pads corolla 2012.",
     "none": "No items match “{{text}}”. Try fewer words, or the OEM number.",
@@ -108,7 +113,8 @@
     "bin": "Bin {{bin}}",
     "years": "{{from}}–{{to}}",
     "yearsFrom": "{{from}} on",
-    "yearsTo": "to {{to}}"
+    "yearsTo": "to {{to}}",
+    "stockHead": "Stock"
   },
   "position": {
     "title": "Stock position",
@@ -150,7 +156,7 @@
   "bill": {
     "title": "Bill",
     "loading": "Opening your bill…",
-    "empty": "Press Enter on a result to add it. A scanned label adds at once. Type 2* before the search for 2 of it.",
+    "empty": "Bill is empty",
     "walkIn": "Walk-in",
     "tierPrices": "{{tier}} prices",
     "lines_one": "{{count, number}} line",
@@ -184,7 +190,16 @@
     "returnedTitle": "Coming back",
     "returnedFrom": "Returned from {{number}}",
     "returnedNoReceipt": "Returned without a receipt",
-    "returned": "Returned"
+    "returned": "Returned",
+    "emptyHelp": "Click any item on the left or press F2 to search",
+    "actions": "This bill",
+    "discountAction": "% Discount",
+    "labourAction": "+ Labour",
+    "holdAction": "Hold",
+    "clearAction": "Clear",
+    "clearHelp": "Clear bill (Alt+C)",
+    "changeCustomer": "Change",
+    "changeCustomerHelp": "Change customer (F4)"
   },
   "keys": {
     "counter": "Counter",
@@ -217,7 +232,9 @@
     "refund": "Refund",
     "even": "Finalize",
     "return": "Return",
-    "position": "Stock position"
+    "position": "Stock position",
+    "actions": "Actions",
+    "more": "More"
   },
   "dialog": {
     "cancel": "Cancel"
@@ -373,10 +390,7 @@
     "referenceOf": "{{method}}: {{label}}",
     "toCover": "{{amount}} still to cover",
     "tooMuch": "{{amount}} too much",
-    "covered": "Fully covered",
-    "done": "Bill {{number}} printed · bring {{cash}} to the cash desk",
-    "doneChange": "Bill {{number}} printed · bring {{cash}} to the cash desk, change {{change}}",
-    "doneNoCash": "Bill {{number}} printed · paid by {{methods}}"
+    "covered": "Fully covered"
   },
   "labour": {
     "title": "Labour Charges",
@@ -1106,10 +1120,6 @@
       "resellable": "Resellable (to Shop)",
       "defective": "Defective (to Damaged)"
     },
-    "doneEven": "Exchange {{number}} printed · nothing to pay",
-    "doneRefund": "Return {{number}} printed · refund {{cash}} at the cash desk",
-    "doneAccount": "Return {{number}} printed · {{amount}} credited to the account",
-    "doneTransfer": "Return {{number}} printed · refunded by {{method}}",
     "unpaidTitle": "Void {{number}} instead?",
     "unpaid": "The cash for {{number}} hasn't been handed over at the cash desk yet. Void it and reissue it without what comes back: a return would pay out money the shop never received.",
     "voidInstead": "Void and reissue",
@@ -1148,5 +1158,29 @@
     "approver_required": "A manager enters their PIN first.",
     "approver_is_cashier": "The cashier can't approve their own give-back.",
     "approver_not_permitted": "That person can't approve it: someone who may void enters their PIN."
+  },
+  "more": {
+    "title": "More actions",
+    "lineKeys": "Keys on a bill line",
+    "toLines": "to the lines",
+    "qty": "quantity",
+    "setQty": "set quantity",
+    "price": "price",
+    "discount": "bill discount",
+    "delete": "delete"
+  },
+  "printed": {
+    "bill": "Bill {{number}} printed",
+    "return": "Return {{number}} printed",
+    "exchange": "Exchange {{number}} printed",
+    "bring": "Bring to the cash desk",
+    "change": "Change for the customer",
+    "paidBy": "Paid by {{methods}}",
+    "addedTo": "Added to {{name}}",
+    "refundDesk": "Refund at the cash desk",
+    "refundAccount": "Credited to the account",
+    "refundBy": "Refunded by {{method}}",
+    "even": "Even exchange",
+    "nothing": "Nothing to pay"
   }
 }

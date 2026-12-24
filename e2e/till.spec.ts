@@ -278,7 +278,7 @@ test("offline, the desk records a bill whose counter hasn't synced from its code
   await desk.setOffline(false);
   await context.setOffline(false);
   // Back online, the counter pushes its bill; the server links the desk's scan to it.
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => handoverOf(bill), { timeout: 30_000 })
     .toMatchObject({ method: 'scan', linked: true, status: 'received', exceptions: 0 });
@@ -519,8 +519,9 @@ test('a bill the desk has taken cash for is refused, with when and by whom', asy
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
 
   await voidBill(page, bill);
-  const panel = page.getByRole('region', { name: pos.bill.title });
-  await expect(panel).toContainText(new RegExp(`${bill} was handed over at .* by ${CASHIER.fullName}`));
+  // The red message in the bottom bar (W2-59).
+  const message = page.getByRole('contentinfo', { name: pos.keys.actions }).getByRole('alert');
+  await expect(message).toHaveText(new RegExp(`${bill} was handed over at .* by ${CASHIER.fullName}`));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await saleOf(bill))?.status).toBe('finalized');
 });
@@ -551,7 +552,7 @@ test('offline, a void of a bill the desk took cash for meanwhile is flagged on t
   await expect(page.getByRole('dialog')).toContainText(`Reissue ${bill}?`);
   await page.keyboard.press('Escape');
   await context.setOffline(false);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => saleOf(bill), { timeout: 30_000 }).toMatchObject({ status: 'voided' });
   const flagged = await sql<{ kind: string; order: string }>(
     `SELECT e.kind, e.details->>'order' AS order FROM erp.exceptions e JOIN erp.sales_voids v ON v.id = e.document_id
@@ -720,7 +721,7 @@ async function refundAtDesk(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: pos.refund.title.cash });
   await dialog.getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) }).click();
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
-  await expect(notice).toHaveText(/^Return C\d+-S\d{6} printed · refund Rs\s?[\d,]+ at the cash desk/);
+  await expect(notice).toHaveText(/^Return C\d+-S\d{6} printed\s*Refund at the cash desk\s*Rs\s?[\d,]+$/);
   return /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 }
 
@@ -803,7 +804,7 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
   await page.keyboard.press('F9');
   await page.getByRole('dialog').getByLabel(pos.pay.cashReceived).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
-  await expect(notice).toHaveText(/^Bill C\d+-S\d{6} printed · bring Rs\s?3,600 to the cash desk/);
+  await expect(notice).toHaveText(/^Exchange C\d+-S\d{6} printed\s*Bring to the cash desk\s*Rs\s?3,600/);
   const ex = /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
   await expect.poll(() => returnOf(ex)).toMatchObject({ kind: 'exchange', cash_due: '360000' });
 });
@@ -856,7 +857,7 @@ test("offline, a return of this counter's own bill is written and printed, and s
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1', { askedPaid: true });
   const ret = await refundAtDesk(page);
   await context.setOffline(false);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => returnOf(ret), { timeout: 30_000 })
     .toMatchObject({ kind: 'return', return_of_number: bill });

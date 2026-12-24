@@ -41,7 +41,7 @@ const look = async (page: Page, name: string) => {
   });
 };
 
-// One test, so a first run without a baseline writes all six pictures (a failed test restarts the worker).
+// One test, so a first run without a baseline writes all seven pictures (a failed test restarts the worker).
 test("the counter's screens look as before: setup, unlock, the counter, a bill, the Cash and customer popups", async ({
   browser,
   channel,
@@ -108,6 +108,12 @@ async function screens(page: Page, browser: Browser) {
   }
   await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s6,100/);
   await look(page, 'counter-bill');
+
+  // W2-59 part A: More, over the bottom bar.
+  await page.keyboard.press('F1');
+  await expect(page.getByRole('group', { name: pos.more.title })).toBeVisible();
+  await look(page, 'counter-more');
+  await page.keyboard.press('Escape');
 
   await page.keyboard.press('F9');
   await expect(page.getByRole('dialog').getByLabel(pos.pay.cashReceived)).toBeVisible();
