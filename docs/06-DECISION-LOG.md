@@ -1772,3 +1772,22 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** letters in rank 3 (would put codes above names: `HORN`, `PLUG`); 3 letters (mixes several groups); the letters alone, without other words (119 of the 268 groups have more than 50 items); more than 50 results.
 - **Trade-off:** `CLCD` and `Enter` now adds the first item of the list, as `belt` and `Enter` already does; until now it did nothing.
 - **Status:** Accepted (owner, 2026-12-23, in chat). [Plan](modules/pos/plans/W2-57-search-code-letters.md).
+
+### D-169 The counter gets a new look on today's layout; prices and discounts are typed on the line (2026-12-24)
+- **Context:** W2-59. The owner found the counter's screen too busy, turned down three new layouts and kept today's, then refined it on 31 mockup boards (22 to 24 Dec) and accepted them.
+- **Decision:**
+  - **The POS look changes**, which D-127 had frozen. The change stays in `apps/pos`: the counter has its own colours, `packages/ui` isn't edited and the back office stays as it is. The look pictures stay as the guard and are re-taken with each part. The counters stay Light (D-121).
+  - **The line:** price and discount are linked boxes, with one stored price. The discount is for the whole line, in rupees or percent. One that doesn't split into whole rupees takes the price down to the next whole rupee and shows the real discount; the back office's *Correct a bill* still refuses it (D-163). List and floor prices leave the line; a price approval still shows them.
+  - **Keys (D-053):** every key keeps its meaning. The bottom bar has *More* (`F1`, new), *Return*, *Recall* and *Stock position*; the other keys show on their own buttons or in *More*. Every pop-up still ends with *Cancel (Esc)* and a main button named after its action (`Enter`), and it never changes size.
+  - **One approval pop-up**, in one step, for every approval; `Esc` goes back to the pop-up it came from. Who may approve doesn't change (D-130).
+  - **Recall** over an open bill swaps with one `Enter` (D-140). **Reissue** holds an open bill first. **Split** gives the rest to the first part nobody typed in.
+  - **Stock position** goes from 13 columns to 8 (D-157) and **Find bill** loses its counter and lines columns (D-158). What they show and to whom doesn't change.
+  - **Building:** the six parts collect on one branch, `w2-59-counter`, and reach `staging` in one pull request, so January's fixes are released without them (an addition to D-080). It goes live after the first full week of January has closed.
+- **Alternatives:**
+  - the three layouts shown on 23 Dec: a side panel for payment and customer, today's screen only tidied, buttons first;
+  - releasing before go-live: 8 days left, the final import in them, and staff trained on today's counter;
+  - releasing part by part: old and new pop-ups side by side, and urgent fixes would carry unfinished parts;
+  - restyling `packages/ui`: it would change the back office.
+- **Why:** less to read and fewer pop-ups for the sale done hundreds of times a day, without giving up the layout and the keys the staff know.
+- **Trade-off:** a branch that lives for some weeks and must be kept in step with `staging`; the pale table heads the owner chose are under the usual contrast (about 2.5 : 1); a line discount can round here but not in the back office.
+- **Status:** **Proposed** (with the W2-59 plan). The look is accepted (owner, 2026-12-24, in chat); the rounding, the cash desk, the timing and the branch wait for the plan's questions. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).
