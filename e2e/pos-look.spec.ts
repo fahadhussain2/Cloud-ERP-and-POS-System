@@ -100,7 +100,7 @@ async function screens(page: Page, browser: Browser) {
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
   await look(page, 'counter-empty');
 
-  const lines = page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option');
+  const lines = page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]');
   for (const [i, text] of ['brpd001', 'fnbl001', '1.5*hose'].entries()) {
     await box.fill(text);
     await expect(
@@ -110,7 +110,19 @@ async function screens(page: Page, browser: Browser) {
     await expect(lines).toHaveCount(i + 1);
   }
   await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s6,100/);
+  // Out of the light a new line shows for a moment (W2-59 part B).
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   await look(page, 'counter-bill');
+
+  // W2-59 part B: a line's price typed on it, below its list price.
+  await box.press('Tab');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('p');
+  await page.keyboard.type('1250');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s6,050/);
+  await look(page, 'counter-bargained');
+  await page.keyboard.press('Escape');
 
   // W2-59 part A: More, over the bottom bar.
   await page.keyboard.press('F1');

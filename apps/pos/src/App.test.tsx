@@ -831,15 +831,47 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   const total = () => plain(screen.queryByTestId('bill-total')?.textContent);
   // `hidden`: an open dialog hides the page from the accessibility tree, and the lines are still checked behind it.
   const lines = () =>
-    within(screen.getByRole('listbox', { name: en.keys.lines, hidden: true })).getAllByRole('option', {
+    within(screen.getByRole('grid', { name: en.keys.lines, hidden: true }))
+      .getAllByRole('row', { hidden: true })
+      .filter((r) => r.hasAttribute('aria-selected'));
+  type Field = 'qty' | 'price' | 'discount';
+  /** A line's box (W2-59 part B): its quantity, its price or its discount. */
+  const lineBox = (line: number, field: Field) =>
+    within(lines()[line]!).getByRole<HTMLInputElement>('textbox', {
+      name: (n) => n.startsWith(i18n.t(`line.${field}`, { item: '' })),
       hidden: true,
     });
+  const inBoxes = (line: number) =>
+    (['qty', 'price', 'discount'] as const).map((f) => lineBox(line, f).value);
+  /** Types over what a box shows, as the first key after focus does, then presses Enter. */
+  const typeIn = (el: HTMLElement, value: string, then: string | null = 'Enter') => {
+    act(() => el.focus());
+    fireEvent.change(el, { target: { value } });
+    if (then) fireEvent.keyDown(el, { key: then });
+  };
+  /** `P` or `Q` on the selected line, the value, Enter. */
+  const byKey = (k: 'p' | 'q', value: string) => {
+    key(k);
+    expect((document.activeElement as HTMLElement).tagName).toBe('INPUT');
+    typeIn(document.activeElement as HTMLElement, value);
+  };
+  const approvalPin = async (reason: string) => {
+    fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '41' } });
+    fireEvent.click(screen.getByLabelText(reason));
+    fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '4321' } });
+    fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
+    await waitFor(() => expect(screen.queryByText(en.approval.title)).toBeNull());
+  };
   const add = async (box: HTMLElement, text: string) => {
     fireEvent.change(box, { target: { value: text } });
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect((box as HTMLInputElement).value).toBe(''));
   };
   const billPanel = () => screen.getByRole('region', { name: en.bill.title });
+  /** What the last key came to, in the bottom bar (W2-59). */
+  const notices = () => within(screen.getByRole('contentinfo', { name: en.keys.actions, hidden: true }));
+  /** The walk-in's phone on the bill (W2-59 part B). */
+  const phoneBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: en.bill.phone, hidden: true });
   const key = (k: string, extra: Record<string, unknown> = {}) =>
     fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...extra });
   const action = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) });
@@ -853,7 +885,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     expect(total()).toBe('Rs 4,500');
     await add(box, '3*brpd');
     expect(lines()).toHaveLength(1);
-    expect(lines()[0]!.textContent).toContain('×4');
+    expect(lineBox(0, 'qty').value).toBe('4');
     expect(total()).toBe('Rs 18,000');
     expect(isBillOpen()).toBe(true);
   });
@@ -873,21 +905,19 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     const box = await unlockAs(/Asif Khan/, '4831');
     await add(box, 'brpd');
     await add(box, '1.5*hose');
-    expect(lines()[1]!.textContent).toContain('×1.5');
+    expect(lineBox(1, 'qty').value).toBe('1.5');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
     // The line just added is the selected one.
     expect(lines()[1]!.getAttribute('aria-selected')).toBe('true');
     key('ArrowUp');
     key('+');
-    expect(lines()[0]!.textContent).toContain('×2');
+    expect(lineBox(0, 'qty').value).toBe('2');
     key('-');
-    expect(lines()[0]!.textContent).toContain('×1');
+    expect(lineBox(0, 'qty').value).toBe('1');
     key('ArrowDown');
-    key('q');
-    fireEvent.change(await screen.findByLabelText(en.qty.label), { target: { value: '2.25' } });
-    fireEvent.click(action(en.qty.action));
-    await waitFor(() => expect(lines()[1]!.textContent).toContain('×2.25'));
+    byKey('q', '2.25');
+    expect(lineBox(1, 'qty').value).toBe('2.25');
     expect(total()).toBe('Rs 4,950');
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
     key('Delete');
@@ -904,10 +934,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('q');
-    fireEvent.change(await screen.findByLabelText(en.qty.label), { target: { value: '1.5' } });
-    fireEvent.click(action(en.qty.action));
-    expect(await screen.findByText(en.error.invalid_quantity)).toBeDefined();
+    byKey('q', '1.5');
+    expect(notices().getByRole('alert').textContent).toBe(en.error.invalid_quantity);
+    // The cursor stays to put it right; Esc leaves the line as it was.
+    expect(document.activeElement).toBe(lineBox(0, 'qty'));
+    key('Escape');
+    expect(lineBox(0, 'qty').value).toBe('1');
+    expect(document.activeElement).toBe(billPanel());
   });
 
   it('a price within the rules needs nobody; below the floor asks an approver, whose wrong PIN counts', async () => {
@@ -917,16 +950,12 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '4,200' } });
-    fireEvent.click(action(en.price.action));
-    await waitFor(() => expect(plain(lines()[0]!.textContent)).toContain('Bargained −Rs 300'));
+    byKey('p', '4,200');
+    expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
     expect(screen.queryByText(en.approval.title)).toBeNull();
 
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '3800' } });
-    fireEvent.click(action(en.price.action));
+    byKey('p', '3800');
     expect(await screen.findByText(en.approval.title)).toBeDefined();
     expect(screen.getByText(en.approval.below_floor)).toBeDefined();
     expect(plain(lines()[0]!.textContent)).toContain(en.bill.needsApproval);
@@ -963,9 +992,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '3800' } });
-    fireEvent.click(action(en.price.action));
+    byKey('p', '3800');
     expect(await screen.findByText(en.approval.below_floor)).toBeDefined();
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByRole('button', { name: /Tariq Manager/ })).toBeDefined();
@@ -1328,7 +1355,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.click((await results(box, '2*brpd'))[0]!);
       await waitFor(() => expect(total()).toBe('Rs 9,000'));
       await waitFor(() => expect((box as HTMLInputElement).value).toBe(''));
-      expect(lines()[0]!.textContent).toContain('×2');
+      expect(lineBox(0, 'qty').value).toBe('2');
       expect(document.activeElement).toBe(box);
       const [row] = await results(box, 'hose');
       fireEvent.click(row!);
@@ -1450,7 +1477,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       }
     });
 
-    it('the bill has buttons for its discount, labour, hold and clear, off while it is empty, and Change', async () => {
+    it('the bill has buttons for its discount, labour, hold and clear, off while it is empty, and Add customer', async () => {
       const { box } = await start({
         checkout: () => Promise.resolve({ increment: 100, methods: [], labourLimit: 0 } as never),
       });
@@ -1472,7 +1499,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         [() => button(en.bill.labourAction), en.labour.title],
         [() => button(en.bill.holdAction), en.hold.title],
         [() => button(en.bill.clearAction), en.clear.title],
-        [() => screen.getByRole('button', { name: en.bill.changeCustomerHelp }), en.customer.title],
+        [() => screen.getByRole('button', { name: `${en.bill.addCustomer} F4` }), en.customer.title],
       ] as const) {
         fireEvent.click(open());
         const dialog = await screen.findByRole('dialog', { name: title });
@@ -1542,6 +1569,233 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
   });
 
+  describe('the lines and their boxes (W2-59 part B, D-169)', () => {
+    const start = async (items: string[], over: Partial<Counter> = {}) => {
+      const f = billCounter(over);
+      show(f.counter);
+      const search = await unlockAs(/Asif Khan/, '4831');
+      for (const item of items) await add(search, item);
+      return { ...f, search: search as HTMLInputElement };
+    };
+    const button = (line: number, name: 'less' | 'more' | 'delete') =>
+      within(lines()[line]!).getByRole('button', {
+        name: (n) => n.startsWith(i18n.t(`line.${name}`, { item: '' })),
+      });
+    /** One key as the keyboard sends it: into the box unless the box refuses it. */
+    const press = (el: HTMLInputElement, k: string) => {
+      if (fireEvent.keyDown(el, { key: k }))
+        fireEvent.change(el, {
+          target: { value: el.value.slice(0, el.selectionStart!) + k + el.value.slice(el.selectionEnd!) },
+        });
+    };
+    const pause = () => act(() => new Promise((r) => setTimeout(r, 70)));
+
+    it('price and discount follow each other while typing; the discount takes rupees off the line or a percent', async () => {
+      const { bills } = await start(['2*brpd']);
+      expect(inBoxes(0)).toEqual(['2', '4,500', '']);
+      typeIn(lineBox(0, 'price'), '4300', null);
+      expect(inBoxes(0)).toEqual(['2', '4300', '400']);
+      expect(plain(lines()[0]!.textContent)).toContain('4.4%');
+      expect(total()).toBe('Rs 8,600');
+      // Kept with Enter: the number grouped again, the normal price crossed out under it.
+      key('Enter');
+      expect(inBoxes(0)).toEqual(['2', '4,300', '400']);
+      expect(lines()[0]!.querySelector('s')?.textContent).toBe('4,500');
+      expect(document.activeElement).toBe(billPanel());
+      expect(bills.get('u1')!.bill.lines[0]!.unitPrice).toBe(430000);
+
+      typeIn(lineBox(0, 'discount'), '10%', null);
+      expect(inBoxes(0)).toEqual(['2', '4,050', '10%']);
+      key('Enter');
+      expect(inBoxes(0)).toEqual(['2', '4,050', '900']);
+      // The discount follows the quantity: Rs 450 a piece.
+      fireEvent.click(button(0, 'more'));
+      expect(inBoxes(0)).toEqual(['3', '4,050', '1,350']);
+      // Emptied, the normal price is back and nothing is crossed out.
+      typeIn(lineBox(0, 'discount'), '');
+      expect(inBoxes(0)).toEqual(['3', '4,500', '']);
+      expect(lines()[0]!.querySelector('s')).toBeNull();
+    });
+
+    it('rupees that do not split over the pieces: the price goes down to a whole rupee and the box shows what is given', async () => {
+      await start(['3*brpd']);
+      typeIn(lineBox(0, 'discount'), '100');
+      expect(inBoxes(0)).toEqual(['3', '4,466', '102']);
+      expect(total()).toBe('Rs 13,398');
+      typeIn(lineBox(0, 'discount'), '13501');
+      expect(notices().getByRole('alert').textContent).toBe(en.line.discountTooLarge);
+    });
+
+    it('a line shows no list price and no floor; an item with no price has nothing to discount', async () => {
+      const { search } = await start(['brpd']);
+      expect(plain(lines()[0]!.textContent)).not.toMatch(/list|floor|4,000/i);
+      fireEvent.change(search, { target: { value: 'bulb' } });
+      fireEvent.keyDown(search, { key: 'Enter' });
+      fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '650' } });
+      fireEvent.click(action(en.price.action));
+      fireEvent.keyDown(await screen.findByText(en.approval.title), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(lineBox(1, 'discount').disabled).toBe(true);
+      expect(lineBox(1, 'discount').title).toBe(en.bill.noList);
+    });
+
+    it('P, Q and the first click select the whole value, so the first key replaces it', async () => {
+      const { search } = await start(['brpd']);
+      const whole = (el: HTMLInputElement) => [el.selectionStart, el.selectionEnd, el.value.length];
+      const price = lineBox(0, 'price');
+      // By hand, not by the browser, which would put the cursor where the mouse is and drop the selection.
+      expect(fireEvent.mouseDown(price)).toBe(false);
+      expect(document.activeElement).toBe(price);
+      expect(whole(price)).toEqual([0, 5, 5]);
+      // The second click puts the cursor in the number.
+      expect(fireEvent.mouseDown(price)).toBe(true);
+      key('Escape');
+      expect(document.activeElement).toBe(billPanel());
+      key('q');
+      expect(document.activeElement).toBe(lineBox(0, 'qty'));
+      expect(whole(lineBox(0, 'qty'))).toEqual([0, 1, 1]);
+      key('Escape');
+      key('P');
+      expect(whole(price)).toEqual([0, 5, 5]);
+      press(price, '4');
+      for (const k of '200') press(price, k);
+      key('Enter');
+      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      expect(search.value).toBe('');
+    });
+
+    it('Esc leaves the box as it was; Tab from the discount goes on to the search and keeps it', async () => {
+      const { search } = await start(['brpd']);
+      typeIn(lineBox(0, 'price'), '4200', 'Escape');
+      expect(inBoxes(0)).toEqual(['1', '4,500', '']);
+      expect(total()).toBe('Rs 4,500');
+      typeIn(lineBox(0, 'discount'), '5%', 'Tab');
+      expect(inBoxes(0)).toEqual(['1', '4,275', '225']);
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('a scan with the cursor in a box goes to the search and adds its item; the box keeps what was typed before it', async () => {
+      const { search } = await start(['brpd']);
+      const price = lineBox(0, 'price');
+      act(() => price.focus());
+      for (const k of '4200') press(price, k);
+      await pause();
+      press(price, 'H');
+      expect(document.activeElement).toBe(search);
+      expect(search.value).toBe('H');
+      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      await add(search, 'HOSE001');
+      expect(lines()).toHaveLength(2);
+
+      // A maker's barcode: digits only, faster than anyone types.
+      act(() => price.focus());
+      for (const k of '62910415') press(document.activeElement as HTMLInputElement, k);
+      expect(document.activeElement).toBe(search);
+      expect(search.value).toBe('62910415');
+      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('− and + and the bin leave the keys where they were; one piece is the least', async () => {
+      const { search } = await start(['brpd', 'hose']);
+      for (const name of ['less', 'more', 'delete'] as const)
+        expect(fireEvent.mouseDown(button(0, name))).toBe(false);
+      fireEvent.click(button(0, 'less'));
+      expect(lineBox(0, 'qty').value).toBe('1');
+      expect(button(0, 'less').getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(button(0, 'more'));
+      expect(lineBox(0, 'qty').value).toBe('2');
+      expect(document.activeElement).toBe(search);
+      fireEvent.click(button(0, 'delete'));
+      expect(lines()).toHaveLength(1);
+      expect(inBoxes(0)).toEqual(['1', '200', '']);
+      expect(document.activeElement).toBe(search);
+      fireEvent.click(button(0, 'delete'));
+      expect(lines()).toHaveLength(0);
+      expect(within(billPanel()).getByText(en.bill.empty)).toBeDefined();
+    });
+
+    it('adding an item lights its line, once more when it joins one, and the cursor stays in the search', async () => {
+      const { search } = await start(['brpd', 'hose']);
+      const lit = () => lines().map((r) => r.dataset.lit ?? '');
+      const first = lit();
+      expect(first[0]).toBe('');
+      expect(first[1]).not.toBe('');
+      await add(search, 'brpd');
+      expect(lineBox(0, 'qty').value).toBe('2');
+      const again = lit();
+      expect(again[1]).toBe('');
+      await add(search, 'brpd');
+      // Another name for the same light, or the browser would not start it again.
+      expect(lit()[0]).not.toBe(again[0]);
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('below the floor: Enter asks; closed without one, *Needs approval* and P then Enter ask again', async () => {
+      const { search } = await start(['brpd']);
+      typeIn(lineBox(0, 'price'), '3800');
+      const close = async () => {
+        fireEvent.keyDown(await screen.findByText(en.approval.title), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      };
+      await close();
+      const chip = () => within(lines()[0]!).queryByRole('button', { name: en.bill.needsApproval });
+      expect(chip()).not.toBeNull();
+      expect(lineBox(0, 'price').getAttribute('aria-invalid')).toBe('true');
+      fireEvent.click(chip()!);
+      await close();
+      await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+      key('p');
+      key('Enter');
+      expect(await screen.findByText(en.approval.title)).toBeDefined();
+      await approvalPin(en.override.reason.customer_bargain);
+      expect(chip()).toBeNull();
+      expect(plain(lines()[0]!.textContent)).toContain('Approved by Tariq Manager · Customer bargain');
+      // Left with the mouse, a lower price is kept and waits: nothing opens over the next scan.
+      typeIn(lineBox(0, 'price'), '3700', null);
+      act(() => search.focus());
+      expect(inBoxes(0)).toEqual(['1', '3,700', '800']);
+      expect(chip()).not.toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a value that can’t be kept goes when the cursor leaves the box, and the bar says why', async () => {
+      const { search } = await start(['brpd']);
+      typeIn(lineBox(0, 'qty'), '0', null);
+      expect(notices().queryByRole('alert')).toBeNull();
+      act(() => search.focus());
+      expect(lineBox(0, 'qty').value).toBe('1');
+      expect(notices().getByRole('alert').textContent).toBe(en.error.invalid_quantity);
+    });
+
+    it('what is typed and not yet entered survives a lock', async () => {
+      const { bills } = await start(['brpd']);
+      typeIn(lineBox(0, 'price'), '4200', null);
+      key('l', { altKey: true });
+      await screen.findByText(en.unlock.title);
+      await waitFor(() => expect(bills.get('u1')!.bill.lines[0]!.unitPrice).toBe(420000));
+      await unlockAs(/Asif Khan/, '4831');
+      await waitFor(() => expect(total()).toBe('Rs 4,200'));
+    });
+
+    it('the totals are always there: zeros on an empty bill, then what each discount takes off', async () => {
+      const { search } = await start([]);
+      const totals = () =>
+        ['bill-subtotal', 'bill-line-discounts', 'bill-discount', 'bill-total'].map((id) =>
+          plain(screen.getByTestId(id).textContent),
+        );
+      await within(billPanel()).findByText(en.bill.empty);
+      expect(totals()).toEqual(['Rs 0', 'Rs 0', 'Rs 0', 'Rs 0']);
+      await add(search, '2*brpd');
+      typeIn(lineBox(0, 'discount'), '400');
+      key('d');
+      fireEvent.change(await screen.findByLabelText(en.discount.label), { target: { value: '250' } });
+      fireEvent.click(action(en.discount.action));
+      await waitFor(() => expect(totals()).toEqual(['Rs 9,000', '-Rs 400', '-Rs 250', 'Rs 8,350']));
+      expect(within(billPanel()).getByText(i18n.t('bill.lines', { count: 1 }))).toBeDefined();
+    });
+  });
+
   // Review of PR #74.
   it('a price above list shows as added money, with one sign', async () => {
     const { counter } = billCounter();
@@ -1550,24 +1804,12 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '4600' } });
-    fireEvent.click(action(en.price.action));
-    await waitFor(() => expect(total()).toBe('Rs 4,600'));
+    byKey('p', '4600');
+    expect(total()).toBe('Rs 4,600');
+    expect(plain(lines()[0]!.textContent)).toContain(en.bill.aboveList);
     const totals = plain(billPanel().textContent);
     expect(totals).toContain(`${en.bill.aboveListTotal}Rs 100`);
     expect(totals).not.toContain('−-');
-  });
-
-  it('the price dialog starts from the line’s price as plain text', async () => {
-    const { counter } = billCounter();
-    show(counter);
-    const box = await unlockAs(/Asif Khan/, '4831');
-    await add(box, 'brpd');
-    fireEvent.keyDown(box, { key: 'Tab' });
-    await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    expect((await screen.findByLabelText<HTMLInputElement>(en.price.label)).value).toBe('4500');
   });
 
   it('says so when the bill can’t be saved on the counter, instead of losing it quietly', async () => {
@@ -1595,10 +1837,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('p');
-    fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '4200' } });
-    fireEvent.click(action(en.price.action));
-    await waitFor(() => expect(total()).toBe('Rs 4,200'));
+    byKey('p', '4200');
+    expect(total()).toBe('Rs 4,200');
     expect(screen.queryByText(en.approval.title)).toBeNull();
     expect(plain(lines()[0]!.textContent)).not.toContain(en.bill.needsApproval);
   });
@@ -1982,9 +2222,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       await sold(f.counter);
       const pad = within(screen.getByRole('group', { name: en.pay.pad }));
       // On account waits for a credit customer (POS spec §15).
-      const onAccount = pad.getByRole<HTMLButtonElement>('button', { name: 'On account' });
-      expect(onAccount.disabled).toBe(true);
+      const onAccount = pad.getByRole('button', { name: 'On account' });
+      expect(onAccount.getAttribute('aria-disabled')).toBe('true');
       expect(onAccount.title).toBe(en.credit.needsCustomer);
+      // It looks off but still answers: a press says what is missing (W2-59).
+      fireEvent.click(onAccount);
+      expect(notices().getByRole('alert').textContent).toBe(en.credit.needsCustomer);
+      expect(screen.queryByRole('dialog')).toBeNull();
       fireEvent.click(pad.getByRole('button', { name: 'Raast' }));
       const reference = await within(await screen.findByRole('dialog')).findByLabelText(
         en.pay.reference.raast,
@@ -2046,9 +2290,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const box = await sold(f.counter);
       fireEvent.keyDown(box, { key: 'Tab' });
       await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-      key('p');
-      fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '3500' } });
-      fireEvent.click(action(en.price.action));
+      byKey('p', '3500');
       // The approval opens by itself; the salesman closes it without one.
       fireEvent.keyDown(await screen.findByText(en.approval.title), { key: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -2069,6 +2311,126 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.keyDown(window, { key: 'F9' });
       await act(() => Promise.resolve());
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    describe('paying from the line boxes and the walk-in phone (W2-59 part B, D-169)', () => {
+      const pad = () => within(screen.getByRole('group', { name: en.pay.pad }));
+      const f9 = async () => {
+        fireEvent.keyDown(document.activeElement ?? window, { key: 'F9' });
+        await act(() => Promise.resolve());
+      };
+
+      it('F9 and a press on Cash take the price just typed, with no Enter', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(lineBox(0, 'price'), '4200', null);
+        await f9();
+        await screen.findByRole('dialog');
+        expect(plain(screen.getByTestId('pay-total').textContent)).toBe('Rs 4,200');
+        fireEvent.keyDown(screen.getByLabelText(en.pay.cashReceived), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        typeIn(lineBox(0, 'price'), '4100', null);
+        // The mouse leaves the cursor in the box; the press keeps the price first.
+        fireEvent.click(pad().getByRole('button', { name: new RegExp(`^${en.pay.cash}`) }));
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(1));
+        expect(f.docs[0]!.amounts.total).toBe(410000);
+      });
+
+      it('payment waits for a value that can’t be kept', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(lineBox(0, 'qty'), '0', null);
+        await f9();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(notices().getByRole('alert').textContent).toBe(en.error.invalid_quantity);
+        expect(lineBox(0, 'qty').value).toBe('0');
+      });
+
+      it('the walk-in’s phone is typed on the bill; a wrong one stops payment and says so', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(phoneBox(), '12', null);
+        const strip = () => screen.getByTestId('bill-customer').textContent;
+        // Not while typing: once the cursor leaves.
+        expect(strip()).not.toContain(en.bill.badPhone);
+        key('Enter');
+        expect(document.activeElement).toBe(search);
+        expect(strip()).toContain(en.bill.badPhone);
+        await f9();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(notices().getByRole('alert').textContent).toBe(en.bill.badPhone);
+        expect(document.activeElement).toBe(phoneBox());
+        typeIn(phoneBox(), '0300-123 4567');
+        expect(strip()).toContain(i18n.t('bill.tierPrices', { tier: 'Retail' }));
+        await f9();
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(1));
+        expect(f.docs[0]).toMatchObject({ customerId: null, walkinPhone: '03001234567' });
+        // Paid: the next walk-in starts without it.
+        await waitFor(() => expect(phoneBox().value).toBe(''));
+      });
+
+      it('Hold empties the phone and Recall brings it back; Clear empties it', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(phoneBox(), '03001234567');
+        key('F8');
+        await screen.findByLabelText(en.hold.label);
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        expect(phoneBox().value).toBe('');
+        key('F8', { shiftKey: true });
+        await screen.findByRole('listbox', { name: en.recall.title });
+        key('Enter');
+        await waitFor(() => expect(phoneBox().value).toBe('03001234567'));
+        key('c', { altKey: true });
+        await screen.findByText(en.clear.title);
+        fireEvent.click(action(en.clear.action));
+        await screen.findByText(en.bill.empty);
+        expect(phoneBox().value).toBe('');
+      });
+
+      it('a scan with the cursor in the phone goes to the search', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(phoneBox(), '0300123', null);
+        fireEvent.keyDown(phoneBox(), { key: 'B' });
+        expect(document.activeElement).toBe(search);
+        expect((search as HTMLInputElement).value).toBe('B');
+        expect(phoneBox().value).toBe('0300123');
+      });
+
+      it('× beside the customer goes back to a walk-in at the shop’s own prices', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        fireEvent.keyDown(window, { key: 'F4' });
+        const d = within(await screen.findByRole('dialog'));
+        fireEvent.change(d.getByLabelText(en.customer.search), { target: { value: 'khan' } });
+        fireEvent.keyDown(d.getByLabelText(en.customer.search), { key: 'ArrowDown' });
+        enter(d.getByLabelText(en.customer.search));
+        await waitFor(() => expect(total()).toBe('Rs 4,275'));
+        expect(screen.queryByRole('textbox', { name: en.bill.phone })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: en.bill.backToWalkIn }));
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(f.bills.get('u1')!.customer).toBeNull();
+        expect(phoneBox().value).toBe('');
+        expect(document.activeElement).toBe(search);
+      });
+
+      it('the methods stand in one row, Bank transfer by its short name, and Split payment under them', async () => {
+        const bank = { ...METHODS[1]!, id: 'pm2', code: 'bank_transfer', name: 'Bank transfer', sort: 2 };
+        const f = payCounter({
+          checkout: () => Promise.resolve({ ...SETTINGS, methods: [METHODS[0]!, bank, ...METHODS.slice(1)] }),
+        });
+        await sold(f.counter);
+        await pad().findByRole('button', { name: 'Bank transfer' });
+        expect(
+          pad()
+            .getAllByRole('button')
+            .map((b) => plain(b.textContent)),
+        ).toEqual(['Cash F9', 'Bank', 'Raast', 'JazzCash', 'On account', 'Split payment Shift+F9']);
+      });
     });
 
     describe('Labour Charges (Alt+B, W2-39 part B, D-149)', () => {
@@ -2243,8 +2605,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
 
     describe('customers and credit (W1-09, POS spec §15)', () => {
-      const strip = () =>
-        plain(screen.getByRole('region', { name: en.bill.title }).querySelector('span')?.textContent);
+      const strip = () => plain(screen.getByTestId('bill-customer').textContent);
       const pickKhan = async (by = '4567') => {
         fireEvent.keyDown(window, { key: 'F4' });
         const d = within(await screen.findByRole('dialog'));
@@ -2262,8 +2623,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await sold(f.counter);
         await pickKhan();
         await waitFor(() => expect(total()).toBe('Rs 4,275'));
-        expect(strip()).toContain('Khan Motors (C0042)');
-        expect(strip()).toContain('Available Rs 95,500');
+        // Who they are and what they pay; no balance (owner, W2-59).
+        expect(strip()).toBe(
+          `KMKhan Motors${['C0042', 'Karachi', '•••• 4567', 'Mechanic prices'].join(' · ')}${en.bill.changeCustomer} F4`,
+        );
         expect(f.bills.get('u1')!.customer).toEqual({ id: 'p1', code: 'C0042', name: 'Khan Motors' });
 
         // With a customer on the bill, F4 opens on them: ↓ and Enter go back to walk-in.
@@ -2282,7 +2645,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await pickKhan('C0042');
         const pad = within(screen.getByRole('group', { name: en.pay.pad }));
         await waitFor(() =>
-          expect(pad.getByRole<HTMLButtonElement>('button', { name: 'On account' }).disabled).toBe(false),
+          expect(pad.getByRole('button', { name: 'On account' }).getAttribute('aria-disabled')).toBeNull(),
         );
         fireEvent.click(pad.getByRole('button', { name: 'On account' }));
         const d = within(await screen.findByRole('dialog'));
@@ -2328,16 +2691,15 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
 
       it('On account stays off for a customer without credit, and for a seller without pos.credit.sell', async () => {
         const button = () =>
-          within(screen.getByRole('group', { name: en.pay.pad })).getByRole<HTMLButtonElement>('button', {
-            name: 'On account',
-          });
+          within(screen.getByRole('group', { name: en.pay.pad })).getByRole('button', { name: 'On account' });
+        const off = () => button().getAttribute('aria-disabled');
         const noCredit = payCounter({
           customers: () => Promise.resolve([{ ...KHAN, account: { ...KHAN.account, creditAllowed: false } }]),
         });
         await sold(noCredit.counter);
         await pickKhan();
         await waitFor(() => expect(strip()).toContain('Khan Motors'));
-        expect([button().disabled, button().title]).toEqual([true, en.credit.needsCustomer]);
+        expect([off(), button().title]).toEqual(['true', en.credit.needsCustomer]);
         cleanup();
 
         const seller = payCounter({
@@ -2351,10 +2713,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await sold(seller.counter);
         await pickKhan();
         await waitFor(() => expect(button().title).toBe(en.credit.notPermitted));
-        expect(button().disabled).toBe(true);
+        expect(off()).toBe('true');
       });
 
-      it('a walk-in may leave a phone: shown by its last four digits, stored normalized', async () => {
+      it('a walk-in may leave a phone in the customer pop-up too: the same as in the bill’s box, stored normalized', async () => {
         const f = payCounter();
         await sold(f.counter);
         fireEvent.keyDown(window, { key: 'F4' });
@@ -2365,7 +2727,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await d.findByText(en.customer.badPhone)).toBeDefined();
         fireEvent.change(phone, { target: { value: '+92 300 1234567' } });
         enter(phone);
-        await waitFor(() => expect(strip()).toContain('Walk-in · •••• 4567'));
+        await waitFor(() => expect(phoneBox().value).toBe('+92 300 1234567'));
         fireEvent.keyDown(window, { key: 'F9' });
         enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
         await waitFor(() => expect(f.docs).toHaveLength(1));
