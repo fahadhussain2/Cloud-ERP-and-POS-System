@@ -117,10 +117,11 @@ async function screens(page: Page, browser: Browser) {
   // W2-59 part B: a line's price typed on it, below its list price.
   await box.press('Tab');
   await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('p');
-  await page.keyboard.type('1250');
+  await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s6,050/);
+  await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s5,800/);
   await look(page, 'counter-bargained');
   await page.keyboard.press('Escape');
 

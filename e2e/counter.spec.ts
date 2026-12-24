@@ -766,31 +766,31 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
 }) => {
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
-  await addToBill(page, 'fnbl001');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('1,300');
+  await addToBill(page, 'brpd001');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,500');
 
-  // Over 1,300, as fast as the keys go: what was typed, not joined to the old number. By key, then with the mouse.
+  // Over 4,500, as fast as the keys go: what was typed, not joined to the old number. By key, then with the mouse.
   await page.getByRole('combobox').press('Tab');
   await page.keyboard.press('p');
-  await page.keyboard.type('1250');
+  await page.keyboard.type('4250');
   await page.keyboard.press('Enter');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('1,250');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
   await expect(billPanel(page)).toBeFocused();
   await lineBox(page, 0, 'price').click();
-  await page.keyboard.type('1200');
-  await expect(total(page)).toHaveText(/Rs\s1,200/);
+  await page.keyboard.type('4200');
+  await expect(total(page)).toHaveText(/Rs\s4,200/);
   await page.keyboard.press('Escape');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('1,250');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
 
   // P then Tab: the line's discount, as a percent; Tab again goes on to the search.
   await page.keyboard.press('p');
   await page.keyboard.press('Tab');
   await expect(lineBox(page, 0, 'discount')).toBeFocused();
   await page.keyboard.type('5%');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('1,235');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('combobox')).toBeFocused();
-  await expect(lineBox(page, 0, 'discount')).toHaveValue('65');
+  await expect(lineBox(page, 0, 'discount')).toHaveValue('225');
 
   // A label scanned with the cursor in the price: its item is added and the price stays.
   await lineBox(page, 0, 'price').click();
@@ -798,7 +798,7 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   await page.keyboard.press('Enter');
   await expect(billLines(page)).toHaveCount(2);
   await expect(lineBox(page, 1, 'price')).toHaveValue('200');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('1,235');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
   await expect(page.getByRole('combobox')).toBeFocused();
 
   // More lines than fit: a priced one starts a line of its own each time. Every line has the same height.
