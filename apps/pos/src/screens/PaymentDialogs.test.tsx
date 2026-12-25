@@ -7,7 +7,8 @@ import type { CreditView, Money, Tender } from '@erp/domain';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog, SplitDialog } from './PaymentDialogs';
+import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog } from './PaymentDialogs';
+import { SplitDialog } from './SplitDialog';
 
 // The payment pop-ups (W2-59 part C, D-169, POS spec §12, §15). What is wrong is said beside the field it is about, and
 // only on Enter. A method that takes several banks shows them one to a row, none chosen, keys 1–9 pick (W2-23, D-131).
@@ -134,7 +135,7 @@ describe('the cash pop-up', () => {
     fireEvent.submit(form());
     await waitFor(() => expect(p.problems).toEqual([en.pay.failed]));
     expect(p.box.value).toBe('5,000');
-    expect(finalize().hasAttribute('disabled')).toBe(false);
+    expect(finalize().getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -273,7 +274,9 @@ describe('split payment (W2-23, W2-59 part C)', () => {
 
   it('starts with cash for the whole bill; only the methods in use have a row', () => {
     const p = open();
-    expect(p.chips.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+    expect(
+      p.chips.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]),
+    ).toEqual([
       ['Cash', 'true'],
       ['Bank transfer', 'false'],
       ['JazzCash', 'false'],
@@ -454,7 +457,9 @@ describe('the On account pop-up', () => {
     expect(p.text()).toContain('New balanceRs 9,500');
     expect(plain(screen.getByTestId('credit-unsynced'))).toBe(`${en.credit.unsynced}Rs 500`);
     // Rs 500 already today and Rs 4,500 more, against Rs 2,000.
-    expect(plain(screen.getByTestId('credit-cap'))).toBe(`${en.credit.capToday}Rs 500 of Rs 2,000 · Rs 3,000 over`);
+    expect(plain(screen.getByTestId('credit-cap'))).toBe(
+      `${en.credit.capToday}Rs 500 of Rs 2,000 · Rs 3,000 over`,
+    );
     expect(screen.getByRole('button', { name: new RegExp(`^${en.pay.askManager}`) })).toBeDefined();
   });
 

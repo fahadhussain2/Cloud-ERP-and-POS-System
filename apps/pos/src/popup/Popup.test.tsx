@@ -33,7 +33,7 @@ describe('the pop-up frame', () => {
       </Popup>,
     );
     const d = within(await screen.findByRole('dialog'));
-    expect(document.activeElement).toBe(d.getByRole('button', { name: 'Clear bill Enter' }));
+    expect(document.activeElement).toBe(d.getByRole('button', { name: 'Clear bill' }));
   });
 
   it('a main button that isn’t ready looks off but still answers; a busy one doesn’t', async () => {
@@ -51,8 +51,10 @@ describe('the pop-up frame', () => {
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     expect(submit).toHaveBeenCalledTimes(1);
+    // Not disabled for real: Chrome would take the keys away from it, and a refused save would leave them nowhere.
     rerender(view(true));
-    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it('has the width it is given, whatever it holds', async () => {
