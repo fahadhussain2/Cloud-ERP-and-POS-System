@@ -677,7 +677,10 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
     await page.getByRole('button', { name: bo.login.submit }).click();
   }
   await report(page, bo.nav.dayReconciliation);
-  await page.getByLabel(bo.reports.day.date).fill(dayFirst(today));
+  // The page fills in yesterday a moment after it opens: typed before that, both dates stood in the box (CI, 25 Dec).
+  const day = page.getByLabel(bo.reports.day.date);
+  await expect(day).toHaveValue(/\d/);
+  await day.fill(dayFirst(today));
   await expect(page.getByText(bo.reports.day.provisional)).toBeVisible();
   // The earlier flows left cash bills nobody handed over: they are listed under their salesman.
   await expect(page.getByText(new RegExp(`${SALESMAN.fullName} ·`))).toBeVisible();
