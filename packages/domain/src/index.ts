@@ -17,6 +17,7 @@ export {
   billAmounts,
   canApprove,
   changeTier,
+  discountedPrice,
   emptyBill,
   addLabour,
   billLineCount,

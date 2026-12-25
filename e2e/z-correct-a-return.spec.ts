@@ -218,7 +218,7 @@ test("the counter's Return of the bill can take the cancelled return's pieces ag
   await page.goto(POS);
   await unlock(page, SALESMAN.fullName, OWN_PIN);
   await expect(page.getByRole('combobox')).toBeVisible();
-  if ((await page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').count()) > 0) {
+  if ((await page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').count()) > 0) {
     await page.keyboard.press('Alt+C');
     await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
   }

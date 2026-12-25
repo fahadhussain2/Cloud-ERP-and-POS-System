@@ -1,6 +1,5 @@
 import { normalizePhone, sub } from '@erp/domain';
 import { Alert, AlertDescription, formatMoney, Input, moveSelection, OptionList, TextField } from '@erp/ui';
-import type { TFunction } from 'i18next';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -164,19 +163,4 @@ export function CustomerDialog({
       )}
     </FormDialog>
   );
-}
-
-/** The bill's context strip for a customer (POS spec §15): name and code, and for credit their balance and room. */
-export function customerStrip(c: CounterCustomer, t: TFunction, m: (minor: number) => string): string {
-  const parts = [`${c.name} (${c.code})`];
-  if (c.account.creditAllowed) {
-    const limit = c.account.creditLimit;
-    parts.push(
-      t('customer.balance', { amount: m(c.balance) }),
-      limit === null
-        ? t('customer.noLimit')
-        : t('customer.availableShort', { amount: m(sub(limit, c.balance)) }),
-    );
-  }
-  return parts.join(' · ');
 }

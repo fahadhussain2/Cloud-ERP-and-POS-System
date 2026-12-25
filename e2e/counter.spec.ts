@@ -155,9 +155,9 @@ test('the salesman finds parts by code, scan, OEM number, words in any order, an
   await box.fill('');
   await box.pressSequentially('FNBL001', { delay: 5 });
   await box.press('Enter');
-  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').first()).toContainText(
-    'FAN BELT CULTUS',
-  );
+  await expect(
+    page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').first(),
+  ).toContainText('FAN BELT CULTUS');
   await page.keyboard.press('Alt+C');
   await page
     .getByRole('dialog')
@@ -330,7 +330,14 @@ test('the manager signs in to the back office and can only give temporary PINs',
 const total = (page: Page) => page.getByTestId('bill-total');
 /** The bottom bar: its buttons, and what the last key came to (W2-59). */
 const actions = (page: Page) => page.getByRole('contentinfo', { name: pos.keys.actions });
-const billLines = (page: Page) => page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option');
+const billLines = (page: Page) =>
+  page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]');
+/** A line's quantity, price or discount box (W2-59 part B). */
+const lineBox = (page: Page, line: number, field: 'qty' | 'price' | 'discount') =>
+  billLines(page)
+    .nth(line)
+    .getByRole('textbox', { name: new RegExp(`^${pos.line[field].replace('{{item}}', '')}`) });
+const phoneBox = (page: Page) => billPanel(page).getByRole('textbox', { name: pos.bill.phone });
 const billPanel = (page: Page) => page.getByRole('region', { name: pos.bill.title });
 const unlockAs = async (page: Page, fullName: string, pin: string) => {
   await page.getByRole('button', { name: new RegExp(fullName) }).click();
@@ -369,7 +376,7 @@ test('the salesman builds a bill from the keyboard: Enter, a scan, 1.5*, + −, 
   await expect(total(page)).toHaveText(/Rs\s5,800/);
   await addToBill(page, '1.5*hose');
   await expect(billLines(page)).toHaveCount(3);
-  await expect(billLines(page).nth(2)).toContainText('×1.5');
+  await expect(lineBox(page, 2, 'qty')).toHaveValue('1.5');
   await expect(total(page)).toHaveText(/Rs\s6,100/);
 
   // The lines take the keyboard; the line just added is selected.
@@ -378,7 +385,7 @@ test('the salesman builds a bill from the keyboard: Enter, a scan, 1.5*, + −, 
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('+');
-  await expect(billLines(page).first()).toContainText('×2');
+  await expect(lineBox(page, 0, 'qty')).toHaveValue('2');
   await expect(total(page)).toHaveText(/Rs\s10,600/);
   await page.keyboard.press('-');
   await expect(total(page)).toHaveText(/Rs\s6,100/);
@@ -387,8 +394,10 @@ test('the salesman builds a bill from the keyboard: Enter, a scan, 1.5*, + −, 
   await expect(billLines(page)).toHaveCount(2);
   await expect(total(page)).toHaveText(/Rs\s4,800/);
   await page.keyboard.press('q');
-  await answer(page, pos.qty.label, '2.5');
-  await expect(billLines(page).nth(1)).toContainText('×2.5');
+  await expect(lineBox(page, 1, 'qty')).toBeFocused();
+  await page.keyboard.type('2.5');
+  await page.keyboard.press('Enter');
+  await expect(lineBox(page, 1, 'qty')).toHaveValue('2.5');
   await expect(total(page)).toHaveText(/Rs\s5,000/);
 
   // End as a salesman does: lock. The bill is saved in the background; unlocking goes through the same database
@@ -416,13 +425,16 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('p');
-  await answer(page, pos.price.label, '4,200');
-  await expect(billLines(page).first()).toContainText(/Bargained −Rs\s300/);
+  await page.keyboard.type('4200');
+  await page.keyboard.press('Enter');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,200');
+  await expect(lineBox(page, 0, 'discount')).toHaveValue('300');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('p');
-  await answer(page, pos.price.label, '3800');
+  await page.keyboard.type('3800');
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: pos.approval.title });
   await expect(dialog).toContainText(pos.approval.below_floor);
   await expect(dialog).toContainText(/Rs\s4,000/);
@@ -473,7 +485,7 @@ test('F7 changes the price tier, D gives a bill discount, and one below the floo
   await answer(page, pos.discount.label, '300');
   await expect(page.getByRole('dialog', { name: pos.approval.title })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(billPanel(page)).toContainText(pos.bill.billNeedsApproval);
+  await expect(billPanel(page).getByRole('button', { name: pos.bill.billNeedsApproval })).toBeVisible();
   await expect(total(page)).toHaveText(/Rs\s3,975/);
 
   // The bill shows each change at once and is saved a moment later. The next flow opens a new page and expects this
@@ -615,7 +627,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   // The bill from the last flow still has a bill discount waiting for an approval.
-  await expect(billPanel(page)).toContainText(pos.bill.billNeedsApproval);
+  await expect(billPanel(page).getByRole('button', { name: pos.bill.billNeedsApproval })).toBeVisible();
   await page.keyboard.press('F9');
   await expect(actions(page).getByRole('alert')).toHaveText(pos.pay.approveFirst);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -747,6 +759,90 @@ test('the counter fits 1366 × 768 and 1366 × 690; a message and More move noth
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
 });
 
+// W2-59 part B: prices and discounts typed on the line with real keys, a scan while the cursor is in a box, and a long
+// bill, where the line just added is brought into view and lit.
+test('prices and discounts are typed on the line; a scan never lands in one; a long bill shows the line just added', async ({
+  page,
+}) => {
+  await page.goto(POS);
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await addToBill(page, 'brpd001');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,500');
+
+  // Over 4,500, as fast as the keys go: what was typed, not joined to the old number. By key, then with the mouse.
+  await page.getByRole('combobox').press('Tab');
+  await page.keyboard.press('p');
+  await page.keyboard.type('4250');
+  await page.keyboard.press('Enter');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
+  await expect(billPanel(page)).toBeFocused();
+  await lineBox(page, 0, 'price').click();
+  await page.keyboard.type('4200');
+  await expect(total(page)).toHaveText(/Rs\s4,200/);
+  await page.keyboard.press('Escape');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
+
+  // P then Tab: the line's discount, as a percent; Tab again goes on to the search.
+  await page.keyboard.press('p');
+  await page.keyboard.press('Tab');
+  await expect(lineBox(page, 0, 'discount')).toBeFocused();
+  await page.keyboard.type('5%');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox')).toBeFocused();
+  await expect(lineBox(page, 0, 'discount')).toHaveValue('225');
+
+  // A label scanned with the cursor in the price: its item is added and the price stays.
+  await lineBox(page, 0, 'price').click();
+  await page.keyboard.type('HOSE001', { delay: 5 });
+  await page.keyboard.press('Enter');
+  await expect(billLines(page)).toHaveCount(2);
+  await expect(lineBox(page, 1, 'price')).toHaveValue('200');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
+  await expect(page.getByRole('combobox')).toBeFocused();
+
+  // More lines than fit: a priced one starts a line of its own each time. Every line has the same height.
+  for (let n = 3; n <= 8; n++) {
+    await addToBill(page, 'brpd001');
+    await expect(billLines(page)).toHaveCount(n);
+    await expect(billLines(page).nth(n - 1)).toBeInViewport({ ratio: 1 });
+    await page.getByRole('combobox').press('Tab');
+    await page.keyboard.press('p');
+    await page.keyboard.type('4400');
+    await page.keyboard.press('Enter');
+    await expect(lineBox(page, n - 1, 'price')).toHaveValue('4,400');
+  }
+  const heights = await billLines(page).evaluateAll((rows) =>
+    rows.map((r) => r.getBoundingClientRect().height),
+  );
+  expect(new Set(heights).size).toBe(1);
+  await expect(billLines(page).first()).not.toBeInViewport();
+  // HOSE001 joins its line near the top: brought into view under the head, whole, and lit; the cursor stays.
+  await addToBill(page, 'hose001');
+  await expect(lineBox(page, 1, 'qty')).toHaveValue('2');
+  await expect(billLines(page).nth(1)).toHaveAttribute('data-lit', /./);
+  await expect(async () => {
+    const [head, row] = await Promise.all([
+      page.getByRole('grid', { name: pos.keys.lines }).locator('th').first().boundingBox(),
+      billLines(page).nth(1).boundingBox(),
+    ]);
+    expect(row!.y).toBeGreaterThanOrEqual(head!.y + head!.height - 1);
+  }).toPass({ timeout: 2000 });
+  await expect(page.getByRole('combobox')).toBeFocused();
+  for (const part of [total(page), billPanel(page).getByRole('group', { name: pos.pay.pad })])
+    await expect(part).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press('Alt+C');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+    .click();
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await page.keyboard.press('Alt+L');
+  await unlockAs(page, SALESMAN.fullName, OWN_PIN);
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+});
+
 test('Raast needs its reference; a split pays cash and JazzCash with cash received', async ({ page }) => {
   await recordPrints(page);
   await page.goto(POS);
@@ -757,7 +853,8 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('p');
-  await answer(page, pos.price.label, '4,200');
+  await page.keyboard.type('4200');
+  await page.keyboard.press('Enter');
   await expect(total(page)).toHaveText(/Rs\s4,200/);
   await billPanel(page)
     .getByRole('group', { name: pos.pay.pad })
@@ -858,7 +955,8 @@ test('F4 finds a customer by phone: their prices, part cash and part on account,
   await addToBill(page, 'brpd001');
   await expect(onAccount(page)).toBeDisabled();
   await pickCustomer(page, '4567');
-  await expect(billPanel(page)).toContainText('Khan Motors (C0042)');
+  await expect(billPanel(page)).toContainText('Khan Motors');
+  await expect(billPanel(page)).toContainText('C0042');
   await expect(billPanel(page)).toContainText('Mechanic prices');
   await expect(total(page)).toHaveText(/Rs\s4,275/);
 
@@ -947,13 +1045,16 @@ test('offline, a customer buys on account up to the day’s cap without a PIN; p
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(total(page)).toHaveText(/Rs\s1,300/);
 
-  // Back to walk-in, with a phone: shown by its last four digits only, never printed.
-  await page.keyboard.press('F4');
-  const dialog = page.getByRole('dialog', { name: pos.customer.title });
-  await dialog.getByLabel(pos.customer.search).press('ArrowDown');
-  await dialog.getByLabel(pos.customer.walkinPhone).fill('0300 111 2222');
-  await dialog.getByLabel(pos.customer.walkinPhone).press('Enter');
-  await expect(billPanel(page)).toContainText('Walk-in · •••• 2222');
+  // Back to walk-in with ×, and a phone on the bill: a wrong one stops payment (W2-59), and it is never printed.
+  await billPanel(page).getByRole('button', { name: pos.bill.backToWalkIn }).click();
+  await phoneBox(page).fill('0300');
+  await phoneBox(page).press('Enter');
+  await expect(page.getByRole('combobox')).toBeFocused();
+  await page.keyboard.press('F9');
+  await expect(actions(page).getByRole('alert')).toHaveText(pos.bill.badPhone);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(phoneBox(page)).toBeFocused();
+  await phoneBox(page).fill('0300 111 2222');
   await page.keyboard.press('F9');
   await payDialog(page).getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(/printed\s*Bring to the cash desk\s*Rs\s1,300$/);

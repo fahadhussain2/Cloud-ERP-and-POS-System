@@ -1790,4 +1790,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - restyling `packages/ui`: it would change the back office.
 - **Why:** less to read and fewer pop-ups for the sale done hundreds of times a day, without giving up the layout and the keys the staff know.
 - **Trade-off:** a branch that lives for some weeks and must be kept in step with `staging`; the pale table heads the owner chose are under the usual contrast (about 2.5 : 1); a line discount can round here but not in the back office.
-- **Status:** **Proposed** (with the W2-59 plan). The look is accepted (owner, 2026-12-24, in chat); the rounding, the cash desk, the timing and the branch wait for the plan's questions. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).
+- **Status:** Accepted (owner, in chat): the look on 2026-12-24; the plan with its five questions as recommended (the rounding, the cash desk, the timing, all at once, recent customers) on 2026-12-25. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).

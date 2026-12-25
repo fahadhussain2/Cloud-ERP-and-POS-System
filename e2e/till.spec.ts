@@ -115,12 +115,13 @@ const openCounter = async (page: Page) => {
   // name shows once the saved bill has loaded.
   const panel = page.getByRole('region', { name: pos.bill.title });
   await expect(panel).toContainText(/\S prices/);
-  if ((await page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').count()) > 0) {
+  if ((await page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').count()) > 0) {
     await page.keyboard.press('Alt+C');
     await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
   }
-  await expect(panel).toContainText(`${pos.bill.walkIn} · Retail prices`);
-  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option')).toHaveCount(0);
+  await expect(panel).toContainText(pos.bill.walkInCustomer);
+  await expect(panel).toContainText('Retail prices');
+  await expect(page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]')).toHaveCount(0);
 };
 
 test.afterAll(async () => {
@@ -970,7 +971,7 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await labour.getByLabel(pos.labour.fitter).selectOption({ label: fitterOption });
   await labour.getByLabel(pos.labour.charge).fill('1500');
   await labour.getByRole('button', { name: pos.labour.add }).click();
-  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]')).toHaveCount(2);
   await page.keyboard.press('F9');
   await page.getByRole('dialog').getByLabel(pos.pay.cashReceived).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');

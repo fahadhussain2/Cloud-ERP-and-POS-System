@@ -19,9 +19,11 @@ import {
   DomainError,
   effectiveLimits,
   hasListPrice,
+  normalizePhone,
   parseDiscount,
   parseWholeAmount,
   pendingApprovals,
+  QTY_SCALE,
   reissueBill,
   RETURN_APPROVAL_REASONS,
   returnNeeds,
@@ -29,7 +31,6 @@ import {
   saleTotal,
   setBillDiscount,
   setQty,
-  setUnitPrice,
   onAccountAmount,
   type ApprovalTarget,
   type CreditApproval,
@@ -67,22 +68,17 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { useTranslation } from 'react-i18next';
 
 import { setBillOpen } from '../bill/bill-open';
-import {
-  addItem,
-  addLabourLine,
-  formatQty,
-  parseQuantity,
-  quantityPrefix,
-  setCustomer,
-  tryEdit,
-} from '../bill/bill-state';
+import { addItem, addLabourLine, formatQty, quantityPrefix, setCustomer, tryEdit } from '../bill/bill-state';
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
 import { BillActions } from '../counter/BillActions';
+import type { Lit } from '../counter/BillLines';
 import { BottomBar, type BarAction } from '../counter/BottomBar';
+import { PaymentPad, type PadMode } from '../counter/PaymentPad';
 import { printedBill, type PrintedBill } from '../counter/printed-bill';
 import { SearchPanel } from '../counter/SearchPanel';
+import { boxId, useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { printJobFromBillView } from '../print/from-bill-view';
@@ -92,6 +88,7 @@ import type { HeldBill } from '../db/held';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
 import type { PrintJob } from '../print/print-job';
+import { maskPhone } from '../search/customer-search';
 import type { BillItem, SearchResult } from '../search/search-index';
 import {
   approversAmong,
@@ -110,11 +107,10 @@ import {
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog, ConfirmDialog, EntryDialog, TierDialog, type ApprovalAttempt } from './BillDialogs';
 import { BillPanel } from './BillPanel';
-import { CustomerDialog, customerStrip, type CustomerChoice } from './CustomerDialog';
+import { CustomerDialog, type CustomerChoice } from './CustomerDialog';
 import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog, SplitDialog } from './PaymentDialogs';
 import { HoldDialog, RecallDialog } from './HoldDialogs';
 import { LabourDialog } from './LabourDialog';
-import { PaymentPad, type PadMode } from './PaymentPad';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
 import { CLIENT_VERSION } from '../version';
@@ -125,7 +121,8 @@ import { VoidDialog } from './VoidDialog';
 // The counter screen (POS spec §9–§11, §15, POS-02, POS-03, POS-04, POS-05, POS-07, PLT-07): search on the left, the bill on the right,
 // a few buttons and the messages along the bottom (W2-59). Every key press searches the local catalog; an older answer
 // never replaces a newer one. Enter (a scan) or a click adds an item; Tab moves to the bill lines, where single keys
-// change a line.
+// change a line. A quantity, price or discount is typed on its line (`useLineBox`): every action first keeps what is
+// being typed (`first`).
 
 const CATALOG_POLL_MS = 1000;
 /** Within this time of a click, the next one belongs to the same double click. */
@@ -140,8 +137,6 @@ type Answers = Partial<Record<PaymentMethodCode, PaymentAnswer>>;
 
 type DialogState =
   | { kind: 'position'; text: string; itemId: string | null }
-  | { kind: 'qty'; lineId: string }
-  | { kind: 'price'; lineId: string }
   | { kind: 'newPrice'; item: BillItem; qty: Qty }
   | { kind: 'discount' }
   | { kind: 'tier' }
@@ -257,6 +252,7 @@ export function CounterScreen({
   const { t, i18n } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const phoneBox = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selected, setSelected] = useState(0);
@@ -269,11 +265,12 @@ export function CounterScreen({
     shown.current = { results, selected };
   }, [results, selected]);
 
-  const { openBill, tiers, change, clear, load, get, saveFailed } = useOpenBill(counter, user.id);
+  const { openBill: kept, tiers, change, clear, load, get, saveFailed } = useOpenBill(counter, user.id);
   /** How many bills this person has held here (POS spec §17), shown on the recall key. */
   const [heldCount, setHeldCount] = useState(0);
   const [zone, setZone] = useState<Zone>('search');
   const [lineSel, setLineSel] = useState(0);
+  const [lit, setLit] = useState<Lit | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   /** What the last key came to (W2-59): `setMessage` for what it could not do, `say` for what it did. */
   const { shown: message, ok: say, bad: setMessage } = useMessages();
@@ -292,13 +289,37 @@ export function CounterScreen({
   const knowFitters = (list: readonly CounterFitter[]) =>
     setFitterNames(Object.fromEntries(list.map((f) => [f.id, f.name])));
 
+  const errorKey = (code: DomainErrorCode) =>
+    i18n.exists(`error.${code}`) ? `error.${code}` : 'error.other';
+  const show = (code: DomainErrorCode) => setMessage(t(errorKey(code)));
+
+  const box = useLineBox({
+    bill: kept,
+    change,
+    minorUnits: money.minorUnits,
+    onKept: () => setMessage(null),
+    onProblem: (code, field) =>
+      field === 'discount' && code === 'discount_too_large'
+        ? setMessage(t('line.discountTooLarge'))
+        : show(code),
+    toLines: () => focusLines(),
+    toSearch: (keys) => toSearch(keys),
+    onEntered: (lineId) => askApproval({ lineId }),
+  });
+  /** An action, once what is being typed on a line is kept; when it can't be, the bar says why and nothing happens. */
+  const first = (run: () => unknown) => {
+    if (box.keep()) run();
+  };
+  /** With what is being typed on it; approvals are judged on what is kept. */
+  const openBill = box.shown;
+
   const lines = openBill?.bill.lines ?? [];
   /** Labour Charges (W2-39): rows after the items; the selection runs over both. */
   const labour = openBill ? labourOf(openBill.bill) : [];
   const rowCount = lines.length + labour.length;
   const tierId = openBill?.bill.tierId;
   const amounts = openBill ? billAmounts(openBill.bill) : null;
-  const pending = openBill && maxDiscountBp !== null ? pendingApprovals(openBill.bill, maxDiscountBp) : [];
+  const pending = kept && maxDiscountBp !== null ? pendingApprovals(kept.bill, maxDiscountBp) : [];
   const total = openBill && settings ? saleTotal(openBill.bill, settings.increment) : null;
   /** What comes back on this bill (W1-13, POS spec §19). */
   const returns = openBill?.bill.returns ?? null;
@@ -404,13 +425,12 @@ export function CounterScreen({
   // to it, or the next scan would go nowhere (a pop-up whose own field took the keys at once leaves them with nobody).
   useEffect(() => {
     if (dialog !== null) return;
-    if (zone === 'bill') panel.current?.focus();
-    else if (document.activeElement === document.body) input.current?.focus();
+    // A box of a line, or a button beside it, has them already.
+    if (zone === 'bill') {
+      if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    } else if (document.activeElement === document.body) input.current?.focus();
   }, [zone, dialog]);
 
-  const errorKey = (code: DomainErrorCode) =>
-    i18n.exists(`error.${code}`) ? `error.${code}` : 'error.other';
-  const show = (code: DomainErrorCode) => setMessage(t(errorKey(code)));
   /** A typed value through a domain parser: the value, or the i18n key of what is wrong with it. */
   const parse = <T,>(fn: () => T): { ok: true; value: T } | { ok: false; key: string } => {
     try {
@@ -444,6 +464,22 @@ export function CounterScreen({
     input.current?.focus();
     input.current?.select();
   };
+  /** From a box of the bill to the search; the keys of a scan that landed in the box start it (W2-59). */
+  const toSearch = (keys: string | null) => {
+    focusSearch();
+    if (keys !== null) type(keys);
+  };
+  const focusLines = () => {
+    setZone('bill');
+    panel.current?.focus();
+  };
+  /** A row goes or its numbers change: keys that were in it go to the lines. False when they are elsewhere. */
+  const leaveRow = (id: string) => {
+    if (!document.getElementById(`line-${id}`)?.contains(document.activeElement)) return false;
+    focusLines();
+    return true;
+  };
+  const light = (id: string) => setLit((now) => ({ id, beat: now?.beat === 'a' ? 'b' : 'a' }));
   const clearSearch = () => {
     type('');
     input.current?.focus();
@@ -478,7 +514,9 @@ export function CounterScreen({
     setPrinted(null);
     const now = get()!.bill.lines;
     const added = now.findIndex((l) => l.id === id);
-    setLineSel(added >= 0 ? added : now.findLastIndex((l) => l.itemId === item.itemId));
+    const at = added >= 0 ? added : now.findLastIndex((l) => l.itemId === item.itemId);
+    setLineSel(at);
+    light(now[at]!.id);
     type('');
     if (unitPrice !== undefined) askApproval({ lineId: id });
     return null;
@@ -563,42 +601,43 @@ export function CounterScreen({
     } else if (move(e.key)) e.preventDefault();
   };
 
+  /** One more or one less; the least is 1. */
+  const step = (index: number, by: 1 | -1) => {
+    const line = get()?.bill.lines[index];
+    if (!line || (by < 0 && line.qty <= QTY_SCALE)) return;
+    leaveRow(line.id);
+    editLine((b) => setQty(b, line.id, (line.qty + by * QTY_SCALE) as Qty));
+  };
+  /** Takes a row off: an item, or Labour Charges (W2-39). */
+  const removeRow = (index: number) => {
+    // Whatever is being typed goes with the row, or is kept on another.
+    box.settle();
+    const ob = get();
+    if (!ob) return;
+    const line = ob.bill.lines[index];
+    const charge = labourOf(ob.bill)[index - ob.bill.lines.length];
+    if (!line && !charge) return;
+    const hadKeys = leaveRow((line ?? charge)!.id) || zone === 'bill';
+    editLine((b) => (line ? removeLine(b, line.id) : removeLabour(b, charge!.id)));
+    const left = billLineCount(get()!.bill);
+    if (left > 0) setLineSel((s) => Math.min(index < s ? s - 1 : s, left - 1));
+    // The search keeps the keys when it had them.
+    else if (hadKeys) focusSearch();
+  };
+
   const lineAction = (key: string) => {
     const ob = get();
     if (!ob) return;
-    const rowsLeft = () => {
-      const left = billLineCount(get()!.bill);
-      if (left === 0) return focusSearch();
-      setLineSel(Math.min(lineSel, left - 1));
-    };
-    const charge = labourOf(ob.bill)[lineSel - ob.bill.lines.length];
-    if (charge !== undefined) {
-      // Labour Charges: the amount once, nothing to change but take it off (or the bill discount, which skips it).
-      if (key === 'd') return setDialog({ kind: 'discount' });
-      if (key !== 'Delete') return setMessage(t('labour.onlyRemove'));
-      editLine((b) => removeLabour(b, charge.id));
-      return rowsLeft();
-    }
+    if (key === 'd') return setDialog({ kind: 'discount' });
+    if (key === 'Delete') return removeRow(lineSel);
+    // Labour Charges: the amount once, nothing to change but take it off.
+    if (lineSel >= ob.bill.lines.length && labourOf(ob.bill).length > 0)
+      return setMessage(t('labour.onlyRemove'));
     const line = ob.bill.lines[lineSel];
     if (!line) return;
-    const step = 1000 as Qty;
-    switch (key) {
-      case '+':
-        return editLine((b) => setQty(b, line.id, (line.qty + step) as Qty));
-      case '-':
-        if (line.qty > step) editLine((b) => setQty(b, line.id, (line.qty - step) as Qty));
-        return;
-      case 'q':
-        return setDialog({ kind: 'qty', lineId: line.id });
-      case 'p':
-        return setDialog({ kind: 'price', lineId: line.id });
-      case 'd':
-        return setDialog({ kind: 'discount' });
-      case 'Delete': {
-        editLine((b) => removeLine(b, line.id));
-        return rowsLeft();
-      }
-    }
+    if (key === '+') step(lineSel, 1);
+    else if (key === '-') step(lineSel, -1);
+    else document.getElementById(boxId(line.id, key === 'q' ? 'qty' : 'price'))?.focus();
   };
 
   const onBillKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -628,11 +667,22 @@ export function CounterScreen({
     }
   };
 
+  /** A walk-in's phone that isn't one stops the payment, and the cursor goes to it (W2-59, POS spec §15). */
+  const wrongPhone = (phone: string | null | undefined) =>
+    (phone ?? '').trim() !== '' && normalizePhone(phone!) === null;
+  const phoneStops = (phone: string | null | undefined) => {
+    if (!wrongPhone(phone)) return false;
+    setMessage(t('bill.badPhone'));
+    phoneBox.current?.focus();
+    phoneBox.current?.select();
+    return true;
+  };
+
   /** Opens a payment popup (POS spec §12): never for an empty bill, nor while a price waits for an approval. */
   const openPay = async (kind: 'cash' | 'split' | PaymentMethodRow) => {
     const ob = get();
     const empty = ob !== null && billLineCount(ob.bill) === 0 && (ob.bill.returns ?? null) === null;
-    if (!ob || empty || maxDiscountBp === null) return;
+    if (!ob || empty || maxDiscountBp === null || phoneStops(ob.walkinPhone)) return;
     if (pendingApprovals(ob.bill, maxDiscountBp).length > 0) return setMessage(t('pay.approveFirst'));
     // Fresh each time: the first pull may have brought the methods since the screen opened.
     const s = await counter.checkout();
@@ -653,12 +703,15 @@ export function CounterScreen({
   /** F9 on a return: refund cash at the desk, or finalize an even exchange (POS-17). */
   const payOrRefund = () => {
     if (padMode === 'refund') return openRefund('cash');
-    if (padMode === 'even') return setDialog({ kind: 'even' });
+    if (padMode === 'even') return openEven();
     void openPay('cash');
+  };
+  const openEven = () => {
+    if (!phoneStops(get()?.walkinPhone)) setDialog({ kind: 'even' });
   };
   const openRefund = (to: 'cash' | 'account' | 'transfer') => {
     const ob = get();
-    if (!ob || (ob.bill.returns ?? null) === null || !settings) return;
+    if (!ob || (ob.bill.returns ?? null) === null || !settings || phoneStops(ob.walkinPhone)) return;
     if (maxDiscountBp !== null && pendingApprovals(ob.bill, maxDiscountBp).length > 0)
       return setMessage(t('pay.approveFirst'));
     setMessage(null);
@@ -893,6 +946,7 @@ export function CounterScreen({
   };
   /** Clear (`Alt+C`): the whole bill, a marked return with nothing sold too (POS spec §19). */
   const openClear = () => {
+    box.settle();
     if (lineCount() > 0 || (get()?.bill.returns ?? null) !== null) setDialog({ kind: 'clear' });
   };
   /** `Alt+B` Labour Charges (W2-39, D-149): the active fitters, under the shop's limit as this counter knows it. */
@@ -913,12 +967,14 @@ export function CounterScreen({
     limit: Money,
     by: Parameters<typeof addLabourLine>[5],
   ) => {
-    const err = change((ob) => addLabourLine(ob, fitter, amount, uuidv7(), limit, by));
+    const id = uuidv7();
+    const err = change((ob) => addLabourLine(ob, fitter, amount, id, limit, by));
     if (err) return err;
     setMessage(null);
     setPrinted(null);
     setDialog(null);
     setLineSel(billLineCount(get()!.bill) - 1);
+    light(id);
     focusSearch();
     return null;
   };
@@ -1381,6 +1437,7 @@ export function CounterScreen({
   };
 
   const ignore = () => {};
+  const openDiscount = () => setDialog({ kind: 'discount' });
   const startReturn = () => {
     returnCleared.current = null;
     void openReturn();
@@ -1389,20 +1446,20 @@ export function CounterScreen({
   useShortcuts(
     {
       F2: focusSearch,
-      F4: () => void openCustomer(),
-      F7: openTier,
+      F4: () => first(openCustomer),
+      F7: () => first(openTier),
       'Alt+C': openClear,
       'Alt+L': onLock,
-      F9: payOrRefund,
-      'Shift+F9': () => void openPay('split'),
-      'Alt+P': () => void openFindBill(),
-      F8: openHold,
-      'Shift+F8': openRecall,
-      'Alt+V': openVoid,
-      'Alt+B': () => void openLabour(),
-      'Alt+I': openPosition,
+      F9: () => first(payOrRefund),
+      'Shift+F9': () => first(() => openPay('split')),
+      'Alt+P': () => first(openFindBill),
+      F8: () => first(openHold),
+      'Shift+F8': () => first(openRecall),
+      'Alt+V': () => first(openVoid),
+      'Alt+B': () => first(openLabour),
+      'Alt+I': () => first(openPosition),
       F1: () => setMoreOpen((open) => !open),
-      F3: startReturn,
+      F3: () => first(startReturn),
       F5: ignore,
     },
     dialog === null,
@@ -1527,13 +1584,13 @@ export function CounterScreen({
 
   /** The actions used less often, behind More (`F1`, W2-59). */
   const more: BarAction[] = [
-    { keys: 'F7', label: t('keys.tier'), run: openTier },
-    { keys: 'Alt+P', label: t('keys.findBill'), run: () => void openFindBill() },
-    { keys: 'Alt+V', label: t('keys.void'), run: openVoid },
+    { keys: 'F7', label: t('keys.tier'), run: () => first(openTier) },
+    { keys: 'Alt+P', label: t('keys.findBill'), run: () => first(openFindBill) },
+    { keys: 'Alt+V', label: t('keys.void'), run: () => first(openVoid) },
     { keys: 'Alt+S', label: t('health.title'), run: onOpenHealth },
   ];
 
-  const dialogLine = dialog && 'lineId' in dialog ? lineOf(dialog.lineId) : undefined;
+  const tierName = tiers.find((x) => x.id === tierId)?.name;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -1556,29 +1613,50 @@ export function CounterScreen({
           total={total}
           pending={pending}
           pendingLabour={openBill && settings ? pendingLabour(openBill.bill, settings.labourLimit) : []}
-          tierName={tiers.find((x) => x.id === tierId)?.name ?? ''}
-          customerText={
-            customerRow
-              ? customerStrip(customerRow, t, m)
-              : billCustomer
-                ? `${billCustomer.name} (${billCustomer.code})`
-                : null
-          }
-          walkinPhone={openBill?.walkinPhone ?? null}
+          customer={{
+            customer: billCustomer && {
+              name: billCustomer.name,
+              // What tells them apart from another of the same name; the balance is in the customer pop-up (F4).
+              details: [
+                billCustomer.code,
+                customerRow?.city,
+                customerRow?.phones[0] && maskPhone(customerRow.phones[0]),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            },
+            prices: tierName === undefined ? null : t('bill.tierPrices', { tier: tierName }),
+            phone: {
+              text: openBill?.walkinPhone ?? '',
+              wrong: wrongPhone(openBill?.walkinPhone),
+              onText: (value) =>
+                void change((ob) => ({
+                  ok: true,
+                  bill: { ...ob, walkinPhone: value === '' ? null : value },
+                })),
+              onFocus: () => setZone('search'),
+              onDone: toSearch,
+            },
+            phoneRef: phoneBox,
+            fixed: returns?.source.kind === 'bill',
+            onChoose: () => first(openCustomer),
+            onWalkIn: () => first(() => chooseCustomer({ customer: null, walkinPhone: null })),
+          }}
           reissueOf={openBill?.reissueOf?.number ?? null}
           selected={lineSel}
           active={zone === 'bill'}
           printed={printed}
-          onCustomer={() => void openCustomer()}
           money={money}
           nameOf={nameOf}
+          lit={lit}
+          boxes={box.boxes}
           actions={
             <BillActions
               noItems={lines.length === 0}
               empty={rowCount === 0 && returns === null}
-              onDiscount={() => setDialog({ kind: 'discount' })}
-              onLabour={() => void openLabour()}
-              onHold={openHold}
+              onDiscount={() => first(openDiscount)}
+              onLabour={() => first(openLabour)}
+              onHold={() => first(openHold)}
               onClear={openClear}
             />
           }
@@ -1587,14 +1665,15 @@ export function CounterScreen({
               methods={settings?.methods ?? []}
               disabled={rowCount === 0 && returns === null}
               mode={padMode}
-              onRefund={openRefund}
+              onRefund={(to) => first(() => openRefund(to))}
               refundAccountBlocked={refundAccountBlocked}
-              onEven={() => setDialog({ kind: 'even' })}
-              onCash={() => void openPay('cash')}
-              onMethod={(method) => void openPay(method)}
-              onAccount={() => void openOnAccount()}
+              onEven={() => first(openEven)}
+              onCash={() => first(() => openPay('cash'))}
+              onMethod={(method) => first(() => openPay(method))}
+              onAccount={() => first(openOnAccount)}
               onAccountBlocked={onAccountBlocked}
-              onSplit={() => void openPay('split')}
+              onSplit={() => first(() => openPay('split'))}
+              onBlocked={setMessage}
             />
           }
           panelRef={panel}
@@ -1602,6 +1681,13 @@ export function CounterScreen({
             setLineSel(i);
             setZone('bill');
           }}
+          onBox={(i) => {
+            setLineSel(i);
+            setZone('bill');
+          }}
+          onStep={(i, by) => first(() => step(i, by))}
+          onDelete={removeRow}
+          onNeedsApproval={(target) => first(() => askApproval(target))}
           onKeyDown={onBillKey}
         />
       </div>
@@ -1609,10 +1695,10 @@ export function CounterScreen({
         more={more}
         moreOpen={moreOpen && dialog === null}
         onMore={setMoreOpen}
-        onReturn={startReturn}
-        onRecall={openRecall}
+        onReturn={() => first(startReturn)}
+        onRecall={() => first(openRecall)}
         held={heldCount}
-        onPosition={openPosition}
+        onPosition={() => first(openPosition)}
         message={saveFailed ? { tone: 'bad', text: t('bill.saveFailed') } : message}
       />
 
@@ -1629,48 +1715,6 @@ export function CounterScreen({
         />
       )}
 
-      {dialog?.kind === 'qty' && dialogLine && (
-        <EntryDialog
-          title={t('qty.title')}
-          description={openBill?.items[dialogLine.itemId]?.name}
-          label={t('qty.label')}
-          initial={formatQty(dialogLine.qty, 'en')}
-          actionLabel={t('qty.action')}
-          onClose={() => setDialog(null)}
-          onSubmit={(value) => {
-            const q = parseQuantity(value);
-            if (typeof q === 'string') return errorKey(q);
-            const err = change((ob) => tryEdit(ob, (b) => setQty(b, dialogLine.id, q)));
-            if (err) return errorKey(err);
-            setDialog(null);
-            return null;
-          }}
-        />
-      )}
-      {dialog?.kind === 'price' && dialogLine && (
-        <EntryDialog
-          title={t('price.title')}
-          description={openBill?.items[dialogLine.itemId]?.name}
-          label={t('price.label')}
-          facts={[
-            [t('approval.list'), hasListPrice(dialogLine.list) ? m(dialogLine.list) : t('bill.noList')],
-            [t('approval.floor'), dialogLine.floor !== null ? m(dialogLine.floor) : t('bill.noFloor')],
-          ]}
-          initial={plainAmount(dialogLine.unitPrice, money.minorUnits)}
-          actionLabel={t('price.action')}
-          onClose={() => setDialog(null)}
-          onSubmit={(value) => {
-            const price = parse(() => parseWholeAmount(value, money.minorUnits));
-            if (!price.ok) return price.key;
-            const err = change((ob) => tryEdit(ob, (b) => setUnitPrice(b, dialogLine.id, price.value)));
-            if (err) return errorKey(err);
-            setMessage(null);
-            setDialog(null);
-            askApproval({ lineId: dialogLine.id });
-            return null;
-          }}
-        />
-      )}
       {dialog?.kind === 'newPrice' && (
         <EntryDialog
           title={t('price.newTitle')}

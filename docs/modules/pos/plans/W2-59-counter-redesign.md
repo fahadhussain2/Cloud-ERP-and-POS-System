@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with one new rule and one change in `packages/domain` (part B's line discount, part E's *Change* on a return). **Not** the back office, `packages/ui`, the API, the database, sync or the printed bill |
-| **Status** | **Proposed.** The design is final (owner, 2026-12-24, in chat). The plan and its five questions wait for the owner; no code before that |
+| **Status** | **Accepted** (owner, 2026-12-25, in chat), with all five questions answered as recommended. Part A merged into `w2-59-counter` (#374, 2026-12-25). In progress: part B |
 | **Refs** | POS-02, POS-03, POS-04, POS-05, POS-06, POS-08, POS-11, POS-12, POS-17, PLT-07; D-169 (proposed here); amends D-053, D-127, D-140, D-157, D-158 and, for the counter, D-163; keeps D-056, D-111, D-121, D-130, D-131, D-139, D-146, D-149, D-165; POS spec §7, §9–§12, §15, §17–§21; CLAUDE.md rules 1, 2, 3, 6, 9, 10 |
 | **Depends on** | W2-60, the separate fix for recalling over a bill of Labour Charges only (*Found on the way*), in its own pull request |
 | **Size** | six parts: A medium, B large, C large, D medium, E medium, F medium. About 6,200 lines of screens and 6,300 lines of their tests are touched. Built by Claude in a few hours of working time in all, most of it test and CI runs (one CI run takes 8 to 18 minutes). The owner's review of each part sets the calendar |
@@ -41,7 +41,7 @@ The 31 boards, round by round (22 to 24 Dec, in chat). In short: **today's layou
 | `P` and `Q` open a pop-up | They put the cursor in the line's box; the mouse does the same |
 | A line discount is worked out by hand as a lower price | Type `100` (rupees off the whole line) or `10%` |
 | Typing a customer's name leaves *Walk-in* selected, so `Enter` picks Walk-in | The best match is selected; with no match, *Choose* is off |
-| The customer pop-up is empty until you type | It lists recent customers (question 5) |
+| The customer pop-up is empty until you type | It lists recent customers (owner answer 5) |
 | An approval has two steps, and `Esc` loses what was typed before it | One step; `Esc` goes back to the pop-up it came from, as it was. *Needs approval* on a line opens it again |
 | Recalling over an open bill asks twice | The pop-up says the open bill will be held; one `Enter` swaps |
 | In a split, the cashier works out the rest | The first part nobody typed in takes the rest |
@@ -62,7 +62,7 @@ The 31 boards, round by round (22 to 24 Dec, in chat). In short: **today's layou
 |---|---|
 | **Everything stays in `apps/pos`.** The counter's colours (page `#f6f8fa`, light table heads, orange focus) override the shared ones in `apps/pos/src/styles.css`; new pieces live in `apps/pos/src/counter/` and `apps/pos/src/popup/`. `packages/ui` isn't edited | The back office uses the same shared pieces and must not change |
 | **`CounterScreen.tsx` (2,304 lines) keeps the bill's logic;** the top bar, search panel, bill, line, totals, payment block and bottom bar become components beside it | Smaller files where the screen changes, without rewriting rules that work |
-| **One stored price per line, as today.** The Discount box is another way to type it: `discountedPrice(list, qty, text, minorUnits)` in `packages/domain`. A percent comes off the price of one piece, rounded down to whole rupees; rupees are shared over the pieces (question 3) | Rule 2, and no change to the document, sync or the server's checks |
+| **One stored price per line, as today.** The Discount box is another way to type it: `discountedPrice(list, qty, text, minorUnits)` in `packages/domain`. A percent comes off the price of one piece, rounded down to whole rupees; rupees are shared over the pieces (owner answer 3) | Rule 2, and no change to the document, sync or the server's checks |
 | **The discount follows the quantity:** Rs 100 off 2 pieces is Rs 50 a piece, so 3 pieces show 150 | The price is what is stored, and what the bill prints (D-139) |
 | **A line's boxes keep the text as typed** while the cursor is in them; the grouped number (1,300) returns afterwards. `Enter` keeps, `Esc` restores | In the mockup, a quick entry joined the old number: 13,001,200 |
 | **A scan never lands in a box.** Letters, or more than 7 digits, leave the box as it was and go to the search | A shop code starts with 4 letters, and a maker's barcode has 8 or more digits |
@@ -89,7 +89,7 @@ The 31 boards, round by round (22 to 24 Dec, in chat). In short: **today's layou
 | **E. Returns** | Find, lines, no receipt; the return on the bill, *Change*, exchange, refunds |
 | **F. Find bill and Stock position** | Both full screens; then the whole run, the last pictures and the documents |
 
-**How it reaches the shop** (questions 1 and 2): the parts collect on one branch, `w2-59-counter`, each with its own pull request, and `staging` is merged into it before each part. One line in `ci.yml` makes CI check those pull requests too. When all six are done, one pull request takes the branch to `staging`. Until then, a fix for the shop is released without any of this.
+**How it reaches the shop** (owner answers 1 and 2): the parts collect on one branch, `w2-59-counter`, each with its own pull request, and `staging` is merged into it before each part. One line in `ci.yml` makes CI check those pull requests too. When all six are done, one pull request takes the branch to `staging`. Until then, a fix for the shop is released without any of this.
 
 ## Scope
 
@@ -97,7 +97,7 @@ The 31 boards, round by round (22 to 24 Dec, in chat). In short: **today's layou
 - **Out:**
   - New rules for prices, floors, discount limits, credit, tender, numbering, voids or returns.
   - The printed bill, the pick list, the slips.
-  - The cash desk's own screen (question 4), and the setup, staff list and PIN screens. They take the new colours only.
+  - The cash desk's own screen (owner answer 4), and the setup, staff list and PIN screens. They take the new colours only.
   - Dark on the counters (D-121). A search or a higher limit in Recall (owner, 24 Dec).
 
 ## Tests written first
@@ -128,13 +128,13 @@ Tests of rules that don't change (prices, tender, credit, void, numbering, sync)
 
 **Recalling a held bill over an open bill that has only Labour Charges loses the open one** (today, on every counter). The counter says it will be held, but `recallBill` counts only items, so it is replaced. Confirmed with a temporary test on 24 Dec. By the same count, a marked return with no new items is replaced without a word. This is a small fix of its own and shouldn't wait for the redesign.
 
-## Questions for you
+## Owner answers (2026-12-25)
 
-1. **When does it go live?** Go-live is in 8 days, with the final import on 31 Dec, and the staff have learned today's counter in the pilot. *Recommended: go live on 1 Jan with today's counter; release the new one after the first full week of January has closed cleanly. Building can start now.* The other way is to release before 1 Jan, with little time for you to try it.
-2. **All at once, or part by part?** *Recommended: all at once, after your check on staging, so the staff learn one new screen, once.* Part by part shows you something sooner, but the shop would work with old and new pop-ups side by side, and an urgent January fix would carry half-finished parts with it.
-3. **A discount that doesn't split into whole rupees:** Rs 100 off 3 pieces at Rs 500. *Recommended, as drawn: the price goes down to the next whole rupee (466), and the box then shows the real discount, 102.* The other way is to refuse it, as *Correct a bill* does in the back office; at the counter that stops a sale over Rs 2.
-4. **The cash desk.** Its own screen wasn't drawn, but it shares the top bar, the approval and the pop-up frame. *Recommended: it takes those three, so both look alike, and its queue, session and counting screens stay as they are. Its selling screen is the counter's, so it changes too.*
-5. **Recent customers** (`F4`, before typing): whose? *Recommended: the last 10 different customers billed on this counter, by anyone, newest first.* It works offline. A newly set up counter starts with an empty list.
+1. **When:** go live on 1 Jan with today's counter; release the new one after the first full week of January has closed cleanly. Building starts now.
+2. **All at once**, after the owner's check on staging.
+3. **A line discount that doesn't split into whole rupees:** the price goes down to the next whole rupee and the box shows the real discount (Rs 100 off 3 pieces at Rs 500: Rs 466 each, the box shows 102).
+4. **The cash desk** takes the top bar, the approval and the pop-up frame. Its queue, session and counting screens stay as they are; its selling screen is the counter's, so it changes too.
+5. **Recent customers:** the last 10 different customers billed on this counter, by anyone, newest first.
 
 ## Risks
 
