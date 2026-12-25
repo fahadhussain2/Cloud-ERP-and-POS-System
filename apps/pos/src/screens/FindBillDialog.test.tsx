@@ -389,8 +389,11 @@ describe('Find bill: the bar', () => {
     );
     press(dialog, en.findBill.next);
     expect(await dialog.findByRole('heading', { name: 'Bill C02-S000412' })).toBeTruthy();
+    expect(dialog.getByTestId('copies').textContent).toBe('2 copies printed');
     press(dialog, en.findBill.print);
     await dialog.findByText('Copy of C02-S000412 printed');
+    // The bill on the screen counts the copy just made.
+    expect(dialog.getByTestId('copies').textContent).toBe('3 copies printed');
     press(dialog, en.findBill.back);
     await waitFor(() => expect(dialog.queryByTestId('bill-sheet')).toBeNull());
     press(dialog, en.findBill.close);
@@ -403,6 +406,8 @@ describe('Find bill: the bar', () => {
     fireEvent.change(box, { target: { value: '999999' } });
     expect(await dialog.findByText(en.findBill.none)).toBeTruthy();
     expect(dialog.getByText(en.findBill.noneHelp)).toBeTruthy();
+    // Said once: the bar's line about the last sync says the same.
+    expect(dialog.queryByText(/^Synced /)).toBeNull();
     for (const name of [en.findBill.open, en.findBill.print, en.findBill.return])
       expect(dialog.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-disabled')).toBe(
         'true',

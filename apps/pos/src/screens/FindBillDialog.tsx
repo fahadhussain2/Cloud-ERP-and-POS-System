@@ -167,6 +167,8 @@ export function FindBillDialog({
         : await onPrint(bill);
     setBusy(false);
     const number = opened?.sheet.number ?? row!.number;
+    if (outcome === 'printed')
+      setOpened((o) => o && { ...o, sheet: { ...o.sheet, copies: o.sheet.copies + 1 } });
     setNotice(
       outcome === 'printed'
         ? { text: t('findBill.printed', { number }), tone: 'ok' }
@@ -261,7 +263,7 @@ export function FindBillDialog({
       >
         {busy ? t('findBill.reading') : notice?.text}
       </span>
-    ) : opened ? null : (
+    ) : opened || list.length === 0 ? null : (
       <span data-slot="time" className="text-[13px] text-muted-foreground">
         {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
       </span>

@@ -266,11 +266,7 @@ for (const size of SCREENS)
       },
       {
         'no bill': type(pos.findBill.search, 'S999999'),
-        'nothing to copy': async () => {
-          await dialog(page)
-            .getByRole('button', { name: new RegExp(`^${pos.findBill.print}`) })
-            .click();
-        },
+        'nothing to open': key('Enter'),
         'one bill': async () => {
           await dialog(page).getByLabel(pos.findBill.search).fill('S000004');
           await expect(dialog(page).getByRole('option', { name: /S000004/ })).toBeVisible();
