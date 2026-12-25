@@ -124,8 +124,8 @@ async function openLines(props: Partial<Props> = {}, counter: Partial<Props['cou
   await screen.findByRole('dialog', { name: 'Return from C02-S000409' });
   return f;
 }
-async function openNoReceipt(props: Partial<Props> = {}) {
-  const f = open(props);
+async function openNoReceipt(props: Partial<Props> = {}, counter: Partial<Props['counter']> = {}) {
+  const f = open(props, counter);
   fireEvent.click(screen.getByRole('option', { name: new RegExp(en.return.noReceipt) }));
   await screen.findByRole('dialog', { name: en.return.noReceiptTitle });
   return f;
@@ -395,6 +395,23 @@ describe('the lines of a bill', () => {
 });
 
 describe('without a receipt', () => {
+  it('a scan (the code and Enter at once) adds the item scanned, never one found for a part of its code', async () => {
+    const answers = new Map<string, (items: SearchResult[]) => void>();
+    await openNoReceipt({}, { search: (text) => new Promise((resolve) => answers.set(text, resolve)) });
+    const answer = (text: string, items: SearchResult[]) =>
+      act(async () => {
+        answers.get(text)!(items);
+        await Promise.resolve();
+      });
+    type(itemBox(), 'FNBL');
+    await answer('FNBL', [HITS[0]!]);
+    type(itemBox(), 'FNBL001');
+    fireEvent.keyDown(itemBox(), { key: 'Enter' });
+    await answer('FNBL001', [HITS[1]!]);
+    expect(await screen.findByLabelText(`${en.return.qtyBack} · FAN BELT`)).toBeDefined();
+    expect(screen.queryByLabelText(`${en.return.qtyBack} · BRAKE PADS`)).toBeNull();
+  });
+
   it("each item starts at one, at the lowest price; the approver's price and the suggestion both go on", async () => {
     const { chosen } = await openNoReceipt();
     expect(screen.getByText(en.return.firstItem)).toBeDefined();
