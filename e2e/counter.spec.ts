@@ -867,9 +867,11 @@ test('offline, a customer buys on account up to the day’s cap without a PIN; p
   await pickCustomer(page, 'rehman');
   await onAccount(page).click();
   await expect(payDialog(page)).toContainText(pos.credit.capToday);
-  await payDialog(page)
-    .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
-    .click();
+  // Enter finalizes, as its key hint says (W2-61).
+  await expect(
+    payDialog(page).getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(notice(page)).toHaveText(/printed · paid by On account$/);
 
   // Rs 1,300 already today offline, Rs 1,300 more: Rs 600 past the Rs 2,000 cap.
