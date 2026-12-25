@@ -1,7 +1,8 @@
 import { Button } from '@erp/ui';
 import type { ReactNode } from 'react';
 
-import { Facts, FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
+import { Facts } from './BillDialogs';
 
 // The payment question before a void or a return (W1-23, D-111): where the counter can't know whether a payment part
 // has reached the shop (the desk's cash while offline; a bank, wallet or card payment always), the person is asked.
@@ -27,7 +28,7 @@ export function PaymentQuestionDialog({
   onClose: () => void;
 }) {
   return (
-    <FormDialog
+    <Popup
       title={title}
       description={question}
       actionLabel={yes}
@@ -39,6 +40,6 @@ export function PaymentQuestionDialog({
       <Button type="button" variant="outline" className="self-start" onClick={() => onAnswer(false)}>
         {no}
       </Button>
-    </FormDialog>
+    </Popup>
   );
 }

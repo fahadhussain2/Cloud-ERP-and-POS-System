@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { VoidListBill } from '../db/void';
-import { FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
 
 // Void a bill (`Alt+V`, POS-11, POS spec §18, W1-12): this counter's bills of today that aren't voided, newest first,
 // filtered as the number is typed or by scanning the customer's paper bill; ↑ ↓ and Enter choose one. The cash desk
@@ -88,7 +88,7 @@ export function VoidDialog({
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('void.title')}
       description={t('void.help')}
       actionLabel={t('void.choose')}
@@ -141,6 +141,6 @@ export function VoidDialog({
           )}
         </OptionList>
       )}
-    </FormDialog>
+    </Popup>
   );
 }

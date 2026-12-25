@@ -8,7 +8,8 @@ import type { DiagnosticsResult } from '../sync/diagnostics';
 import type { QuarantinedRow } from '../db/outbox';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { Facts, FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
+import { Facts } from './BillDialogs';
 import { FindApproverPicker } from './ApproverPicker';
 
 // Device health on the counter (POS spec §14, PLT-09, owner answer 4 to W1-07): anyone unlocked may look, offline too.
@@ -109,7 +110,7 @@ export function HealthDialog({
 
   if (retrying !== null || sending)
     return (
-      <FormDialog
+      <Popup
         title={retrying !== null ? t('health.tryAgain') : t('health.diagnostics.title')}
         description={retrying !== null ? retrying.number : t('health.diagnostics.help')}
         actionLabel={retrying !== null ? t('health.tryAgain') : t('health.diagnostics.send')}
@@ -158,7 +159,7 @@ export function HealthDialog({
             <AlertDescription>{message.text}</AlertDescription>
           </Alert>
         )}
-      </FormDialog>
+      </Popup>
     );
 
   const skew = health?.serverOffsetMs ?? null;
@@ -169,7 +170,7 @@ export function HealthDialog({
         ? t('health.persisted')
         : t('health.notPersisted');
   return (
-    <FormDialog
+    <Popup
       title={t('health.title')}
       description={t('health.help')}
       actionLabel={t('health.close')}
@@ -263,6 +264,6 @@ export function HealthDialog({
           {t('health.diagnostics.send')}
         </button>
       </section>
-    </FormDialog>
+    </Popup>
   );
 }

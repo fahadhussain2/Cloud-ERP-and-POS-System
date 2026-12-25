@@ -1,166 +1,227 @@
-import { normalizePhone, sub } from '@erp/domain';
-import { Alert, AlertDescription, formatMoney, Input, moveSelection, OptionList, TextField } from '@erp/ui';
-import { useRef, useState } from 'react';
+import { normalizePhone } from '@erp/domain';
+import { cn } from '@erp/ui';
+import { Search, User } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { BillCustomer } from '../bill/open-bill';
+import { initials } from '../counter/TopBar';
 import type { CounterCustomer } from '../db/customers';
+import { boxClass } from '../popup/parts';
+import { Popup } from '../popup/Popup';
 import { maskPhone, searchCustomers } from '../search/customer-search';
-import type { Tier } from '../search/search-index';
-import { FormDialog } from './BillDialogs';
 
-// The customer dialog (`F4`, POS spec §15, POS-05): one search over this counter's customers by name, phone or code,
-// the same offline. Walk-in is the first row, with an optional phone so the bill can be found later without a receipt.
-// Enter picks; Esc leaves the bill as it was. A phone shows only its last four digits (owner answer 4).
+// The customer pop-up (`F4`, POS spec §15, POS-05; W2-59 part C, D-169): one search over this counter's customers by
+// name, phone or code, the same offline. Before anything is typed it lists the customers billed here lately. Walk-in has
+// its own place under the list, with an optional phone so the bill can be found later without a receipt. Enter picks
+// what is selected; Esc leaves the bill as it was. A phone shows only its last four digits (owner answer 4 to W1-09).
 
 export interface CustomerChoice {
   customer: CounterCustomer | null;
   walkinPhone: string | null;
 }
 
-type Row = { kind: 'walkin' } | { kind: 'customer'; customer: CounterCustomer };
+const WALK_IN = 'walk-in';
+const row = 'grid cursor-pointer items-center gap-3 rounded-xl px-3';
+const avatar =
+  'grid size-[38px] place-items-center rounded-full bg-key-strong text-[13px] font-semibold text-key-ink group-aria-selected:bg-focus group-aria-selected:text-white';
 
 export function CustomerDialog({
   customers,
-  tiers,
+  recent,
+  walkInTier,
   current,
   walkinPhone,
-  money,
   onChoose,
   onClose,
 }: {
   customers: readonly CounterCustomer[];
-  tiers: readonly Tier[];
+  /** The customers billed on this counter lately, newest first: their ids. */
+  recent: readonly string[];
+  /** The name of the walk-in's price tier. */
+  walkInTier: string;
   /** The bill's customer now, if any. */
   current: BillCustomer | null;
   walkinPhone: string | null;
-  money: { locale: string; currency: string; minorUnits: number };
   onChoose: (choice: CustomerChoice) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const m = (minor: number) => formatMoney(minor, money);
-  const input = useRef<HTMLInputElement>(null);
+  const uid = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const phoneBox = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [phone, setPhone] = useState(walkinPhone ?? '');
-  const [error, setError] = useState<string | null>(null);
-  const found = text.trim() === '' ? [] : searchCustomers(customers, text);
-  // With a customer on the bill and nothing typed, they come first: Enter keeps them, ↓ goes back to walk-in.
-  const own = current ? customers.find((c) => c.id === current.id) : undefined;
-  const walkin: Row = { kind: 'walkin' };
-  const rows: Row[] =
-    text.trim() === '' && own
-      ? [{ kind: 'customer', customer: own }, walkin]
-      : [walkin, ...found.map((customer): Row => ({ kind: 'customer', customer }))];
-  const [selected, setSelected] = useState(0);
-  const at = Math.min(selected, rows.length - 1);
+  const [badPhone, setBadPhone] = useState(false);
+  /** The one picked with ↑ ↓ or the walk-in's phone; null: the one the list starts on. */
+  const [picked, setPicked] = useState<string | null>(null);
 
-  const choose = (i = at) => {
-    const row = rows[i];
-    if (!row) return;
-    if (row.kind === 'customer') return onChoose({ customer: row.customer, walkinPhone: null });
-    if (phone.trim() === '') return onChoose({ customer: null, walkinPhone: null });
-    if (normalizePhone(phone) === null) return setError(t('customer.badPhone'));
-    onChoose({ customer: null, walkinPhone: phone.trim() });
-  };
+  const typed = text.trim();
+  const byId = new Map(customers.map((c) => [c.id, c]));
+  const people =
+    typed !== ''
+      ? searchCustomers(customers, typed)
+      : [...new Set([...(current ? [current.id] : []), ...recent])].flatMap((id) => byId.get(id) ?? []);
+  // Typing selects the best match, and nobody when there is none: Enter never makes the bill a walk-in's by accident.
+  const start = typed !== '' ? people[0]?.id : current && byId.has(current.id) ? current.id : WALK_IN;
+  const selected = picked ?? start ?? null;
 
-  const tierName = (id: string) => tiers.find((x) => x.id === id)?.name ?? '';
-  const credit = (c: CounterCustomer) => {
-    if (!c.account.creditAllowed) return t('customer.noCredit');
-    const limit = c.account.creditLimit;
-    return [
-      t('customer.balance', { amount: m(c.balance) }),
-      limit === null
-        ? t('customer.noLimit')
-        : t('customer.available', { amount: m(sub(limit, c.balance)), limit: m(limit) }),
-    ].join(' · ');
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
+
+  const choose = (id: string | null) => {
+    if (id === null) return;
+    if (id !== WALK_IN) {
+      const customer = byId.get(id);
+      if (customer) onChoose({ customer, walkinPhone: null });
+      return;
+    }
+    const left = phone.trim();
+    if (left !== '' && normalizePhone(left) === null) {
+      setPicked(WALK_IN);
+      setBadPhone(true);
+      return phoneBox.current?.focus();
+    }
+    onChoose({ customer: null, walkinPhone: left || null });
   };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (by === 0) return;
+    e.preventDefault();
+    const ids = [...people.map((c) => c.id), WALK_IN];
+    const at = selected === null ? (by === 1 ? -1 : 0) : ids.indexOf(selected);
+    setPicked(ids[(at + by + ids.length) % ids.length] ?? null);
+    search.current?.focus();
+  };
+  const optionId = (id: string) => (id === WALK_IN ? 'customer-walk-in' : `${uid}-${id}`);
 
   return (
-    <FormDialog
+    <Popup
       title={t('customer.title')}
-      description={t('customer.help')}
+      width={540}
       actionLabel={t('customer.action')}
+      off={selected === null}
       onClose={onClose}
-      onSubmit={() => choose()}
+      onSubmit={() => choose(selected)}
     >
-      <Input
-        ref={input}
-        aria-label={t('customer.search')}
-        placeholder={t('customer.search')}
-        role="combobox"
-        aria-expanded={rows.length > 0}
-        aria-controls="customer-results"
-        autoComplete="off"
-        autoFocus
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSelected(0);
-        }}
-        onKeyDown={(e) => {
-          const next = moveSelection(at, e.key, rows.length);
-          if (next === null) return;
-          e.preventDefault();
-          setSelected(next);
-        }}
-      />
-      <OptionList
-        id="customer-results"
-        label={t('customer.title')}
-        items={rows}
-        selected={at}
-        itemKey={(r) => (r.kind === 'walkin' ? 'walk-in' : r.customer.id)}
-        onSelect={(i) => {
-          setSelected(i);
-          input.current?.focus();
-        }}
-        onChoose={(i) => choose(i)}
-        className="max-h-[45vh]"
-      >
-        {(r) =>
-          r.kind === 'walkin' ? (
-            <div className="px-2 py-1.5 font-semibold">{t('customer.walkIn')}</div>
-          ) : (
-            <div className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-2.5 px-2 py-1.5">
-              <span className="font-mono text-[12.5px] font-semibold">{r.customer.code}</span>
-              <span className="flex min-w-0 flex-col">
-                <span className="font-medium wrap-anywhere">{r.customer.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {[r.customer.city, r.customer.phones[0] && maskPhone(r.customer.phones[0])]
-                    .filter(Boolean)
-                    .join(' · ')}
+      <div className="flex min-w-0 flex-col gap-3.5" onKeyDown={onKeyDown}>
+        <div className="relative">
+          <Search aria-hidden className="absolute start-[15px] top-3.5 size-5 text-head-ink" />
+          <input
+            ref={search}
+            data-autofocus=""
+            type="text"
+            role="combobox"
+            aria-label={t('customer.search')}
+            aria-expanded
+            aria-controls={`${uid}-people ${uid}-walk-in`}
+            aria-activedescendant={selected === null ? undefined : optionId(selected)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t('customer.searchHint')}
+            className={cn(boxClass, 'h-12 rounded-[14px] ps-11')}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPicked(null);
+            }}
+          />
+        </div>
+        {/* As high with one name as with ten: nothing moves while somebody types. */}
+        <div ref={list} className="-mx-2 h-[312px] overflow-y-auto px-2">
+          <p id={`${uid}-head`} className="m-0 h-6 text-[12.5px] text-muted-foreground">
+            {typed === '' ? t('customer.recent') : t('customer.matches', { count: people.length })}
+          </p>
+          <div id={`${uid}-people`} role="listbox" aria-labelledby={`${uid}-head`}>
+            {people.map((c) => (
+              <div
+                key={c.id}
+                id={optionId(c.id)}
+                role="option"
+                aria-selected={c.id === selected}
+                onClick={() => choose(c.id)}
+                className={cn(
+                  row,
+                  'group h-14 grid-cols-[38px_minmax(0,1fr)_auto] hover:bg-bg aria-selected:bg-select',
+                )}
+              >
+                <span aria-hidden className={avatar}>
+                  {initials(c.name)}
                 </span>
+                <span className="min-w-0">
+                  <strong className="block truncate text-[15px] font-semibold" title={c.name}>
+                    {c.name}
+                  </strong>
+                  <small className="block truncate text-[12.5px] text-muted-foreground">
+                    {[c.code, c.city, c.phones[0] && maskPhone(c.phones[0])].filter(Boolean).join(' · ')}
+                  </small>
+                </span>
+                {!c.account.creditAllowed && (
+                  <span className="rounded-full bg-key px-[9px] py-0.5 text-xs font-medium whitespace-nowrap text-key-ink">
+                    {t('customer.cashOnly')}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          {people.length === 0 && (
+            <p className="m-0 py-7 text-center wrap-anywhere text-muted-foreground">
+              {typed === '' ? t('customer.noRecent') : t('customer.none', { text: typed })}
+            </p>
+          )}
+        </div>
+        <div
+          className={cn(
+            'grid grid-cols-[minmax(0,1fr)_200px] items-center rounded-[14px] border pe-2.5',
+            selected === WALK_IN ? 'border-transparent bg-select' : 'border-box',
+          )}
+        >
+          <div id={`${uid}-walk-in`} role="listbox" aria-label={t('customer.walkIn')}>
+            <div
+              id={optionId(WALK_IN)}
+              role="option"
+              aria-selected={selected === WALK_IN}
+              onClick={() => choose(WALK_IN)}
+              className={cn(row, 'group h-14 grid-cols-[38px_minmax(0,1fr)]')}
+            >
+              <span aria-hidden className={avatar}>
+                <User className="size-5" />
               </span>
-              <span className="flex flex-col items-end text-xs">
-                <span className="font-semibold">{tierName(r.customer.account.tierId)}</span>
-                <span className="text-muted-foreground tabular-nums">{credit(r.customer)}</span>
+              <span className="min-w-0">
+                <strong className="block text-[15px] font-semibold">{t('customer.walkIn')}</strong>
+                <small
+                  role={badPhone ? 'alert' : undefined}
+                  className={cn(
+                    'block truncate text-[12.5px]',
+                    badPhone ? 'font-medium text-bad' : 'text-muted-foreground',
+                  )}
+                >
+                  {badPhone ? t('bill.badPhone') : t('customer.walkInHelp', { tier: walkInTier })}
+                </small>
               </span>
             </div>
-          )
-        }
-      </OptionList>
-      {text.trim() !== '' && found.length === 0 && (
-        <p className="m-0 text-muted-foreground">{t('customer.none', { text: text.trim() })}</p>
-      )}
-      {rows[at]?.kind === 'walkin' && (
-        <TextField
-          label={t('customer.walkinPhone')}
-          inputMode="tel"
-          autoComplete="off"
-          className="font-mono"
-          value={phone}
-          onChange={(e) => {
-            setPhone(e.target.value);
-            setError(null);
-          }}
-        />
-      )}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-    </FormDialog>
+          </div>
+          <input
+            ref={phoneBox}
+            type="text"
+            inputMode="tel"
+            autoComplete="off"
+            aria-label={t('customer.walkinPhone')}
+            aria-invalid={badPhone || undefined}
+            placeholder={t('bill.phoneHint')}
+            title={t('bill.phoneHelp')}
+            className={cn(boxClass, 'h-[38px] rounded-[10px] text-[14.5px]')}
+            value={phone}
+            onFocus={() => setPicked(WALK_IN)}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setBadPhone(false);
+            }}
+          />
+        </div>
+      </div>
+    </Popup>
   );
 }

@@ -137,6 +137,15 @@ async function screens(page: Page, browser: Browser) {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // W2-59 part C: part in cash, the rest filled in for JazzCash.
+  await page.keyboard.press('Shift+F9');
+  await page.getByRole('dialog').getByLabel('Cash amount', { exact: true }).fill('2000');
+  await page.getByRole('dialog').getByRole('button', { name: 'JazzCash' }).click();
+  await expect(page.getByRole('dialog').getByLabel('JazzCash amount', { exact: true })).toHaveValue('3,800');
+  await look(page, 'split-popup');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await page.keyboard.press('F4');
   await expect(page.getByRole('dialog', { name: pos.customer.title })).toBeVisible();
   await look(page, 'customer-popup');

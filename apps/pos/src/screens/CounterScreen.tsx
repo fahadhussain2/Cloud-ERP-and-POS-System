@@ -20,8 +20,6 @@ import {
   effectiveLimits,
   hasListPrice,
   normalizePhone,
-  parseDiscount,
-  parseWholeAmount,
   pendingApprovals,
   QTY_SCALE,
   reissueBill,
@@ -63,7 +61,7 @@ import {
   type PaymentMethodCode,
   type PaymentPart,
 } from '@erp/domain';
-import { formatMoney, moveSelection, plainAmount, useShortcuts, type MoneyFormat } from '@erp/ui';
+import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -105,14 +103,22 @@ import {
   type ApproverRule,
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { ApprovalDialog, ConfirmDialog, EntryDialog, TierDialog, type ApprovalAttempt } from './BillDialogs';
+import {
+  ApprovalDialog,
+  ConfirmDialog,
+  DiscountDialog,
+  NewPriceDialog,
+  TierDialog,
+  type ApprovalAttempt,
+} from './BillDialogs';
 import { BillPanel } from './BillPanel';
 import { CustomerDialog, type CustomerChoice } from './CustomerDialog';
-import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog, SplitDialog } from './PaymentDialogs';
+import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog } from './PaymentDialogs';
 import { HoldDialog, RecallDialog } from './HoldDialogs';
 import { LabourDialog } from './LabourDialog';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
+import { SplitDialog } from './SplitDialog';
 import { CLIENT_VERSION } from '../version';
 import { FindBillDialog, type CopyOutcome, type OpenedBill } from './FindBillDialog';
 import { StockPositionDialog } from './StockPositionDialog';
@@ -162,16 +168,19 @@ type DialogState =
   /** Guard 1 (W1-23): a return of this counter's bill of today not yet paid at the desk is a void instead. */
   | { kind: 'voidInstead'; bill: VoidListBill; desk: DeskCheck; answers: Answers }
   | { kind: 'reissue'; sale: SaleDocument }
-  | { kind: 'customer' }
+  | { kind: 'customer'; recent: string[] }
   | { kind: 'onAccount'; figures: CreditView }
-  | { kind: 'creditApproval'; tender: Tender; needs: CreditNeed[]; overLimitBy: Money; overCapBy: Money }
   | { kind: 'return'; windowDays: number; billId?: string }
   | { kind: 'returnApproval'; choice: ReturnChoice; needs: ReturnApprovalKind[] }
   | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' }
   | { kind: 'refundApproval'; tender: Tender }
   | { kind: 'even' }
-  | { kind: 'labour'; fitters: CounterFitter[]; limit: Money }
-  | { kind: 'labourApproval'; fitter: CounterFitter; amount: Money; limit: Money };
+  | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
+
+/** An approval over the pop-up that asked for it (W2-59 part C): Esc gives that one back as it was. */
+type OverState =
+  | { kind: 'credit'; tender: Tender; needs: CreditNeed[]; overLimitBy: Money; overCapBy: Money }
+  | { kind: 'labour'; fitter: CounterFitter; amount: Money; limit: Money };
 
 export type CounterScreenCounter = BillCounter &
   Pick<
@@ -212,6 +221,7 @@ export type CounterScreenCounter = BillCounter &
     | 'noReceiptPrice'
     | 'returnPolicy'
     | 'fitters'
+    | 'recentCustomers'
   >;
 
 const sameTarget = (a: ApprovalTarget, b: ApprovalTarget) =>
@@ -271,7 +281,13 @@ export function CounterScreen({
   const [zone, setZone] = useState<Zone>('search');
   const [lineSel, setLineSel] = useState(0);
   const [lit, setLit] = useState<Lit | null>(null);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dialog, showDialog] = useState<DialogState | null>(null);
+  const [over, setOver] = useState<OverState | null>(null);
+  /** Another pop-up, or none: what was over the last one goes with it. */
+  const setDialog = (next: DialogState | null) => {
+    setOver(null);
+    showDialog(next);
+  };
   /** What the last key came to (W2-59): `setMessage` for what it could not do, `say` for what it did. */
   const { shown: message, ok: say, bad: setMessage } = useMessages();
   /** The bill just printed, until the next one starts (POS spec §12, after the commit). */
@@ -392,6 +408,14 @@ export function CounterScreen({
   // Who the bill is for, and whether it may go on account (POS spec §15).
   const billCustomer = openBill?.customer ?? null;
   const customerRow = billCustomer ? customers.find((c) => c.id === billCustomer.id) : undefined;
+  /** What tells them apart from another of the same name; the balance is in the On account pop-up. */
+  const customerDetails = [
+    billCustomer?.code,
+    customerRow?.city,
+    customerRow?.phones[0] && maskPhone(customerRow.phones[0]),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const maySellCredit = can(sellerGrants, 'pos.credit.sell', branchId);
   const onAccountBlocked = !customerRow?.account.creditAllowed
     ? t('credit.needsCustomer')
@@ -430,16 +454,6 @@ export function CounterScreen({
       if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     } else if (document.activeElement === document.body) input.current?.focus();
   }, [zone, dialog]);
-
-  /** A typed value through a domain parser: the value, or the i18n key of what is wrong with it. */
-  const parse = <T,>(fn: () => T): { ok: true; value: T } | { ok: false; key: string } => {
-    try {
-      return { ok: true, value: fn() };
-    } catch (err) {
-      if (err instanceof DomainError) return { ok: false, key: errorKey(err.code) };
-      throw err;
-    }
-  };
 
   const type = (value: string, tier = tierId) => {
     setText(value);
@@ -786,8 +800,8 @@ export function CounterScreen({
       const c = checkCredit({ ...(await counter.creditFigures(customerId, offline)), amount });
       if (!c.allowed) return 'tender.on_account_needs_customer';
       if (c.needs.length > 0) {
-        setDialog({
-          kind: 'creditApproval',
+        setOver({
+          kind: 'credit',
           tender,
           needs: c.needs,
           overLimitBy: c.overLimitBy,
@@ -901,8 +915,9 @@ export function CounterScreen({
 
   const openTier = () => tiers.length > 0 && setDialog({ kind: 'tier' });
   const openCustomer = async () => {
-    setCustomers(await counter.customers());
-    setDialog({ kind: 'customer' });
+    const [list, recent] = await Promise.all([counter.customers(), counter.recentCustomers()]);
+    setCustomers(list);
+    setDialog({ kind: 'customer', recent });
   };
   /** Picks the bill's customer (or walk-in) and their tier, as F7 would change it (POS spec §15). */
   const chooseCustomer = async (choice: CustomerChoice) => {
@@ -1431,7 +1446,10 @@ export function CounterScreen({
         note,
         at: new Date().toISOString(),
       });
-      if (err) show(err);
+      if (err) {
+        setOver(null);
+        show(err);
+      }
     }
     return { result: r.result, failures: r.approverState.failures };
   };
@@ -1526,8 +1544,8 @@ export function CounterScreen({
     reason: CreditReason,
     note: string | null,
   ) => {
-    if (dialog?.kind !== 'creditApproval') return { result: 'not_allowed' as const, failures: 0 };
-    const { tender } = dialog;
+    if (over?.kind !== 'credit') return { result: 'not_allowed' as const, failures: 0 };
+    const { tender } = over;
     const [before, grants] = await Promise.all([
       counter.getPinState(approver.id),
       counter.grants(approver.id),
@@ -1558,7 +1576,7 @@ export function CounterScreen({
         at: new Date().toISOString(),
       });
       if (problem) {
-        setDialog(null);
+        setOver(null);
         setMessage(t(problem));
       }
     }
@@ -1616,14 +1634,7 @@ export function CounterScreen({
           customer={{
             customer: billCustomer && {
               name: billCustomer.name,
-              // What tells them apart from another of the same name; the balance is in the customer pop-up (F4).
-              details: [
-                billCustomer.code,
-                customerRow?.city,
-                customerRow?.phones[0] && maskPhone(customerRow.phones[0]),
-              ]
-                .filter(Boolean)
-                .join(' · '),
+              details: customerDetails,
             },
             prices: tierName === undefined ? null : t('bill.tierPrices', { tier: tierName }),
             phone: {
@@ -1716,38 +1727,30 @@ export function CounterScreen({
       )}
 
       {dialog?.kind === 'newPrice' && (
-        <EntryDialog
-          title={t('price.newTitle')}
-          description={t('price.noList')}
-          label={t('price.label')}
-          facts={[[t('approval.item'), dialog.item.name]]}
-          initial=""
-          actionLabel={t('price.action')}
+        <NewPriceDialog
+          item={dialog.item.name}
+          money={money}
           // Opened by a click on the result: the second click of a double click lands beside it.
           onClose={() => Date.now() - clicked.current.at > DOUBLE_CLICK_MS && setDialog(null)}
-          onSubmit={(value) => {
-            const price = parse(() => parseWholeAmount(value, money.minorUnits));
-            if (!price.ok) return price.key;
+          onSet={(price) => {
             setDialog(null);
-            const err = addBillItem(dialog.item, dialog.qty, price.value);
+            const err = addBillItem(dialog.item, dialog.qty, price);
             if (err) show(err);
-            return null;
           }}
         />
       )}
-      {dialog?.kind === 'discount' && amounts && (
-        <EntryDialog
-          title={t('discount.title')}
-          label={t('discount.label')}
-          facts={[[t('discount.lines'), m(add(amounts.total, amounts.billDiscount))]]}
-          initial={amounts.billDiscount > 0 ? plainAmount(amounts.billDiscount, money.minorUnits) : ''}
-          actionLabel={t('discount.action')}
+      {dialog?.kind === 'discount' && openBill && amounts && (
+        <DiscountDialog
+          base={add(amounts.total, amounts.billDiscount)}
+          current={amounts.billDiscount}
+          money={money}
+          totalWith={(discount) => {
+            const bill = setBillDiscount(openBill.bill, discount);
+            return settings ? saleTotal(bill, settings.increment).total : billAmounts(bill).total;
+          }}
           onClose={() => setDialog(null)}
-          onSubmit={(value) => {
-            const base = add(amounts.total, amounts.billDiscount);
-            const amount = parse(() => parseDiscount(value, base, money.minorUnits));
-            if (!amount.ok) return amount.key;
-            const err = change((ob) => tryEdit(ob, (b) => setBillDiscount(b, amount.value)));
+          onSet={(discount) => {
+            const err = change((ob) => tryEdit(ob, (b) => setBillDiscount(b, discount)));
             if (err) return errorKey(err);
             setMessage(null);
             setDialog(null);
@@ -1792,6 +1795,7 @@ export function CounterScreen({
           total={total.total}
           money={money}
           onPay={pay}
+          onProblem={setMessage}
           onClose={() => setDialog(null)}
         />
       )}
@@ -1802,6 +1806,7 @@ export function CounterScreen({
           total={total.total}
           money={money}
           onPay={pay}
+          onProblem={setMessage}
           onClose={() => setDialog(null)}
         />
       )}
@@ -1810,8 +1815,9 @@ export function CounterScreen({
           settings={settings}
           total={total.total}
           money={money}
-          creditCustomer={onAccountBlocked === null}
+          creditCustomer={onAccountBlocked === null ? (customerRow?.name ?? null) : null}
           onPay={pay}
+          onProblem={setMessage}
           onClose={() => setDialog(null)}
         />
       )}
@@ -1981,7 +1987,7 @@ export function CounterScreen({
           onClose={() => setDialog(null)}
           onAdd={(fitter, amount, needsApproval) => {
             if (needsApproval) {
-              setDialog({ kind: 'labourApproval', fitter, amount, limit: dialog.limit });
+              setOver({ kind: 'labour', fitter, amount, limit: dialog.limit });
               return null;
             }
             const err = putLabour(fitter, amount, dialog.limit, null);
@@ -1989,18 +1995,18 @@ export function CounterScreen({
           }}
         />
       )}
-      {dialog?.kind === 'labourApproval' && (
+      {over?.kind === 'labour' && (
         <ApprovalDialog<LabourReason>
-          description={t('labour.approval', { limit: m(dialog.limit) })}
+          description={t('labour.approval', { limit: m(over.limit) })}
           facts={[
-            [t('labour.fitter'), `${dialog.fitter.name} · ${dialog.fitter.code}`],
-            [t('labour.charge'), m(dialog.amount)],
-            [t('labour.limit'), m(dialog.limit)],
+            [t('labour.fitter'), `${over.fitter.name} · ${over.fitter.code}`],
+            [t('labour.charge'), m(over.amount)],
+            [t('labour.limit'), m(over.limit)],
           ]}
           approvers={among(labourApprovers(branchId))}
           reasons={LABOUR_REASONS}
-          onApprove={(...a) => labourAttempt(dialog.fitter, dialog.amount, dialog.limit, ...a)}
-          onClose={() => setDialog(null)}
+          onApprove={(...a) => labourAttempt(over.fitter, over.amount, over.limit, ...a)}
+          onClose={() => setOver(null)}
         />
       )}
       {dialog?.kind === 'approval' && (
@@ -2015,10 +2021,10 @@ export function CounterScreen({
       {dialog?.kind === 'customer' && (
         <CustomerDialog
           customers={customers}
-          tiers={tiers}
+          recent={dialog.recent}
+          walkInTier={tiers.find((x) => x.isDefault)?.name ?? ''}
           current={billCustomer}
           walkinPhone={openBill?.walkinPhone ?? null}
-          money={money}
           onChoose={(choice) => void chooseCustomer(choice)}
           onClose={() => setDialog(null)}
         />
@@ -2027,10 +2033,11 @@ export function CounterScreen({
         <OnAccountDialog
           total={total.total}
           money={money}
-          customerName={billCustomer.name}
+          customer={{ name: billCustomer.name, details: customerDetails }}
           figures={dialog.figures}
           timeZone={tenantZone()}
           onPay={pay}
+          onProblem={setMessage}
           onClose={() => setDialog(null)}
         />
       )}
@@ -2115,6 +2122,7 @@ export function CounterScreen({
             }
             return pay(tender);
           }}
+          onProblem={setMessage}
           onClose={() => setDialog(null)}
         />
       )}
@@ -2160,23 +2168,23 @@ export function CounterScreen({
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'creditApproval' && (
+      {over?.kind === 'credit' && (
         <ApprovalDialog
-          description={dialog.needs.map((n) => t(`approval.${n}`)).join(' ')}
+          description={over.needs.map((n) => t(`approval.${n}`)).join(' ')}
           facts={[
             [t('approval.customer'), billCustomer?.name ?? ''],
-            ...(dialog.overLimitBy > 0
-              ? [[t('approval.overLimit'), m(dialog.overLimitBy)] as [string, ReactNode]]
+            ...(over.overLimitBy > 0
+              ? [[t('approval.overLimit'), m(over.overLimitBy)] as [string, ReactNode]]
               : []),
-            ...(dialog.overCapBy > 0
-              ? [[t('approval.overCap'), m(dialog.overCapBy)] as [string, ReactNode]]
+            ...(over.overCapBy > 0
+              ? [[t('approval.overCap'), m(over.overCapBy)] as [string, ReactNode]]
               : []),
             [t('approval.seller'), user.fullName],
           ]}
           approvers={among(creditApprovers(branchId))}
           reasons={CREDIT_REASONS}
           onApprove={approveCredit}
-          onClose={() => setDialog(null)}
+          onClose={() => setOver(null)}
         />
       )}
     </div>

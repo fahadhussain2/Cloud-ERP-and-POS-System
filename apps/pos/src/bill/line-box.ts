@@ -10,8 +10,8 @@ import {
   type BillLine,
   type LineAmounts,
 } from '@erp/domain';
-import { plainAmount } from '@erp/ui';
 
+import { amountText } from '../popup/amount-text';
 import { formatQty } from './bill-state';
 
 // A bill line's three boxes (W2-59 part B, D-169, POS spec §10): what they show, and what is typed in them comes to.
@@ -37,13 +37,6 @@ export interface LineTexts {
   percent: string | null;
 }
 
-/** An amount in a box: grouped, without the currency. */
-const grouped = (minor: number, { locale, minorUnits }: { locale: string; minorUnits: number }) =>
-  new Intl.NumberFormat(locale, {
-    minimumFractionDigits: minor % 10 ** minorUnits === 0 ? 0 : minorUnits,
-    maximumFractionDigits: minorUnits,
-  }).format(plainAmount(minor, minorUnits) as Intl.StringNumericLiteral);
-
 export function lineTexts(
   line: BillLine,
   amounts: LineAmounts,
@@ -53,9 +46,9 @@ export function lineTexts(
   const off = list === null ? 0 : sub(amounts.listAmount, amounts.amount);
   return {
     qty: formatQty(line.qty, money.locale),
-    price: grouped(line.unitPrice, money),
-    discount: off > 0 ? grouped(off, money) : '',
-    normal: list !== null && line.unitPrice !== list ? grouped(list, money) : null,
+    price: amountText(line.unitPrice, money),
+    discount: off > 0 ? amountText(off, money) : '',
+    normal: list !== null && line.unitPrice !== list ? amountText(list, money) : null,
     percent:
       off > 0
         ? new Intl.NumberFormat(money.locale, { style: 'percent', maximumFractionDigits: 1 }).format(

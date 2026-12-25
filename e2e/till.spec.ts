@@ -899,7 +899,8 @@ test("a split bill's refund waits at the desk until the bill's cash is collected
   await page.keyboard.press('Shift+F9');
   const split = page.getByRole('dialog');
   await split.getByLabel('Cash amount', { exact: true }).fill('500');
-  await split.getByLabel('JazzCash amount', { exact: true }).fill('400');
+  await split.getByRole('button', { name: 'JazzCash' }).click();
+  await expect(split.getByLabel('JazzCash amount', { exact: true })).toHaveValue('400');
   await split.getByLabel(`JazzCash: ${pos.pay.reference.jazzcash}`).fill('JC-55121');
   await split.getByLabel('Cash amount', { exact: true }).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');

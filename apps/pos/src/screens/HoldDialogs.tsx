@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { HeldBill } from '../db/held';
-import { FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
 
 // Hold and recall (POS-08, POS spec §17, W1-12). `F8` sets the open bill aside with an optional label; `Shift+F8`
 // lists the person's held bills, newest first: ↑ ↓ and Enter recall one (a second Enter swaps it with a bill that has
@@ -28,7 +28,7 @@ export function HoldDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <FormDialog
+    <Popup
       title={t('hold.title')}
       description={t('hold.help', { count: lineCount })}
       actionLabel={t(pickList ? 'hold.actionPickList' : 'hold.action')}
@@ -70,7 +70,7 @@ export function HoldDialog({
         />
         {t('hold.pickList')}
       </label>
-    </FormDialog>
+    </Popup>
   );
 }
 
@@ -161,7 +161,7 @@ export function RecallDialog({
         : t('recall.help');
 
   return (
-    <FormDialog
+    <Popup
       title={t('recall.title')}
       description={description}
       actionLabel={
@@ -172,7 +172,7 @@ export function RecallDialog({
             : t('recall.action')
       }
       busy={busy || !bills?.length}
-      wide
+      width={768}
       // The list's keys as chips in the bar, as the W2-28 mockup shows; Enter and Esc are on the two buttons.
       hints={
         <>
@@ -274,6 +274,6 @@ export function RecallDialog({
           </p>
         )}
       </div>
-    </FormDialog>
+    </Popup>
   );
 }
