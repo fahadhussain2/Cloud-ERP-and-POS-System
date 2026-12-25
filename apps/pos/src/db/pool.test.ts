@@ -76,11 +76,14 @@ function removeEntry(this: DirectoryHandle, name: string) {
 const fileCount = (d: DirectoryHandle): number =>
   [...d.entries.values()].reduce((n, h) => n + (h instanceof FileHandle ? 1 : fileCount(h)), 0);
 
+/** Each window has its own copy of the browser's classes: nothing another one did to them counts there. */
+const openFile = Object.getOwnPropertyDescriptor(FileHandle.prototype, 'createSyncAccessHandle')!;
+
 /** The library as one window's worker loads it: its own copy, so two windows share nothing but the files. */
 let copies = 0;
 const newWindow = async (): Promise<Sqlite3Static> => {
-  // Each window has its own copy of the browser's classes too: nothing the other one did to them counts here.
   DirectoryHandle.prototype.removeEntry = removeEntry;
+  Object.defineProperty(FileHandle.prototype, 'createSyncAccessHandle', openFile);
   const dir = dirname(createRequire(import.meta.url).resolve('@sqlite.org/sqlite-wasm'));
   const url = `${pathToFileURL(join(dir, 'index.mjs')).href}?window=${(copies += 1)}`;
   const { default: init } = (await import(/* @vite-ignore */ url)) as {
@@ -114,7 +117,7 @@ describe('the counter’s database files (W2-63)', () => {
     const files = fileCount(disk);
     expect(files).toBeGreaterThan(0);
 
-    await expect(openPool(await newWindow())).rejects.toThrow('another access handle is open');
+    await expect(openPool(await newWindow(), 0)).rejects.toThrow('another access handle is open');
     expect(fileCount(disk)).toBe(files);
 
     // Both windows closed, and the counter opened again: still set up.
@@ -122,5 +125,30 @@ describe('the counter’s database files (W2-63)', () => {
     first.pauseVfs();
     const again = await openPool(await newWindow());
     expect(new again.OpfsSAHPoolDb('/erp-pos.sqlite3').selectValue('SELECT code FROM device')).toBe('C01');
+  });
+
+  // W2-65: a counter that loads a new version opens its database while the page before still lets go of it.
+  it('files that the page before lets go of a moment later are opened', async () => {
+    const first = await openPool(await newWindow());
+    const db = new first.OpfsSAHPoolDb('/erp-pos.sqlite3');
+    db.exec("CREATE TABLE device (code TEXT); INSERT INTO device VALUES ('C01')");
+    setTimeout(() => {
+      db.close();
+      first.pauseVfs();
+    }, 700);
+
+    const next = await openPool(await newWindow());
+    expect(new next.OpfsSAHPoolDb('/erp-pos.sqlite3').selectValue('SELECT code FROM device')).toBe('C01');
+  });
+
+  it('files that stay held stop the counter after the wait, and none is deleted', async () => {
+    const first = await openPool(await newWindow());
+    new first.OpfsSAHPoolDb('/erp-pos.sqlite3').exec('CREATE TABLE device (code TEXT)');
+    const files = fileCount(disk);
+    const window = await newWindow();
+    const started = Date.now();
+    await expect(openPool(window, 600)).rejects.toThrow('another access handle is open');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(600);
+    expect(fileCount(disk)).toBe(files);
   });
 });
