@@ -1803,3 +1803,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the owner wants the shop to start on the counter it will keep.
 - **Trade-off:** a week, with the rehearsals in it, to try the new counter and show it to the staff. Going back stays possible: both counters keep the same local database and bill format, so one release brings today's counter back and no bill is lost.
 - **Status:** Accepted (owner, in chat, 2026-12-25). Amends the timing in D-169.
+
+### D-171 The counter's worker refuses to delete its database files (2026-12-25)
+- **Context:** W2-63. The storage library deletes the counter's whole database when it can't open it. Current Chrome refuses that while another window holds the files; Chrome 109, on the shop's Windows 7 PCs, lets it through. Counters lost their setup in the pilot; from go-live, unsynced bills would go with it (rule 9).
+- **Decision:** the worker that owns the database refuses every delete in the browser's file storage, except the library's own empty check file. When the files can't be opened, the counter stops with its message and everything stays.
+- **Alternatives:**
+  - patching the library (`pnpm patch`): the release build would have to change days before the opening, and the patch be made again for each version;
+  - a lock that allows only one window: the page from before the release doesn't know it, and a delete for another reason would still go through;
+  - another storage for SQLite: a new way of storing bills a week before the opening.
+- **Why:** old Chrome then behaves as today's does, which kept the setup in every test.
+- **Trade-off:** it replaces a browser function inside this one worker. A test runs the real library, so a new version that deletes in another way is caught.
+- **Status:** Accepted (owner, in chat, 2026-12-25). [Plan](modules/pos/plans/W2-63-storage-kept.md).
