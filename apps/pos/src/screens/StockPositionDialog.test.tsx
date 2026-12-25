@@ -10,9 +10,9 @@ import en from '../locales/en.json';
 import type { SearchOptions, SearchResult, StockQty } from '../search/search-index';
 import { StockPositionDialog } from './StockPositionDialog';
 
-// Stock position (`Alt+I`, W2-48, D-157): the counter's search in a big table: Code · Item · Part number · Brand ·
-// Category · Size · Unit · Origin · Vehicle fitment · Rack · Stock in hand · Sale price · Cost price (the owner's
-// layout of 13 Dec). Stock in hand is the Shop only; the sale price is the default tier's (the worker's search without
+// Stock position (`Alt+I`, W2-48, D-157; the look of W2-59 part F, D-169): the counter's search in a big table: Item
+// (code, part number) · Brand (origin) · Category (size, unit) · Fits · Rack · Stock · Sale price · Cost price, and every
+// vehicle of the selected item in a line under it. Stock in hand is the Shop only; the sale price is the default tier's (the worker's search without
 // a tier); the cost price is the last purchase price, hidden until C in the table, again after 10 seconds.
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
@@ -118,100 +118,94 @@ describe('StockPositionDialog', () => {
     await waitFor(() => expect(searched.at(-1)).toEqual(['hose', undefined]));
   });
 
-  it('shows the thirteen columns of the mockup, each from the catalog', async () => {
+  it('shows eight columns; code, part number, origin, size and unit stand under what they belong to', async () => {
     open();
-    for (const head of [
-      en.position.code,
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       en.position.item,
-      en.position.part,
       en.position.brand,
       en.position.category,
-      en.position.size,
-      en.position.unit,
-      en.position.origin,
-      en.position.fitment,
+      en.position.fits,
       en.position.rack,
-      en.position.inHand,
+      en.position.stock,
       en.position.sale,
       en.position.cost,
-    ])
-      expect(screen.getByRole('columnheader', { name: head })).toBeDefined();
-    const [pads, plainPart] = await screen.findAllByRole('option');
+    ]);
+    const [pads, , plainPart] = await screen.findAllByRole('option');
+    expect(cell(pads!, 'name').textContent).toBe('BRAKE PADS FRONT COROLLA');
     expect(cell(pads!, 'code').textContent).toBe('BRPD001');
-    // The Item cell is the name only: the part number and the vehicles have their own columns.
-    expect(cell(pads!, 'item').textContent).toBe('BRAKE PADS FRONT COROLLA');
     expect(cell(pads!, 'part').textContent).toBe('04465-02220');
     expect(cell(pads!, 'brand').textContent).toBe('KASHIYAMA');
-    expect(cell(pads!, 'category').textContent).toBe('BRAKE PADS');
-    expect(cell(pads!, 'size').textContent).toBe('FRONT');
-    expect(cell(pads!, 'unit').textContent).toBe('SET');
     expect(cell(pads!, 'origin').textContent).toBe('JAPAN');
+    expect(cell(pads!, 'category').textContent).toBe('BRAKE PADS');
+    expect(cell(pads!, 'size').textContent).toBe('FRONT · SET');
     expect(cell(pads!, 'rack').textContent).toBe('R3-B2');
     expect(plain(cell(pads!, 'sale').textContent)).toBe('Rs 4,500');
-    // Nothing known: empty, never "null".
-    for (const id of ['part', 'brand', 'category', 'size', 'unit', 'origin', 'rack'])
-      expect(cell(plainPart!, id).textContent).toBe('');
+    // Nothing known: empty, never "null", and no lone dot.
+    for (const id of ['brand', 'category', 'rack', 'fits']) expect(cell(plainPart!, id).textContent).toBe('');
+    for (const id of ['part', 'origin', 'size']) expect(within(plainPart!).queryByTestId(id)).toBeNull();
   });
 
-  it('shows the first vehicle and +N; the selected row lists every vehicle', async () => {
+  it('shows the first vehicle and +N; the line under the table lists every vehicle of the selected item', async () => {
     open();
     const [pads, rear] = await screen.findAllByRole('option');
-    // Selected: all three, one per line.
-    expect(
-      within(cell(pads!, 'fitment'))
-        .getAllByText(/TOYOTA/)
-        .map((e) => e.textContent),
-    ).toEqual(['TOYOTA COROLLA 2009–2014', 'TOYOTA PRIUS 2010–2015', 'TOYOTA AURIS to 2018']);
-    expect(cell(rear!, 'fitment').textContent).toBe('TOYOTA PRIUS 2010–2015+1');
+    const line = () => screen.getByTestId('vehicles').textContent;
+    expect(cell(pads!, 'fits').textContent).toBe('TOYOTA COROLLA 2009–2014+2');
+    expect(cell(rear!, 'fits').textContent).toBe('TOYOTA PRIUS 2010–2015+1');
+    expect(line()).toBe('TOYOTA COROLLA 2009–2014 · TOYOTA PRIUS 2010–2015 · TOYOTA AURIS to 2018');
     key('ArrowDown');
-    expect(cell(rows()[0]!, 'fitment').textContent).toBe('TOYOTA COROLLA 2009–2014+2');
-    expect(within(cell(rows()[1]!, 'fitment')).getAllByText(/TOYOTA/)).toHaveLength(2);
+    expect(line()).toBe('TOYOTA PRIUS 2010–2015 · TOYOTA COROLLA 2009–2014');
+    key('ArrowDown');
+    expect(line()).toBe(en.position.noVehicle);
+    fireEvent.change(box(), { target: { value: '' } });
+    await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0));
+    expect(line()).toBe('');
   });
 
   it('shows how many items were found beside the search box', async () => {
     open();
     expect(await screen.findByText(en.position.found_other.replace('{{count}}', '4'))).toBeDefined();
-    expect(en.position.found_one.replace('{{count}}', '1')).toBe('1 item found');
+    expect(en.position.found_one.replace('{{count}}', '1')).toBe('1 item');
   });
 
-  it("has the counter's key bar in the agreed order, and no buttons, help line or Last bought line", async () => {
-    open();
-    await screen.findAllByRole('option');
-    const bar = screen.getByRole('contentinfo', { name: en.position.title });
-    expect(
-      within(bar)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual([
-      `F2${en.position.keys.search}`,
-      `↑ ↓${en.position.keys.select}`,
-      `Enter${en.position.keys.add}`,
-      `C${en.position.keys.show}`,
-      `Esc${en.position.keys.close}`,
-    ]);
-    // Only the key bar's chips: no Add to bill, Cancel or Close button of a form.
-    expect(screen.getAllByRole('button')).toHaveLength(5);
-    expect(screen.queryByText(/Information only/)).toBeNull();
-    expect(screen.queryByText(/Last bought|Not bought yet/)).toBeNull();
-    // While the cost price shows, the chip says so.
-    key('ArrowDown');
-    key('c');
-    expect(within(bar).getByRole('button', { name: new RegExp(en.position.keys.hide) })).toBeDefined();
-  });
-
-  it('the key bar chips do what their keys do', async () => {
+  it('has one bar: the way back, the cost price, and the main button that does what Enter does', async () => {
     const { added, closed } = open();
     await screen.findAllByRole('option');
-    const bar = screen.getByRole('contentinfo', { name: en.position.title });
-    fireEvent.click(within(bar).getByRole('button', { name: new RegExp(en.position.keys.show) }));
+    const buttons = () => screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons()).toEqual([
+      `${en.position.close}Esc`,
+      `${en.position.showCost}C`,
+      `${en.position.add}Enter`,
+    ]);
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+    press(en.position.showCost);
     await waitFor(() => expect(plain(cell(rows()[0]!, 'cost').textContent)).toBe('Rs 3,850'));
-    fireEvent.click(within(bar).getByRole('button', { name: new RegExp(en.position.keys.add) }));
+    expect(buttons()[1]).toBe(`${en.position.hideCost}C`);
+    // The table has the keys now, so C hides it again.
+    key('c');
+    expect(cell(rows()[0]!, 'cost').textContent).toBe('•••');
+    press(en.position.add);
     expect(added).toEqual(['id-BRPD001']);
-    fireEvent.click(within(bar).getByRole('button', { name: new RegExp(en.position.keys.close) }));
+    // Enter on a button is that button's.
+    const close = screen.getByRole('button', { name: new RegExp(`^${en.position.close}`) });
+    close.focus();
+    key('Enter');
+    expect(added).toHaveLength(1);
+    press(en.position.close);
     expect(closed.n).toBe(1);
   });
 
-  it('Stock in hand is the Shop only: 0 grey, below zero red, fractions only where the unit allows', async () => {
+  it('with nothing found, the main button is off and adds nothing', async () => {
+    const { added } = open({ search: () => Promise.resolve([]), initialText: 'xyz' });
+    expect(await screen.findByText(en.search.none.replace('{{text}}', 'xyz'))).toBeDefined();
+    const add = screen.getByRole('button', { name: new RegExp(`^${en.position.add}`) });
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(add);
+    key('Enter');
+    expect(added).toEqual([]);
+  });
+
+  it('Stock is the Shop only: 0 grey, below zero red, fractions only where the unit allows', async () => {
     open();
     const [pads, noShop, short, hose] = await screen.findAllByRole('option');
     // 8 in the Shop and 4 in the Godown: 8.
@@ -219,7 +213,7 @@ describe('StockPositionDialog', () => {
     expect(cell(noShop!, 'in-hand').textContent).toBe('0');
     expect(cell(noShop!, 'in-hand').className).toContain('text-muted-foreground');
     expect(cell(short!, 'in-hand').textContent).toBe('-2');
-    expect(cell(short!, 'in-hand').className).toContain('text-destructive');
+    expect(cell(short!, 'in-hand').className).toContain('text-bad');
     expect(cell(hose!, 'in-hand').textContent).toBe('4.5');
     expect(cell(noShop!, 'sale').textContent).toBe(en.search.noPrice);
   });
@@ -269,8 +263,8 @@ describe('StockPositionDialog', () => {
     open({ mayViewCost: false });
     await screen.findAllByRole('option');
     expect(screen.queryByRole('columnheader', { name: en.position.cost })).toBeNull();
-    // No C chip either.
-    expect(screen.queryByRole('button', { name: new RegExp(en.position.keys.show) })).toBeNull();
+    // No button for it either.
+    expect(screen.queryByRole('button', { name: new RegExp(en.position.showCost) })).toBeNull();
     key('ArrowDown');
     key('c');
     expect(within(rows()[0]!).queryByTestId('cost')).toBeNull();

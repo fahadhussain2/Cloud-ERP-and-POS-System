@@ -85,6 +85,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
 | The bill on the counter (W2-59 part B): the customer strip with the walk-in's phone, the lines and what is typed in their boxes, a scan that lands in one, the totals and the payment pad | `apps/pos/src/counter/` (`CustomerStrip.tsx`, `BillLines.tsx`, `use-line-box.ts`, `box-keys.ts`, `BillTotals.tsx`, `PaymentPad.tsx`), `apps/pos/src/bill/line-box.ts`; the discount rule `discountedPrice` in `packages/domain/src/bill.ts` |
 | The counter's pop-ups (W2-59 part C): the frame, tiles, amount boxes and numbered lists | `apps/pos/src/popup/` (`Popup.tsx`, `parts.tsx`, `amount-text.ts`, `split.ts`) |
+| The frame of the two pop-ups that take the whole window, Find bill and Stock position (W2-59 part F) | `apps/pos/src/popup/FullPopup.tsx` |
 | A manager's approval, one for whatever asks (W2-59 part D) | `apps/pos/src/screens/ApprovalDialog.tsx`; who may approve and their PIN in `apps/pos/src/unlock/approve.ts` |
 | Return and exchange (W1-13; one step back at a time and *Change*, W2-59 part E) | `apps/pos/src/screens/ReturnDialog.tsx`, what is typed in `apps/pos/src/popup/return-marks.ts`; the rule `replaceReturn` in `packages/domain/src/return.ts` |
 | What pays a bill: cash, a method, split, on account, a refund | `apps/pos/src/screens/PaymentDialogs.tsx`, `SplitDialog.tsx`, `paying.ts` |

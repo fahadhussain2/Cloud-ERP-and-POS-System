@@ -4,8 +4,8 @@ import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 
-// W2-59 parts C to E (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they type, a
-// message comes or more rows show, and it fits the shop's screens. After counter.spec (the salesman's PIN, the
+// W2-59 parts C to F (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they
+// type, a message comes or more rows show, and it fits the shop's screens. After counter.spec (the salesman's PIN, the
 // customers). It finishes no bill and leaves none.
 
 const POS = `http://localhost:${POS_PORT}`;
@@ -255,4 +255,40 @@ for (const size of SCREENS)
       },
       1,
     );
+
+    // The two that take the whole screen (W2-59 part F).
+    await stays(
+      page,
+      'Find bill',
+      async () => {
+        await page.keyboard.press('Alt+P');
+        await expect(dialog(page).getByRole('option').first()).toBeVisible();
+      },
+      {
+        'no bill': type(pos.findBill.search, 'S999999'),
+        'nothing to open': key('Enter'),
+        'one bill': async () => {
+          await dialog(page).getByLabel(pos.findBill.search).fill('S000004');
+          await expect(dialog(page).getByRole('option', { name: /S000004/ })).toBeVisible();
+        },
+        'the bill': async () => {
+          await page.keyboard.press('Enter');
+          await expect(page.getByTestId('bill-sheet')).toBeVisible();
+        },
+      },
+      1,
+    );
+    await stays(page, 'Stock position', key('Alt+I'), {
+      'some items': type(pos.position.search, 'b'),
+      'no item': type(pos.position.search, 'zzzz'),
+      'one item': type(pos.position.search, 'brpd001'),
+      'its cost': async () => {
+        await expect(dialog(page).getByRole('option')).toHaveCount(1);
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('c');
+        await expect(
+          dialog(page).getByRole('button', { name: new RegExp(`^${pos.position.hideCost}`) }),
+        ).toBeVisible();
+      },
+    });
   });

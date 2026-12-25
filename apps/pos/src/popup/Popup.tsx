@@ -41,7 +41,8 @@ export function BarButton({
       type="button"
       className={cn(
         button,
-        !main && 'border border-line bg-surface font-medium hover:border-muted-foreground',
+        !main && 'border border-line bg-surface font-medium',
+        !main && (off ? 'cursor-default text-off-ink' : 'hover:border-muted-foreground'),
         main &&
           (off
             ? 'cursor-default bg-line text-muted-foreground'

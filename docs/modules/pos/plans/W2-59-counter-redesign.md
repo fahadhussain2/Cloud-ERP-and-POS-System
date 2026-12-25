@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with one new rule and one change in `packages/domain` (part B's line discount, part E's *Change* on a return). **Not** the back office, `packages/ui`, the API, the database, sync or the printed bill |
-| **Status** | **Accepted** (owner, 2026-12-25, in chat), with all five questions answered as recommended. Merged into `w2-59-counter` on 2026-12-25: part A (#374), part B (#375) and part C (#377). In review: part D |
+| **Status** | **Accepted** (owner, 2026-12-25, in chat), with all five questions answered as recommended. Merged into `w2-59-counter` on 2026-12-25: part A (#374), part B (#375), part C (#377), part D (#378), part E (#380) and part F (#381). Next: the owner's check on staging |
 | **Refs** | POS-02, POS-03, POS-04, POS-05, POS-06, POS-08, POS-11, POS-12, POS-17, PLT-07; D-169 (proposed here); amends D-053, D-127, D-140, D-157, D-158 and, for the counter, D-163; keeps D-056, D-111, D-121, D-130, D-131, D-139, D-146, D-149, D-165; POS spec §7, §9–§12, §15, §17–§21; CLAUDE.md rules 1, 2, 3, 6, 9, 10 |
 | **Depends on** | W2-60, the separate fix for recalling over a bill of Labour Charges only (*Found on the way*), in its own pull request |
 | **Size** | six parts: A medium, B large, C large, D medium, E medium, F medium. About 6,200 lines of screens and 6,300 lines of their tests are touched. Built by Claude in a few hours of working time in all, most of it test and CI runs (one CI run takes 8 to 18 minutes). The owner's review of each part sets the calendar |
@@ -127,6 +127,13 @@ Tests of rules that don't change (prices, tender, credit, void, numbering, sync)
 ## Found on the way
 
 **Recalling a held bill over an open bill that has only Labour Charges loses the open one** (today, on every counter). The counter says it will be held, but `recallBill` counts only items, so it is replaced. Confirmed with a temporary test on 24 Dec. By the same count, a marked return with no new items is replaced without a word. This is a small fix of its own and shouldn't wait for the redesign.
+
+While building, on 2026-12-25, faults of today's counter, fixed for it separately:
+
+- **`Enter` answered *No* or *Cancel*** on a pop-up without a field: W2-61.
+- **A scan in *Return* could open the wrong bill,** and an exchange showed the returned item's ID: W2-62.
+
+And one of the new frame: `Esc` in the first moment after an approval opened closed the pop-up under it too, with what was typed there. A covered pop-up refuses `Esc` now.
 
 ## Owner answers (2026-12-25)
 

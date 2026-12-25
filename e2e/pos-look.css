@@ -15,7 +15,7 @@
   overflow: hidden !important;
   white-space: nowrap !important;
 }
-/* The time in a row of a pop-up's list (a held bill's, W2-59 part D). */
+/* The time in a row of a pop-up's list (a held bill's, W2-59 part D), and the days in Find bill (part F). */
 [data-slot='time'] {
   visibility: hidden !important;
   display: inline-block !important;
