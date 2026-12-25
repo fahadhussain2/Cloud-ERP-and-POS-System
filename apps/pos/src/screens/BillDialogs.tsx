@@ -1,13 +1,5 @@
-import {
-  DomainError,
-  negate,
-  OVERRIDE_REASONS,
-  parseDiscount,
-  PIN_MAX_FAILURES,
-  money as toMoney,
-  type Money,
-} from '@erp/domain';
-import { Alert, AlertDescription, cn, formatMoney, LABEL_CLASS, TextField, type MoneyFormat } from '@erp/ui';
+import { DomainError, negate, parseDiscount, money as toMoney, type Money } from '@erp/domain';
+import { cn, formatMoney, TextField, type MoneyFormat } from '@erp/ui';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,9 +7,6 @@ import { amountText, groupTyped, readAmount } from '../popup/amount-text';
 import { boxClass, KeyList, LabelRow, MoneyBox } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import type { Tier } from '../search/search-index';
-import type { ApproverResult } from '../unlock/approve';
-import type { StaffUser } from '../unlock/unlock';
-import { ApproverPicker, useApprovers } from './ApproverPicker';
 import { goTo } from './paying';
 
 // The counter's bill dialogs (POS spec §10–§11). Each ends with the D-053 bar: Cancel (Esc) and a main button named
@@ -295,145 +284,5 @@ export function ConfirmDialog({
       onClose={onClose}
       onSubmit={onConfirm}
     />
-  );
-}
-
-export type ApprovalAttempt<R extends string = string> = (
-  approver: StaffUser,
-  pin: string,
-  reason: R,
-  note: string | null,
-) => Promise<{ result: ApproverResult; failures: number }>;
-
-/**
- * An approval on the same screen (POS spec §10, §15, PLT-07): the approver picks their name (or types their short
- * code), enters their own PIN and a reason. The PIN is checked by `onApprove`; a refusal says why and stays open.
- * A price takes the price reasons; going over a credit limit takes the credit reasons (owner answer 2 to W1-09).
- */
-export function ApprovalDialog<R extends string>({
-  description,
-  facts,
-  approvers: findApprovers,
-  reasons = OVERRIDE_REASONS as unknown as readonly R[],
-  onApprove,
-  onClose,
-}: {
-  /** What needs the approval, already in words. */
-  description: string;
-  facts: readonly (readonly [string, ReactNode])[];
-  /** Who may approve it (`approversAmong` with the approval's rule, W2-22): only they are offered. */
-  approvers: () => Promise<StaffUser[]>;
-  /** The reasons to choose from, shown as `override.reason.<r>`; the first is preselected. None: no reason asked. */
-  reasons?: readonly R[];
-  onApprove: ApprovalAttempt<R>;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const approvers = useApprovers(findApprovers);
-  const [approver, setApprover] = useState<StaffUser | null>(null);
-  const [pin, setPin] = useState('');
-  const [reason, setReason] = useState<R>(reasons[0] ?? ('' as R));
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    if (!approver || pin === '') return;
-    const trimmed = note.trim();
-    if (reason === 'other' && trimmed === '') return setError(t('approval.noteRequired'));
-    setBusy(true);
-    const r = await onApprove(approver, pin, reason, trimmed === '' ? null : trimmed);
-    setBusy(false);
-    setPin('');
-    if (r.result === 'approved') return;
-    setError(
-      r.result === 'wrong'
-        ? t('approval.wrong', { count: PIN_MAX_FAILURES - r.failures })
-        : r.result === 'approver_locked'
-          ? t('approval.locked')
-          : t('approval.notAllowed'),
-    );
-  };
-
-  return (
-    <Popup
-      title={t('approval.title')}
-      description={description}
-      actionLabel={busy ? t('approval.checking') : t('approval.action')}
-      busy={busy || approver === null}
-      onClose={onClose}
-      onSubmit={() => void submit()}
-    >
-      <Facts facts={facts} />
-      {approver === null ? (
-        <div className="flex flex-col gap-2">
-          <p className="m-0 text-muted-foreground">{t('approval.who')}</p>
-          <ApproverPicker approvers={approvers} nobody={t('approval.nobody')} onPick={setApprover} />
-        </div>
-      ) : (
-        <>
-          <div className="flex items-baseline justify-between gap-2">
-            <span>
-              <span className={LABEL_CLASS}>{t('approval.approver')}</span>{' '}
-              <span className="font-semibold">{approver.fullName}</span>
-            </span>
-            <button
-              type="button"
-              className="cursor-pointer border-0 bg-transparent text-sm text-focus underline"
-              onClick={() => {
-                setApprover(null);
-                setPin('');
-                setError(null);
-              }}
-            >
-              {t('approval.back')}
-            </button>
-          </div>
-          <TextField
-            label={t('approval.pin')}
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus
-            className="text-center font-mono text-xl tracking-[.4em]"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-          />
-          {reasons.length > 0 && (
-            <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-              <legend className={`${LABEL_CLASS} mb-1`}>{t('approval.reason')}</legend>
-              {reasons.map((r) => (
-                <label key={r} className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="radio"
-                    name="reason"
-                    value={r}
-                    checked={reason === r}
-                    onChange={() => setReason(r)}
-                  />
-                  {t(`override.reason.${r}`)}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {reasons.length > 0 && (
-            <TextField
-              label={t('approval.note')}
-              autoComplete="off"
-              value={note}
-              onChange={(e) => {
-                setNote(e.target.value);
-                setError(null);
-              }}
-            />
-          )}
-        </>
-      )}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-    </Popup>
   );
 }

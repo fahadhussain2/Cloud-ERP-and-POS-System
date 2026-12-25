@@ -86,6 +86,25 @@ export async function approversAmong(
   return people.filter((u, i) => rule(u, grants[i]!));
 }
 
+/** Somebody an approval offers. `locked`: too many wrong PINs on this counter, until a manager unlocks them. */
+export interface Approver extends StaffUser {
+  locked: boolean;
+}
+
+/** `approversAmong` with the grants and the locks of this counter. */
+export async function approversHere(
+  counter: {
+    grants(userId: string): Promise<RoleGrant[]>;
+    getPinState(userId: string): Promise<PinState>;
+  },
+  staff: readonly StaffUser[],
+  rule: ApproverRule,
+): Promise<Approver[]> {
+  const people = await approversAmong(staff, (id) => counter.grants(id), rule);
+  const pins = await Promise.all(people.map((u) => counter.getPinState(u.id)));
+  return people.map((u, i) => ({ ...u, locked: pins[i]!.locked }));
+}
+
 export { unlockers };
 
 export async function checkApprover(opts: {

@@ -85,6 +85,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
 | The bill on the counter (W2-59 part B): the customer strip with the walk-in's phone, the lines and what is typed in their boxes, a scan that lands in one, the totals and the payment pad | `apps/pos/src/counter/` (`CustomerStrip.tsx`, `BillLines.tsx`, `use-line-box.ts`, `box-keys.ts`, `BillTotals.tsx`, `PaymentPad.tsx`), `apps/pos/src/bill/line-box.ts`; the discount rule `discountedPrice` in `packages/domain/src/bill.ts` |
 | The counter's pop-ups (W2-59 part C): the frame, tiles, amount boxes and numbered lists | `apps/pos/src/popup/` (`Popup.tsx`, `parts.tsx`, `amount-text.ts`, `split.ts`) |
+| A manager's approval, one for whatever asks (W2-59 part D) | `apps/pos/src/screens/ApprovalDialog.tsx`; who may approve and their PIN in `apps/pos/src/unlock/approve.ts` |
 | What pays a bill: cash, a method, split, on account, a refund | `apps/pos/src/screens/PaymentDialogs.tsx`, `SplitDialog.tsx`, `paying.ts` |
 | The counter's own colours, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css` |
 
@@ -100,7 +101,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | What a line takes from the catalog (tier price with the default tier as fallback, floor, fractional units), the tiers | `billItem`, `tierPrices`, `tiers` in `apps/pos/src/search/search-index.ts` |
 | The open bill per person (local schema 4), saved after every change | `apps/pos/src/bill/` (`open-bill.ts`, `bill-state.ts`, `use-open-bill.ts`), `open_bills` in `db/repo.ts` |
 | An approver's PIN, checked offline | `apps/pos/src/unlock/approve.ts` |
-| The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear, approval), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
+| The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
 | App updates wait while a bill has lines | `apps/pos/src/bill/bill-open.ts`, `main.tsx` |
 
 ## Finalize and print (W1-06)
@@ -125,7 +126,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Part | Where |
 |---|---|
 | The hold check, the cap and the label, when a held bill expires (golden cases in `golden/hold.json`, `held-expiry.json`) | `packages/domain/src/hold.ts` |
-| Local schema 10, holding, the list and its sweep, the recall and its swap, clearing | `apps/pos/src/db/held.ts` |
+| Local schema 10, holding, the list and its sweep, the recall and its swap, a reissue over an open bill, clearing | `apps/pos/src/db/held.ts` |
 | The Hold and Recall dialogs (`F8`, `Shift+F8`) | `apps/pos/src/screens/HoldDialogs.tsx`, `CounterScreen.tsx` |
 
 ## Void and reissue (W1-12)
@@ -138,7 +139,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The wire schema (family V) and the bill status answer | `SaleVoidV1`, `BillStatusResponseSchema` in `packages/contracts` |
 | Today's bills, what a desk knows itself, the void transaction | `apps/pos/src/db/void.ts` |
 | The live cash desk check | `apps/pos/src/sync/bills.ts` |
-| The Void dialog, the approval, the VOID print, the reissue | `apps/pos/src/screens/VoidDialog.tsx`, `CounterScreen.tsx`, `print/BillPrint.tsx` |
+| The Void and reissue pop-ups, the payment question, the approval, the VOID print | `apps/pos/src/screens/VoidDialog.tsx`, `PaymentQuestionDialog.tsx`, `ApprovalDialog.tsx`, `CounterScreen.tsx`, `print/BillPrint.tsx` |
 
 ## Work in this module
 

@@ -1,13 +1,13 @@
 import { normalizePhone } from '@erp/domain';
 import { cn } from '@erp/ui';
-import { Search, User } from 'lucide-react';
+import { User } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { BillCustomer } from '../bill/open-bill';
 import { initials } from '../counter/TopBar';
 import type { CounterCustomer } from '../db/customers';
-import { boxClass } from '../popup/parts';
+import { boxClass, SearchBox } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import { maskPhone, searchCustomers } from '../search/customer-search';
 
@@ -107,28 +107,19 @@ export function CustomerDialog({
       onSubmit={() => choose(selected)}
     >
       <div className="flex min-w-0 flex-col gap-3.5" onKeyDown={onKeyDown}>
-        <div className="relative">
-          <Search aria-hidden className="absolute start-[15px] top-3.5 size-5 text-head-ink" />
-          <input
-            ref={search}
-            data-autofocus=""
-            type="text"
-            role="combobox"
-            aria-label={t('customer.search')}
-            aria-expanded
-            aria-controls={`${uid}-people ${uid}-walk-in`}
-            aria-activedescendant={selected === null ? undefined : optionId(selected)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t('customer.searchHint')}
-            className={cn(boxClass, 'h-12 rounded-[14px] ps-11')}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setPicked(null);
-            }}
-          />
-        </div>
+        <SearchBox
+          ref={search}
+          aria-label={t('customer.search')}
+          aria-expanded
+          aria-controls={`${uid}-people ${uid}-walk-in`}
+          aria-activedescendant={selected === null ? undefined : optionId(selected)}
+          placeholder={t('customer.searchHint')}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setPicked(null);
+          }}
+        />
         {/* As high with one name as with ten: nothing moves while somebody types. */}
         <div ref={list} className="-mx-2 h-[312px] overflow-y-auto px-2">
           <p id={`${uid}-head`} className="m-0 h-6 text-[12.5px] text-muted-foreground">

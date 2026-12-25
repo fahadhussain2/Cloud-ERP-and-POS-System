@@ -593,9 +593,9 @@ export function CountDialog({
     }
     setError(
       r.result === 'wrong'
-        ? t('approval.wrong', { count: PIN_MAX_FAILURES - r.failures })
+        ? t('approval.wrong', { count: PIN_MAX_FAILURES - r.failures, name: approver.fullName })
         : r.result === 'approver_locked'
-          ? t('approval.locked')
+          ? t('approval.locked', { name: approver.fullName })
           : t('desk.count.notAcknowledger'),
     );
   };

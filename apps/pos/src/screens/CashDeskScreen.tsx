@@ -31,7 +31,7 @@ import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import type { DeskSlip } from '../print/DeskSlipPrint';
 import { printJobFromBillView } from '../print/from-bill-view';
 import {
-  approversAmong,
+  approversHere,
   checkVarianceApprover,
   checkVoidCashApprover,
   varianceApprovers,
@@ -39,7 +39,8 @@ import {
   type ApproverRule,
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { ApprovalDialog, ConfirmDialog, EntryDialog, type ApprovalAttempt } from './BillDialogs';
+import { ApprovalDialog, type ApprovalAttempt } from './ApprovalDialog';
+import { ConfirmDialog, EntryDialog } from './BillDialogs';
 import {
   CashOutDialog,
   CollectionDialog,
@@ -416,7 +417,7 @@ export function CashDeskScreen({
   };
 
   /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
-  const among = (rule: ApproverRule) => () => approversAmong(staff, (id) => counter.grants(id), rule);
+  const among = (rule: ApproverRule) => () => approversHere(counter, staff, rule);
 
   const acknowledge: AcknowledgeAttempt = async (approver, pin) => {
     const [before, grants] = await Promise.all([
@@ -891,15 +892,15 @@ export function CashDeskScreen({
       )}
       {dialog?.kind === 'giveBack' && (
         <ApprovalDialog
-          description={t('desk.voidCash.approve', {
-            amount: rs(dialog.row.amount),
-            number: dialog.row.number,
-          })}
-          facts={[
-            [t('desk.col.bill'), dialog.row.number],
-            [t('desk.voidCash.void'), dialog.row.voidNumber ?? '—'],
-            [t('desk.voidCash.amount'), rs(dialog.row.amount)],
-          ]}
+          ask={{
+            why: [t('desk.voidCash.approve')],
+            by: user.fullName,
+            rows: [
+              { name: t('desk.col.bill'), value: dialog.row.number },
+              { name: t('desk.voidCash.void'), value: dialog.row.voidNumber ?? '—' },
+            ],
+            total: { label: t('desk.voidCash.amount'), value: rs(dialog.row.amount) },
+          }}
           approvers={among(voidCashApprovers(branchId, open?.cashierId ?? user.id))}
           reasons={[]}
           onApprove={giveBack(dialog.row)}

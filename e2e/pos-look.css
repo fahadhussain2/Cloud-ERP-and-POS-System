@@ -15,3 +15,12 @@
   overflow: hidden !important;
   white-space: nowrap !important;
 }
+/* The time in a row of a pop-up's list (a held bill's, W2-59 part D). */
+[data-slot='time'] {
+  visibility: hidden !important;
+  display: inline-block !important;
+  inline-size: 3.5rem !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  vertical-align: bottom !important;
+}

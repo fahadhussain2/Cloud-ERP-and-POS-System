@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { expect, test } from './counter-test';
-import { OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
+import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 
-// W2-59 part C (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they type, a
+// W2-59 parts C and D (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they type, a
 // message comes or more rows show, and it fits the shop's screens. After counter.spec (the salesman's PIN, the
 // customers). It finishes no bill and leaves none.
 
@@ -114,6 +114,70 @@ for (const size of SCREENS)
     );
     await stays(page, 'Labour charges', key('Alt+B'), { refused: key('Enter') });
     await stays(page, 'Price tier', key('F7'), { down: key('ArrowDown') });
+
+    // Part D: a manager's approval, over a price below the floor. A note missing is the refusal that costs no PIN try.
+    const price = async (value: string) => {
+      await search.press('Tab');
+      await page.keyboard.press('p');
+      await page.keyboard.type(value);
+      await page.keyboard.press('Enter');
+    };
+    await stays(page, 'Manager approval', () => price('3800'), {
+      'somebody picked': () => dialog(page).getByRole('button', { name: MANAGER.fullName }).click(),
+      'another reason': async () => {
+        await dialog(page).getByLabel(pos.approval.reason).selectOption(pos.override.reason.other);
+      },
+      'no note': async () => {
+        await dialog(page).getByLabel(pos.approval.pin).fill('0000');
+        await page.keyboard.press('Enter');
+        await expect(dialog(page).getByRole('alert')).toHaveText(pos.approval.noteRequired);
+      },
+    });
+    await expect(page.getByRole('region', { name: pos.bill.title })).toBeFocused();
+    await page.keyboard.press('p');
+    await page.keyboard.type('4500');
+    await page.keyboard.press('Enter');
+
+    await stays(page, 'Hold', key('F8'), {
+      'a name': type(pos.hold.label, 'Blue Suzuki, waiting for old part'),
+      'a pick list': () => dialog(page).getByRole('checkbox', { name: pos.hold.pickList }).check(),
+    });
+    // Two bills held, a third open: Recall says that one is held first, and asks in the row before it deletes.
+    const add = async (text: string) => {
+      await search.fill(text);
+      await expect(
+        page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+      ).toBeVisible();
+      await search.press('Enter');
+      await expect(search).toHaveValue('');
+    };
+    for (const next of ['fnbl001', 'hose']) {
+      await page.keyboard.press('F8');
+      await dialog(page).getByLabel(pos.hold.label).press('Enter');
+      await expect(page.getByText(pos.bill.empty)).toBeVisible();
+      await add(next);
+    }
+    await stays(page, 'Recall', key('Shift+F8'), {
+      'both bills': () => expect(dialog(page).getByRole('option')).toHaveCount(2),
+      down: key('ArrowDown'),
+      'delete asked': key('Delete'),
+      kept: key('Escape'),
+    });
+    await page.keyboard.press('Shift+F8');
+    await expect(dialog(page).getByRole('option')).toHaveCount(2);
+    for (const left of [1, 0]) {
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('Delete');
+      await expect(dialog(page).getByRole('option')).toHaveCount(left);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await stays(page, 'Void', key('Alt+V'), {
+      'one bill': type(pos.void.search, 'S000001'),
+      'no bill': type(pos.void.search, 'S999999'),
+      'nothing to choose': key('Enter'),
+    });
 
     // Clear starts on its main button (W2-61), and Enter clears.
     await page.keyboard.press('Alt+C');
