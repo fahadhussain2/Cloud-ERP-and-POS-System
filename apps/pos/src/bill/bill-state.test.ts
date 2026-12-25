@@ -1,4 +1,4 @@
-import { money, qty, removeLine, setBillDiscount } from '@erp/domain';
+import { money, qty, removeLine, setBillDiscount, type Bill } from '@erp/domain';
 import { describe, expect, it } from 'vitest';
 
 import type { BillItem } from '../search/search-index';
@@ -66,6 +66,54 @@ describe('the open bill', () => {
     expect(added.bill.bill.lines.map((l) => [l.itemId, l.qty, l.unitPrice])).toEqual([['i1', 2000, 450000]]);
     const removed = tryEdit(added.bill, (b) => removeLine(b, 'l1'));
     expect(removed.ok && removed.bill.items).toEqual({});
+  });
+
+  // Found on the look pictures of 25 Dec 2026: after the first new item of an exchange, the returned item showed its id.
+  it('keeps what the returned items and the refunded Labour Charges show, whatever is sold with them', () => {
+    const start = newOpenBill('s1', 't');
+    const returned = { code: 'FNBL001', name: 'FAN BELT', variant: null, spec: null, unit: 'PCS' };
+    const bill: Bill = {
+      ...start.bill,
+      returns: {
+        source: {
+          kind: 'bill',
+          id: 'b1',
+          number: 'C01-S000014',
+          businessDate: '2026-12-25',
+          customerId: null,
+        },
+        lines: [
+          {
+            id: 'r1',
+            itemId: 'i-belt',
+            qty: qty(1000),
+            allowsFraction: false,
+            originalLineNo: 1,
+            refund: money(130000),
+            unitPrice: money(130000),
+            suggested: null,
+            reason: 'defective',
+            note: null,
+            condition: 'defective',
+          },
+        ],
+        approval: null,
+        labour: [{ originalLineNo: 2, fitterId: 'f1', amount: money(50000) }],
+      },
+    };
+    const added = addItem(
+      { ...start, bill, items: { 'i-belt': returned }, fitters: { f1: { code: 'F1', name: 'Rafiq' } } },
+      pads,
+      qty(1000),
+      'l1',
+    );
+    if (!added.ok) throw new Error(added.error);
+    expect(added.bill.items['i-belt']).toEqual(returned);
+    expect(added.bill.fitters).toEqual({ f1: { code: 'F1', name: 'Rafiq' } });
+    // Without the return they go.
+    const alone = tryEdit(added.bill, (b) => ({ ...b, returns: null }));
+    expect(alone.ok && Object.keys(alone.bill.items)).toEqual(['i1']);
+    expect(alone.ok && alone.bill.fitters).toBeUndefined();
   });
 
   it('returns the broken rule instead of throwing', () => {
