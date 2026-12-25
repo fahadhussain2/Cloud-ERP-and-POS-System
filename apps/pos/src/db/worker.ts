@@ -17,6 +17,7 @@ import { stockFor } from './stock';
 import * as voids from './void';
 import { currentVersion, migrate } from './migrate';
 import * as outbox from './outbox';
+import { openPool } from './pool';
 import * as repo from './repo';
 import { wrapOo1, type SqlDb } from './sql';
 
@@ -38,7 +39,7 @@ const ops = {
   open: async () => {
     if (!db) {
       const sqlite3 = await sqlite3InitModule();
-      const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'erp-pos' });
+      const pool = await openPool(sqlite3);
       db = wrapOo1(new pool.OpfsSAHPoolDb('/erp-pos.sqlite3'));
     }
     const quickCheck = String(db.selectValue('PRAGMA quick_check'));

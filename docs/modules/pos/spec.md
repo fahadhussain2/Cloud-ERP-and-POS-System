@@ -30,6 +30,7 @@ The PRD and architecture describe what the counter does. This spec fixes how its
 
 - **Numbered migrations**, each a list of SQL statements, applied in order **inside one transaction**, raising `schema_version`. A failing migration rolls back and leaves the previous schema; the counter then stops (§3).
 - **Never drop or rebuild the database while the outbox has rows** (rule 9). "Rebuild from the server" exists only as a manager action and is refused while the outbox isn't empty.
+- **The worker refuses to delete the database's files** (W2-63, D-171, `db/pool.ts`). When they can't be opened (a second window, or a reload while the old page is still busy), the storage library would delete them all, and Chrome 109 lets it.
 - An app version that finds a **newer** schema than it knows (an older app after a rollback) refuses to open the database and asks for the update, instead of guessing.
 
 ## 3. Storage safeguards (blocking)
@@ -39,7 +40,7 @@ Checked at every start, before unlock. Each failure shows a full-screen stop wit
 | Check | Stop message (i18n key) |
 |---|---|
 | `navigator.storage.persist()` granted | storage not permanent: Chrome may clear it |
-| OPFS and the SQLite worker start | storage unavailable |
+| OPFS and the SQLite worker start | storage unavailable: also for a second window, since one window at a time can hold the database. Closing the other one and *Check again* finds everything there (W2-63) |
 | `PRAGMA quick_check` = `ok` | local database damaged |
 | `schema_version` known and migrations applied | app update needed / database too new |
 | the outbox table readable | unsynced bills can't be read: don't clear this PC, call the manager |
