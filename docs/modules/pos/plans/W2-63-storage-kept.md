@@ -45,3 +45,10 @@ Not a patch of the library: that needs a change in how releases are built, and i
 
 - A counter that waits by itself for the old page instead of showing the message. The message has a button for it.
 - Windows 7 itself: D-054 still asks for Windows 10 or newer.
+
+## Results (2026-12-25)
+
+- The failing test failed before the fix (commit ad86aa2: 6 files before the second window, none after) and passes after it, unchanged.
+- **Chromium 109 with the fix:** setup lost 0 of 5 with a second window, 0 of 12 with a busy reload.
+- **All screen flows with every counter window in Chromium 109:** 108 passed, 1 skipped (`pos-look.spec.ts`, the picture comparison, which runs on CI only). Before the fix, `storage.spec.ts` ended on *Set up this counter*.
+- Chromium 109 ran on Windows 11, not on Windows 7 or a shop PC.
