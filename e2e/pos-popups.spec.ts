@@ -4,7 +4,7 @@ import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 
-// W2-59 parts C and D (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they type, a
+// W2-59 parts C to E (D-169, POS spec §11): a pop-up never moves or changes size while somebody uses it, whether they type, a
 // message comes or more rows show, and it fits the shop's screens. After counter.spec (the salesman's PIN, the
 // customers). It finishes no bill and leaves none.
 
@@ -29,6 +29,8 @@ const stays = async (
   name: string,
   open: () => Promise<void>,
   steps: Record<string, () => Promise<void>>,
+  /** The steps back to a pop-up before this one, before the last Esc closes it. */
+  before = 0,
 ) => {
   await open();
   const first = await place(page);
@@ -46,6 +48,10 @@ const stays = async (
   }
   const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
   expect.soft(scrolls, name).toBe(false);
+  for (let i = 0; i < before; i++) {
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(1);
+  }
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
 };
@@ -186,4 +192,67 @@ for (const size of SCREENS)
     ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByText(pos.bill.empty)).toBeVisible();
+
+    // Return (W2-59 part E), on a bill of counter.spec paid by Raast. Each step has its own size; Esc goes one back.
+    await stays(page, 'Find a bill to return', key('F3'), {
+      'some bills': type(pos.return.search, 'S00000'),
+      'no bill': type(pos.return.search, 'S999999'),
+      'no receipt': key('ArrowDown'),
+    });
+    await stays(
+      page,
+      'What comes back',
+      async () => {
+        await page.keyboard.press('F3');
+        await dialog(page).getByLabel(pos.return.search).fill('S000004');
+        await page.keyboard.press('Enter');
+        await expect(dialog(page).getByTestId('return-line').first()).toBeVisible();
+      },
+      {
+        'too many': () => page.keyboard.type('99'),
+        refused: key('Enter'),
+        'all of it': () => dialog(page).getByRole('button', { name: pos.return.everything }).click(),
+        'another reason': async () => {
+          await dialog(page).getByRole('combobox').first().selectOption(pos.return.reason.other);
+        },
+        'no note': key('Enter'),
+      },
+      1,
+    );
+    const item = async (code: string) => {
+      await dialog(page).getByLabel(pos.return.itemSearch).fill(code);
+      await expect(dialog(page).getByRole('option').first()).toBeVisible();
+      await page.keyboard.press('Enter');
+      // Its list closes; a marked line's reasons are options too.
+      await expect(dialog(page).getByRole('listbox')).toHaveCount(0);
+    };
+    await stays(
+      page,
+      'Return without a receipt',
+      async () => {
+        await page.keyboard.press('F3');
+        await dialog(page)
+          .getByRole('option', { name: new RegExp(pos.return.noReceipt) })
+          .click();
+        await expect(page.getByRole('dialog', { name: pos.return.noReceiptTitle })).toBeVisible();
+      },
+      {
+        'some items': async () => {
+          await dialog(page).getByLabel(pos.return.itemSearch).fill('b');
+          await expect(dialog(page).getByRole('option').first()).toBeVisible();
+        },
+        'one item': () => item('brpd001'),
+        'five items': async () => {
+          for (const code of ['fnbl001', 'hose', 'fnbl002', 'brpd001']) await item(code);
+        },
+        'no price': async () => {
+          await dialog(page)
+            .getByLabel(new RegExp(`^${pos.return.price}`))
+            .first()
+            .fill('');
+          await page.keyboard.press('Enter');
+        },
+      },
+      1,
+    );
   });

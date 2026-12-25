@@ -2088,6 +2088,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               createdAt: d.createdAt,
               total: d.amounts.total,
               customerId: d.customerId,
+              lineCount: d.lines.length + (d.labour?.length ?? 0),
               replacedNumber: null,
               kind: d.kind,
             })),
@@ -3371,9 +3372,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           const f = await soldWithLabour();
           const marks = await openReturn();
           expect(plain(marks.getByTestId('return-labour').textContent)).toBe(
-            `2. Labour Charges · Akram Rs 1,500${en.return.labourKept}`,
+            `Labour Charges · Akram${en.return.labourKept}${en.return.refundLabour_one}Rs 1,500`,
           );
-          expect(marks.getByLabelText<HTMLInputElement>(en.return.refundLabour).checked).toBe(false);
+          expect(marks.getByLabelText<HTMLInputElement>(en.return.refundLabour_one).checked).toBe(false);
           fireEvent.change(marks.getByLabelText(`${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`), {
             target: { value: '1' },
           });
@@ -3396,9 +3397,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         it("ticked, a manager's PIN lets them come back whole, once", async () => {
           const f = await soldWithLabour();
           const marks = await openReturn();
-          fireEvent.click(marks.getByLabelText(en.return.refundLabour));
-          expect(plain(marks.getByTestId('return-labour').textContent)).toContain(en.return.labourComesBack);
-          fireEvent.submit(marks.getByLabelText(en.return.refundLabour).closest('form')!);
+          fireEvent.click(marks.getByLabelText(en.return.refundLabour_one));
+          expect(plain(marks.getByTestId('return-refund').textContent)).toBe('Rs 1,500');
+          fireEvent.submit(marks.getByLabelText(en.return.refundLabour_one).closest('form')!);
           // Labour Charges only: the salesman's role may return items, not refund the fitter's work.
           expect(await screen.findByText(en.return.need.labour_refund)).toBeDefined();
           const dialog = await approval();
@@ -3407,12 +3408,12 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           );
           // Esc goes back to the marks as they were (W2-59 part D).
           const kept = await back(/Return from C01-S000001/);
-          expect(kept.getByLabelText<HTMLInputElement>(en.return.refundLabour).checked).toBe(true);
-          fireEvent.submit(kept.getByLabelText(en.return.refundLabour).closest('form')!);
+          expect(kept.getByLabelText<HTMLInputElement>(en.return.refundLabour_one).checked).toBe(true);
+          fireEvent.submit(kept.getByLabelText(en.return.refundLabour_one).closest('form')!);
           await approveAs(null);
           await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
           expect(plain(screen.getByTestId('returned-labour').textContent)).toBe(
-            'Labour Charges · Akram-Rs 1,500',
+            `${en.labour.lineName}Akram-Rs 1,500`,
           );
           expect(total()).toBe('-Rs 1,500');
           await refundCash(f, 2, 'Rs 1,500');
@@ -3432,7 +3433,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
           const again = await openReturn();
           expect(plain(again.getByTestId('return-labour').textContent)).toContain(en.return.labourRefunded);
-          expect(again.queryByLabelText(en.return.refundLabour)).toBeNull();
+          expect(again.queryByLabelText(en.return.refundLabour_one)).toBeNull();
         });
       });
 
@@ -3450,6 +3451,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               total: 500000 as Money,
               customerId: null,
               kind: 'sale',
+              lineCount: 2,
               replacedNumber: 'C02-S000412',
             },
           ]);
@@ -3459,6 +3461,112 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C02-S000412' } });
         const option = await find.findByRole('option', { name: /C02-S000412-1/ });
         expect(option.textContent).toContain('C02-S000412 was corrected: this is its current version');
+      });
+
+      it('Change opens the return as it was marked; the new items stay, and Cancel changes nothing (W2-59 part E)', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        await payCash(f, 1);
+        f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+        enter(find.getByLabelText(en.return.search));
+        const PADS = `${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`;
+        const REASON = `${en.return.reasonLabel} · BRAKE PADS FRONT COROLLA`;
+        const marks = async () =>
+          within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+        const first = await marks();
+        fireEvent.change(first.getByLabelText(PADS), { target: { value: '1' } });
+        enter(first.getByLabelText(PADS));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('return-source').textContent).toBe('Returned from C01-S000001');
+        expect(screen.getByText(en.bill.exchangeHint)).toBeDefined();
+        expect(screen.queryByText(en.bill.newItems)).toBeNull();
+
+        // An exchange: the hose goes out, under its own heading, and stays while the return is changed.
+        await add(box, 'hose');
+        expect(screen.getByText(en.bill.newItems)).toBeDefined();
+        expect(screen.queryByText(en.bill.exchangeHint)).toBeNull();
+        expect(total()).toBe('-Rs 4,300');
+        fireEvent.click(screen.getByRole('button', { name: en.return.change }));
+        const again = await marks();
+        expect(again.getByLabelText<HTMLInputElement>(PADS).value).toBe('1');
+        fireEvent.change(again.getByLabelText(REASON), { target: { value: 'defective' } });
+        fireEvent.click(again.getByRole('button', { name: new RegExp(`^${en.dialog.cancel}`) }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('returned-line').textContent).toContain(en.return.reason.wrong_part);
+
+        // F3 on a marked return is the same way in.
+        fireEvent.keyDown(window, { key: 'F3' });
+        const third = await marks();
+        fireEvent.change(third.getByLabelText(REASON), { target: { value: 'defective' } });
+        fireEvent.click(third.getByRole('button', { name: new RegExp(`^${en.return.save}`) }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+        expect(screen.getByTestId('returned-line').textContent).toContain(
+          `${en.return.reason.defective} · ${en.bill.goesToDamaged}`,
+        );
+        expect(lines()).toHaveLength(1);
+        expect(total()).toBe('-Rs 4,300');
+      });
+
+      it('changed, a return that needs an approval asks for it again (W2-59 part E)', async () => {
+        const f = payCounter();
+        show(f.counter);
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.click(find.getByRole('option', { name: new RegExp(en.return.noReceipt) }));
+        const none = within(await screen.findByRole('dialog', { name: en.return.noReceiptTitle }));
+        fireEvent.change(none.getByLabelText(en.return.itemSearch), { target: { value: 'brpd' } });
+        fireEvent.click(await none.findByRole('option', { name: /BRAKE PADS/ }));
+        const PRICE = `${en.return.price} · BRAKE PADS FRONT COROLLA`;
+        fireEvent.change(await none.findByLabelText(PRICE), { target: { value: '4000' } });
+        enter(none.getByLabelText(PRICE));
+        await approveAs('before_go_live');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(total()).toBe('-Rs 4,000');
+
+        fireEvent.click(screen.getByRole('button', { name: en.return.change }));
+        const again = within(await screen.findByRole('dialog', { name: en.return.noReceiptTitle }));
+        const price = await again.findByLabelText<HTMLInputElement>(PRICE);
+        expect(price.value).toBe('4,000');
+        fireEvent.change(price, { target: { value: '3500' } });
+        enter(price);
+        // Not on the bill before a manager has said yes to the new price.
+        await approval();
+        expect(total()).toBe('-Rs 4,000');
+        await approveAs('before_go_live');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(total()).toBe('-Rs 3,500');
+      });
+
+      it('an even exchange says there is nothing to pay, and Enter finishes it (POS-17)', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        await payCash(f, 1);
+        f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'F3' });
+        const find = within(await screen.findByRole('dialog'));
+        fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+        enter(find.getByLabelText(en.return.search));
+        const marks = within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+        fireEvent.click(marks.getByRole('button', { name: en.return.everything }));
+        fireEvent.click(marks.getByRole('button', { name: new RegExp(`^${en.return.add}`) }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await add(box, 'brpd');
+        expect(total()).toBe('Rs 0');
+        fireEvent.keyDown(window, { key: 'F9' });
+        const even = within(await screen.findByRole('dialog', { name: en.refund.title.even }));
+        expect(plain(even.getByTestId('refund-total').textContent)).toBe('Rs 0');
+        expect(even.getByText(en.refund.help.even)).toBeDefined();
+        enter(even.getByTestId('refund-total'));
+        await waitFor(() => expect(f.docs).toHaveLength(2));
+        expect([f.docs[1]!.kind, f.docs[1]!.payments, f.docs[1]!.cashDue]).toEqual(['exchange', [], 0]);
       });
 
       it('F3 on a bill of today not yet paid at the desk offers the void and reissue instead (W1-23, guard 1)', async () => {
@@ -3486,7 +3594,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await waitFor(() => expect(document.activeElement).toBe(box));
         fireEvent.keyDown(window, { key: 'F3' });
         const find = within(await screen.findByRole('dialog'));
-        fireEvent.click(find.getByRole('button', { name: en.return.noReceipt }));
+        fireEvent.click(find.getByRole('option', { name: new RegExp(en.return.noReceipt) }));
         const none = within(await screen.findByRole('dialog', { name: en.return.noReceiptTitle }));
         const itemBox = none.getByLabelText(en.return.itemSearch);
         fireEvent.change(itemBox, { target: { value: 'brpd' } });

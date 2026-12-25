@@ -820,7 +820,10 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
 test('without a receipt, the manager approves the refund price with their own PIN', async ({ page }) => {
   await openCounter(page);
   await page.keyboard.press('F3');
-  await page.getByRole('dialog').getByRole('button', { name: pos.return.noReceipt }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('option', { name: new RegExp(pos.return.noReceipt) })
+    .click();
   const none = page.getByRole('dialog', { name: pos.return.noReceiptTitle });
   await none.getByLabel(pos.return.itemSearch).fill('FNBL002');
   await expect(none.getByRole('option').first()).toBeVisible();
