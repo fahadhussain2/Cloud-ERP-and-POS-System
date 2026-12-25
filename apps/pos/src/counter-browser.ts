@@ -212,6 +212,12 @@ export function browserCounter(): Counter {
         userId: req.userId,
         holdCurrent: req.swap && { id: uuidv7(), label: req.swap.label, atMs: Date.now() },
       }),
+    openOver: (req) =>
+      db.openOver({
+        userId: req.userId,
+        bill: req.bill,
+        holdCurrent: req.swap && { id: uuidv7(), label: req.swap.label, atMs: Date.now() },
+      }),
     clearHeld: (id, userId) => db.clearHeld(id, userId),
     markPickListPrinted: (id, userId) => db.markPickListPrinted(id, userId, Date.now()),
     checkout: () => db.checkoutSettings(),

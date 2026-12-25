@@ -1,11 +1,11 @@
 import { cn, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@erp/ui';
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Key } from '../counter/Key';
 
 // The frame of every pop-up on the counter (W2-59 part C, D-169, D-053, POS spec §11): one look, a width of its own that
-// never changes, and one bar: Cancel (Esc) and a main button named after its action, which does what Enter does.
+// never changes, and one bar: the way back (Esc) and a main button named after its action, which does what Enter does.
 
 const FIELD =
   'input:enabled, select:enabled, textarea:enabled, [role="radiogroup"][tabindex="0"], [role="listbox"][tabindex="0"]';
@@ -18,6 +18,39 @@ const startOf = (form: HTMLFormElement): HTMLElement | null =>
   form.querySelector<HTMLElement>(FIELD) ??
   form.querySelector<HTMLElement>('button[type="submit"]:not([aria-busy="true"])');
 
+/** A button of the bar; `main` is the one the pop-up is for. */
+export function BarButton({
+  main = false,
+  off = false,
+  keys,
+  className,
+  children,
+  ...props
+}: ComponentProps<'button'> & { main?: boolean; off?: boolean; keys?: string }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        button,
+        !main && 'border border-line bg-surface font-medium hover:border-muted-foreground',
+        main &&
+          (off
+            ? 'cursor-default bg-line text-muted-foreground'
+            : 'bg-primary text-primary-foreground hover:bg-primary-strong'),
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {keys && (
+        <Key aria-hidden className={cn(main && (off ? 'text-off-ink' : 'bg-white/20 text-inherit'))}>
+          {keys}
+        </Key>
+      )}
+    </button>
+  );
+}
+
 /**
  * `off`: the main button isn't ready. It looks off, but it still answers, so a press can say what is missing. `busy`:
  * something is being saved; nothing answers until it is done. Neither takes the keys from where they are.
@@ -28,22 +61,28 @@ export function Popup({
   actionLabel,
   off = false,
   busy = false,
-  hints,
+  cancelLabel,
+  bar,
   width = 512,
+  onEscape,
   onSubmit,
   onClose,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
-  actionLabel: string;
+  actionLabel?: string;
   off?: boolean;
   busy?: boolean;
-  /** The pop-up's own keys, as key labels at the start of the bar (the recall list, W2-28). */
-  hints?: ReactNode;
+  /** The words of the way back, when it isn't *Cancel*. */
+  cancelLabel?: string;
+  /** In place of the main button: the answers of a question that has more than one. */
+  bar?: ReactNode;
   /** In px. The pop-up is this wide whatever it holds. */
   width?: number;
-  onSubmit: () => void;
+  /** `Esc` first goes here: true when something inside the pop-up took it, and the pop-up stays. */
+  onEscape?: () => boolean;
+  onSubmit?: () => void;
   onClose: () => void;
   children?: ReactNode;
 }) {
@@ -53,7 +92,7 @@ export function Popup({
   const [opener] = useState(() => document.activeElement);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!busy) onSubmit();
+    if (!busy) onSubmit?.();
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -62,6 +101,9 @@ export function Popup({
         {...(description ? {} : { 'aria-describedby': undefined })}
         style={{ width }}
         className="max-h-[92vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border-0 bg-surface sm:max-w-[calc(100%-2rem)]"
+        onEscapeKeyDown={(e) => {
+          if (onEscape?.()) e.preventDefault();
+        }}
         onOpenAutoFocus={(e) => {
           const start = form.current && startOf(form.current);
           if (!start) return;
@@ -82,44 +124,25 @@ export function Popup({
             <DialogDescription className="-mt-1.5 text-[15px]">{description}</DialogDescription>
           )}
           {children}
-          <div
-            data-slot="dialog-footer"
-            className={cn('flex items-center gap-2', !hints && 'justify-between')}
-          >
-            {hints && (
-              <span className="me-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                {hints}
-              </span>
-            )}
+          <div data-slot="dialog-footer" className="flex items-center gap-2.5">
             <DialogClose asChild>
-              <button
-                type="button"
-                aria-keyshortcuts="Escape"
-                className={cn(
-                  button,
-                  'border border-line bg-surface font-medium hover:border-muted-foreground',
-                )}
-              >
-                {t('dialog.cancel')} <Key aria-hidden>Esc</Key>
-              </button>
+              <BarButton aria-keyshortcuts="Escape" keys="Esc" className="me-auto">
+                {cancelLabel ?? t('dialog.cancel')}
+              </BarButton>
             </DialogClose>
-            <button
-              type="submit"
-              aria-keyshortcuts="Enter"
-              aria-disabled={off || busy || undefined}
-              aria-busy={busy || undefined}
-              className={cn(
-                button,
-                off || busy
-                  ? 'cursor-default bg-line text-muted-foreground'
-                  : 'bg-primary text-primary-foreground hover:bg-primary-strong',
-              )}
-            >
-              {actionLabel}{' '}
-              <Key aria-hidden className={off || busy ? 'text-off-ink' : 'bg-white/20 text-inherit'}>
-                Enter
-              </Key>
-            </button>
+            {bar ?? (
+              <BarButton
+                type="submit"
+                main
+                off={off || busy}
+                keys="Enter"
+                aria-keyshortcuts="Enter"
+                aria-disabled={off || busy || undefined}
+                aria-busy={busy || undefined}
+              >
+                {actionLabel}
+              </BarButton>
+            )}
           </div>
         </form>
       </DialogContent>

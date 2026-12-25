@@ -133,7 +133,7 @@ for (const size of SCREENS)
         await expect(dialog(page).getByRole('alert')).toHaveText(pos.approval.noteRequired);
       },
     });
-    await expect(page.getByRole('grid', { name: pos.keys.lines })).toBeFocused();
+    await expect(page.getByRole('region', { name: pos.bill.title })).toBeFocused();
     await page.keyboard.press('p');
     await page.keyboard.type('4500');
     await page.keyboard.press('Enter');

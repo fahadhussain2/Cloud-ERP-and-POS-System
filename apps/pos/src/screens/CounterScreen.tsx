@@ -5,6 +5,8 @@ import {
   billLineCount,
   LABOUR_REASONS,
   labourOf,
+  labourRefundTotal,
+  labourTotal,
   pendingLabour,
   removeLabour,
   money as toMoney,
@@ -25,12 +27,14 @@ import {
   reissueBill,
   RETURN_APPROVAL_REASONS,
   returnNeeds,
+  returnTotal,
   removeLine,
   saleTotal,
   setBillDiscount,
   setQty,
   onAccountAmount,
   type ApprovalTarget,
+  type Bill,
   type CreditApproval,
   type CreditNeed,
   type CreditReason,
@@ -62,7 +66,7 @@ import {
   type PaymentPart,
 } from '@erp/domain';
 import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp/ui';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { setBillOpen } from '../bill/bill-open';
@@ -89,7 +93,7 @@ import type { PrintJob } from '../print/print-job';
 import { maskPhone } from '../search/customer-search';
 import type { BillItem, SearchResult } from '../search/search-index';
 import {
-  approversAmong,
+  approversHere,
   checkApprover,
   checkCreditApprover,
   checkLabourApprover,
@@ -103,14 +107,8 @@ import {
   type ApproverRule,
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import {
-  ApprovalDialog,
-  ConfirmDialog,
-  DiscountDialog,
-  NewPriceDialog,
-  TierDialog,
-  type ApprovalAttempt,
-} from './BillDialogs';
+import { ApprovalDialog, type ApprovalAsk, type ApprovalAttempt } from './ApprovalDialog';
+import { ConfirmDialog, DiscountDialog, NewPriceDialog, TierDialog } from './BillDialogs';
 import { BillPanel } from './BillPanel';
 import { CustomerDialog, type CustomerChoice } from './CustomerDialog';
 import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog } from './PaymentDialogs';
@@ -122,7 +120,7 @@ import { SplitDialog } from './SplitDialog';
 import { CLIENT_VERSION } from '../version';
 import { FindBillDialog, type CopyOutcome, type OpenedBill } from './FindBillDialog';
 import { StockPositionDialog } from './StockPositionDialog';
-import { VoidDialog } from './VoidDialog';
+import { ReissueDialog, VoidDialog } from './VoidDialog';
 
 // The counter screen (POS spec §9–§11, §15, POS-02, POS-03, POS-04, POS-05, POS-07, PLT-07): search on the left, the bill on the right,
 // a few buttons and the messages along the bottom (W2-59). Every key press searches the local catalog; an older answer
@@ -155,6 +153,26 @@ type DialogState =
   | { kind: 'hold' }
   | { kind: 'recall' }
   | { kind: 'void' }
+  | { kind: 'reissue'; sale: SaleDocument }
+  | { kind: 'customer'; recent: string[] }
+  | { kind: 'onAccount'; figures: CreditView }
+  | { kind: 'return'; windowDays: number; billId?: string }
+  | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' }
+  | { kind: 'even' }
+  | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
+
+/** What a pop-up asks before it goes on: an approval or a question, over it (W2-59). Esc gives it back as it was. */
+type OverState =
+  | {
+      kind: 'credit';
+      tender: Tender;
+      figures: CreditView;
+      amount: Money;
+      needs: CreditNeed[];
+      overLimitBy: Money;
+      overCapBy: Money;
+    }
+  | { kind: 'labour'; fitter: CounterFitter; amount: Money; limit: Money }
   | { kind: 'voidApproval'; bill: VoidListBill; desk: DeskCheck; answers: Answers }
   /** A payment part the counter can't know about (W1-23): asked before a void, or before a return of an unpaid bill. */
   | {
@@ -167,20 +185,8 @@ type DialogState =
     }
   /** Guard 1 (W1-23): a return of this counter's bill of today not yet paid at the desk is a void instead. */
   | { kind: 'voidInstead'; bill: VoidListBill; desk: DeskCheck; answers: Answers }
-  | { kind: 'reissue'; sale: SaleDocument }
-  | { kind: 'customer'; recent: string[] }
-  | { kind: 'onAccount'; figures: CreditView }
-  | { kind: 'return'; windowDays: number; billId?: string }
-  | { kind: 'returnApproval'; choice: ReturnChoice; needs: ReturnApprovalKind[] }
-  | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' }
-  | { kind: 'refundApproval'; tender: Tender }
-  | { kind: 'even' }
-  | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
-
-/** An approval over the pop-up that asked for it (W2-59 part C): Esc gives that one back as it was. */
-type OverState =
-  | { kind: 'credit'; tender: Tender; needs: CreditNeed[]; overLimitBy: Money; overCapBy: Money }
-  | { kind: 'labour'; fitter: CounterFitter; amount: Money; limit: Money };
+  | { kind: 'returnApproval'; choice: ReturnChoice; needs: ReturnApprovalKind[]; back: Bill }
+  | { kind: 'refundApproval'; tender: Tender };
 
 export type CounterScreenCounter = BillCounter &
   Pick<
@@ -210,6 +216,7 @@ export type CounterScreenCounter = BillCounter &
     | 'heldBills'
     | 'recallBill'
     | 'clearHeld'
+    | 'openOver'
     | 'markPickListPrinted'
     | 'printPickList'
     | 'voidableBills'
@@ -286,8 +293,11 @@ export function CounterScreen({
   /** Another pop-up, or none: what was over the last one goes with it. */
   const setDialog = (next: DialogState | null) => {
     setOver(null);
+    setVoidRefusal(null);
     showDialog(next);
   };
+  /** Why the bill chosen in the Void pop-up can't be voided: said over its list, which stays (W2-59 part D). */
+  const [voidRefusal, setVoidRefusal] = useState<string | null>(null);
   /** What the last key came to (W2-59): `setMessage` for what it could not do, `say` for what it did. */
   const { shown: message, ok: say, bad: setMessage } = useMessages();
   /** The bill just printed, until the next one starts (POS spec §12, after the commit). */
@@ -425,6 +435,9 @@ export function CounterScreen({
 
   // An app update waits while this bill has lines (POS spec §8), returned ones too.
   const hasLines = rowCount > 0 || returns !== null;
+  /** The lines of a bill as its pop-ups count them: what is sold, its Labour Charges, and what comes back. */
+  const linesOf = (b: Bill) =>
+    billLineCount(b) + (b.returns?.lines.length ?? 0) + (b.returns?.labour?.length ?? 0);
   useEffect(() => setBillOpen(hasLines), [hasLines]);
   useEffect(() => () => setBillOpen(false), []);
 
@@ -797,12 +810,15 @@ export function CounterScreen({
     const amount = onAccountAmount(tender.payments);
     if (amount > 0 && creditApproval === null) {
       if (customerId === null) return 'tender.on_account_needs_customer';
-      const c = checkCredit({ ...(await counter.creditFigures(customerId, offline)), amount });
+      const figures = await counter.creditFigures(customerId, offline);
+      const c = checkCredit({ ...figures, amount });
       if (!c.allowed) return 'tender.on_account_needs_customer';
       if (c.needs.length > 0) {
         setOver({
           kind: 'credit',
           tender,
+          figures,
+          amount,
           needs: c.needs,
           overLimitBy: c.overLimitBy,
           overCapBy: c.overCapBy,
@@ -1048,12 +1064,14 @@ export function CounterScreen({
   const holdErrorKey = (code: DomainErrorCode) =>
     i18n.exists(`hold.error.${code}`) ? `hold.error.${code}` : errorKey(code);
   /** Recall (`Shift+F8`): one of the person's held bills becomes the open bill; a bill with lines is held first. */
-  const recallHeld = async (held: HeldBill, swap: boolean): Promise<string | null> => {
+  const recallHeld = async (held: HeldBill): Promise<string | null> => {
+    const swap = lineCount() > 0;
     try {
       load(await counter.recallBill({ id: held.id, userId: user.id, swap: swap ? { label: null } : null }));
       setDialog(null);
       setMessage(null);
       setPrinted(null);
+      if (swap) say(t('recall.held'));
       await countHeld();
       focusSearch();
       return null;
@@ -1079,7 +1097,18 @@ export function CounterScreen({
   /** Void (`Alt+V`, POS spec §18): one of this counter's bills of today; the desk is asked first. */
   const openVoid = () => setDialog({ kind: 'void' });
   const voidList = useCallback((filter: string) => counter.voidableBills(filter), [counter]);
+  /** A bill that can't be voided: said over the list it was chosen from, or below when it came from a return. */
+  const refuseVoid = (why: string) => {
+    if (dialog?.kind === 'void') {
+      setOver(null);
+      return setVoidRefusal(why);
+    }
+    setDialog(null);
+    setMessage(why);
+    focusSearch();
+  };
   const chooseVoid = async (bill: VoidListBill, answers: Answers = {}) => {
+    setVoidRefusal(null);
     const desk: DeskCheck =
       bill.cashDue === 0
         ? { status: 'not_applicable', at: null, cashierName: null }
@@ -1087,20 +1116,15 @@ export function CounterScreen({
     if (desk.status === 'received' || desk.status === 'paid_out') {
       // A return's refund the desk has paid out (W2-54) is said as such.
       const refund = bill.cashDue < 0;
-      setDialog(null);
-      setMessage(
+      return refuseVoid(
         desk.at === null
           ? t(refund ? 'void.refundPaidOutHere' : 'void.handedOverHere', { number: bill.number })
           : t(refund ? 'void.refundPaidOut' : 'void.handedOver', {
               number: bill.number,
-              at: new Intl.DateTimeFormat(money.locale, {
-                timeZone: tenantZone(),
-                timeStyle: 'short',
-              }).format(new Date(desk.at)),
+              at: clock(desk.at),
               by: desk.cashierName ?? '',
             }),
       );
-      return focusSearch();
     }
     askOrDecide(bill, desk, answers, 'void');
   };
@@ -1111,40 +1135,32 @@ export function CounterScreen({
   const askOrDecide = (bill: VoidListBill, desk: DeskCheck, answers: Answers, purpose: 'void' | 'return') => {
     // A return refunded by bank, wallet or card (W2-54): the money left the shop at the counter.
     const sent = purpose === 'void' ? sentRefund(bill.payments) : null;
-    if (sent !== null) {
-      setDialog(null);
-      setMessage(t('void.refundSent', { number: bill.number, method: methodName(sent.method) }));
-      return focusSearch();
-    }
+    if (sent !== null)
+      return refuseVoid(t('void.refundSent', { number: bill.number, method: methodName(sent.method) }));
     const parts = paymentParts(bill.payments, desk.status).filter(
       (p) => purpose === 'void' || p.method === 'cash',
     );
     const part = parts.find((p) => p.known === null && answers[p.method] === undefined);
-    if (part) return setDialog({ kind: 'paymentQuestion', bill, desk, part, answers, purpose });
+    if (part) return setOver({ kind: 'paymentQuestion', bill, desk, part, answers, purpose });
     if (purpose === 'return') return returnOrVoidInstead(bill, desk, answers);
     const checks = answeredParts(paymentParts(bill.payments, desk.status), answers) ?? [];
     const d = voidOrReturn(checks);
-    if (d.decision === 'void') return setDialog({ kind: 'voidApproval', bill, desk, answers });
-    if (isRefund(bill.payments)) {
-      // A return whose refund was paid out (W2-54): it stays as it is; nothing to return.
-      setDialog(null);
-      setMessage(t('void.refundPaid', { number: bill.number }));
-      return focusSearch();
-    }
+    if (d.decision === 'void') return setOver({ kind: 'voidApproval', bill, desk, answers });
+    // A return whose refund was paid out (W2-54): it stays as it is; nothing to return.
+    if (isRefund(bill.payments)) return refuseVoid(t('void.refundPaid', { number: bill.number }));
     if (d.decision === 'return') {
       // The money has reached the shop: the refund must be recorded, which only a return does.
       returnCleared.current = bill.id;
+      setDialog(null);
       say(t('void.moneyArrived', { number: bill.number }));
       return void openReturn(bill.id);
     }
-    setDialog(null);
-    setMessage(t('void.paymentMissing', { method: methodName(d.method), amount: m(d.amount) }));
-    focusSearch();
+    refuseVoid(t('void.paymentMissing', { method: methodName(d.method), amount: m(d.amount) }));
   };
   const answerPayment = (arrived: boolean) => {
-    if (dialog?.kind !== 'paymentQuestion') return;
-    const answers: Answers = { ...dialog.answers, [dialog.part.method]: arrived ? 'arrived' : 'not_arrived' };
-    askOrDecide(dialog.bill, dialog.desk, answers, dialog.purpose);
+    if (over?.kind !== 'paymentQuestion') return;
+    const answers: Answers = { ...over.answers, [over.part.method]: arrived ? 'arrived' : 'not_arrived' };
+    askOrDecide(over.bill, over.desk, answers, over.purpose);
   };
   /** A bill cleared for a return by its payment answers: the return dialog doesn't ask again (W1-23). */
   const returnCleared = useRef<string | null>(null);
@@ -1169,7 +1185,7 @@ export function CounterScreen({
       null;
     const today = todayIs();
     if (returnWouldBeVoid({ payments: bill.payments, cash, billBusinessDate: today, today }))
-      return setDialog({ kind: 'voidInstead', bill, desk, answers });
+      return setOver({ kind: 'voidInstead', bill, desk, answers });
     returnCleared.current = bill.id;
     void openReturn(bill.id);
   };
@@ -1220,12 +1236,12 @@ export function CounterScreen({
         setMessage(null);
         // Its cash is no longer to be brought to the desk.
         setPrinted(null);
-        say(t('void.done', { number: bill.number, void: done.void.number }));
         onSaved?.();
         // A voided return isn't reissued: the return is started again with F3 (W1-13).
         if (done.sale.version === 1) setDialog({ kind: 'reissue', sale: done.sale });
         else {
           setDialog(null);
+          say(t('void.done', { number: bill.number }));
           focusSearch();
         }
       } catch (err) {
@@ -1242,13 +1258,12 @@ export function CounterScreen({
   };
   const voidErrorKey = (code: DomainErrorCode) =>
     i18n.exists(`void.error.${code}`) ? `void.error.${code}` : errorKey(code);
-  /** Reissue (POS spec §18): the voided bill's customer, tier, lines and prices as the open bill, linked to it. */
-  const reissue = async (sale: SaleDocument) => {
-    setDialog(null);
-    if (lineCount() > 0) {
-      setMessage(t('void.holdFirst', { number: sale.number }));
-      return focusSearch();
-    }
+  /**
+   * Reissue (POS spec §18): the voided bill's customer, tier, lines and prices as the open bill, linked to it. An open
+   * bill is held first, in the same local transaction (W2-59 part D); when it can't be, the i18n key says why, the
+   * pop-up stays, and the void stands.
+   */
+  const reissue = async (sale: SaleDocument): Promise<string | null> => {
     const { found } = await itemsOf(sale);
     const bill = reissueBill({
       document: sale,
@@ -1295,10 +1310,20 @@ export function CounterScreen({
       reissueOf: { id: sale.id, number: sale.number },
       ...(charged.size > 0 ? { fitters } : {}),
     };
-    await counter.saveOpenBill(user.id, ob);
+    const swap = lineCount() > 0;
+    try {
+      await counter.openOver({ userId: user.id, bill: ob, swap: swap ? { label: null } : null });
+    } catch (err) {
+      if (err instanceof DomainError) return holdErrorKey(err.code);
+      void counter.log('bill.reissue_failed', { number: sale.number, error: String(err) });
+      return 'hold.failed';
+    }
     load(ob);
-    say(t('void.reissuing', { number: sale.number }));
+    setDialog(null);
+    say(swap ? t('recall.held') : t('void.reissuing', { number: sale.number }));
+    await countHeld();
     focusSearch();
+    return null;
   };
   /** `F3` Return / exchange (POS spec §19): on an empty bill; a bill with lines is held first (F8). */
   const openReturn = async (billId?: string) => {
@@ -1370,7 +1395,21 @@ export function CounterScreen({
       refundsLabour: (choice.labour?.length ?? 0) > 0,
     });
     if (check.needs.length === 0) return applyReturn(choice, [], null);
-    setDialog({ kind: 'returnApproval', choice, needs: check.needs });
+    // The refund as it will be on the bill: the approver sees each line's.
+    const ob = get();
+    if (!ob) return null;
+    const { source, lines: marked, labour: refunded } = choice;
+    const as = tryEdit(ob, (b) =>
+      addReturn(b, {
+        source,
+        lines: marked,
+        ...(refunded ? { labour: refunded } : {}),
+        needs: [],
+        approval: null,
+      }),
+    );
+    if (!as.ok) return errorKey(as.error);
+    setOver({ kind: 'returnApproval', choice, needs: check.needs, back: as.bill.bill });
     return null;
   };
 
@@ -1489,7 +1528,7 @@ export function CounterScreen({
   const lineOf = (id: string) => openBill?.bill.lines.find((l) => l.id === id);
 
   /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
-  const among = (rule: ApproverRule) => () => approversAmong(staff, (id) => counter.grants(id), rule);
+  const among = (rule: ApproverRule) => () => approversHere(counter, staff, rule);
 
   const attempt =
     (p: PendingApproval): ApprovalAttempt<OverrideReason> =>
@@ -1583,22 +1622,118 @@ export function CounterScreen({
     return { result: r.result, failures: r.approverState.failures };
   };
 
-  const approvalFacts = (p: PendingApproval): [string, ReactNode][] => {
+  const clock = (iso: string) =>
+    new Intl.DateTimeFormat(money.locale, { timeZone: tenantZone(), timeStyle: 'short' }).format(
+      new Date(iso),
+    );
+  const customerOf = (id: string | null) =>
+    id === null ? t('customer.walkIn') : (customers.find((c) => c.id === id)?.name ?? t('approval.customer'));
+  const paidBy = (payments: readonly { method: string }[]) =>
+    payments.length > 1 ? t('findBill.split') : payments[0] ? methodName(payments[0].method) : '–';
+  /** A bill's total as its panel shows it: with its Labour Charges, less what comes back. */
+  const totalOf = (b: Bill) =>
+    m(settings ? saleTotal(b, settings.increment).total : add(billAmounts(b).total, labourTotal(b)));
+
+  /** What an approval shows (W2-59 part D): why, who asks, the figures, and the one amount it is about. */
+  const priceAsk = (p: PendingApproval): ApprovalAsk => {
+    const base = { why: [t(`approval.${p.need}`)], by: user.fullName };
     if (p.target === 'bill')
-      return [
-        [t('approval.billDiscount'), m(openBill?.bill.billDiscount ?? 0)],
-        [t('approval.seller'), user.fullName],
-      ];
+      return {
+        ...base,
+        rows: [{ name: t('bill.subtotal'), value: m(amounts?.subtotal ?? 0) }],
+        total: { label: t('approval.billDiscount'), value: m(openBill?.bill.billDiscount ?? 0) },
+      };
     const line = lineOf(p.target.lineId);
-    if (!line) return [];
-    return [
-      [t('approval.item'), openBill?.items[line.itemId]?.name ?? line.itemId],
-      [t('approval.list'), hasListPrice(line.list) ? m(line.list) : t('bill.noList')],
-      [t('approval.floor'), line.floor !== null ? m(line.floor) : t('bill.noFloor')],
-      [t('approval.requested'), m(line.unitPrice)],
-      [t('approval.seller'), user.fullName],
-    ];
+    return {
+      ...base,
+      rows: line
+        ? [
+            { name: t('approval.item'), value: openBill?.items[line.itemId]?.name ?? line.itemId },
+            { name: t('approval.list'), value: hasListPrice(line.list) ? m(line.list) : t('bill.noList') },
+            { name: t('approval.floor'), value: line.floor !== null ? m(line.floor) : t('bill.noFloor') },
+          ]
+        : [],
+      total: { label: t('approval.requested'), value: m(line?.unitPrice ?? 0) },
+    };
   };
+  const creditAsk = (o: Extract<OverState, { kind: 'credit' }>): ApprovalAsk => {
+    const limit = o.figures.account?.creditLimit ?? null;
+    const cap = { name: t('approval.overCap'), value: m(o.overCapBy) };
+    return {
+      why: o.needs.map((n) => t(`approval.${n}`)),
+      by: user.fullName,
+      rows: [
+        { name: t('approval.customer'), value: billCustomer?.name ?? '' },
+        { name: t('approval.balance'), value: m(add(o.figures.balance, o.figures.unsynced)) },
+        { name: t('approval.thisBill'), value: m(o.amount) },
+        ...(limit === null ? [] : [{ name: t('approval.limit'), value: m(limit) }]),
+        ...(o.overLimitBy > 0 && o.overCapBy > 0 ? [cap] : []),
+      ],
+      total:
+        o.overLimitBy > 0
+          ? { label: t('approval.overLimit'), value: m(o.overLimitBy), tone: 'bad' }
+          : { label: cap.name, value: cap.value, tone: 'bad' },
+    };
+  };
+  const voidAsk = (o: Extract<OverState, { kind: 'voidApproval' }>): ApprovalAsk => {
+    const refund = o.bill.cashDue < 0;
+    return {
+      why: [t('void.why', { number: o.bill.number })],
+      by: user.fullName,
+      rows: [
+        { name: t('approval.customer'), value: customerOf(o.bill.customerId) },
+        { name: t('void.madeBy'), value: `${nameOf(o.bill.sellerId)}, ${clock(o.bill.createdAt)}` },
+        ...(o.desk.status !== 'not_applicable'
+          ? [
+              {
+                name: t('void.desk'),
+                value: t(`${refund ? 'void.refundStatus' : 'void.deskStatus'}.${o.desk.status}`),
+              },
+            ]
+          : // One payment that was asked about is named with its answer.
+            o.bill.payments.length === Object.keys(o.answers).length
+            ? []
+            : [{ name: t('void.payment'), value: paidBy(o.bill.payments) }]),
+        // What was answered (W1-23): the approver sees it before entering their PIN.
+        ...Object.entries(o.answers).map(([method, a]) => ({
+          name: methodName(method),
+          value: t(`${refund ? 'void.refundAnswer' : 'void.answer'}.${a}`),
+        })),
+      ],
+      total: { label: t('void.total'), value: m(o.bill.total) },
+    };
+  };
+  const returnAsk = (o: Extract<OverState, { kind: 'returnApproval' }>): ApprovalAsk => ({
+    why: o.needs.map((n) => t(`return.need.${n}`)),
+    by: user.fullName,
+    rows: [
+      ...(o.back.returns?.lines ?? []).map((l) => {
+        const each = l.qty === 1000 ? [] : [t('approval.each', { price: m(l.unitPrice) })];
+        const lowest =
+          l.suggested === null || l.suggested === l.unitPrice
+            ? []
+            : [t('approval.lowest', { price: m(l.suggested) })];
+        return {
+          qty: `${formatQty(l.qty, money.locale)} ×`,
+          name: o.choice.items[l.itemId]?.name ?? l.itemId,
+          note: [...each, ...lowest].join(', '),
+          warn: l.suggested !== null && l.unitPrice > l.suggested,
+          value: m(l.refund),
+        };
+      }),
+      ...(o.back.returns?.labour ?? []).map((l) => ({
+        name: t('labour.line', {
+          fitter: o.choice.fitters?.[l.fitterId]?.name ?? t('labour.unknownFitter'),
+        }),
+        value: m(l.amount),
+      })),
+    ],
+    total: {
+      label: t('refund.amount'),
+      value: m(add(returnTotal(o.back), labourRefundTotal(o.back))),
+      tone: 'back',
+    },
+  });
 
   /** The actions used less often, behind More (`F1`, W2-59). */
   const more: BarAction[] = [
@@ -1822,14 +1957,22 @@ export function CounterScreen({
         />
       )}
       {dialog?.kind === 'hold' && (
-        <HoldDialog lineCount={rowCount} onHold={holdNow} onClose={() => setDialog(null)} />
+        <HoldDialog
+          customer={billCustomer?.name ?? null}
+          lineCount={openBill ? linesOf(openBill.bill) : 0}
+          total={m(total?.total ?? 0)}
+          onHold={holdNow}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === 'recall' && (
         <RecallDialog
           list={heldList}
-          billHasLines={rowCount > 0}
-          money={money}
+          billOpen={rowCount > 0}
+          locale={money.locale}
           timeZone={tenantZone()}
+          linesOf={linesOf}
+          totalOf={totalOf}
           onRecall={recallHeld}
           onClear={clearHeldBill}
           onPickList={pickListAgain}
@@ -1841,111 +1984,25 @@ export function CounterScreen({
           list={voidList}
           money={money}
           timeZone={tenantZone()}
-          sellerName={nameOf}
+          customerName={customerOf}
+          paidBy={(b) => paidBy(b.payments)}
+          refusal={voidRefusal}
+          onSeen={() => setVoidRefusal(null)}
           onChoose={chooseVoid}
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'voidApproval' && (
-        <ApprovalDialog<VoidReason>
-          description={
-            dialog.desk.status === 'unknown'
-              ? t(dialog.bill.cashDue < 0 ? 'void.approveAskedRefund' : 'void.approveAsked', {
-                  number: dialog.bill.number,
-                })
-              : t('void.approve', { number: dialog.bill.number })
-          }
-          facts={[
-            [t('void.bill'), dialog.bill.number],
-            [t('void.total'), m(dialog.bill.total)],
-            [t('approval.seller'), nameOf(dialog.bill.sellerId)],
-            [
-              t('void.desk'),
-              t(`${dialog.bill.cashDue < 0 ? 'void.refundStatus' : 'void.deskStatus'}.${dialog.desk.status}`),
-            ],
-            // What was answered (W1-23): the approver sees it before entering their PIN.
-            ...Object.entries(dialog.answers).map(
-              ([method, a]) =>
-                [t('void.answered', { method: methodName(method) }), t(`void.answer.${a}`)] as [
-                  string,
-                  ReactNode,
-                ],
-            ),
-          ]}
-          approvers={among(voidApprovers(branchId ?? ''))}
-          reasons={VOID_REASONS}
-          onApprove={(...args) => attemptVoid(dialog.bill, dialog.desk, dialog.answers, ...args)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'paymentQuestion' &&
-        (dialog.part.refund ? (
-          <PaymentQuestionDialog
-            title={t('void.ask.refundTitle')}
-            question={t('void.ask.refund', { number: dialog.bill.number })}
-            help={t('void.ask.refundHelp')}
-            facts={[
-              [t('void.bill'), dialog.bill.number],
-              [t('void.ask.refundDue'), m(dialog.part.amount)],
-            ]}
-            yes={t('void.ask.refundYes')}
-            no={t('void.ask.refundNo')}
-            onAnswer={answerPayment}
-            onClose={() => setDialog(null)}
-          />
-        ) : dialog.part.method === 'cash' ? (
-          <PaymentQuestionDialog
-            title={t('void.ask.cashTitle')}
-            question={t('void.ask.cash', { number: dialog.bill.number })}
-            help={t('void.ask.cashHelp')}
-            facts={[
-              [t('void.bill'), dialog.bill.number],
-              [t('void.ask.cashDue'), m(dialog.part.amount)],
-            ]}
-            yes={t('void.ask.cashYes')}
-            no={t('void.ask.cashNo')}
-            onAnswer={answerPayment}
-            onClose={() => setDialog(null)}
-          />
-        ) : (
-          <PaymentQuestionDialog
-            title={t('void.ask.accountTitle')}
-            question={t('void.ask.account', {
-              method: methodName(dialog.part.method),
-              amount: m(dialog.part.amount),
-              number: dialog.bill.number,
-            })}
-            help={t('void.ask.accountHelp')}
-            facts={[
-              [t('void.bill'), dialog.bill.number],
-              [methodName(dialog.part.method), m(dialog.part.amount)],
-            ]}
-            yes={t('void.ask.accountYes')}
-            no={t('void.ask.accountNo')}
-            onAnswer={answerPayment}
-            onClose={() => setDialog(null)}
-          />
-        ))}
-      {dialog?.kind === 'voidInstead' && (
-        <ConfirmDialog
-          title={t('return.unpaidTitle', { number: dialog.bill.number })}
-          body={t('return.unpaid', { number: dialog.bill.number })}
-          actionLabel={t('return.voidInstead')}
-          onConfirm={() => void chooseVoid(dialog.bill, dialog.answers)}
-          onClose={() => {
-            setDialog(null);
-            focusSearch();
-          }}
-        />
-      )}
       {dialog?.kind === 'reissue' && (
-        <ConfirmDialog
-          title={t('void.reissueTitle', { number: dialog.sale.number })}
-          body={t('void.reissueBody')}
-          actionLabel={t('void.reissueAction')}
-          onConfirm={() => void reissue(dialog.sale)}
+        <ReissueDialog
+          number={dialog.sale.number}
+          who={customerOf(dialog.sale.customerId)}
+          lineCount={dialog.sale.lines.length + (dialog.sale.labour?.length ?? 0)}
+          total={m(dialog.sale.amounts.total)}
+          billOpen={rowCount > 0}
+          onReissue={() => reissue(dialog.sale)}
           onClose={() => {
             setDialog(null);
+            say(t('void.done', { number: dialog.sale.number }));
             focusSearch();
           }}
         />
@@ -1995,24 +2052,9 @@ export function CounterScreen({
           }}
         />
       )}
-      {over?.kind === 'labour' && (
-        <ApprovalDialog<LabourReason>
-          description={t('labour.approval', { limit: m(over.limit) })}
-          facts={[
-            [t('labour.fitter'), `${over.fitter.name} · ${over.fitter.code}`],
-            [t('labour.charge'), m(over.amount)],
-            [t('labour.limit'), m(over.limit)],
-          ]}
-          approvers={among(labourApprovers(branchId))}
-          reasons={LABOUR_REASONS}
-          onApprove={(...a) => labourAttempt(over.fitter, over.amount, over.limit, ...a)}
-          onClose={() => setOver(null)}
-        />
-      )}
       {dialog?.kind === 'approval' && (
         <ApprovalDialog
-          description={t(`approval.${dialog.pending.need}`)}
-          facts={approvalFacts(dialog.pending)}
+          ask={priceAsk(dialog.pending)}
           approvers={among(priceApprovers(branchId, dialog.pending.need, dialog.pending.discountBp))}
           onApprove={attempt(dialog.pending)}
           onClose={() => setDialog(null)}
@@ -2043,6 +2085,7 @@ export function CounterScreen({
       )}
       {dialog?.kind === 'return' && (
         <ReturnDialog
+          key={dialog.billId ?? ''}
           counter={counter}
           money={money}
           timeZone={tenantZone()}
@@ -2057,56 +2100,6 @@ export function CounterScreen({
           }}
         />
       )}
-      {dialog?.kind === 'returnApproval' && (
-        <ApprovalDialog<ReturnApprovalReason>
-          description={dialog.needs.map((n) => t(`return.need.${n}`)).join(' ')}
-          facts={[
-            [
-              t('return.from'),
-              dialog.choice.source.kind === 'bill' ? dialog.choice.source.number : t('return.noReceiptShort'),
-            ],
-            ...dialog.choice.lines.map(
-              (l) =>
-                [
-                  dialog.choice.items[l.itemId]?.name ?? l.itemId,
-                  l.price === null
-                    ? `×${formatQty(l.qty, money.locale)}`
-                    : t('return.priceFact', {
-                        qty: formatQty(l.qty, money.locale),
-                        price: m(l.price),
-                        suggested: l.suggested === null ? '–' : m(l.suggested),
-                      }),
-                ] as [string, ReactNode],
-            ),
-            ...(dialog.choice.labour ?? []).map(
-              (l) =>
-                [
-                  t('labour.line', {
-                    fitter: dialog.choice.fitters?.[l.fitterId]?.name ?? t('labour.unknownFitter'),
-                  }),
-                  m(l.amount),
-                ] as [string, ReactNode],
-            ),
-            [t('approval.seller'), user.fullName],
-          ]}
-          approvers={among(returnApprovers(branchId ?? '', dialog.needs))}
-          reasons={RETURN_APPROVAL_REASONS}
-          onApprove={(...args) =>
-            attemptReturn(
-              dialog.needs,
-              (by) => {
-                const problem = applyReturn(dialog.choice, dialog.needs, by);
-                if (problem) {
-                  setDialog(null);
-                  setMessage(t(problem));
-                }
-              },
-              ...args,
-            )
-          }
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog?.kind === 'refund' && settings && total && (
         <RefundDialog
           to={dialog.to}
@@ -2117,38 +2110,12 @@ export function CounterScreen({
           onPay={(tender) => {
             // A refund by transfer is approved by a manager first (owner answer 1 to W1-13).
             if (dialog.to === 'transfer') {
-              setDialog({ kind: 'refundApproval', tender });
+              setOver({ kind: 'refundApproval', tender });
               return Promise.resolve(null);
             }
             return pay(tender);
           }}
           onProblem={setMessage}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'refundApproval' && (
-        <ApprovalDialog<ReturnApprovalReason>
-          description={t('return.need.refund_transfer')}
-          facts={[
-            [t('refund.amount'), m(negate(dialog.tender.payments[0]?.amount ?? toMoney(0)))],
-            [t('refund.method'), methodName(dialog.tender.payments[0]?.method ?? '')],
-            [t('approval.seller'), user.fullName],
-          ]}
-          approvers={among(returnApprovers(branchId ?? '', ['refund_transfer']))}
-          reasons={RETURN_APPROVAL_REASONS}
-          onApprove={(...args) =>
-            attemptReturn(
-              ['refund_transfer'],
-              async (by) => {
-                const problem = await pay(dialog.tender, null, by);
-                if (problem) {
-                  setDialog(null);
-                  setMessage(t(problem));
-                }
-              },
-              ...args,
-            )
-          }
           onClose={() => setDialog(null)}
         />
       )}
@@ -2170,20 +2137,123 @@ export function CounterScreen({
       )}
       {over?.kind === 'credit' && (
         <ApprovalDialog
-          description={over.needs.map((n) => t(`approval.${n}`)).join(' ')}
-          facts={[
-            [t('approval.customer'), billCustomer?.name ?? ''],
-            ...(over.overLimitBy > 0
-              ? [[t('approval.overLimit'), m(over.overLimitBy)] as [string, ReactNode]]
-              : []),
-            ...(over.overCapBy > 0
-              ? [[t('approval.overCap'), m(over.overCapBy)] as [string, ReactNode]]
-              : []),
-            [t('approval.seller'), user.fullName],
-          ]}
+          ask={creditAsk(over)}
           approvers={among(creditApprovers(branchId))}
           reasons={CREDIT_REASONS}
           onApprove={approveCredit}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'labour' && (
+        <ApprovalDialog<LabourReason>
+          ask={{
+            why: [t('labour.approval')],
+            by: user.fullName,
+            rows: [
+              { name: t('labour.fitter'), value: `${over.fitter.name} · ${over.fitter.code}` },
+              { name: t('labour.limit'), value: m(over.limit) },
+            ],
+            total: { label: t('labour.charge'), value: m(over.amount) },
+          }}
+          approvers={among(labourApprovers(branchId))}
+          reasons={LABOUR_REASONS}
+          onApprove={(...a) => labourAttempt(over.fitter, over.amount, over.limit, ...a)}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'returnApproval' && (
+        <ApprovalDialog<ReturnApprovalReason>
+          ask={returnAsk(over)}
+          approvers={among(returnApprovers(branchId ?? '', over.needs))}
+          reasons={RETURN_APPROVAL_REASONS}
+          onApprove={(...args) =>
+            attemptReturn(
+              over.needs,
+              (by) => {
+                const problem = applyReturn(over.choice, over.needs, by);
+                if (problem) {
+                  setDialog(null);
+                  setMessage(t(problem));
+                }
+              },
+              ...args,
+            )
+          }
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'refundApproval' && (
+        <ApprovalDialog<ReturnApprovalReason>
+          ask={{
+            why: [t('return.need.refund_transfer')],
+            by: user.fullName,
+            rows: [
+              { name: t('approval.customer'), value: billCustomer?.name ?? t('customer.walkIn') },
+              { name: t('refund.method'), value: methodName(over.tender.payments[0]?.method ?? '') },
+            ],
+            total: {
+              label: t('refund.amount'),
+              value: m(negate(over.tender.payments[0]?.amount ?? toMoney(0))),
+              tone: 'back',
+            },
+          }}
+          approvers={among(returnApprovers(branchId ?? '', ['refund_transfer']))}
+          reasons={RETURN_APPROVAL_REASONS}
+          onApprove={(...args) =>
+            attemptReturn(
+              ['refund_transfer'],
+              async (by) => {
+                const problem = await pay(over.tender, null, by);
+                if (problem) {
+                  setDialog(null);
+                  setMessage(t(problem));
+                }
+              },
+              ...args,
+            )
+          }
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'paymentQuestion' &&
+        (() => {
+          const { bill, part } = over;
+          const ask = part.refund ? 'refund' : part.method === 'cash' ? 'cash' : 'account';
+          // The answer decides alone when no other part of the bill brought money in.
+          const alone = ask === 'account' && paymentParts(bill.payments, over.desk.status).length === 1;
+          return (
+            <PaymentQuestionDialog
+              // The next part asked about is a new question.
+              key={part.method}
+              title={t(`void.ask.${ask}Title`)}
+              part={t(part.refund ? 'void.ask.refundOf' : 'void.ask.moneyOf', {
+                method: methodName(part.method),
+                number: bill.number,
+              })}
+              amount={m(part.amount)}
+              help={t(`void.ask.${ask}Help`)}
+              yes={t(alone ? 'void.ask.returnIt' : `void.ask.${ask}Yes`)}
+              no={t(alone ? 'void.ask.voidIt' : `void.ask.${ask}No`)}
+              onAnswer={answerPayment}
+              onClose={() => setOver(null)}
+            />
+          );
+        })()}
+      {over?.kind === 'voidInstead' && (
+        <ConfirmDialog
+          title={t('return.unpaidTitle', { number: over.bill.number })}
+          body={t('return.unpaid', { number: over.bill.number })}
+          actionLabel={t('return.voidInstead')}
+          onConfirm={() => void chooseVoid(over.bill, over.answers)}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'voidApproval' && (
+        <ApprovalDialog<VoidReason>
+          ask={voidAsk(over)}
+          approvers={among(voidApprovers(branchId ?? ''))}
+          reasons={VOID_REASONS}
+          onApprove={(...args) => attemptVoid(over.bill, over.desk, over.answers, ...args)}
           onClose={() => setOver(null)}
         />
       )}

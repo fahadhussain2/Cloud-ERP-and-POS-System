@@ -93,6 +93,7 @@ const ops = {
   holdBill: (req: held.HoldRequest) => held.holdBill(open(), req),
   heldBills: (userId: string) => held.heldBills(open(), userId, Date.now()),
   recallBill: (req: held.RecallRequest) => held.recallBill(open(), req),
+  openOver: (req: held.OpenOverRequest) => held.openOver(open(), req),
   clearHeld: (id: string, userId: string) => held.clearHeld(open(), id, userId),
   /** A held bill's pick list printed again from the recall list (W2-28, D-140). */
   markPickListPrinted: (id: string, userId: string, atMs: number) =>

@@ -102,6 +102,26 @@ describe('a manager’s approval', () => {
     expect(name(TARIQ).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('a short code typed before the names are read picks its person as they come', async () => {
+    let read: (people: Approver[]) => void = () => undefined;
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ApprovalDialog
+          ask={ASK}
+          approvers={() => new Promise((resolve) => (read = resolve))}
+          onApprove={() => Promise.resolve({ result: 'approved', failures: 0 })}
+          onClose={() => undefined}
+        />
+      </I18nextProvider>,
+    );
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('group'));
+    key('4');
+    key('1');
+    read([TARIQ, IMRAN]);
+    await waitFor(() => expect(document.activeElement).toBe(pin()));
+    expect(name(TARIQ).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('“Other” needs the reason written, beside it; no other reason asks for a note', async () => {
     const { onApprove } = await open();
     fireEvent.click(name(TARIQ));

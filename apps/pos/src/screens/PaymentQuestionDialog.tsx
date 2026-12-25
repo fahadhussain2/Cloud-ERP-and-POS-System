@@ -1,45 +1,53 @@
-import { Button } from '@erp/ui';
-import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Popup } from '../popup/Popup';
-import { Facts } from './BillDialogs';
+import { Tile, Tiles } from '../popup/parts';
+import { BarButton, Popup } from '../popup/Popup';
 
-// The payment question before a void or a return (W1-23, D-111): where the counter can't know whether a payment part
-// has reached the shop (the desk's cash while offline; a bank, wallet or card payment always), the person is asked.
-// Enter answers yes (the money has arrived), the other button no; Esc leaves the bill as it is.
+// The payment question before a void or a return (W1-23, D-111; W2-59 part D, D-169): where the counter can't know
+// whether a payment part has reached the shop (the desk's cash while offline; a bank, wallet or card payment always), the
+// person is asked. Yes has the keys, so Enter answers that the money has arrived; Esc goes back, and nothing changes.
 
 export function PaymentQuestionDialog({
   title,
-  question,
+  part,
+  amount,
   help,
-  facts,
   yes,
   no,
   onAnswer,
   onClose,
 }: {
   title: string;
-  question: string;
+  /** Which money, and of which bill. */
+  part: string;
+  amount: string;
   help: string;
-  facts: readonly (readonly [string, ReactNode])[];
   yes: string;
   no: string;
   onAnswer: (arrived: boolean) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Popup
       title={title}
-      description={question}
-      actionLabel={yes}
-      onSubmit={() => onAnswer(true)}
+      cancelLabel={t('dialog.back')}
       onClose={onClose}
+      bar={
+        <>
+          <BarButton data-autofocus="" onClick={() => onAnswer(true)}>
+            {yes}
+          </BarButton>
+          <BarButton main onClick={() => onAnswer(false)}>
+            {no}
+          </BarButton>
+        </>
+      }
     >
-      <p className="m-0 text-sm text-muted-foreground">{help}</p>
-      <Facts facts={facts} />
-      <Button type="button" variant="outline" className="self-start" onClick={() => onAnswer(false)}>
-        {no}
-      </Button>
+      <Tiles columns={1}>
+        <Tile label={part} amount={amount} />
+      </Tiles>
+      <p className="m-0 text-[15px] text-muted-foreground">{help}</p>
     </Popup>
   );
 }

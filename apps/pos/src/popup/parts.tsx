@@ -1,5 +1,5 @@
 import { cn, type MoneyFormat } from '@erp/ui';
-import { Check } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { useEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Key } from '../counter/Key';
@@ -132,6 +132,35 @@ export const AmountInput = ({
     }
     {...props}
   />
+);
+
+/** The search box on top of a list: the list's arrows and Enter work from it. */
+export const SearchBox = ({ className, ...props }: ComponentProps<'input'>) => (
+  <div className="relative">
+    <Search aria-hidden className="absolute start-[15px] top-3.5 size-5 text-head-ink" />
+    <input
+      data-autofocus=""
+      type="text"
+      role="combobox"
+      autoComplete="off"
+      spellCheck={false}
+      className={cn(boxClass, 'h-12 rounded-[14px] ps-11', className)}
+      {...props}
+    />
+  </div>
+);
+
+/** One bill in a line: whose it is, how many lines, its total. */
+export const BillSummary = ({ who, detail, total }: { who: string; detail: string; total: string }) => (
+  <div className="flex items-center justify-between gap-4 rounded-xl bg-bg px-3.5 py-2.5">
+    <span className="min-w-0">
+      <strong className="block truncate text-[15px] font-semibold" title={who}>
+        {who}
+      </strong>
+      <small className="block truncate text-[12.5px] text-muted-foreground">{detail}</small>
+    </span>
+    <b className="flex-none text-lg font-semibold tabular-nums">{total}</b>
+  </div>
 );
 
 /** The large box of a pop-up about one amount, with the currency inside it. */

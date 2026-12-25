@@ -28,6 +28,8 @@ export interface VoidListBill {
   createdAt: string;
   sellerId: string;
   customerId: string | null;
+  /** Its lines, Labour Charges too. */
+  lineCount: number;
   total: Money;
   cashDue: Money;
   /** Its payments (W1-23): where the money is decides between a void and a return. */
@@ -67,6 +69,7 @@ export function voidableBills(db: SqlDb, nowMs: number, filter = ''): VoidListBi
     .selectObjects(
       `SELECT d.id, d.number, d.created_at, json_extract(d.payload, '$.sellerId') AS seller,
          json_extract(d.payload, '$.customerId') AS customer, json_extract(d.payload, '$.amounts.total') AS total,
+         json_array_length(d.payload, '$.lines') + coalesce(json_array_length(d.payload, '$.labour'), 0) AS lines,
          json_extract(d.payload, '$.cashDue') AS cash_due, json_extract(d.payload, '$.payments') AS payments
        FROM local_documents d
        WHERE d.family = 'S' AND d.business_date = ? AND instr(d.number, ?) > 0 AND NOT ${voidedSql}
@@ -80,6 +83,7 @@ export function voidableBills(db: SqlDb, nowMs: number, filter = ''): VoidListBi
       createdAt: String(r['created_at']),
       sellerId: String(r['seller']),
       customerId: typeof r['customer'] === 'string' ? r['customer'] : null,
+      lineCount: Number(r['lines']),
       total: money(Number(r['total'])),
       cashDue: money(Number(r['cash_due'])),
       payments: (

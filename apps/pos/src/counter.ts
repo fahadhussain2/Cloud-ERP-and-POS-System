@@ -125,6 +125,8 @@ export interface Counter {
   heldBills(userId: string): Promise<HeldBill[]>;
   /** Makes a held bill the open bill again; `swap` holds the open bill first when it has lines. */
   recallBill(req: { id: string; userId: string; swap: { label: string | null } | null }): Promise<OpenBill>;
+  /** Opens a reissue; `swap` holds the open bill first when it has lines, in the same transaction (W2-59 part D). */
+  openOver(req: { userId: string; bill: OpenBill; swap: { label: string | null } | null }): Promise<void>;
   clearHeld(id: string, userId: string): Promise<boolean>;
   /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when it isn't the person's own. */
   markPickListPrinted(id: string, userId: string): Promise<boolean>;

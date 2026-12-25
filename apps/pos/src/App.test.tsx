@@ -881,7 +881,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   /** The approval on top, once it lists who may approve and one of them has the keys (W2-59 part D). */
   const approval = async () => {
     const dialog = await screen.findByRole('dialog', { name: en.approval.title });
-    await waitFor(() => expect(document.activeElement?.closest('[role="group"]')).not.toBeNull());
+    await waitFor(() => expect(document.activeElement?.parentElement?.getAttribute('role')).toBe('group'));
     return within(dialog);
   };
   /** The manager approves: their short code picks them, then a reason other than the first, and their own PIN. */
@@ -3190,7 +3190,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(question.getByRole('button', { name: en.void.ask.returnIt })).toBeDefined();
         fireEvent.click(question.getByRole('button', { name: en.void.ask.voidIt }));
         expect(await screen.findByText(i18n.t('void.why', { number: 'C01-S000001' }))).toBeDefined();
-        expect(screen.getByText(en.void.answer.not_arrived)).toBeDefined();
+        expect(screen.getByText(en.void.answer.not_arrived).closest('div')!.textContent).toBe(
+          `Raast${en.void.answer.not_arrived}`,
+        );
+        expect(screen.queryByText(en.void.payment)).toBeNull();
       });
 
       it('offline, answered they have paid: no void, the return opens on that bill (W1-23)', async () => {
