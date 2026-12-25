@@ -33,14 +33,12 @@ export function tryEdit(
 ): { ok: true; bill: OpenBill } | { ok: false; error: DomainErrorCode } {
   try {
     const bill = edit(ob.bill);
-    // Keep only the display details of items still on the bill.
-    const items = Object.fromEntries(
-      Object.entries(ob.items).filter(([id]) => bill.lines.some((l) => l.itemId === id)),
-    );
-    // …and of fitters still on its Labour Charges (W2-39).
-    const fitters = Object.fromEntries(
-      Object.entries(ob.fitters ?? {}).filter(([id]) => labourOf(bill).some((l) => l.fitterId === id)),
-    );
+    // Keep only the display details of what is still on the bill: the items sold and returned…
+    const onBill = new Set([...bill.lines, ...(bill.returns?.lines ?? [])].map((l) => l.itemId));
+    const items = Object.fromEntries(Object.entries(ob.items).filter(([id]) => onBill.has(id)));
+    // …and the fitters of its Labour Charges, charged and refunded (W2-39).
+    const labour = new Set([...labourOf(bill), ...(bill.returns?.labour ?? [])].map((l) => l.fitterId));
+    const fitters = Object.fromEntries(Object.entries(ob.fitters ?? {}).filter(([id]) => labour.has(id)));
     const next: OpenBill = { ...ob, bill, items, fitters };
     if (Object.keys(fitters).length === 0) delete next.fitters;
     return { ok: true, bill: next };

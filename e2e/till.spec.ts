@@ -367,7 +367,7 @@ test("Alt+P on the desk finds the counter's bill, opens it from the server and p
   await expect(queue()).toBeVisible();
 });
 
-/** How many times the desk has printed (a bill, a receipt, a voucher or a slip). */
+/** How many times the desk has printed (a bill, a receipt, a voucher or a slip): right after its message, so wait for it. */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 
 /** The lines a document of `type` posted, as [account, debit, credit]. */
@@ -393,7 +393,7 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
   await dialog.getByLabel(pos.desk.collect.amount).fill('2000');
   await dialog.getByRole('button', { name: pos.desk.collect.action }).click();
   await expect(deskNotice()).toHaveText(/Received Rs\s?2,000 from Khan Motors · D01-R000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   await expect
     .poll(() => journalOf('payment'), { timeout: 15_000 })
     .toEqual([
@@ -414,7 +414,7 @@ test('offline, a cash-out is written and printed at the desk; it reaches the ser
   await dialog.getByLabel(pos.desk.cashOut.note).fill('tea for the staff');
   await dialog.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?200 · D01-M000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   expect(await sql('SELECT 1 FROM erp.cash_movements')).toHaveLength(0);
 
   await desk.setOffline(false);
@@ -686,7 +686,10 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
     await page.getByRole('button', { name: bo.login.submit }).click();
   }
   await report(page, bo.nav.dayReconciliation);
-  await page.getByLabel(bo.reports.day.date).fill(dayFirst(today));
+  // The page fills in yesterday a moment after it opens: typed before that, both dates stood in the box (CI, 25 Dec).
+  const day = page.getByLabel(bo.reports.day.date);
+  await expect(day).toHaveValue(/\d/);
+  await day.fill(dayFirst(today));
   await expect(page.getByText(bo.reports.day.provisional)).toBeVisible();
   // The earlier flows left cash bills nobody handed over: they are listed under their salesman.
   await expect(page.getByText(new RegExp(`${SALESMAN.fullName} ·`))).toBeVisible();
@@ -820,7 +823,10 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
 test('without a receipt, the manager approves the refund price with their own PIN', async ({ page }) => {
   await openCounter(page);
   await page.keyboard.press('F3');
-  await page.getByRole('dialog').getByRole('button', { name: pos.return.noReceipt }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('option', { name: new RegExp(pos.return.noReceipt) })
+    .click();
   const none = page.getByRole('dialog', { name: pos.return.noReceiptTitle });
   await none.getByLabel(pos.return.itemSearch).fill('FNBL002');
   await expect(none.getByRole('option').first()).toBeVisible();
@@ -1010,7 +1016,7 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(out.getByLabel(pos.desk.cashOut.amount)).toHaveValue('1500');
   await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
 
   // On the server: what the shop owes him is back to nothing, and nothing was flagged.
   await expect

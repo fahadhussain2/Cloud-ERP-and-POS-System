@@ -96,4 +96,28 @@ describe('the pop-up frame', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('amount')));
     expect(screen.getByLabelText<HTMLInputElement>('amount').value).toBe('2500');
   });
+
+  it('Esc the moment a pop-up opens over another never closes the one below, with what is typed there', async () => {
+    // Until its next render, the lower one still hears Esc (Radix): it must not take it.
+    const closed = vi.fn();
+    const back = vi.fn(() => false);
+    const view = (over: boolean) => (
+      <I18nextProvider i18n={i18n}>
+        <Popup title="Below" actionLabel="Ask" onEscape={back} onSubmit={none} onClose={closed}>
+          <input aria-label="amount" />
+        </Popup>
+        {over && (
+          <Popup title="Above" actionLabel="Approve" onSubmit={none} onClose={none}>
+            <input aria-label="pin" onFocus={(e) => fireEvent.keyDown(e.target, { key: 'Escape' })} />
+          </Popup>
+        )}
+      </I18nextProvider>
+    );
+    const { rerender } = render(view(false));
+    await screen.findByLabelText('amount');
+    rerender(view(true));
+    expect(document.activeElement).toBe(await screen.findByLabelText('pin'));
+    expect(back).not.toHaveBeenCalled();
+    expect(closed).not.toHaveBeenCalled();
+  });
 });

@@ -8,6 +8,10 @@ import { currencySign, groupTyped } from './amount-text';
 // What the counter's pop-ups are made of (W2-59 part C, D-169). A message has its place from the start, beside the label
 // of the field it is about, so nothing moves when it comes.
 
+/** One of a few ways, as a round button: pressed (the split's), or the one that is checked (a refund's). */
+export const chipClass =
+  'h-[38px] cursor-pointer rounded-full border border-box bg-surface px-2.5 text-sm font-medium whitespace-nowrap hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field aria-checked:border-focus aria-checked:bg-select aria-checked:font-semibold aria-pressed:border-focus aria-pressed:bg-select aria-pressed:font-semibold';
+
 /** A box to type in: the orange ring while it has the keys, a red edge when it is what is wrong. */
 export const boxClass =
   'w-full min-w-0 rounded-xl border border-box bg-surface px-3 text-base text-ink outline-none placeholder:font-normal placeholder:text-off-ink focus:border-field focus:shadow-ring aria-invalid:border-bad';

@@ -264,25 +264,37 @@ export interface OriginalLabour {
   refunded: boolean;
 }
 
+/** What is marked to come back, and what allows it. */
+export interface ReturnInput {
+  source: ReturnSource;
+  lines: readonly ReturnLineInput[];
+  /** The original's Labour Charges a manager lets come back too (W2-39, owner's rule 7): whole lines only. */
+  labour?: readonly OriginalLabour[];
+  needs: readonly ReturnApprovalKind[];
+  approval: ReturnApprovalBy | null;
+}
+
 /**
  * Puts the returned lines on an empty open bill (POS spec §19). From one bill each line's refund is `refundFor`'s;
  * without a receipt it is qty × the approver's price. `needs` is `returnNeeds`' answer: an approval must cover it, and
- * whether the approver may give it is checked by the caller (`canApproveReturn`). The lines can't be edited after:
- * `removeReturn` takes them all off again.
+ * whether the approver may give it is checked by the caller (`canApproveReturn`). `replaceReturn` changes them after,
+ * and `removeReturn` takes them all off again.
  */
-export function addReturn(
-  bill: Bill,
-  input: {
-    source: ReturnSource;
-    lines: readonly ReturnLineInput[];
-    /** The original's Labour Charges a manager lets come back too (W2-39, owner's rule 7): whole lines only. */
-    labour?: readonly OriginalLabour[];
-    needs: readonly ReturnApprovalKind[];
-    approval: ReturnApprovalBy | null;
-  },
-): Bill {
+export function addReturn(bill: Bill, input: ReturnInput): Bill {
   if (bill.lines.length > 0 || labourOf(bill).length > 0 || (bill.returns ?? null) !== null)
     throw new DomainError('bill_not_empty', 'a return starts on an empty bill: hold this one first');
+  return { ...bill, returns: returnOf(bill, input) };
+}
+
+/**
+ * Changes the return on an open bill (POS spec §19, W2-59): what is marked now takes its place, with `addReturn`'s
+ * checks, and the new items stay. An approval belongs to what was approved, so the old one never counts for the change.
+ * A bill without a return takes one as `addReturn` does.
+ */
+export const replaceReturn = (bill: Bill, input: ReturnInput): Bill =>
+  (bill.returns ?? null) === null ? addReturn(bill, input) : { ...bill, returns: returnOf(bill, input) };
+
+function returnOf(bill: Bill, input: ReturnInput): BillReturn {
   const labourIn = input.labour ?? [];
   if (input.lines.length === 0 && labourIn.length === 0)
     throw new DomainError('empty_return', 'nothing marked to come back');
@@ -352,10 +364,7 @@ export function addReturn(
     const note = checkApproval(input.approval);
     approval = { kinds: [...input.needs], requestedBy: bill.sellerId, ...input.approval, note };
   }
-  return {
-    ...bill,
-    returns: { source: input.source, lines, approval, ...(labour.length > 0 ? { labour } : {}) },
-  };
+  return { source: input.source, lines, approval, ...(labour.length > 0 ? { labour } : {}) };
 }
 
 /** Takes the returned lines off the bill again. */

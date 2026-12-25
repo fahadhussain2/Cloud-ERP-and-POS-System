@@ -1,17 +1,21 @@
 import {
   hasListPrice,
   labourOf,
+  negate,
   QTY_SCALE,
   type Approval,
   type BillAmounts,
   type BillLabourLine,
   type BillLine,
+  type BillReturn,
+  type Money,
 } from '@erp/domain';
 import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Minus, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { formatQty } from '../bill/bill-state';
 import { lineTexts, type BoxField, type LineTexts } from '../bill/line-box';
 import type { OpenBill } from '../bill/open-bill';
 import { keepKeys } from './keep-keys';
@@ -20,7 +24,8 @@ import { boxId, type LineBoxes } from './use-line-box';
 
 // The lines of the bill (W2-59 part B, D-169, POS spec §10): a quantity with − and +, the price and the discount as
 // boxes, the amount and a bin. Every line has the same height, whatever it says. A grid, not a list: its boxes are used
-// in place, while the panel around it takes the keys of the selected line.
+// in place, while the panel around it takes the keys of the selected line. What comes back (part E, POS spec §19) is at
+// the top in orange, under a row that says where from; it is changed in the return pop-up only.
 
 /** The line just added, lit for a moment. `beat` changes each time, or the browser would not start the light again. */
 export interface Lit {
@@ -37,6 +42,7 @@ const under =
 export function BillLines({
   openBill,
   amounts,
+  reissueOf,
   needsApproval,
   pendingLabour,
   selected,
@@ -49,10 +55,13 @@ export function BillLines({
   onStep,
   onDelete,
   onNeedsApproval,
+  onChangeReturn,
 }: {
   /** With what is being typed in a box; null until it has loaded. */
   openBill: OpenBill | null;
   amounts: BillAmounts | null;
+  /** The voided bill this one reissues (POS spec §18), or null. */
+  reissueOf: string | null;
   /** The lines whose price waits for an approval, by id. */
   needsApproval: ReadonlySet<string>;
   pendingLabour: readonly string[];
@@ -69,12 +78,15 @@ export function BillLines({
   onStep: (index: number, by: 1 | -1) => void;
   onDelete: (index: number) => void;
   onNeedsApproval: (lineId: string) => void;
+  /** *Change* on what comes back: the return pop-up again, as it was marked. */
+  onChangeReturn: () => void;
 }) {
   const { t } = useTranslation();
   const body = useRef<HTMLTableSectionElement>(null);
   const m = (minor: number) => formatMoney(minor, money);
   const lines = openBill?.bill.lines ?? [];
   const labour = openBill ? labourOf(openBill.bill) : [];
+  const returns = openBill?.bill.returns ?? null;
 
   useEffect(() => {
     if (lit) document.getElementById(`line-${lit.id}`)?.scrollIntoView?.({ block: 'nearest' });
@@ -128,8 +140,8 @@ export function BillLines({
       {m(value)}
     </td>
   );
-  const what = (name: string, small: ReactNode) => (
-    <td className={cell}>
+  const what = (name: string, small: ReactNode, className = cell) => (
+    <td className={className}>
       <span title={name} className="line-clamp-2 leading-[17px] font-medium wrap-anywhere">
         {name}
       </span>
@@ -284,6 +296,108 @@ export function BillLines({
       'labour-line',
     );
 
+  const section = (key: string, text: string, back?: ReactNode) => (
+    <tr key={key}>
+      <td
+        colSpan={7}
+        className={cn('h-[34px] border-b border-hair px-3.5 py-0', back ? 'bg-back-head' : 'bg-head')}
+      >
+        <div className="flex items-center gap-2">
+          {back && <Undo2 className="size-4 flex-none text-back" aria-hidden />}
+          <strong
+            title={text}
+            data-testid={back ? 'return-source' : undefined}
+            className={cn(
+              'truncate text-[13px] font-semibold',
+              back ? 'text-back-ink' : 'text-muted-foreground',
+            )}
+          >
+            {text}
+          </strong>
+          {back}
+        </div>
+      </td>
+    </tr>
+  );
+  /** What comes back (W1-13): where from, then each line and each charge at what was paid. */
+  const returned = (r: BillReturn) => {
+    const from =
+      r.source.kind === 'bill'
+        ? t('bill.returnedFrom', { number: r.source.number })
+        : r.source.ref === null
+          ? t('bill.returnedNoReceipt')
+          : t('bill.returnedNoReceiptRef', { ref: r.source.ref });
+    const back = cn(cell, 'bg-back-soft');
+    const line = (
+      key: string,
+      testId: string,
+      name: string,
+      small: ReactNode,
+      value: Money,
+      q?: ReactNode,
+    ) => (
+      <tr key={key} data-testid={testId}>
+        <td className={back} />
+        {what(name, small, back)}
+        {q ?? <td className={back} colSpan={2} />}
+        <td className={back} />
+        <td
+          className={cn(back, 'text-end text-[15px] font-semibold whitespace-nowrap text-back tabular-nums')}
+        >
+          {m(negate(value))}
+        </td>
+        <td className={back} />
+      </tr>
+    );
+    return [
+      section(
+        'returned',
+        from,
+        <button
+          type="button"
+          {...press(onChangeReturn)}
+          className="ms-auto h-[26px] flex-none cursor-pointer rounded-lg border border-back-line bg-surface px-2.5 text-[13px] font-medium text-ink hover:border-back"
+        >
+          {t('return.change')}
+        </button>,
+      ),
+      ...r.lines.map((l) =>
+        line(
+          l.id,
+          'returned-line',
+          openBill!.items[l.itemId]?.name ?? l.itemId,
+          <>
+            <span className="flex-none font-mono">{openBill!.items[l.itemId]?.code}</span>
+            <span className="truncate">
+              {l.note ?? t(`return.reason.${l.reason}`)} ·{' '}
+              {t(l.condition === 'defective' ? 'bill.goesToDamaged' : 'bill.goesToShop')}
+            </span>
+          </>,
+          l.refund,
+          <>
+            <td className={cn(back, 'text-center text-[15px] font-semibold tabular-nums')}>
+              {formatQty(l.qty, money.locale)}
+            </td>
+            <td className={cn(back, 'pe-[15px] text-end text-[14.5px] font-medium tabular-nums')}>
+              {m(l.unitPrice)}
+            </td>
+          </>,
+        ),
+      ),
+      ...(r.labour ?? []).map((l) =>
+        line(
+          `labour-${l.originalLineNo}`,
+          'returned-labour',
+          t('labour.lineName'),
+          <span className="truncate">
+            {openBill!.fitters?.[l.fitterId]?.name ?? t('labour.unknownFitter')}
+          </span>,
+          l.amount,
+        ),
+      ),
+    ];
+  };
+
   const head =
     'sticky top-0 z-[1] h-8 border-y border-line bg-head px-1.5 text-start text-[11.5px] font-semibold tracking-[.06em] text-head-ink uppercase';
   return (
@@ -318,6 +432,9 @@ export function BillLines({
         </tr>
       </thead>
       <tbody ref={body}>
+        {reissueOf !== null && section('reissue', t('bill.reissueOf', { number: reissueOf }))}
+        {returns !== null && returned(returns)}
+        {returns !== null && lines.length + labour.length > 0 && section('new', t('bill.newItems'))}
         {lines.map(item)}
         {labour.map((c, i) => charge(c, lines.length + i))}
       </tbody>

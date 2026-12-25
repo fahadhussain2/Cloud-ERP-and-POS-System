@@ -18,6 +18,15 @@ const startOf = (form: HTMLFormElement): HTMLElement | null =>
   form.querySelector<HTMLElement>(FIELD) ??
   form.querySelector<HTMLElement>('button[type="submit"]:not([aria-busy="true"])');
 
+/**
+ * Another pop-up has opened over this one and has the keys. Until its next render, the one below still hears `Esc`
+ * (Radix): it must not take it, or it closes with everything typed in it.
+ */
+export const isCovered = (within: Element | null): boolean => {
+  const top = document.activeElement?.closest('[role="dialog"]') ?? null;
+  return top !== null && !top.contains(within);
+};
+
 /** A button of the bar; `main` is the one the pop-up is for. */
 export function BarButton({
   main = false,
@@ -62,6 +71,8 @@ export function Popup({
   off = false,
   busy = false,
   cancelLabel,
+  aside,
+  summary,
   bar,
   width = 512,
   onEscape,
@@ -76,6 +87,10 @@ export function Popup({
   busy?: boolean;
   /** The words of the way back, when it isn't *Cancel*. */
   cancelLabel?: string;
+  /** At the end of the title's row: a button or a field about the whole pop-up. */
+  aside?: ReactNode;
+  /** Beside the main button: what it would do now, or why it can't. */
+  summary?: ReactNode;
   /** In place of the main button: the answers of a question that has more than one. */
   bar?: ReactNode;
   /** In px. The pop-up is this wide whatever it holds. */
@@ -102,7 +117,7 @@ export function Popup({
         style={{ width }}
         className="max-h-[92vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border-0 bg-surface sm:max-w-[calc(100%-2rem)]"
         onEscapeKeyDown={(e) => {
-          if (onEscape?.()) e.preventDefault();
+          if (isCovered(form.current) || onEscape?.()) e.preventDefault();
         }}
         onOpenAutoFocus={(e) => {
           const start = form.current && startOf(form.current);
@@ -119,10 +134,19 @@ export function Popup({
         }}
       >
         <form ref={form} noValidate className="flex min-w-0 flex-col gap-4" onSubmit={submit}>
-          <DialogTitle className="font-display text-[25px] leading-[1.2] font-semibold">{title}</DialogTitle>
-          {description && (
-            <DialogDescription className="-mt-1.5 text-[15px]">{description}</DialogDescription>
-          )}
+          <div className={cn(aside ? 'flex items-center justify-between gap-4' : 'contents')}>
+            <div className={cn(aside ? 'grid min-w-0 gap-0.5' : 'contents')}>
+              <DialogTitle className="font-display text-[25px] leading-[1.2] font-semibold">
+                {title}
+              </DialogTitle>
+              {description && (
+                <DialogDescription className={cn('text-[15px]', !aside && '-mt-1.5')}>
+                  {description}
+                </DialogDescription>
+              )}
+            </div>
+            {aside}
+          </div>
           {children}
           <div data-slot="dialog-footer" className="flex items-center gap-2.5">
             <DialogClose asChild>
@@ -130,6 +154,7 @@ export function Popup({
                 {cancelLabel ?? t('dialog.cancel')}
               </BarButton>
             </DialogClose>
+            {summary && <div className="me-2.5 min-w-0">{summary}</div>}
             {bar ?? (
               <BarButton
                 type="submit"

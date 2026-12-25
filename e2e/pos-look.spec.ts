@@ -191,10 +191,47 @@ async function screens(page: Page, browser: Browser) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // Leave nothing behind: the bill is cleared, never paid.
-  await page.keyboard.press('Alt+C');
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
-    .click();
-  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  const clear = async () => {
+    await page.keyboard.press('Alt+C');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+      .click();
+    await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  };
+  await clear();
+
+  // W2-59 part E: a return without a receipt, one item's quantity wrong; then a bill of counter.spec paid by Raast, its
+  // line back and a new item: what comes back and what goes out on one bill. Days don't show in either.
+  const top = page.getByRole('dialog');
+  await page.keyboard.press('F3');
+  await top.getByRole('option', { name: new RegExp(pos.return.noReceipt) }).click();
+  for (const code of ['BRPD001', 'FNBL001']) {
+    await top.getByLabel(pos.return.itemSearch).fill(code);
+    await expect(top.getByRole('option').first()).toContainText(code);
+    await page.keyboard.press('Enter');
+    await expect(top.getByTestId('return-line').filter({ hasText: code })).toHaveCount(1);
+  }
+  await page.keyboard.type('1.5');
+  await expect(top.getByRole('status')).toHaveText(pos.return.whole);
+  await look(page, 'return-popup');
+  await page.keyboard.press('Escape');
+  await expect(async () => {
+    await top.getByLabel(pos.return.search).fill('');
+    await top.getByLabel(pos.return.search).fill('S000004');
+    await expect(top.getByRole('option', { name: /S000004/ })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await page.keyboard.press('Enter');
+  await top.getByRole('button', { name: pos.return.everything }).click();
+  await page.keyboard.press('Enter');
+  await expect(top).toHaveCount(0);
+  await box.fill('fnbl001');
+  await expect(
+    page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+  ).toBeVisible();
+  await box.press('Enter');
+  await expect(lines).toHaveCount(1);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await look(page, 'counter-return');
+  await clear();
 }

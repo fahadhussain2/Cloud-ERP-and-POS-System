@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { PaymentMethodRow } from '../db/checkout';
 import { amountText, readAmount } from '../popup/amount-text';
-import { AmountInput, boxClass, LabelRow, Tile, Tiles } from '../popup/parts';
+import { AmountInput, boxClass, chipClass, LabelRow, Tile, Tiles } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import { splitParts } from '../popup/split';
 import { check, choosesBank, goTo, usePaying, useReferenceLabel, withBank, type PayProps } from './paying';
@@ -191,7 +191,7 @@ export function SplitDialog({
               type="button"
               aria-pressed={used.includes(x.code)}
               onClick={() => toggle(x)}
-              className="h-[38px] flex-auto cursor-pointer rounded-full border border-box bg-surface px-2.5 text-sm font-medium whitespace-nowrap hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field aria-pressed:border-focus aria-pressed:bg-select aria-pressed:font-semibold"
+              className={cn(chipClass, 'flex-auto')}
             >
               {x.name}
             </button>

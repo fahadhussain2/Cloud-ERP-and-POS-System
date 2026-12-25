@@ -279,6 +279,8 @@ describe('finding the bill (POS spec §19)', () => {
     expect(findBills(db, '2026-11-02', RS).map((b) => b.number)).toEqual(['C02-S000412']);
     expect(findBills(db, '2/11/2026', RS).map((b) => b.number)).toEqual(['C02-S000412']);
     expect(findBills(db, '2026-11-03', RS)).toEqual([]);
+    // Its lines, as the list shows them.
+    expect(findBills(db, 'S412', RS)[0]!.lineCount).toBe(1);
   });
 
   it("by a walk-in's phone, and by a customer's phone; this counter's own bills too", () => {
@@ -286,6 +288,7 @@ describe('finding the bill (POS spec §19)', () => {
     const own = sell(true);
     expect(findBills(db, '0300 1234567', RS).map((b) => b.number)).toEqual([own.number]);
     expect(findBills(db, own.number, RS).map((b) => b.id)).toEqual([own.id]);
+    expect(findBills(db, own.number, RS)[0]!.lineCount).toBe(own.lines.length);
   });
 });
 

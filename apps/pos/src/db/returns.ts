@@ -37,6 +37,8 @@ export interface FoundBill {
   total: Money;
   customerId: string | null;
   kind: string;
+  /** Items and Labour Charges. */
+  lineCount: number;
   /**
    * The number asked for when this is the current version of a bill corrected in the back office (W2-50, D-159): the
    * dialog says so. Null otherwise.
@@ -138,6 +140,7 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
     total: d.amounts.total,
     customerId: d.customerId,
     kind: d.kind,
+    lineCount: d.lines.length + (d.labour?.length ?? 0),
     replacedNumber: null,
   });
   const pulledRow = (b: Record<string, unknown>): FoundBill => ({
@@ -148,13 +151,16 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
     total: money(Number(b['total'])),
     customerId: text(b['customer_party_id']),
     kind: String(b['kind']),
+    lineCount: Number(b['lines']),
     replacedNumber: null,
   });
+  const columns = `id, number, business_date, created_at_device, total, customer_party_id, kind,
+    (SELECT count(*) FROM bill_lines l WHERE l.document_id = bills.id AND l.deleted_at IS NULL)
+      + (SELECT count(*) FROM bill_labour w WHERE w.document_id = bills.id AND w.deleted_at IS NULL) AS lines`;
   /** The current version of a corrected bill, naming the one asked for; null when it isn't here or was voided. */
   const currentOf = (asked: FoundBill): FoundBill | null => {
     const [b] = db.selectObjects(
-      `SELECT id, number, business_date, created_at_device, total, customer_party_id, kind FROM bills
-       WHERE id = ? AND deleted_at IS NULL AND status = 'finalized'`,
+      `SELECT ${columns} FROM bills WHERE id = ? AND deleted_at IS NULL AND status = 'finalized'`,
       [currentVersionId(db, asked.id)],
     );
     return b === undefined ? null : { ...pulledRow(b), replacedNumber: asked.number };
@@ -162,7 +168,7 @@ export function findBills(db: SqlDb, query: string, unit: Money): FoundBill[] {
   const pulled = (where: string, params: (string | number)[]) =>
     db
       .selectObjects(
-        `SELECT id, number, business_date, created_at_device, total, customer_party_id, kind FROM bills
+        `SELECT ${columns} FROM bills
          WHERE deleted_at IS NULL AND status <> 'voided' AND (${where}) ORDER BY created_at_device DESC LIMIT 200`,
         params,
       )
