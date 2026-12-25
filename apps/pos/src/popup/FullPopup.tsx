@@ -1,7 +1,7 @@
 import { cn, Dialog, DialogContent, DialogTitle } from '@erp/ui';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import { BarButton } from './Popup';
+import { BarButton, isCovered } from './Popup';
 
 // The frame of the two pop-ups that take the whole screen (W2-59 part F, D-169, POS spec §20–§21): Find bill and Stock
 // position. The window less a 16 px margin, at every size of the list; only the list or the bill scrolls. One row on
@@ -76,7 +76,7 @@ export function FullPopup({
           onKeyDown(e);
         }}
         onEscapeKeyDown={(e) => {
-          if (onEscape?.()) e.preventDefault();
+          if (isCovered(content.current) || onEscape?.()) e.preventDefault();
         }}
         onOpenAutoFocus={(e) => {
           const start = content.current?.querySelector<HTMLInputElement>('[data-autofocus]');

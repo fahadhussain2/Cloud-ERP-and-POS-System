@@ -18,6 +18,15 @@ const startOf = (form: HTMLFormElement): HTMLElement | null =>
   form.querySelector<HTMLElement>(FIELD) ??
   form.querySelector<HTMLElement>('button[type="submit"]:not([aria-busy="true"])');
 
+/**
+ * Another pop-up has opened over this one and has the keys. Until its next render, the one below still hears `Esc`
+ * (Radix): it must not take it, or it closes with everything typed in it.
+ */
+export const isCovered = (within: Element | null): boolean => {
+  const top = document.activeElement?.closest('[role="dialog"]') ?? null;
+  return top !== null && !top.contains(within);
+};
+
 /** A button of the bar; `main` is the one the pop-up is for. */
 export function BarButton({
   main = false,
@@ -109,7 +118,7 @@ export function Popup({
         style={{ width }}
         className="max-h-[92vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border-0 bg-surface sm:max-w-[calc(100%-2rem)]"
         onEscapeKeyDown={(e) => {
-          if (onEscape?.()) e.preventDefault();
+          if (isCovered(form.current) || onEscape?.()) e.preventDefault();
         }}
         onOpenAutoFocus={(e) => {
           const start = form.current && startOf(form.current);
