@@ -44,7 +44,7 @@ const look = async (page: Page, name: string) => {
   });
 };
 
-// One test, so a first run without a baseline writes all seven pictures (a failed test restarts the worker).
+// One test, so a first run without a baseline writes every picture (a failed test restarts the worker).
 test("the counter's screens look as before: setup, unlock, the counter, a bill, the Cash and customer popups", async ({
   browser,
   channel,
