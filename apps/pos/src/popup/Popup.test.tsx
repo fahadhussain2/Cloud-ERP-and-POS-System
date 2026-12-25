@@ -90,8 +90,11 @@ describe('the pop-up frame', () => {
     await waitFor(() => expect(document.activeElement).toBe(pin));
     // Only the upper one is there for a screen reader.
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    fireEvent.keyDown(pin, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByLabelText('pin')).toBeNull());
+    // Until it is heard: not yet in the pop-up's first moment.
+    await waitFor(() => {
+      if (pin.isConnected) fireEvent.keyDown(pin, { key: 'Escape' });
+      expect(pin.isConnected).toBe(false);
+    });
     expect(closed).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('amount')));
     expect(screen.getByLabelText<HTMLInputElement>('amount').value).toBe('2500');

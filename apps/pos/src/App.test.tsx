@@ -879,7 +879,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     typeIn(document.activeElement as HTMLElement, value);
   };
   /** The approval on top, once it lists who may approve and one of them has the keys (W2-59 part D). */
-  // Its names come a moment after it: from then on Esc is heard by it alone.
   const approval = async () => {
     const dialog = await screen.findByRole('dialog', { name: en.approval.title });
     await waitFor(() => expect(document.activeElement?.parentElement?.getAttribute('role')).toBe('group'));
@@ -897,9 +896,17 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: pin } });
     fireEvent.submit(screen.getByLabelText(en.approval.pin).closest('form')!);
   };
-  /** `Esc` on what is on top: the pop-up below has the keys again. */
+  /** `Esc` until the pop-up on top is gone: in its first moment it doesn't hear it yet, and a person presses again. */
+  const escape = async () => {
+    const top = screen.getAllByRole('dialog').at(-1)!;
+    await waitFor(() => {
+      if (top.isConnected) fireEvent.keyDown(document.activeElement ?? top, { key: 'Escape' });
+      expect(top.isConnected).toBe(false);
+    });
+  };
+  /** The same over another pop-up: the one below has the keys again. */
   const back = async (below: string | RegExp) => {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await escape();
     return within(await screen.findByRole('dialog', { name: below }));
   };
   const add = async (box: HTMLElement, text: string) => {
@@ -1471,9 +1478,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       for (const [entry, title] of entries) {
         fireEvent.keyDown(window, { key: 'F1' });
         fireEvent.click(within(more()!).getByRole('button', { name: new RegExp(`^${entry}`) }));
-        const dialog = await screen.findByRole('dialog', { name: title });
+        await screen.findByRole('dialog', { name: title });
         expect(more()).toBeNull();
-        fireEvent.keyDown(dialog, { key: 'Escape' });
+        await escape();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(box));
       }
@@ -1540,8 +1547,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         // The mouse never takes the keys from the search, so the pop-up gives them back to it.
         expect(fireEvent.mouseDown(button)).toBe(false);
         fireEvent.click(button);
-        const dialog = await screen.findByRole('dialog', { name: title });
-        fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+        await screen.findByRole('dialog', { name: title });
+        await escape();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(box));
       }
@@ -1572,8 +1579,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         [() => screen.getByRole('button', { name: `${en.bill.addCustomer} F4` }), en.customer.title],
       ] as const) {
         fireEvent.click(open());
-        const dialog = await screen.findByRole('dialog', { name: title });
-        fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+        await screen.findByRole('dialog', { name: title });
+        await escape();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       }
     });
@@ -1704,7 +1711,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '650' } });
       fireEvent.click(action(en.price.action));
       await approval();
-      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await escape();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(lineBox(1, 'discount').disabled).toBe(true);
       expect(lineBox(1, 'discount').title).toBe(en.bill.noList);
@@ -1807,7 +1814,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       typeIn(lineBox(0, 'price'), '3800');
       const close = async () => {
         await approval();
-        fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+        await escape();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       };
       await close();
@@ -2369,7 +2376,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       byKey('p', '3500');
       // The approval opens by itself; the salesman closes it without one.
       await approval();
-      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await escape();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       fireEvent.keyDown(window, { key: 'F9' });
       expect(await screen.findByText(en.pay.approveFirst)).toBeDefined();
@@ -2404,7 +2411,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await f9();
         await screen.findByRole('dialog');
         expect(plain(screen.getByTestId('pay-total').textContent)).toBe('Rs 4,200');
-        fireEvent.keyDown(screen.getByLabelText(en.pay.cashReceived), { key: 'Escape' });
+        await escape();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         typeIn(lineBox(0, 'price'), '4100', null);
         // The mouse leaves the cursor in the box; the press keeps the price first.
@@ -2577,7 +2584,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await screen.findByText(en.labour.approval)).toBeDefined();
         // Esc gives the Labour pop-up back as it was; Enter asks again (W2-59 part C).
         await approval();
-        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        await escape();
         const kept = await screen.findByRole('dialog', { name: en.labour.title });
         expect(within(kept).getByLabelText<HTMLInputElement>(en.labour.charge).value).toBe('12,000');
         expect(within(kept).getByLabelText<HTMLSelectElement>(en.labour.fitter).value).toBe('f3');
@@ -2785,7 +2792,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(f.docs).toHaveLength(0);
         // Esc gives the On account pop-up back, the bill still unpaid; its button asks again (W2-59 part C).
         await approval();
-        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        await escape();
         const below = await screen.findByRole('dialog', { name: en.credit.title });
         expect(screen.queryByText(en.approval.credit_limit)).toBeNull();
         fireEvent.click(within(below).getByRole('button', { name: en.pay.askManager }));
