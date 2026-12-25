@@ -27,3 +27,10 @@ Found while building the new counter's returns (W2-59 part E). Both are in produ
 ## Not in this fix
 
 The new counter (W2-59) has its own `ReturnDialog`, which waits for the bill's list already; the same wait for its *No receipt* items goes into part E.
+
+## Results (2026-12-25)
+
+- The failing tests failed before the fixes (commits 5e1d948 and c99a0b2: a scan of bill 14 opened bill 1; the returned item had no name) and pass after them.
+- `pnpm check` passed (format, lint, typecheck, 3,926 tests, build).
+- `pnpm e2e` (local, Edge): 107 passed, 1 skipped (`pos-look.spec.ts`, the picture comparison, which runs on CI only).
+- `packages/ui`, the API, the database and the back office aren't touched.
