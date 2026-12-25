@@ -53,7 +53,7 @@ export function BarButton({
     >
       {children}
       {keys && (
-        <Key aria-hidden className={cn(main && (off ? 'text-off-ink' : 'bg-white/20 text-inherit'))}>
+        <Key aria-hidden className={cn(main && (off ? 'text-off-ink' : 'bg-[#fff3] text-inherit'))}>
           {keys}
         </Key>
       )}

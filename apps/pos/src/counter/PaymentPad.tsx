@@ -65,7 +65,7 @@ const Main = ({ className, children, ...props }: ComponentProps<'button'>) => (
     {children}{' '}
     <Key
       aria-hidden
-      className="bg-black/20 text-white group-disabled:bg-key group-disabled:text-muted-foreground"
+      className="bg-[#0003] text-white group-disabled:bg-key group-disabled:text-muted-foreground"
     >
       F9
     </Key>

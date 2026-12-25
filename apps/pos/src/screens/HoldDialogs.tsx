@@ -285,7 +285,7 @@ export function RecallDialog({
                   onClick={remove}
                 >
                   {t('recall.clear')}
-                  <kbd aria-hidden className="rounded bg-white/20 px-1.5 font-mono text-[11.5px]">
+                  <kbd aria-hidden className="rounded bg-[#fff3] px-1.5 font-mono text-[11.5px]">
                     Enter
                   </kbd>
                 </button>
