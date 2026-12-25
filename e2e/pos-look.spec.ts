@@ -252,7 +252,8 @@ async function screens(page: Page, browser: Browser) {
   await page.keyboard.press('Alt+I');
   await top.getByLabel(pos.position.search).fill('b');
   await expect(top.getByRole('option').nth(2)).toBeVisible();
-  await expect(top.getByTestId('cost').first()).toHaveText('•••');
+  // Hidden for what was bought; an item never bought has no cost price to hide.
+  await expect(top.getByTestId('cost').filter({ hasText: '•••' }).first()).toBeVisible();
   await look(page, 'stock-position');
   await page.keyboard.press('Escape');
   await expect(top).toHaveCount(0);
