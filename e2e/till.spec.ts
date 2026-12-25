@@ -367,7 +367,7 @@ test("Alt+P on the desk finds the counter's bill, opens it from the server and p
   await expect(queue()).toBeVisible();
 });
 
-/** How many times the desk has printed (a bill, a receipt, a voucher or a slip). */
+/** How many times the desk has printed (a bill, a receipt, a voucher or a slip): right after its message, so wait for it. */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 
 /** The lines a document of `type` posted, as [account, debit, credit]. */
@@ -393,7 +393,7 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
   await dialog.getByLabel(pos.desk.collect.amount).fill('2000');
   await dialog.getByRole('button', { name: pos.desk.collect.action }).click();
   await expect(deskNotice()).toHaveText(/Received Rs\s?2,000 from Khan Motors · D01-R000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   await expect
     .poll(() => journalOf('payment'), { timeout: 15_000 })
     .toEqual([
@@ -414,7 +414,7 @@ test('offline, a cash-out is written and printed at the desk; it reaches the ser
   await dialog.getByLabel(pos.desk.cashOut.note).fill('tea for the staff');
   await dialog.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?200 · D01-M000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   expect(await sql('SELECT 1 FROM erp.cash_movements')).toHaveLength(0);
 
   await desk.setOffline(false);
@@ -1013,7 +1013,7 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(out.getByLabel(pos.desk.cashOut.amount)).toHaveValue('1500');
   await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
 
   // On the server: what the shop owes him is back to nothing, and nothing was flagged.
   await expect
