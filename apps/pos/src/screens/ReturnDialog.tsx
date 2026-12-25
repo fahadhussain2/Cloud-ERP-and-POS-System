@@ -179,6 +179,7 @@ export function ReturnDialog({
   // The no-receipt item search.
   const [itemQuery, setItemQuery] = useState('');
   const [items, setItems] = useState<SearchResult[] | null>(null);
+  const [itemsFor, setItemsFor] = useState('');
   const [itemSel, setItemSel] = useState(0);
   const itemBox = useRef<HTMLInputElement>(null);
 
@@ -315,12 +316,17 @@ export function ReturnDialog({
   /** Searches the catalog for a no-receipt return. */
   const findItems = (text: string) => {
     setItemQuery(text);
+    waiting.current = false;
     const request = ++latest.current;
     if (text.trim() === '') return setItems(null);
     void counter.search(text).then((r) => {
       if (request !== latest.current) return;
       setItems(r.slice(0, HITS));
+      setItemsFor(text);
       setItemSel(0);
+      // An Enter that came before this list, as in the search for the bill.
+      if (waiting.current) void addItem(r[0]);
+      waiting.current = false;
     });
   };
   const addItem = async (r: SearchResult | undefined) => {
@@ -358,7 +364,8 @@ export function ReturnDialog({
       setItemSel(next);
     } else if (e.key === 'Enter' && itemQuery.trim() !== '') {
       e.preventDefault();
-      void addItem(items?.[itemSel]);
+      if (items === null || itemsFor !== itemQuery) waiting.current = true;
+      else void addItem(items[itemSel]);
     }
   };
 
