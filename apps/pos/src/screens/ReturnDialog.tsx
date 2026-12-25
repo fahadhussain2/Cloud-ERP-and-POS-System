@@ -131,6 +131,11 @@ export function ReturnDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
+  // A scan types the text and Enter at once, before the answer for it is back. Enter then waits for that answer instead
+  // of taking a row found for a part of the text (W2-62), as the void does (W2-37). The text each list is for:
+  const [foundFor, setFoundFor] = useState('');
+  const [itemsFor, setItemsFor] = useState('');
+  const waiting = useRef(false);
   // The no-receipt item search.
   const [itemQuery, setItemQuery] = useState('');
   const [items, setItems] = useState<SearchResult[]>([]);
@@ -140,23 +145,42 @@ export function ReturnDialog({
   const findBills = (text: string) => {
     setQuery(text);
     setError(null);
+    waiting.current = false;
     const request = ++latest.current;
-    if (text.trim() === '') return setFound([]);
+    if (text.trim() === '') {
+      setFoundFor(text);
+      return setFound([]);
+    }
     void counter.findBills(text).then((list) => {
       if (request !== latest.current) return;
       setFound(list);
+      setFoundFor(text);
       setSelected(0);
+      if (waiting.current && list[0]) void openBill(list[0]);
+      waiting.current = false;
     });
+  };
+  const openSelected = () => {
+    if (foundFor !== query) return void (waiting.current = true);
+    const b = found[selected];
+    if (b) void openBill(b);
   };
   /** Searches the catalog for a no-receipt return. */
   const findItems = (text: string) => {
     setItemQuery(text);
+    waiting.current = false;
     const request = ++latest.current;
-    if (text.trim() === '') return setItems([]);
+    if (text.trim() === '') {
+      setItemsFor(text);
+      return setItems([]);
+    }
     void counter.search(text).then((r) => {
       if (request !== latest.current) return;
       setItems(r);
+      setItemsFor(text);
       setItemSel(0);
+      if (waiting.current && r[0]) void addNoReceiptItem(r[0]);
+      waiting.current = false;
     });
   };
 
@@ -197,24 +221,19 @@ export function ReturnDialog({
   }, [initialBillId]);
 
   const addNoReceiptItem = async (r: SearchResult) => {
-    if (state.step !== 'none') return;
     const item = await counter.billItem(r.id, null);
     if (!item) return;
     const suggested = await counter.noReceiptPrice(item.itemId);
-    setState({
-      ...state,
-      rows: [
-        ...state.rows,
-        {
-          ...NO_MARK,
-          reason: 'changed_mind',
-          qty: '1',
-          item,
-          suggested,
-          price: suggested === null ? '' : plainAmount(suggested, money.minorUnits),
-        },
-      ],
-    });
+    const row: NoReceiptRow = {
+      ...NO_MARK,
+      reason: 'changed_mind',
+      qty: '1',
+      item,
+      suggested,
+      price: suggested === null ? '' : plainAmount(suggested, money.minorUnits),
+    };
+    // To the rows as they are now: an item that waited for its search must not bring older ones back.
+    setState((now) => (now.step === 'none' ? { ...now, rows: [...now.rows, row] } : now));
     findItems('');
   };
 
@@ -371,8 +390,7 @@ export function ReturnDialog({
       setSelected(next);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const b = found[selected];
-      if (b) void openBill(b);
+      openSelected();
     }
   };
   const onItemKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -380,6 +398,10 @@ export function ReturnDialog({
     if (next !== null) {
       e.preventDefault();
       setItemSel(next);
+    } else if (e.key === 'Enter' && itemsFor !== itemQuery) {
+      e.preventDefault();
+      e.stopPropagation();
+      waiting.current = true;
     } else if (e.key === 'Enter' && items[itemSel]) {
       e.preventDefault();
       e.stopPropagation();
@@ -394,10 +416,7 @@ export function ReturnDialog({
           title: t('return.title'),
           description: t('return.help'),
           actionLabel: t('return.open'),
-          onSubmit: () => {
-            const b = found[selected];
-            if (b) void openBill(b);
-          },
+          onSubmit: openSelected,
           body: findBody(),
         }
       : state.step === 'lines'
