@@ -4,7 +4,7 @@ import pg from 'pg';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { account, menu, signOut } from './backoffice';
-import { expect, test } from './counter-test';
+import { clearSaved, expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
   MANAGER,
@@ -224,6 +224,7 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
     .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
     .click();
   await expect(billPanel(page)).toContainText(pos.bill.empty);
+  await clearSaved(page);
 });
 
 test('the owner renames the shop and sets the bill header; the counter shows and prints them at once (W1-25)', async ({

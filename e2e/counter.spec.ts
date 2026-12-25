@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { choose, field, menu, pick } from './backoffice';
-import { expect, test } from './counter-test';
+import { clearSaved, expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
   MANAGER,
@@ -767,6 +767,7 @@ test('the counter fits 1366 × 768 and 1366 × 690; a message and More move noth
     .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
     .click();
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await clearSaved(page);
 });
 
 // W2-59 part B: prices and discounts typed on the line with real keys, a scan while the cursor is in a box, and a long
