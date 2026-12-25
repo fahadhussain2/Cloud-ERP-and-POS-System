@@ -3,7 +3,6 @@ import { I18nextProvider } from 'react-i18next';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isBillOpen } from './bill/bill-open';
 import type { OpenBill } from './bill/open-bill';
 import type { BillItem, SearchResult } from './search/search-index';
 
@@ -33,6 +32,7 @@ import {
   type SaleVoidDocument,
   type Tender,
 } from '@erp/domain';
+import { isUnattended } from './pwa/unattended';
 import type { PushOutcome } from './sync/push';
 import type { StaffUser } from './unlock/unlock';
 
@@ -265,6 +265,55 @@ describe('counter screens', () => {
     }
     enterPin('0000');
     expect(await screen.findByText(en.unlock.locked)).toBeDefined();
+  });
+
+  // W2-65 (D-173, POS spec §8): a new version loads the page again, so only while nobody can be in the middle of
+  // something.
+  describe('a new version may load', () => {
+    const open = (over: Partial<Counter> = {}) => show(fakeCounter(over).counter);
+
+    it('on the staff list, but not while Counter health is open there', async () => {
+      open();
+      await screen.findByRole('button', { name: /Asif Khan/ });
+      await waitFor(() => expect(isUnattended()).toBe(true));
+      fireEvent.keyDown(document.body, { key: 's', altKey: true });
+      await screen.findByRole('dialog');
+      await waitFor(() => expect(isUnattended()).toBe(false));
+    });
+
+    it('not while someone is unlocked, even with nothing on the bill; again once it is locked', async () => {
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
+      enterPin('4831');
+      await screen.findByRole('combobox');
+      expect(isUnattended()).toBe(false);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'l', altKey: true });
+      await screen.findByText(en.unlock.title);
+      await waitFor(() => expect(isUnattended()).toBe(true));
+    });
+
+    it('not while someone chooses their PIN', async () => {
+      open({ staff: () => Promise.resolve([staff({ pinMustChange: true })]) });
+      fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
+      enterPin('4831');
+      await screen.findByLabelText(en.choosePin.newPin);
+      expect(isUnattended()).toBe(false);
+    });
+
+    it('not during the start-up checks, nor while the counter is set up: the one-time code works once', async () => {
+      const f = fakeCounter();
+      f.setDevice(null);
+      show(f.counter);
+      expect(isUnattended()).toBe(false);
+      await screen.findByLabelText(en.setup.shopCode);
+      expect(isUnattended()).toBe(false);
+    });
+
+    it('on a stopped counter: a newer version may be what it needs', async () => {
+      open({ checkStorage: () => Promise.resolve({ ok: false, problem: 'too_new' }) });
+      await screen.findByText(en.stop.too_new);
+      await waitFor(() => expect(isUnattended()).toBe(true));
+    });
   });
 
   // W1-04 plan, POS spec §5: a manager unlocks a locked colleague with their own PIN, offline.
@@ -934,7 +983,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     expect(lines()).toHaveLength(1);
     expect(lineBox(0, 'qty').value).toBe('4');
     expect(total()).toBe('Rs 18,000');
-    expect(isBillOpen()).toBe(true);
   });
 
   it('a scan (the code then Enter at once) adds the exact match before the results are shown', async () => {
@@ -1122,7 +1170,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await add(box, 'brpd');
     key('l', { altKey: true });
     await screen.findByText(en.unlock.title);
-    expect(isBillOpen()).toBe(false);
     await unlockAs(/Tariq Manager/, '4321');
     expect(await screen.findByText(en.bill.empty)).toBeDefined();
     key('l', { altKey: true });
@@ -1140,7 +1187,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     fireEvent.click(action(en.clear.action));
     expect(await screen.findByText(en.bill.empty)).toBeDefined();
     expect(f.bills.has('u1')).toBe(false);
-    expect(isBillOpen()).toBe(false);
   });
 
   describe('hold and recall (POS-08, POS spec §17, W1-12)', () => {

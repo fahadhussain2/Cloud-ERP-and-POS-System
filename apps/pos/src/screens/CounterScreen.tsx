@@ -70,7 +70,6 @@ import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { setBillOpen } from '../bill/bill-open';
 import { addItem, addLabourLine, formatQty, quantityPrefix, setCustomer, tryEdit } from '../bill/bill-state';
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
@@ -434,13 +433,9 @@ export function CounterScreen({
       ? t('credit.notPermitted')
       : null;
 
-  // An app update waits while this bill has lines (POS spec §8), returned ones too.
-  const hasLines = rowCount > 0 || returns !== null;
   /** The lines of a bill as its pop-ups count them: what is sold, its Labour Charges, and what comes back. */
   const linesOf = (b: Bill) =>
     billLineCount(b) + (b.returns?.lines.length ?? 0) + (b.returns?.labour?.length ?? 0);
-  useEffect(() => setBillOpen(hasLines), [hasLines]);
-  useEffect(() => () => setBillOpen(false), []);
 
   // Until the first catalog load has finished, show its progress instead of the search (POS spec §9).
   const ready = catalog?.ready ?? false;

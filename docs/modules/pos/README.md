@@ -104,7 +104,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The open bill per person (local schema 4), saved after every change | `apps/pos/src/bill/` (`open-bill.ts`, `bill-state.ts`, `use-open-bill.ts`), `open_bills` in `db/repo.ts` |
 | An approver's PIN, checked offline | `apps/pos/src/unlock/approve.ts` |
 | The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
-| App updates wait while a bill has lines | `apps/pos/src/bill/bill-open.ts`, `main.tsx` |
+| New versions: looked for by the counter, loaded only when nobody is unlocked (W2-65, D-173) | `apps/pos/src/pwa/` (`update.ts`, `unattended.ts`), `main.tsx`, `App.tsx` |
 
 ## Finalize and print (W1-06)
 

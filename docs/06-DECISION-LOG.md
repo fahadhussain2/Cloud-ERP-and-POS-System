@@ -1814,3 +1814,18 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** old Chrome then behaves as today's does, which kept the setup in every test.
 - **Trade-off:** it replaces a browser function inside this one worker. A test runs the real library, so a new version that deletes in another way is caught.
 - **Status:** Accepted (owner, in chat, 2026-12-25). [Plan](modules/pos/plans/W2-63-storage-kept.md).
+
+### D-173 A counter loads a new version by itself, only when nobody is unlocked (2026-12-25)
+- **Context:** W2-65. An open counter never got a new version: the browser looks for one only as a page loads, and `F5` is blocked. And only an open bill held one back (POS spec §8), so once a counter looks regularly, it would load the page again in the middle of a return, a customer payment, a drawer count or a print.
+- **Decision:**
+  - The counter looks every hour, when the connection comes back and when it locks.
+  - The new version loads only when nobody is unlocked, half a minute after the last key or click. Not during the setup.
+  - The page that loads again waits up to 10 seconds for the old one to let go of the database's files, before it says that the database can't be opened.
+- **Alternatives:**
+  - leaving it: each fix needs every POS window closed and opened by hand, unless the shop closes them every night;
+  - keeping *no open bill* and adding each pop-up to it: one forgotten is a payment or a count lost;
+  - the library's own way of starting again (`forceReinitIfPreviouslyFailed`): it failed 8 of 8 times;
+  - the server telling the counters: an hour is soon enough, as releases go out after 20:00.
+- **Why:** a counter locks after 3 minutes without use and at closing time, so its turn comes every day, and nobody can be in the middle of something on the staff list.
+- **Trade-off:** a counter in use without a break stays on the old version until it locks; the server accepts the previous one. Going back to an older release reaches the open counters too: if the newer one changed the counter's own database, they stop until a repaired release is out (runbooks).
+- **Status:** Accepted (owner, in chat, 2026-12-25). Amends D-089. [Plan](modules/pos/plans/W2-65-counter-updates.md).

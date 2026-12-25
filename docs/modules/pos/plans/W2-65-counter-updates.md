@@ -35,7 +35,7 @@ Seen on 25 Dec 2026: a staging counter still ran the version from before the sto
 
 **Looking.** The counter asks for a new version every hour, when the connection comes back and when it locks (at most every 5 minutes). Offline or failed: nothing is shown, and it asks again next time.
 
-**Loading it (D-173).** The new version loads only when **nobody is unlocked**: on the staff list, the setup, *This counter was removed* and the stop screens, with Counter health closed, and 30 seconds after the last key or click. A page nobody has touched yet doesn't wait, so in the morning the new version loads as the counter is opened.
+**Loading it (D-173).** The new version loads only when **nobody is unlocked**: on the staff list, *This counter was removed* and the stop screens, with Counter health closed, and 30 seconds after the last key or click. Not during the setup, whose one-time code works once. A page nobody has touched yet doesn't wait, so in the morning the new version loads as the counter is opened.
 
 - This covers returns, payments, the cash desk and printing without a list of pop-ups to keep up to date. A counter locks after 3 minutes without use and at closing time, so its turn comes every day.
 - Today the rule is *no open bill*. The open bill is still kept for its person, as at every lock.
@@ -70,6 +70,16 @@ D-173, POS spec §3 and §8, architecture §4.2, the go-live run sheet (how a co
 - A message or a button about new versions.
 - Windows 7 itself: tested with Chromium 109 on Windows 11.
 
-## Results
+## Results (2026-12-25)
 
-*(after the build)*
+- The new tests failed before the fix (commit 5304231) and pass after it, unchanged. On the old counter the screen test ended with the page loading again under an unlocked salesman.
+- `pnpm check` passed: format, lint, types, 4,155 unit tests, build.
+- `pnpm e2e` (local, Edge): 114 passed, 1 skipped (`pos-look.spec.ts`, the picture comparison, which runs on CI only). After it came one small change (the staff list coming up at the start no longer counts as a lock); the 31 tests of the counter, its storage and its updates passed again with it.
+- **The counter's windows in Chromium 109** (on Windows 11): 45 flows passed, among them the update, the two windows and the syncing.
+- **A counter on its first page since the setup:** loads the new version 4 seconds after the connection comes back, once, in both browsers (tried on the stop screen, which needs no setup).
+
+Different from the plan:
+
+- **Not during the setup.** The plan named the setup screen among those where a new version may load; its one-time code works once, so it is left out.
+- The W2-63 test says how long to wait (not at all); what it checks is the same.
+- A test of the Return pop-up (`ReturnDialog.test.tsx`) failed once in a full run: it pressed `Enter` before the pop-up had put the cursor in the quantity. It now waits for the cursor. The pop-up is unchanged.

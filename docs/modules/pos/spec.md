@@ -40,7 +40,7 @@ Checked at every start, before unlock. Each failure shows a full-screen stop wit
 | Check | Stop message (i18n key) |
 |---|---|
 | `navigator.storage.persist()` granted | storage not permanent: Chrome may clear it |
-| OPFS and the SQLite worker start | storage unavailable: also for a second window, since one window at a time can hold the database. Closing the other one and *Check again* finds everything there (W2-63) |
+| OPFS and the SQLite worker start | storage unavailable: also for a second window, since one window at a time can hold the database. The worker first tries for 10 seconds, so a page that loads again while the old one still lets go of the files doesn't stop (W2-65). Closing the other window and *Check again* finds everything there (W2-63) |
 | `PRAGMA quick_check` = `ok` | local database damaged |
 | `schema_version` known and migrations applied | app update needed / database too new |
 | the outbox table readable | unsynced bills can't be read: don't clear this PC, call the manager |
@@ -87,7 +87,11 @@ Always visible along the **top** of every screen, edge to edge (W1-03 owner answ
 ## 8. App updates
 
 - The service worker caches the app shell, so the POS starts offline.
-- A new version downloads in the background and **activates only when no bill is open** (at lock, or after finalize), never mid-bill. The server accepts pushes from the previous version (architecture §4.2).
+- **The counter looks for a new version by itself** (W2-65): every hour, when the connection comes back and when it locks (at most every 5 minutes). The browser looks only as a page loads, and a counter's page stays open for days. A look that fails shows nothing.
+- **A new version loads only when nobody is unlocked** (D-173): on the staff list, a stop screen or *This counter was removed*, with Counter health closed, and 30 seconds after the last key or click. A page nobody has touched yet doesn't wait, so a counter opened in the morning gets it at once. Never during the setup: its one-time code works once.
+- So a bill, a return, a payment, a drawer count or a print is never interrupted, and the auto-lock (§6) gives every counter its turn each day. A second window waits for its own turn.
+- The counter's log says when it loaded a new version, and from which (`app.new_version`).
+- The server accepts pushes from the previous version (architecture §4.2).
 
 ## 9. Search (W1-03)
 

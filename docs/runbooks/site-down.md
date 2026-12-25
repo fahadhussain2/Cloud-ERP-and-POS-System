@@ -16,7 +16,7 @@
 
 | Cause | Action |
 |---|---|
-| A container stopped or keeps restarting | `ssh admin@… sudo erp-deploy rollback prod` (back to the previous release), then look at the logs. |
+| A container stopped or keeps restarting | `ssh admin@… sudo erp-deploy rollback prod` (back to the previous release), then look at the logs. First see [app-error.md](app-error.md) → *Fix*: a release that changed the counter's own database is repaired with a new one. |
 | The database is down | `ssh admin@… sudo docker ps -a --filter name=erp-prod-db`; start it with `infra/db/apply.sh admin@… prod`. |
 | Disk full | See [disk-full.md](disk-full.md). |
 | Certificate | Caddy renews automatically; check `{service="caddy"} |= "certificate"` in Explore. DNS must still point at the server. |
