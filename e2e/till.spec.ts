@@ -103,6 +103,14 @@ async function sell(page: Page, item: string, received?: string): Promise<string
   return /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 }
 
+/** Enter in a pop-up without a field: its main button has the keys from the start (W2-61). */
+const enterOn = async (page: Page, action: string) => {
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${action}`) }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+};
+
 const openCounter = async (page: Page) => {
   await page.addInitScript(() => {
     window.print = () => undefined;
@@ -117,7 +125,7 @@ const openCounter = async (page: Page) => {
   await expect(panel).toContainText(/\S prices/);
   if ((await page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').count()) > 0) {
     await page.keyboard.press('Alt+C');
-    await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
+    await enterOn(page, pos.clear.action);
   }
   await expect(panel).toContainText(pos.bill.walkInCustomer);
   await expect(panel).toContainText('Retail prices');
@@ -633,7 +641,8 @@ test("a bill paid by JazzCash: the void asks whether the shop's account received
   // Online too: only a person can see the shop's JazzCash account (W1-23).
   const question = page.getByRole('dialog', { name: pos.void.ask.accountTitle });
   await expect(question).toContainText(`JazzCash for ${bill}`);
-  await question.getByRole('button', { name: pos.void.ask.returnIt }).click();
+  // Enter answers yes: once it answered no, and went on to the void (W2-61).
+  await enterOn(page, pos.void.ask.returnIt);
   // The money had arrived: no void, the return opens on that bill.
   await expect(page.getByRole('dialog', { name: `Return from ${bill}` })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -729,8 +738,8 @@ async function returnFrom(
 /** F9 on a refund, then Finalize & print; returns the return's number from the notice. */
 async function refundAtDesk(page: Page): Promise<string> {
   await page.keyboard.press('F9');
-  const dialog = page.getByRole('dialog', { name: pos.refund.title.cash });
-  await dialog.getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) }).click();
+  await expect(page.getByRole('dialog', { name: pos.refund.title.cash })).toBeVisible();
+  await enterOn(page, pos.pay.finalize);
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
   await expect(notice).toHaveText(/^Return C\d+-S\d{6} printed\s*Refund at the cash desk\s*Rs\s?[\d,]+$/);
   return /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];

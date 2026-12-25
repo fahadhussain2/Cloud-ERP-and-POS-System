@@ -181,7 +181,7 @@ POS-03, D-053.
 | **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |
 | **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
-| **Dialogs** | `Enter` the main button · `Esc` cancel · `Tab` next field · `Space` ticks a tick box |
+| **Dialogs** | `Enter` the main button (a dialog without a field starts on it, W2-61) · `Esc` cancel · `Tab` next field · `Space` ticks a tick box |
 | **A list of choices** (the banks, the price tiers; W2-59) | `1`–`9` pick · `↑ ↓` move · `Enter` go on |
 | **Split payment** | `← →` along the methods · `Space` or `Enter` turns one on or off |
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` or a click recalls · `Del` delete (asks in the row: `Enter` or `Del` deletes, `Esc` keeps) · `Alt+K` print its pick list (W2-28) |
