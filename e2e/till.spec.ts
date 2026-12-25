@@ -633,7 +633,7 @@ test("a bill paid by JazzCash: the void asks whether the shop's account received
   // Online too: only a person can see the shop's JazzCash account (W1-23).
   const question = page.getByRole('dialog', { name: pos.void.ask.accountTitle });
   await expect(question).toContainText(`JazzCash for ${bill}`);
-  await question.getByRole('button', { name: pos.void.ask.accountYes }).click();
+  await question.getByRole('button', { name: pos.void.ask.returnIt }).click();
   // The money had arrived: no void, the return opens on that bill.
   await expect(page.getByRole('dialog', { name: `Return from ${bill}` })).toBeVisible();
   await page.keyboard.press('Escape');
