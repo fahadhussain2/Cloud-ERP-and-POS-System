@@ -53,7 +53,7 @@ const open = async (node: ReactNode) => {
 afterEach(cleanup);
 
 describe('where a pop-up starts (W2-61)', () => {
-  it.each([
+  it.each<[string, string, ReactNode]>([
     [
       'the payment question before a void or a return',
       'Yes, received',
@@ -95,23 +95,20 @@ describe('where a pop-up starts (W2-61)', () => {
         onClose={none}
       />,
     ],
-    ...(['cash', 'account'] as const).map(
-      (to) =>
-        [
-          `a refund (${to})`,
-          en.pay.finalize,
-          <RefundDialog
-            key={to}
-            to={to}
-            settings={SETTINGS}
-            total={-435000 as Money}
-            money={MONEY}
-            customerName="Khan Motors"
-            onPay={paid}
-            onClose={none}
-          />,
-        ] as const,
-    ),
+    ...(['cash', 'account'] as const).map((to): [string, string, ReactNode] => [
+      `a refund (${to})`,
+      en.pay.finalize,
+      <RefundDialog
+        key={to}
+        to={to}
+        settings={SETTINGS}
+        total={-435000 as Money}
+        money={MONEY}
+        customerName="Khan Motors"
+        onPay={paid}
+        onClose={none}
+      />,
+    ]),
   ])('%s: on its main button', async (_, label, node) => {
     const d = await open(node);
     expect(document.activeElement).toBe(d.getByRole('button', { name: label }));

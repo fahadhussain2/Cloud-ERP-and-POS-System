@@ -22,7 +22,10 @@ import { ApproverPicker, useApprovers } from './ApproverPicker';
 // The counter's bill dialogs (POS spec §10–§11). Each ends with the D-053 bar: Cancel (Esc) and a main button named
 // after its action, which does exactly what Enter does.
 
-/** A dialog around a form: title, optional text, the fields, the D-053 bar. Gives focus back where it came from. */
+/**
+ * A dialog around a form: title, optional text, the fields, the D-053 bar. Gives focus back where it came from.
+ * Without a field it starts on its main button, so Enter does what that button says (W2-61).
+ */
 export function FormDialog({
   title,
   description,
@@ -48,6 +51,7 @@ export function FormDialog({
 }) {
   const { t } = useTranslation();
   const opener = useRef<HTMLElement | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
@@ -57,8 +61,13 @@ export function FormDialog({
       <DialogContent
         showCloseButton={false}
         className={wide ? 'bg-surface sm:max-w-3xl' : 'bg-surface'}
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(e) => {
           opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          // Left alone, the dialog focuses its first button: Cancel, or a question's No.
+          const main = form.current?.querySelector<HTMLButtonElement>('button[type="submit"]:enabled');
+          if (!main || form.current?.querySelector('input, select, textarea')) return;
+          e.preventDefault();
+          main.focus();
         }}
         onCloseAutoFocus={(e) => {
           if (!opener.current?.isConnected) return;
@@ -66,7 +75,7 @@ export function FormDialog({
           opener.current.focus();
         }}
       >
-        <form className="flex flex-col gap-4" onSubmit={submit}>
+        <form ref={form} className="flex flex-col gap-4" onSubmit={submit}>
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
