@@ -62,6 +62,8 @@ export function Popup({
   off = false,
   busy = false,
   cancelLabel,
+  aside,
+  summary,
   bar,
   width = 512,
   onEscape,
@@ -76,6 +78,10 @@ export function Popup({
   busy?: boolean;
   /** The words of the way back, when it isn't *Cancel*. */
   cancelLabel?: string;
+  /** At the end of the title's row: a button or a field about the whole pop-up. */
+  aside?: ReactNode;
+  /** Beside the main button: what it would do now, or why it can't. */
+  summary?: ReactNode;
   /** In place of the main button: the answers of a question that has more than one. */
   bar?: ReactNode;
   /** In px. The pop-up is this wide whatever it holds. */
@@ -119,10 +125,19 @@ export function Popup({
         }}
       >
         <form ref={form} noValidate className="flex min-w-0 flex-col gap-4" onSubmit={submit}>
-          <DialogTitle className="font-display text-[25px] leading-[1.2] font-semibold">{title}</DialogTitle>
-          {description && (
-            <DialogDescription className="-mt-1.5 text-[15px]">{description}</DialogDescription>
-          )}
+          <div className={cn(aside ? 'flex items-center justify-between gap-4' : 'contents')}>
+            <div className={cn(aside ? 'grid min-w-0 gap-0.5' : 'contents')}>
+              <DialogTitle className="font-display text-[25px] leading-[1.2] font-semibold">
+                {title}
+              </DialogTitle>
+              {description && (
+                <DialogDescription className={cn('text-[15px]', !aside && '-mt-1.5')}>
+                  {description}
+                </DialogDescription>
+              )}
+            </div>
+            {aside}
+          </div>
           {children}
           <div data-slot="dialog-footer" className="flex items-center gap-2.5">
             <DialogClose asChild>
@@ -130,6 +145,7 @@ export function Popup({
                 {cancelLabel ?? t('dialog.cancel')}
               </BarButton>
             </DialogClose>
+            {summary && <div className="me-2.5 min-w-0">{summary}</div>}
             {bar ?? (
               <BarButton
                 type="submit"

@@ -195,7 +195,7 @@ for (const size of SCREENS)
 
     // Return (W2-59 part E), on a bill of counter.spec paid by Raast. Each step has its own size; Esc goes one back.
     await stays(page, 'Find a bill to return', key('F3'), {
-      'some bills': type(pos.return.search, 'S00000'),
+      'some bills': type(pos.return.search, new Date().toLocaleDateString('en-GB')),
       'no bill': type(pos.return.search, 'S999999'),
       'no receipt': key('ArrowDown'),
     });

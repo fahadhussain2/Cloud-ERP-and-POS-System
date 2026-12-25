@@ -1,7 +1,6 @@
 import { uuidv7 } from '@erp/contracts';
 import {
   add,
-  addReturn,
   billLineCount,
   LABOUR_REASONS,
   labourOf,
@@ -26,6 +25,7 @@ import {
   QTY_SCALE,
   reissueBill,
   RETURN_APPROVAL_REASONS,
+  replaceReturn,
   returnNeeds,
   returnTotal,
   removeLine,
@@ -35,6 +35,7 @@ import {
   onAccountAmount,
   type ApprovalTarget,
   type Bill,
+  type BillReturn,
   type CreditApproval,
   type CreditNeed,
   type CreditReason,
@@ -156,9 +157,9 @@ type DialogState =
   | { kind: 'reissue'; sale: SaleDocument }
   | { kind: 'customer'; recent: string[] }
   | { kind: 'onAccount'; figures: CreditView }
-  | { kind: 'return'; windowDays: number; billId?: string }
-  | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' }
-  | { kind: 'even' }
+  /** `billId` opens on that bill; `marked` is the return already on the bill, opened again to change it. */
+  | { kind: 'return'; windowDays: number; billId?: string; marked?: BillReturn }
+  | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' | 'even' }
   | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
 
 /** What a pop-up asks before it goes on: an approval or a question, over it (W2-59). Esc gives it back as it was. */
@@ -730,13 +731,10 @@ export function CounterScreen({
   /** F9 on a return: refund cash at the desk, or finalize an even exchange (POS-17). */
   const payOrRefund = () => {
     if (padMode === 'refund') return openRefund('cash');
-    if (padMode === 'even') return openEven();
+    if (padMode === 'even') return openRefund('even');
     void openPay('cash');
   };
-  const openEven = () => {
-    if (!phoneStops(get()?.walkinPhone)) setDialog({ kind: 'even' });
-  };
-  const openRefund = (to: 'cash' | 'account' | 'transfer') => {
+  const openRefund = (to: 'cash' | 'account' | 'transfer' | 'even') => {
     const ob = get();
     if (!ob || (ob.bill.returns ?? null) === null || !settings || phoneStops(ob.walkinPhone)) return;
     if (maxDiscountBp !== null && pendingApprovals(ob.bill, maxDiscountBp).length > 0)
@@ -1329,19 +1327,33 @@ export function CounterScreen({
   const openReturn = async (billId?: string) => {
     const ob = get();
     if (!ob) return;
-    if (billLineCount(ob.bill) > 0 || (ob.bill.returns ?? null) !== null) {
+    // F3 on a marked return changes it (W2-59 part E); a bill found elsewhere starts one, on an empty bill.
+    const marked = billId === undefined ? (ob.bill.returns ?? null) : null;
+    if (marked === null && (billLineCount(ob.bill) > 0 || (ob.bill.returns ?? null) !== null)) {
       setMessage(t('return.holdFirst'));
       return focusSearch();
     }
     const s = settings ?? (await counter.checkout());
     if (!s) return setMessage(t('pay.notReady'));
-    const { windowDays } = await counter.returnPolicy([]);
     if (billId === undefined) setMessage(null);
-    setDialog(billId === undefined ? { kind: 'return', windowDays } : { kind: 'return', windowDays, billId });
+    else {
+      // Not returned here but voided (guard 1): asked over the counter, and no return opens.
+      const bill = await counter.returnableBill(billId);
+      if (bill && !(await returnGuard({ id: bill.id, number: bill.number }))) return;
+    }
+    const { windowDays } = await counter.returnPolicy([]);
+    setDialog({
+      kind: 'return',
+      windowDays,
+      ...(marked !== null ? { marked } : billId === undefined ? {} : { billId }),
+    });
   };
   const todayIs = () => businessDate(nowMs(), settings?.timeZone ?? tenantZone(), settings?.cutoffHour ?? 4);
 
-  /** Puts the returned lines on the bill, with the original bill's customer (POS spec §19). */
+  /**
+   * Puts the returned lines on the bill, with the original bill's customer (POS spec §19), in place of what was marked
+   * before; the new items of an exchange stay (*Change*, W2-59 part E).
+   */
   const applyReturn = (
     choice: ReturnChoice,
     needs: ReturnApprovalKind[],
@@ -1354,7 +1366,7 @@ export function CounterScreen({
       customerId === null ? null : { id: customerId, code: c?.code ?? '', name: c?.name ?? customerId };
     const err = change((ob) => {
       const r = tryEdit(ob, (b) =>
-        addReturn(b, {
+        replaceReturn(b, {
           source,
           lines: choice.lines,
           ...(choice.labour ? { labour: choice.labour } : {}),
@@ -1400,7 +1412,7 @@ export function CounterScreen({
     if (!ob) return null;
     const { source, lines: marked, labour: refunded } = choice;
     const as = tryEdit(ob, (b) =>
-      addReturn(b, {
+      replaceReturn(b, {
         source,
         lines: marked,
         ...(refunded ? { labour: refunded } : {}),
@@ -1813,7 +1825,7 @@ export function CounterScreen({
               mode={padMode}
               onRefund={(to) => first(() => openRefund(to))}
               refundAccountBlocked={refundAccountBlocked}
-              onEven={() => first(openEven)}
+              onEven={() => first(() => openRefund('even'))}
               onCash={() => first(() => openPay('cash'))}
               onMethod={(method) => first(() => openPay(method))}
               onAccount={() => first(openOnAccount)}
@@ -1834,6 +1846,7 @@ export function CounterScreen({
           onStep={(i, by) => first(() => step(i, by))}
           onDelete={removeRow}
           onNeedsApproval={(target) => first(() => askApproval(target))}
+          onChangeReturn={() => first(() => void openReturn())}
           onKeyDown={onBillKey}
         />
       </div>
@@ -2091,7 +2104,9 @@ export function CounterScreen({
           timeZone={tenantZone()}
           windowDays={dialog.windowDays}
           today={todayIs()}
+          customerName={customerOf}
           {...(dialog.billId === undefined ? {} : { initialBillId: dialog.billId })}
+          {...(dialog.marked === undefined ? {} : { marked: dialog.marked })}
           beforeOpen={returnGuard}
           onChoose={chooseReturn}
           onClose={() => {
@@ -2116,22 +2131,6 @@ export function CounterScreen({
             return pay(tender);
           }}
           onProblem={setMessage}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'even' && (
-        <ConfirmDialog
-          title={t('refund.evenTitle')}
-          body={t('refund.evenBody')}
-          actionLabel={t('pay.finalize')}
-          onConfirm={() => {
-            void pay({ payments: [], cashReceived: null }).then((problem) => {
-              if (problem) {
-                setDialog(null);
-                setMessage(t(problem));
-              }
-            });
-          }}
           onClose={() => setDialog(null)}
         />
       )}

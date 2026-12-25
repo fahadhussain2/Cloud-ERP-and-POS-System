@@ -9,14 +9,14 @@ import {
   type Money,
   type Tender,
 } from '@erp/domain';
-import { Button, cn, formatMoney, type MoneyFormat } from '@erp/ui';
-import { useId, useState, type ReactNode } from 'react';
+import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { initials } from '../counter/TopBar';
 import type { PaymentMethodRow } from '../db/checkout';
 import { amountText, readAmount } from '../popup/amount-text';
-import { boxClass, KeyList, LabelRow, MoneyBox, Tile, Tiles } from '../popup/parts';
+import { boxClass, chipClass, KeyList, LabelRow, MoneyBox, Tile, Tiles } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import { check, choosesBank, goTo, usePaying, useReferenceLabel, withBank, type PayProps } from './paying';
 
@@ -402,7 +402,7 @@ export function OnAccountDialog({
 /**
  * A refund (POS spec §19, PRD W7, D-007, D-053): the whole net back in orange, to the cash desk (a payout in its
  * queue), to the customer's account, or by transfer to a bank or wallet method with its reference (owner answer 1 to
- * W1-13: a manager approves it next). `total` is below 0.
+ * W1-13: a manager approves it next). `total` is below 0; an even exchange (POS-17) has nothing to pay either way.
  */
 export function RefundDialog({
   to,
@@ -413,7 +413,7 @@ export function RefundDialog({
   onPay,
   onProblem,
   onClose,
-}: PayProps & { to: 'cash' | 'account' | 'transfer'; customerName: string | null }) {
+}: PayProps & { to: 'cash' | 'account' | 'transfer' | 'even'; customerName: string | null }) {
   const { t } = useTranslation();
   const { busy, pay, action } = usePaying({ onPay, onProblem });
   const { bank, reference, fields, refuse, clearBank } = useBankAndReference();
@@ -421,8 +421,18 @@ export function RefundDialog({
   const [method, setMethod] = useState(transfers[0]?.code ?? '');
   const chosen = transfers.find((x) => x.code === method);
   const code = to === 'cash' ? 'cash' : to === 'account' ? 'on_account' : method;
+  // As high as the method with the most banks: the bar stays where it is, whichever is picked.
+  const mostBanks = Math.max(0, ...transfers.filter(choosesBank).map((x) => x.bankOptions.length));
+  const height = 72 + (mostBanks === 0 ? 0 : 24 + Math.min(mostBanks * 56 - 8, 272) + 14);
+  const { ids } = fields;
+  useEffect(() => {
+    if (to === 'transfer' && chosen) goTo(choosesBank(chosen) ? ids.bank : ids.reference);
+    // When another method is picked; the ids never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method]);
 
   const submit = () => {
+    if (to === 'even') return void pay({ payments: [], cashReceived: null });
     const line = { method: code, amount: total, reference: reference.trim() || null };
     const tender: Tender = {
       payments: [to === 'transfer' ? withBank(line, bank) : line],
@@ -444,47 +454,48 @@ export function RefundDialog({
   return (
     <Popup
       title={t(`refund.title.${to}`)}
-      description={
-        to === 'cash'
-          ? t('refund.atDesk')
-          : to === 'transfer'
-            ? t('refund.transferApproval')
-            : t('refund.toAccount', { name: customerName })
-      }
-      actionLabel={action}
+      actionLabel={to === 'transfer' && !busy ? t('refund.askManager') : action}
       busy={busy}
       onClose={onClose}
       onSubmit={submit}
     >
       <Tiles columns={1}>
         <Tile
-          tone="back"
-          label={t('refund.amount')}
+          {...(to === 'even' ? {} : { tone: 'back' as const })}
+          label={t(to === 'even' ? 'pay.toPay' : 'refund.amount')}
           amount={formatMoney(negate(total), money)}
           amountTestId="refund-total"
         />
       </Tiles>
-      {to === 'transfer' && (
+      {to === 'transfer' ? (
         <>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('refund.method')}>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('refund.method')}>
             {transfers.map((x) => (
-              <Button
+              <button
                 key={x.code}
                 type="button"
                 role="radio"
                 aria-checked={x.code === method}
-                variant={x.code === method ? 'default' : 'outline'}
                 onClick={() => {
                   if (x.code !== method) clearBank();
                   setMethod(x.code);
                 }}
+                className={cn(chipClass, 'flex-auto')}
               >
                 {x.name}
-              </Button>
+              </button>
             ))}
           </div>
-          {chosen && <BankAndReference key={chosen.code} method={chosen} {...fields} onEnter={submit} />}
+          {chosen && (
+            <div style={{ height }} className="flex flex-col gap-3.5">
+              <BankAndReference key={chosen.code} method={chosen} {...fields} onEnter={submit} />
+            </div>
+          )}
         </>
+      ) : (
+        <p className="m-0 text-[15px] text-muted-foreground">
+          {t(`refund.help.${to}`, { name: customerName })}
+        </p>
       )}
     </Popup>
   );
