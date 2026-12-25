@@ -1791,3 +1791,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** less to read and fewer pop-ups for the sale done hundreds of times a day, without giving up the layout and the keys the staff know.
 - **Trade-off:** a branch that lives for some weeks and must be kept in step with `staging`; the pale table heads the owner chose are under the usual contrast (about 2.5 : 1); a line discount can round here but not in the back office.
 - **Status:** Accepted (owner, in chat): the look on 2026-12-24; the plan with its five questions as recommended (the rounding, the cash desk, the timing, all at once, recent customers) on 2026-12-25. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).
+
+### D-170 The shop opens on the new counter (2026-12-25)
+- **Context:** D-169 kept the new counter (W2-59) back until the first full week of January had closed. All six parts were built and green on 25 Dec, a week before the opening.
+- **Decision:**
+  - **The new counter goes out in the release before the opening**, together with the two fixes of today's counter (W2-61, W2-62). The shop opens on it on 1 Jan 2027.
+  - **The owner tries it first.** It goes to the staging site from its open pull request (the `deploy:staging` label), and is merged into `staging` only after the owner's word. Until then `staging` holds the two fixes alone, so they can still be released without it.
+- **Alternatives:**
+  - after the first full week of January, as decided the same day (D-169): the staff would learn today's counter and change to another one a week or two later;
+  - the two fixes first and the new counter some days later: two releases in the last week instead of one.
+- **Why:** the owner wants the shop to start on the counter it will keep.
+- **Trade-off:** a week, with the rehearsals in it, to try the new counter and show it to the staff. Going back stays possible: both counters keep the same local database and bill format, so one release brings today's counter back and no bill is lost.
+- **Status:** Accepted (owner, in chat, 2026-12-25). Amends the timing in D-169.

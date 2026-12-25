@@ -17,6 +17,9 @@
 ## Before 31 Dec
 
 - [ ] The release with the recall fix (W2-60) is on production.
+- [ ] **The release with the new counter** (W2-59, D-170) and the fixes W2-61 and W2-62 is on production, some days before the 31st. Before it, every counter shows nothing waiting (Settings → Counters). After it, open each counter once: it still has its setup, and it shows the new screen.
+- [ ] **The new counter tried on a shop PC** (Windows 7, Chrome 109): the page fits the screen, and typing and scanning keep up.
+- [ ] **The staff have seen the new counter** and sold, returned and held a bill on it.
 - [ ] One restore drill since the real data went in, logged in [restore drills](../modules/devops/restore-drills.md). At most one per UTC day, so not on the 31st.
 - [ ] Category names corrected in the legacy app too: the import brings its names back (D-166).
 - [ ] The mechanics (`partyTiers`) and credit limits (`partyCredit`) in `tools/legacy-import/mapping/dcac.json`, if you want them loaded (D-085).
@@ -200,6 +203,7 @@ For each PC, the cash desk too:
 | **Between steps 6 and 9** | Open on the legacy app. The pilot is gone but it was never official; its counters are set up again after the next run. |
 | **After step 9, before the first bill** | Open on the legacy app and call Claude: production is restored to the time of step 4 (infra README → *Database and backups*). |
 | **On 1 January, a failure that stops selling** | Return to the legacy app and enter the day's bills from the printed ones (PRD §8). The counters keep their bills: don't clear them. |
+| **A fault of the new counter that gets in the way** | Not the legacy app: call Claude. One release brings the earlier counter back (D-170), and the counters keep their bills. |
 
 A single counter that fails is not a reason to go back: sell on another one. If only the internet fails, the counters go on selling and sync later.
 
