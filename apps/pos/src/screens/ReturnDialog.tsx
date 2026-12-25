@@ -861,7 +861,8 @@ export function ReturnDialog({
       >
         <div ref={body} className="flex min-w-0 flex-col gap-3.5">
           {above}
-          <div className="h-[296px] overflow-y-auto rounded-xl border border-line" onKeyDown={onArrows}>
+          {/* 297, not 296: the pop-up is an even height, so its centre and its lines fall on whole pixels. */}
+          <div className="h-[297px] overflow-y-auto rounded-xl border border-line" onKeyDown={onArrows}>
             <div
               aria-hidden
               className={cn(
