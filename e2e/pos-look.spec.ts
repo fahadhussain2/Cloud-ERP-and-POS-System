@@ -234,4 +234,26 @@ async function screens(page: Page, browser: Browser) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   await look(page, 'counter-return');
   await clear();
+
+  // W2-59 part F: the two screens that take the whole window. Today's bills of the shared counter, one of them open as
+  // the server answers it, and the stock of a search. The days and times are hidden.
+  await page.keyboard.press('Alt+P');
+  await expect(top.getByRole('option', { name: /S000004/ })).toBeVisible();
+  await look(page, 'find-bill');
+  await top.getByLabel(pos.findBill.search).fill('S000004');
+  await expect(top.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(top.getByTestId('sheet-source')).toHaveText(pos.findBill.sheet.source.server);
+  await look(page, 'find-bill-open');
+  await page.keyboard.press('Escape');
+  await expect(top.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(top).toHaveCount(0);
+  await page.keyboard.press('Alt+I');
+  await top.getByLabel(pos.position.search).fill('b');
+  await expect(top.getByRole('option').nth(2)).toBeVisible();
+  await expect(top.getByTestId('cost').first()).toHaveText('•••');
+  await look(page, 'stock-position');
+  await page.keyboard.press('Escape');
+  await expect(top).toHaveCount(0);
 }

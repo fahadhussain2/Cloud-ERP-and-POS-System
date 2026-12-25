@@ -209,9 +209,9 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('c');
   await expect(row.getByTestId('cost')).toHaveText(rupees(server!.cost));
-  // The owner's layout of 13 Dec: the count beside the search, the item's unit from the catalog, no Last bought line.
+  // The count beside the search, the item's unit from the catalog, no Last bought line.
   await expect(dialog).toContainText(pos.position.found_one.replace('{{count}}', '1'));
-  await expect(row.getByTestId('unit')).not.toBeEmpty();
+  await expect(row.getByTestId('size')).not.toBeEmpty();
   await expect(dialog).not.toContainText(/Last bought/);
 
   // Enter adds it to the bill and closes; the bill is cleared again, so ENOL001 stays unsold.

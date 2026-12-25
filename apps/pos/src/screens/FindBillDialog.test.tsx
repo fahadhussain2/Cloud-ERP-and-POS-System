@@ -187,15 +187,17 @@ describe('Find bill: the list', () => {
     for (const text of [
       'C03-S004512',
       en.findBill.this,
-      'Khan Motors · C0042',
-      '0300-1234567',
+      'Khan Motors',
+      // A phone shows its last four digits only, as everywhere on the counter.
+      'C0042 · •••• 4567',
       '3',
       'Split',
       'Rs 4,500',
     ])
       expect(first).toContain(text);
+    expect(first).not.toContain('0300');
     expect(within(options[0]!).getByTestId('status').textContent).toBe('Part returned');
-    expect(plain(options[1]!.textContent)).toContain(`${en.findBill.walkIn}03219876543`);
+    expect(plain(options[1]!.textContent)).toContain(`${en.findBill.walkIn}•••• 6543`);
     expect(options[1]!.textContent).not.toContain(en.findBill.this);
     expect(within(options[2]!).getByTestId('status').textContent).toBe('Voided');
     expect(
@@ -234,7 +236,8 @@ describe('Find bill: the bill', () => {
     const text = plain(sheet.textContent);
     for (const t of [
       'SALE BILL',
-      'C02-S000412',
+      // The whole phone: the bill is this customer's.
+      '03219876543',
       'Sara',
       'Rs 5,000',
       '2 copies printed',
@@ -290,11 +293,14 @@ describe('Find bill: the copy and the return', () => {
     expect(printed[0]!.detail.row.id).toBe('id-C02-S000412');
   });
 
-  it("offline, P on another counter's bill prints nothing and says why; the key says it needs the connection", async () => {
+  it("offline, P on another counter's bill prints nothing and says why; its button is off", async () => {
     const { dialog, box, printed } = show({ offline: true });
     await dialog.findAllByRole('option');
+    const copy = () => dialog.getByRole('button', { name: new RegExp(`^${en.findBill.print}`) });
+    // This counter's own bill copies offline too.
+    expect(copy().getAttribute('aria-disabled')).toBeNull();
     key(box, 'ArrowDown');
-    expect(dialog.getByText(en.findBill.keys.printOffline)).toBeTruthy();
+    expect(copy().getAttribute('aria-disabled')).toBe('true');
     key(dialog.getAllByRole('option')[1]!, 'p');
     await dialog.findByText(en.findBill.needsConnection);
     expect(printed).toEqual([]);
@@ -337,5 +343,69 @@ describe('Find bill: the copy and the return', () => {
     key(dialog.getAllByRole('option')[1]!, 'Enter');
     key(await dialog.findByTestId('bill-sheet'), 'F3');
     expect(returned).toEqual(['id-C03-S004512', 'id-C02-S000412']);
+  });
+
+  it('a voided bill has no return: the button is off, and F3 says why', async () => {
+    const { dialog, box, returned } = show();
+    await dialog.findAllByRole('option');
+    key(box, 'ArrowDown');
+    key(dialog.getAllByRole('option')[1]!, 'ArrowDown');
+    const back = dialog.getByRole('button', { name: new RegExp(`^${en.findBill.return}`) });
+    expect(back.getAttribute('aria-disabled')).toBe('true');
+    key(dialog.getAllByRole('option')[2]!, 'F3');
+    expect(returned).toEqual([]);
+    expect(dialog.getByText(en.findBill.voidedNoReturn)).toBeTruthy();
+  });
+});
+
+// W2-59 part F (D-169): one bar under the screen; its buttons do what their keys do.
+describe('Find bill: the bar', () => {
+  const words = (dialog: ReturnType<typeof show>['dialog']) =>
+    dialog.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const press = (dialog: ReturnType<typeof show>['dialog'], name: string) =>
+    fireEvent.click(dialog.getByRole('button', { name: new RegExp(`^${name}`) }));
+
+  it('the list and the bill each have their own buttons, and the main one last', async () => {
+    const { dialog, onClose } = show();
+    await dialog.findAllByRole('option');
+    expect(words(dialog)).toEqual([
+      `${en.findBill.close}Esc`,
+      `${en.findBill.return}F3`,
+      `${en.findBill.print}P`,
+      `${en.findBill.open}Enter`,
+    ]);
+    press(dialog, en.findBill.open);
+    await dialog.findByTestId('bill-sheet');
+    expect(words(dialog)).toEqual([
+      en.findBill.previous,
+      en.findBill.next,
+      `${en.findBill.back}Esc`,
+      `${en.findBill.return}F3`,
+      `${en.findBill.print}P`,
+    ]);
+    // The first bill of the list: nothing before it.
+    expect(dialog.getByRole('button', { name: en.findBill.previous }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    press(dialog, en.findBill.next);
+    expect(await dialog.findByRole('heading', { name: 'Bill C02-S000412' })).toBeTruthy();
+    press(dialog, en.findBill.print);
+    await dialog.findByText('Copy of C02-S000412 printed');
+    press(dialog, en.findBill.back);
+    await waitFor(() => expect(dialog.queryByTestId('bill-sheet')).toBeNull());
+    press(dialog, en.findBill.close);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('nothing found: it says so and why a bill may be missing, and there is nothing to open', async () => {
+    const { dialog, box } = show();
+    await dialog.findAllByRole('option');
+    fireEvent.change(box, { target: { value: '999999' } });
+    expect(await dialog.findByText(en.findBill.none)).toBeTruthy();
+    expect(dialog.getByText(en.findBill.noneHelp)).toBeTruthy();
+    for (const name of [en.findBill.open, en.findBill.print, en.findBill.return])
+      expect(dialog.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-disabled')).toBe(
+        'true',
+      );
   });
 });
