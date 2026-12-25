@@ -50,8 +50,7 @@ const item = (id: string): BillItem => ({
 /** The dialog over a counter whose searches answer only when the test says so. */
 function open() {
   const answers = new Map<string, (list: never[]) => void>();
-  const later = <T,>(text: string) =>
-    new Promise<T[]>((resolve) => answers.set(text, resolve as (list: never[]) => void));
+  const later = <T,>(text: string) => new Promise<T[]>((resolve) => answers.set(text, resolve));
   const opened: string[] = [];
   render(
     <I18nextProvider i18n={i18n}>
