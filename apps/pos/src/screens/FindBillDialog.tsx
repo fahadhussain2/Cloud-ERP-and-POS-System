@@ -1,16 +1,6 @@
 import type { CounterBillView } from '@erp/contracts';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  formatMoney,
-  Input,
-  KeyBar,
-  moveSelection,
-  OptionList,
-  type KeyHint,
-  type MoneyFormat,
-} from '@erp/ui';
+import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,16 +13,30 @@ import {
   type SheetNames,
 } from '../bill/bill-sheet';
 import { BillSheet } from '../bill/BillSheet';
+import { Key } from '../counter/Key';
 import type { Counter } from '../counter';
 import type { FindBillDetail, FindBillRow } from '../db/find-bill';
+import {
+  Blank,
+  FullButton,
+  FullPopup,
+  FullSearch,
+  headClass,
+  listClass,
+  rowClass,
+  scrollClass,
+  tableClass,
+} from '../popup/FullPopup';
+import { SearchBox } from '../popup/parts';
+import { maskPhone } from '../search/customer-search';
 
-// Find bill (`Alt+P`, W2-49 plan part B, D-158, POS spec §21, the owner's mockup of 15 Dec): any counter's bill of the
+// Find bill (`Alt+P`, W2-49, D-158, POS spec §21; the look of W2-59 part F, D-169): any counter's bill of the
 // branch's last 90 days, found as `F3` finds one, plus a customer's name or code; today's bills of every counter with
 // nothing typed. Enter opens it as an invoice: this counter's own document, else the server's whole bill (5 seconds at
 // most), else the pulled summary (*Offline · summary only*). P prints a marked copy: offline, only this counter's own
 // bills. F3 starts a return of it. Anyone unlocked may look, without a PIN (owner answer 1). Read only (rule 3).
 
-const COLUMNS = 'grid-cols-[150px_150px_72px_minmax(0,1fr)_56px_120px_120px_120px]';
+const COLUMNS = 'gap-[22px] grid-cols-[172px_176px_minmax(0,1fr)_52px_112px_112px_112px]';
 
 /** A bill read for the invoice or a copy: what the counter has, and the server's whole bill when it answered. */
 export interface OpenedBill {
@@ -80,12 +84,11 @@ export function FindBillDialog({
     null,
   );
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'bad' } | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
-  const opener = useRef<HTMLElement | null>(null);
   /**
    * Where the focus goes once the next view is drawn: the bill, the list or the search box come and go with `opened`,
    * so a focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
@@ -164,11 +167,25 @@ export function FindBillDialog({
         : await onPrint(bill);
     setBusy(false);
     const number = opened?.sheet.number ?? row!.number;
-    setNotice(outcome === 'printed' ? t('findBill.printed', { number }) : t('findBill.needsConnection'));
+    setNotice(
+      outcome === 'printed'
+        ? { text: t('findBill.printed', { number }), tone: 'ok' }
+        : { text: t('findBill.needsConnection'), tone: 'bad' },
+    );
   };
+  /** Why nothing of this bill can come back: it is voided, or a return itself; null: Return opens it. */
+  const here = opened?.sheet ?? list[selected];
+  const noReturn = (b: { status: FindBillRow['status']; kind: FindBillRow['kind'] }) =>
+    b.status === 'voided'
+      ? t('findBill.voidedNoReturn')
+      : b.kind === 'return'
+        ? t('findBill.returnNoReturn')
+        : null;
   const startReturn = () => {
-    const id = opened?.sheet.id ?? list[selected]?.id;
-    if (id !== undefined) onReturn(id);
+    if (here === undefined) return;
+    const why = noReturn(here);
+    if (why === null) onReturn(here.id);
+    else setNotice({ text: why, tone: 'bad' });
   };
   const step = (by: number) => {
     if (!opened) return;
@@ -184,6 +201,11 @@ export function FindBillDialog({
       box.current?.select();
       focusNext.current = null;
     }
+  };
+  /** Another bill: what was said about the last one goes. */
+  const pick = (index: number) => {
+    setSelected(index);
+    setNotice(null);
   };
   const toTable = useCallback(() => table.current?.focus(), []);
 
@@ -223,218 +245,241 @@ export function FindBillDialog({
     const next = moveSelection(selected, e.key, list.length);
     if (next === null) return;
     e.preventDefault();
-    setSelected(next);
+    pick(next);
     if (inSearch) toTable();
   };
 
-  const printHint: KeyHint = {
-    keys: 'P',
-    label: copyHere ? t('findBill.keys.print') : t('findBill.keys.printOffline'),
-    run: () => void print(),
-  };
-  const hints: KeyHint[] = opened
-    ? [
-        { ...printHint, main: true },
-        { keys: 'F3', label: t('findBill.keys.return'), run: startReturn },
-        { keys: '← →', label: t('findBill.keys.move'), run: () => step(1) },
-        { keys: '↑ ↓', label: t('findBill.keys.scroll'), run: () => page.current?.focus() },
-        { keys: 'Esc', label: t('findBill.keys.back'), run: back },
-      ]
-    : [
-        { keys: 'F2', label: t('findBill.keys.search'), run: toSearch },
-        { keys: '↑ ↓', label: t('findBill.keys.select'), run: toTable },
-        { keys: 'Enter', label: t('findBill.keys.open'), run: () => void open(), main: true },
-        printHint,
-        { keys: 'F3', label: t('findBill.keys.return'), run: startReturn },
-        { keys: 'Esc', label: t('findBill.keys.close'), run: onClose },
-      ];
   const query = text.trim();
+  const count = t(query === '' ? 'findBill.today' : 'findBill.found', { count: list.length });
   const status = (s: FindBillRow['status']) =>
     s === 'finalized' ? '' : t(`findBill.status.${s === 'part_returned' ? 'partReturned' : s}`);
+  const says =
+    busy || notice !== null ? (
+      <span
+        role="status"
+        className={cn('font-medium', !busy && (notice?.tone === 'bad' ? 'text-bad' : 'text-ok'))}
+      >
+        {busy ? t('findBill.reading') : notice?.text}
+      </span>
+    ) : opened ? null : (
+      <span data-slot="time" className="text-[13px] text-muted-foreground">
+        {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
+      </span>
+    );
+  const returnButton = (
+    <FullButton
+      keys="F3"
+      aria-keyshortcuts="F3"
+      off={here === undefined || noReturn(here) !== null}
+      onClick={startReturn}
+    >
+      {t('findBill.return')}
+    </FullButton>
+  );
+  const printButton = (
+    <FullButton
+      main={opened !== null}
+      keys="P"
+      aria-keyshortcuts="P"
+      off={here === undefined || !copyHere}
+      onClick={() => void print()}
+    >
+      {t('findBill.print')}
+    </FullButton>
+  );
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        // Like Stock position (D-127, the owner's layout of 13 Dec): the window less a margin; only the list or the
-        // invoice scrolls.
-        className="flex h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-none flex-col gap-3 bg-surface px-5 pt-[18px] pb-4 sm:max-w-none"
-        // The keys are heard on the dialog itself: when the search box or the bill goes away, the dialog's focus guard
-        // puts the focus here (CI, 15 Dec, #338).
-        onKeyDown={onKeyDown}
-        onEscapeKeyDown={(e) => {
-          if (!opened) return;
-          e.preventDefault();
-          back();
-        }}
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        }}
-        onCloseAutoFocus={(e) => {
-          if (!opener.current?.isConnected) return;
-          e.preventDefault();
-          opener.current.focus();
-        }}
-      >
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <DialogTitle className="font-display text-[28px] font-semibold">
-            {opened ? t('findBill.billTitle', { number: opened.sheet.number }) : t('findBill.title')}
-          </DialogTitle>
-          {opened ? (
-            <div
-              ref={page}
-              tabIndex={-1}
-              aria-keyshortcuts="P F3 ArrowLeft ArrowRight Escape"
-              className="min-h-0 flex-1 overflow-auto rounded-lg border border-line bg-white px-8 py-6 text-ink outline-none"
+    <FullPopup
+      title={opened ? t('findBill.billTitle', { number: opened.sheet.number }) : t('findBill.title')}
+      head={
+        opened ? (
+          <span className="ms-auto flex gap-2">
+            <FullButton
+              aria-label={t('findBill.previous')}
+              title={t('findBill.previous')}
+              aria-keyshortcuts="ArrowLeft"
+              className="h-10 px-3"
+              off={opened.index === 0}
+              onClick={() => step(-1)}
             >
-              <BillSheet sheet={opened.sheet} money={money} timeZone={timeZone} syncedAt={syncedAt} />
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-3.5">
-                <Input
-                  ref={box}
-                  aria-label={t('findBill.search')}
-                  placeholder={t('findBill.placeholder')}
-                  role="combobox"
-                  aria-expanded={list.length > 0}
-                  aria-controls="find-bill-results"
-                  aria-activedescendant={list.length > 0 ? `find-bill-results-${selected}` : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoFocus
-                  className="h-11 flex-1 bg-surface-2 font-mono text-base focus-visible:bg-surface"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                />
-                {rows !== null && (
-                  <span className="text-sm whitespace-nowrap text-muted-foreground" aria-live="polite">
-                    {query === ''
-                      ? t('findBill.today', { count: list.length })
-                      : t('findBill.found', { count: list.length })}
-                  </span>
-                )}
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line">
-                <div
-                  role="row"
-                  className={`grid ${COLUMNS} items-end gap-2 border-b border-line bg-surface-2 px-3 py-2 text-[10.5px] leading-tight font-semibold tracking-[.07em] text-muted-foreground uppercase`}
-                >
-                  <span role="columnheader">{t('findBill.col.number')}</span>
-                  <span role="columnheader">{t('findBill.col.when')}</span>
-                  <span role="columnheader">{t('findBill.col.counter')}</span>
-                  <span role="columnheader">{t('findBill.col.customer')}</span>
-                  <span role="columnheader" className="text-end">
-                    {t('findBill.col.lines')}
-                  </span>
-                  <span role="columnheader">{t('findBill.col.paidBy')}</span>
-                  <span role="columnheader" className="text-end">
-                    {t('findBill.col.total')}
-                  </span>
-                  <span role="columnheader">{t('findBill.col.status')}</span>
-                </div>
-                <div
-                  ref={table}
-                  tabIndex={-1}
-                  aria-keyshortcuts="ArrowUp ArrowDown Enter P F2 F3"
-                  className="flex min-h-0 flex-1 flex-col outline-none"
-                >
-                  {rows !== null && list.length === 0 ? (
-                    <p className="m-0 px-3 py-4 text-muted-foreground">
-                      {query === '' ? t('findBill.noneToday') : t('findBill.none', { text: query })}
-                    </p>
-                  ) : (
-                    <OptionList
-                      id="find-bill-results"
-                      label={t('findBill.results')}
-                      items={list}
-                      selected={selected}
-                      itemKey={(r) => r.id}
-                      onSelect={(i) => {
-                        setSelected(i);
-                        toTable();
-                      }}
-                      onChoose={(i) => void open(i)}
-                      className="flex-1"
-                    >
-                      {(r) => {
-                        const voided = r.status === 'voided';
-                        return (
-                          <div
-                            className={`grid ${COLUMNS} items-start gap-2 border-b border-line px-3 py-[9px] text-[13px] ${
-                              voided ? 'text-muted-foreground' : ''
-                            }`}
-                          >
-                            <span className="flex flex-col">
-                              <span className="font-mono text-[12.5px] font-semibold">{r.number}</span>
-                              {r.replacedNumber !== null && (
-                                // Asked for by an old number (W2-50): this is the bill now.
-                                <span className="text-[11px] font-semibold text-warn">
-                                  {t('findBill.correctedFrom', { number: r.replacedNumber })}
-                                </span>
-                              )}
-                            </span>
-                            <span>{when(r.createdAt)}</span>
-                            <span className="font-mono">
-                              {r.counter}
-                              {r.counter === deviceCode && (
-                                <span className="ms-1.5 rounded-full bg-select px-1.5 font-sans text-[11px] font-semibold text-primary">
-                                  {t('findBill.this')}
-                                </span>
-                              )}
-                            </span>
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate font-semibold">
-                                {r.customer
-                                  ? `${r.customer.name} · ${r.customer.code}`
-                                  : t('findBill.walkIn')}
-                              </span>
-                              {(r.customer?.phone ?? r.walkinPhone) && (
-                                <span className="truncate text-xs text-muted-foreground">
-                                  {r.customer?.phone ?? r.walkinPhone}
-                                </span>
-                              )}
-                            </span>
-                            <span className="text-end tabular-nums">{r.lines}</span>
-                            <span className="truncate">
-                              {r.paidBy === null
-                                ? ''
-                                : r.paidBy === 'split'
-                                  ? t('findBill.split')
-                                  : names.method(r.paidBy)}
-                            </span>
-                            <span
-                              className={`text-end font-bold whitespace-nowrap tabular-nums ${voided ? 'line-through' : ''}`}
-                            >
-                              {formatMoney(r.total, money)}
-                            </span>
-                            <span
-                              data-testid="status"
-                              className={`text-xs font-semibold ${voided ? 'text-bad' : 'text-warn'}`}
-                            >
-                              {status(r.status)}
-                            </span>
-                          </div>
-                        );
-                      }}
-                    </OptionList>
-                  )}
-                </div>
-              </div>
-              <p className="m-0 text-xs text-muted-foreground">
-                {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
-              </p>
-            </>
-          )}
-          {(notice !== null || busy) && (
-            <p role="status" className="m-0 text-sm font-semibold">
-              {busy ? t('findBill.reading') : notice}
-            </p>
-          )}
-          <KeyBar title={t('findBill.title')} hints={hints} />
+              <ChevronLeft aria-hidden className="size-[18px] rtl:rotate-180" />
+              <Key aria-hidden>←</Key>
+            </FullButton>
+            <FullButton
+              aria-label={t('findBill.next')}
+              title={t('findBill.next')}
+              aria-keyshortcuts="ArrowRight"
+              className="h-10 px-3"
+              off={opened.index >= list.length - 1}
+              onClick={() => step(1)}
+            >
+              <Key aria-hidden>→</Key>
+              <ChevronRight aria-hidden className="size-[18px] rtl:rotate-180" />
+            </FullButton>
+          </span>
+        ) : (
+          <FullSearch count={rows === null ? null : count}>
+            <SearchBox
+              ref={box}
+              keys="F2"
+              aria-keyshortcuts="F2"
+              aria-label={t('findBill.search')}
+              placeholder={t('findBill.placeholder')}
+              aria-expanded={list.length > 0}
+              aria-controls="find-bill-results"
+              aria-activedescendant={list.length > 0 ? `find-bill-results-${selected}` : undefined}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setNotice(null);
+              }}
+            />
+          </FullSearch>
+        )
+      }
+      way={opened ? { label: t('findBill.back'), run: back } : { label: t('findBill.close'), run: onClose }}
+      message={says}
+      actions={
+        opened ? (
+          <>
+            {returnButton}
+            {printButton}
+          </>
+        ) : (
+          <>
+            {returnButton}
+            {printButton}
+            <FullButton main keys="Enter" off={here === undefined} onClick={() => void open()}>
+              {t('findBill.open')}
+            </FullButton>
+          </>
+        )
+      }
+      onKeyDown={onKeyDown}
+      onEscape={() => {
+        if (!opened) return false;
+        back();
+        return true;
+      }}
+      onClose={onClose}
+    >
+      {opened ? (
+        <div
+          ref={page}
+          tabIndex={-1}
+          aria-keyshortcuts="P F3 ArrowLeft ArrowRight Escape"
+          className={cn(tableClass, 'block overflow-auto px-7 py-5 outline-none')}
+        >
+          <BillSheet sheet={opened.sheet} money={money} timeZone={timeZone} syncedAt={syncedAt} />
         </div>
-      </DialogContent>
-    </Dialog>
+      ) : (
+        <div className={tableClass}>
+          <div
+            ref={table}
+            tabIndex={-1}
+            aria-keyshortcuts="ArrowUp ArrowDown Enter P F2 F3"
+            className={scrollClass}
+          >
+            <div role="row" className={cn(headClass, COLUMNS)}>
+              <span role="columnheader">{t('findBill.col.number')}</span>
+              <span role="columnheader">{t('findBill.col.when')}</span>
+              <span role="columnheader">{t('findBill.col.customer')}</span>
+              <span role="columnheader" className="text-end">
+                {t('findBill.col.lines')}
+              </span>
+              <span role="columnheader">{t('findBill.col.paidBy')}</span>
+              <span role="columnheader" className="text-end">
+                {t('findBill.col.total')}
+              </span>
+              <span role="columnheader" aria-label={t('findBill.col.status')} />
+            </div>
+            {rows !== null && list.length === 0 ? (
+              <Blank>
+                <p className="m-0">{query === '' ? t('findBill.noneToday') : t('findBill.none')}</p>
+                <p className="m-0">{t('findBill.noneHelp')}</p>
+              </Blank>
+            ) : (
+              <OptionList
+                id="find-bill-results"
+                label={t('findBill.results')}
+                items={list}
+                selected={selected}
+                itemKey={(r) => r.id}
+                onSelect={(i) => {
+                  pick(i);
+                  toTable();
+                }}
+                onChoose={(i) => void open(i)}
+                className={listClass}
+              >
+                {(r) => {
+                  const voided = r.status === 'voided';
+                  const phone = r.customer?.phone ?? r.walkinPhone;
+                  const who = r.customer?.name ?? t('findBill.walkIn');
+                  const more = [r.customer?.code, phone && maskPhone(phone)].filter(Boolean).join(' · ');
+                  return (
+                    <div className={cn(rowClass, COLUMNS, voided && 'text-muted-foreground')}>
+                      <span className="min-w-0 whitespace-nowrap">
+                        <strong className="font-mono text-[13.5px] font-semibold">{r.number}</strong>
+                        {r.counter === deviceCode && (
+                          <span className="ms-2 rounded-full bg-key px-1.5 text-[11px] leading-[18px] font-semibold text-key-ink">
+                            {t('findBill.this')}
+                          </span>
+                        )}
+                        {r.replacedNumber !== null && (
+                          // Asked for by an old number (W2-50): this is the bill now.
+                          <small className="block text-[11px] font-semibold text-warn">
+                            {t('findBill.correctedFrom', { number: r.replacedNumber })}
+                          </small>
+                        )}
+                      </span>
+                      <span data-slot="time" className="whitespace-nowrap">
+                        {when(r.createdAt)}
+                      </span>
+                      <span className="min-w-0">
+                        <strong title={who} className="block truncate font-semibold">
+                          {who}
+                        </strong>
+                        {more && (
+                          <small className="block truncate text-[12.5px] text-muted-foreground">{more}</small>
+                        )}
+                      </span>
+                      <span className="text-end tabular-nums">{r.lines}</span>
+                      <span className="truncate">
+                        {r.paidBy === null
+                          ? ''
+                          : r.paidBy === 'split'
+                            ? t('findBill.split')
+                            : names.method(r.paidBy)}
+                      </span>
+                      <b
+                        className={cn(
+                          'text-end font-semibold whitespace-nowrap tabular-nums',
+                          voided && 'line-through',
+                        )}
+                      >
+                        {formatMoney(r.total, money)}
+                      </b>
+                      <span className="whitespace-nowrap">
+                        <span
+                          data-testid="status"
+                          className={cn(
+                            'rounded-full text-xs leading-[18px] font-semibold',
+                            r.status !== 'finalized' && 'px-2',
+                            voided ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-warn',
+                          )}
+                        >
+                          {status(r.status)}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                }}
+              </OptionList>
+            )}
+          </div>
+        </div>
+      )}
+    </FullPopup>
   );
 }

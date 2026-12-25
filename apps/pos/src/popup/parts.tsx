@@ -139,7 +139,7 @@ export const AmountInput = ({
 );
 
 /** The search box on top of a list: the list's arrows and Enter work from it. */
-export const SearchBox = ({ className, ...props }: ComponentProps<'input'>) => (
+export const SearchBox = ({ className, keys, ...props }: ComponentProps<'input'> & { keys?: string }) => (
   <div className="relative">
     <Search aria-hidden className="absolute start-[15px] top-3.5 size-5 text-head-ink" />
     <input
@@ -148,9 +148,14 @@ export const SearchBox = ({ className, ...props }: ComponentProps<'input'>) => (
       role="combobox"
       autoComplete="off"
       spellCheck={false}
-      className={cn(boxClass, 'h-12 rounded-[14px] ps-11', className)}
+      className={cn(boxClass, 'h-12 rounded-[14px] ps-11', keys && 'pe-[52px]', className)}
       {...props}
     />
+    {keys && (
+      <Key aria-hidden className="absolute end-3.5 top-3.5">
+        {keys}
+      </Key>
+    )}
   </div>
 );
 
