@@ -9,6 +9,7 @@ import {
   heldBills,
   holdBill,
   markPickListPrinted,
+  openOver,
   recallBill,
   sweepHeld,
   type HoldRequest,
@@ -347,6 +348,55 @@ describe('recalling a held bill', () => {
     saveOpenBill(db, SARA, bill(SARA, 0, 0));
     recallBill(db, { id: first.id, userId: SARA, holdCurrent: null });
     expect(loadOpenBill(db, SARA)?.bill.lines).toHaveLength(1);
+    expect(count('held_bills')).toBe(0);
+  });
+});
+
+describe('opening a reissue over the open bill (W2-59 part D)', () => {
+  const at = (n: number) => {
+    const h = hold(n);
+    return { id: h.id, label: null, atMs: h.atMs };
+  };
+  const reissue = bill(SARA, 150000, 2);
+
+  it('holds the open bill and opens the other, in one transaction', () => {
+    saveOpenBill(db, SARA, bill(SARA, 100000));
+    openOver(db, { userId: SARA, bill: reissue, holdCurrent: at(1) });
+    expect(loadOpenBill(db, SARA)).toEqual(reissue);
+    expect(heldBills(db, SARA, T0).map((h) => h.bill)).toEqual([bill(SARA, 100000)]);
+  });
+
+  it('with nothing open it holds nothing', () => {
+    openOver(db, { userId: SARA, bill: reissue, holdCurrent: null });
+    expect(loadOpenBill(db, SARA)).toEqual(reissue);
+    expect(count('held_bills')).toBe(0);
+  });
+
+  it('is refused when the open bill can’t be held, and that one stays: no swap, no permission, or the cap', () => {
+    const mine = bill(SARA, 100000);
+    saveOpenBill(db, SARA, mine);
+    expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent: null }))).toBe('bill_open');
+    const theirs = bill(NOHOLD, 120000);
+    saveOpenBill(db, NOHOLD, theirs);
+    expect(codeOf(() => openOver(db, { userId: NOHOLD, bill: reissue, holdCurrent: at(1) }))).toBe(
+      'not_permitted',
+    );
+    expect(loadOpenBill(db, NOHOLD)).toEqual(theirs);
+    for (let n = 0; n < MAX_HELD_BILLS; n++) {
+      saveOpenBill(db, ALI, bill(ALI, 110000));
+      holdBill(db, hold(10 + n, ALI));
+    }
+    expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent: at(2) }))).toBe('too_many');
+    expect(loadOpenBill(db, SARA)).toEqual(mine);
+    expect(count('held_bills')).toBe(MAX_HELD_BILLS);
+  });
+
+  it('is refused over a marked return with nothing sold, which stays', () => {
+    const open = returnOnly(50000);
+    saveOpenBill(db, SARA, open);
+    for (const holdCurrent of [null, at(1)])
+      expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent }))).toBe('return_open');
+    expect(loadOpenBill(db, SARA)).toEqual(open);
     expect(count('held_bills')).toBe(0);
   });
 });

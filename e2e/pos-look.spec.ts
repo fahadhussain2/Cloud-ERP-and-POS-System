@@ -8,7 +8,7 @@ import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
-import { OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
+import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
 // W2-12 plan, "Keeping the POS exactly as it is": the counter's look, pixel for pixel. The back office's restyle
 // (W2-12 to W2-15) must not change a single pixel of the POS (owner, 2026-11-27), so this compares the counter's
@@ -45,7 +45,7 @@ const look = async (page: Page, name: string) => {
 };
 
 // One test, so a first run without a baseline writes every picture (a failed test restarts the worker).
-test("the counter's screens look as before: setup, unlock, the counter, a bill, the Cash and customer popups", async ({
+test("the counter's screens look as before: setup, unlock, the counter, a bill, its popups", async ({
   browser,
   channel,
 }) => {
@@ -149,6 +149,44 @@ async function screens(page: Page, browser: Browser) {
   await page.keyboard.press('F4');
   await expect(page.getByRole('dialog', { name: pos.customer.title })).toBeVisible();
   await look(page, 'customer-popup');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // W2-59 part D: a price below the floor, the manager picked; Esc, and the price as it was.
+  await box.press('Tab');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('p');
+  await page.keyboard.type('3800');
+  await page.keyboard.press('Enter');
+  const approval = page.getByRole('dialog', { name: pos.approval.title });
+  await approval.getByRole('button', { name: MANAGER.fullName }).click();
+  await expect(approval.getByLabel(pos.approval.pin)).toBeFocused();
+  await look(page, 'approval-popup');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('p');
+  await page.keyboard.type('4200');
+  await page.keyboard.press('Enter');
+
+  // The bill held, another open: the recall list, its times hidden (pos-look.css).
+  await page.keyboard.press('F8');
+  await page.getByRole('dialog').getByLabel(pos.hold.label).fill('Blue Suzuki');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await box.fill('fnbl001');
+  await expect(
+    page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+  ).toBeVisible();
+  await box.press('Enter');
+  await expect(lines).toHaveCount(1);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.keyboard.press('Shift+F8');
+  await expect(page.getByRole('dialog').getByRole('option')).toHaveCount(1);
+  await look(page, 'recall-popup');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog')).toContainText(pos.recall.empty);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

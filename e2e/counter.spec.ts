@@ -443,8 +443,12 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await expect(dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
   await expect(dialog.getByRole('button', { name: new RegExp(SALESMAN.fullName) })).toHaveCount(0);
 
-  // The manager, by short code: a wrong PIN first, then theirs.
-  await dialog.getByLabel(pos.unlock.shortCode).fill(MANAGER.shortCode);
+  await expect(dialog.getByTestId('approval-amount')).toHaveText(/Rs\s3,800/);
+
+  // The manager, by short code: a wrong PIN first, then theirs. Nobody is picked before (W2-59 part D).
+  await expect(dialog.locator('button[aria-pressed="false"]').first()).toBeFocused();
+  await page.keyboard.type(MANAGER.shortCode);
+  await expect(dialog.getByLabel(pos.approval.pin, { exact: true })).toBeFocused();
   await answer(page, pos.approval.pin, '0000');
   await expect(dialog.getByRole('alert')).toContainText('4 tries');
   await answer(page, pos.approval.pin, MANAGER.pin);
@@ -536,24 +540,26 @@ test('F8 holds the bill and Shift+F8 recalls it; recalling over a bill with line
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
   await expect(actions(page)).toContainText('Bill held: Blue Suzuki');
 
-  // Another customer meanwhile, then the first comes back: Enter asks, a second Enter swaps.
+  // Another customer meanwhile, then the first comes back: one Enter holds this bill and recalls that one (W2-59).
   await addToBill(page, 'brpd001');
   await page.keyboard.press('Shift+F8');
   await expect(dialog.getByRole('listbox')).toContainText('Blue Suzuki');
-  await page.keyboard.press('Enter');
-  await expect(dialog).toContainText('Enter again holds it');
+  await expect(dialog).toContainText(pos.recall.holdsFirst);
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
+  await expect(actions(page)).toContainText(pos.recall.held);
   await expect(total(page)).toHaveText(/Rs\s3,975/);
   await expect(billPanel(page)).toContainText('Mechanic prices');
 
-  // The bill set aside by the swap waits for the same person after a lock; Del twice clears it.
+  // The bill set aside by the swap waits for the same person after a lock; Del asks, and a second Del
+  // deletes it.
   await page.keyboard.press('Alt+L');
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   await expect(page.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible();
   await page.keyboard.press('Shift+F8');
   await expect(dialog.getByRole('listbox')).toContainText(/Rs\s4,500/);
   await page.keyboard.press('Delete');
+  await expect(dialog.getByRole('alert')).toContainText(pos.recall.goneForGood);
   await page.keyboard.press('Delete');
   await expect(dialog).toContainText(pos.recall.empty);
   await page.keyboard.press('Escape');
@@ -608,7 +614,7 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
 
   await page.keyboard.press('Shift+F8');
   await expect(dialog.getByRole('listbox')).toContainText('White Corolla, bay 2');
-  await expect(dialog.getByRole('listbox')).toContainText('Pick list printed');
+  await expect(dialog.getByRole('listbox')).toContainText(/Pick list \d/);
   await page.keyboard.press('Alt+K');
   await expect.poll(async () => (await printed(page)).length).toBe(2);
   expect((await printed(page))[1]).toContain('R3-B2');
@@ -1009,8 +1015,9 @@ test('over the limit, On account needs the manager’s own PIN and a reason', as
   // The salesman isn't offered (W2-22); the manager approves, with a credit reason.
   await expect(approval.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
   await expect(approval.getByRole('button', { name: new RegExp(SALESMAN.fullName) })).toHaveCount(0);
-  await approval.getByLabel(pos.unlock.shortCode).fill(MANAGER.shortCode);
-  await approval.getByLabel(pos.override.reason.regular_customer).check();
+  await expect(approval.getByTestId('approval-amount')).toHaveText(/Rs\s825/);
+  await approval.getByRole('button', { name: MANAGER.fullName }).click();
+  await approval.getByLabel(pos.approval.reason).selectOption(pos.override.reason.regular_customer);
   await answer(page, pos.approval.pin, MANAGER.pin);
   await expect(notice(page)).toHaveText(/printed\s*Added to .+$/);
   await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
