@@ -7,12 +7,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { CheckoutSettings } from '../db/checkout';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import { ConfirmDialog, EntryDialog, FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
+import { ConfirmDialog, EntryDialog } from './BillDialogs';
 import { OnAccountDialog, RefundDialog } from './PaymentDialogs';
-import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 
 // W2-61: Enter does what a pop-up's main button says (D-053, POS spec §11). A pop-up without a field used to give the
-// keys to its first button, so Enter answered No, or cancelled, although the main button carries the Enter hint.
+// keys to its first button, so Enter answered No, or cancelled, although the main button carries the Enter hint. The
+// frame's own cases are in Popup.test.tsx, the payment question before a void in PaymentQuestionDialog.test.tsx.
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const SETTINGS: CheckoutSettings = {
@@ -55,21 +56,6 @@ afterEach(cleanup);
 describe('where a pop-up starts (W2-61)', () => {
   it.each<[string, string, ReactNode]>([
     [
-      'the payment question before a void or a return',
-      'Yes, received',
-      <PaymentQuestionDialog
-        key="q"
-        title="Void C01-S000001?"
-        question="Has the account received Rs 4,500?"
-        help="Look before you answer."
-        facts={[['Bill', 'C01-S000001']]}
-        yes="Yes, received"
-        no="No, not received"
-        onAnswer={none}
-        onClose={none}
-      />,
-    ],
-    [
       'a question with one answer (clear the bill, reissue, …)',
       en.clear.action,
       <ConfirmDialog
@@ -88,10 +74,11 @@ describe('where a pop-up starts (W2-61)', () => {
         key="a"
         total={450000 as Money}
         money={MONEY}
-        customerName="Khan Motors"
+        customer={{ name: 'Khan Motors', details: 'C0042' }}
         figures={FIGURES}
         timeZone="Asia/Karachi"
         onPay={paid}
+        onProblem={none}
         onClose={none}
       />,
     ],
@@ -106,12 +93,13 @@ describe('where a pop-up starts (W2-61)', () => {
         money={MONEY}
         customerName="Khan Motors"
         onPay={paid}
+        onProblem={none}
         onClose={none}
       />,
     ]),
   ])('%s: on its main button', async (_, label, node) => {
     const d = await open(node);
-    expect(document.activeElement).toBe(d.getByRole('button', { name: label }));
+    expect(document.activeElement).toBe(d.getByRole('button', { name: new RegExp(`^${label}`) }));
   });
 
   it('a pop-up with a field: on the field, as before', async () => {
@@ -128,19 +116,10 @@ describe('where a pop-up starts (W2-61)', () => {
     expect(document.activeElement).toBe(d.getByLabelText('Amount'));
   });
 
-  it('a field that doesn’t ask for the keys still comes before the main button, as before', async () => {
+  it('a main button that is saving doesn’t take the keys', async () => {
     const d = await open(
-      <FormDialog title="Return" actionLabel="Add" onSubmit={none} onClose={none}>
-        <input aria-label="Qty back" />
-      </FormDialog>,
+      <Popup title="Approval" actionLabel="Approve" busy onSubmit={none} onClose={none} />,
     );
-    expect(document.activeElement).toBe(d.getByLabelText('Qty back'));
-  });
-
-  it('a main button that can’t be pressed yet doesn’t take the keys', async () => {
-    const d = await open(
-      <FormDialog title="Approval" actionLabel="Approve" busy onSubmit={none} onClose={none} />,
-    );
-    expect(document.activeElement).toBe(d.getByRole('button', { name: en.dialog.cancel }));
+    expect(document.activeElement).toBe(d.getByRole('button', { name: new RegExp(`^${en.dialog.cancel}`) }));
   });
 });

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, part A being built on the branch `w2-59-counter`; released after the first full week of January |
+| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, parts A (the frame) and B (the bill) merged into the branch `w2-59-counter`, part C (the pop-ups for selling) in review; released after the first full week of January |
 | **Requirements** | 17 (POS-01…POS-17) |
 | **Feature spec needed** | Yes: checkout screen and keyboard map; local DB and storage guardrails |
 
@@ -81,7 +81,15 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Local catalog tables (schema 2), applying pages, loading the catalog | `apps/pos/src/db/migrate.ts`, `db/repo.ts` (`applyPull`, `loadCatalog`) |
 | The search index: four match ranks, patched per page, warmed after loads | `apps/pos/src/search/search-index.ts`, golden cases in `search/cases.json` |
 | One part-number normalizer for importer and counter | `normalizeIdentifier` in `packages/domain` |
-| The counter screen: search, bill panel, key bar, first-load progress | `apps/pos/src/screens/CounterScreen.tsx` |
+| The counter screen: what each key does, and its pop-ups | `apps/pos/src/screens/CounterScreen.tsx` |
+| The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
+| The bill on the counter (W2-59 part B): the customer strip with the walk-in's phone, the lines and what is typed in their boxes, a scan that lands in one, the totals and the payment pad | `apps/pos/src/counter/` (`CustomerStrip.tsx`, `BillLines.tsx`, `use-line-box.ts`, `box-keys.ts`, `BillTotals.tsx`, `PaymentPad.tsx`), `apps/pos/src/bill/line-box.ts`; the discount rule `discountedPrice` in `packages/domain/src/bill.ts` |
+| The counter's pop-ups (W2-59 part C): the frame, tiles, amount boxes and numbered lists | `apps/pos/src/popup/` (`Popup.tsx`, `parts.tsx`, `amount-text.ts`, `split.ts`) |
+| The frame of the two pop-ups that take the whole window, Find bill and Stock position (W2-59 part F) | `apps/pos/src/popup/FullPopup.tsx` |
+| A manager's approval, one for whatever asks (W2-59 part D) | `apps/pos/src/screens/ApprovalDialog.tsx`; who may approve and their PIN in `apps/pos/src/unlock/approve.ts` |
+| Return and exchange (W1-13; one step back at a time and *Change*, W2-59 part E) | `apps/pos/src/screens/ReturnDialog.tsx`, what is typed in `apps/pos/src/popup/return-marks.ts`; the rule `replaceReturn` in `packages/domain/src/return.ts` |
+| What pays a bill: cash, a method, split, on account, a refund | `apps/pos/src/screens/PaymentDialogs.tsx`, `SplitDialog.tsx`, `paying.ts` |
+| The counter's own colours, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css` |
 
 **Look and feel:** every screen is built from `packages/ui` ([README](../../../packages/ui/README.md)): shadcn/ui on Radix and Tailwind with the Tijara POS tokens (D-066).
 
@@ -95,7 +103,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | What a line takes from the catalog (tier price with the default tier as fallback, floor, fractional units), the tiers | `billItem`, `tierPrices`, `tiers` in `apps/pos/src/search/search-index.ts` |
 | The open bill per person (local schema 4), saved after every change | `apps/pos/src/bill/` (`open-bill.ts`, `bill-state.ts`, `use-open-bill.ts`), `open_bills` in `db/repo.ts` |
 | An approver's PIN, checked offline | `apps/pos/src/unlock/approve.ts` |
-| The bill panel, the dialogs (quantity, price, bill discount, tier, clear, approval), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
+| The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
 | App updates wait while a bill has lines | `apps/pos/src/bill/bill-open.ts`, `main.tsx` |
 
 ## Finalize and print (W1-06)
@@ -109,7 +117,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The bill code's Code 128 bars as SVG (D-146; golden `golden/code128.json`); Code 39 for the item labels | `packages/print/src/code128.ts`, `code39.ts` |
 | The checkout datasets (payment methods, print profiles, the device's own row) | `CHECKOUT_COLUMNS` in `packages/contracts/src/sync.ts`, `datasetSource` in `apps/api/src/sync/routes.ts` |
 | Local schema 5, the finalize transaction, recent bills, reprints | `apps/pos/src/db/checkout.ts`; signing after the commit in `counter-browser.ts` |
-| The payment pad and the Cash, method and Split popups | `apps/pos/src/screens/PaymentPad.tsx`, `PaymentDialogs.tsx` |
+| The payment pad and the Cash, method and Split popups | `apps/pos/src/counter/PaymentPad.tsx`, `apps/pos/src/screens/PaymentDialogs.tsx` |
 | The printed bill and printing; its Unit column and the Disc column on a bill with a line below list (W2-27, D-139) | `apps/pos/src/print/` (`BillPrint.tsx`, `print-bill.tsx`); print styles in `styles.css` |
 | Reprint (`Alt+P`) | `apps/pos/src/screens/ReprintDialog.tsx` |
 
@@ -120,7 +128,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Part | Where |
 |---|---|
 | The hold check, the cap and the label, when a held bill expires (golden cases in `golden/hold.json`, `held-expiry.json`) | `packages/domain/src/hold.ts` |
-| Local schema 10, holding, the list and its sweep, the recall and its swap, clearing | `apps/pos/src/db/held.ts` |
+| Local schema 10, holding, the list and its sweep, the recall and its swap, a reissue over an open bill, clearing | `apps/pos/src/db/held.ts` |
 | The Hold and Recall dialogs (`F8`, `Shift+F8`) | `apps/pos/src/screens/HoldDialogs.tsx`, `CounterScreen.tsx` |
 
 ## Void and reissue (W1-12)
@@ -133,7 +141,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The wire schema (family V) and the bill status answer | `SaleVoidV1`, `BillStatusResponseSchema` in `packages/contracts` |
 | Today's bills, what a desk knows itself, the void transaction | `apps/pos/src/db/void.ts` |
 | The live cash desk check | `apps/pos/src/sync/bills.ts` |
-| The Void dialog, the approval, the VOID print, the reissue | `apps/pos/src/screens/VoidDialog.tsx`, `CounterScreen.tsx`, `print/BillPrint.tsx` |
+| The Void and reissue pop-ups, the payment question, the approval, the VOID print | `apps/pos/src/screens/VoidDialog.tsx`, `PaymentQuestionDialog.tsx`, `ApprovalDialog.tsx`, `CounterScreen.tsx`, `print/BillPrint.tsx` |
 
 ## Work in this module
 

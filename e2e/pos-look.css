@@ -1,11 +1,26 @@
-/* pos-look.spec.ts: what changes from run to run, hidden while a picture is taken (the clock's times in the status
-   bar). Hidden, not removed, and at a fixed width, so the layout around them is the same whatever the time ("Last
-   sync 9:05 AM" is narrower than "Last sync 12:45 PM"; CI, 2026-11-27: the pills beside it moved by a few pixels). */
-.status-bar .sync-area > span:last-child,
+/* pos-look.spec.ts: what changes from run to run, hidden while a picture is taken (the clock's times in the top bar).
+   Hidden, not removed, and at a fixed width, so the layout around them is the same whatever the time (9:05 AM is
+   narrower than 12:45 PM; CI, 2026-11-27: the pills beside it moved by a few pixels). */
+.status-bar .waiting > :last-child {
+  visibility: hidden !important;
+  display: inline-block !important;
+  inline-size: 4.5rem !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
 .status-bar .offline {
   visibility: hidden !important;
   display: inline-block !important;
   inline-size: 10rem !important;
   overflow: hidden !important;
   white-space: nowrap !important;
+}
+/* The time in a row of a pop-up's list (a held bill's, W2-59 part D), and the days in Find bill (part F). */
+[data-slot='time'] {
+  visibility: hidden !important;
+  display: inline-block !important;
+  inline-size: 3.5rem !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  vertical-align: bottom !important;
 }

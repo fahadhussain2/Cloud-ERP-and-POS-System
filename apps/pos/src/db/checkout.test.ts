@@ -14,7 +14,7 @@ import {
   setSignature,
   type FinalizeRequest,
 } from './checkout';
-import { creditFigures, listCustomers } from './customers';
+import { creditFigures, listCustomers, recentCustomers } from './customers';
 import { migrate } from './migrate';
 import { ackPush } from './outbox';
 import { applyPull, loadOpenBill, saveOpenBill, setDevice } from './repo';
@@ -535,6 +535,50 @@ describe('customers and credit on the counter (POS spec §15, W1-09)', () => {
     // A removed account takes the customer off the list (sync spec §3).
     pull({ customer_accounts: [row({ id: ID('a1'), deleted_at: '2026-11-02T11:00:00Z' })] });
     expect(listCustomers(db)).toEqual([]);
+  });
+
+  it('recent customers: the last 10 different ones billed here, newest first, active ones only (W2-59 part C)', () => {
+    expect(recentCustomers(db)).toEqual([]);
+    const party = (n: number) => ID(`c${n.toString(16)}`);
+    pull({
+      customers: Array.from({ length: 12 }, (_, n) =>
+        row({
+          id: party(n),
+          code: `C01${String(n).padStart(2, '0')}`,
+          name: `Customer ${n}`,
+          phones: [],
+          city: null,
+          status: n === 11 ? 'inactive' : 'active',
+        }),
+      ),
+      customer_accounts: Array.from({ length: 12 }, (_, n) =>
+        row({
+          id: ID(`d${n.toString(16)}`),
+          party_id: party(n),
+          price_tier_id: ID('b1'),
+          credit_allowed: false,
+          credit_limit: null,
+          offline_daily_cap: '0',
+        }),
+      ),
+    });
+    const bill = (n: number, id: string | null) =>
+      db.exec(
+        `INSERT INTO local_documents (id, family, seq, number, kind, business_date, payload, created_at)
+         VALUES (?, 'S', ?, ?, 'sale', '2026-11-02', ?, ?)`,
+        [
+          `doc-${n}`,
+          n,
+          `C03-S${String(n).padStart(6, '0')}`,
+          JSON.stringify({ customerId: id }),
+          new Date(T0 + n * 60_000).toISOString(),
+        ],
+      );
+    // Khan first, then the twelve, a walk-in, and customer 3 again.
+    [KHAN, ...Array.from({ length: 12 }, (_, n) => party(n)), null, party(3)].forEach((id, n) =>
+      bill(n + 1, id),
+    );
+    expect(recentCustomers(db)).toEqual([3, 10, 9, 8, 7, 6, 5, 4, 2, 1].map(party));
   });
 
   it('finalizes a sale on account for the customer, with the credit view the counter decided on', () => {

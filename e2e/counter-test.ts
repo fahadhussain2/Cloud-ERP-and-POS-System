@@ -2,7 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { chromium, test as base, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+
+import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 
 // A counter is a normal browser profile, not an off-the-record one. One profile for the whole run, so the flows build
 // on the same counter, as on a shop PC.
@@ -42,5 +44,19 @@ export const test = base.extend<{ page: Page; context: BrowserContext }, { profi
     await page.close();
   },
 });
+
+/**
+ * After a bill is cleared, before the flow ends: the screen empties at once and the clear is saved a moment later, so a
+ * page closed first brings the bill back in the next flow (CI, 17 and 25 Dec). The database worker answers in order: a
+ * search that has its answer comes after the clear.
+ */
+export async function clearSaved(page: Page) {
+  const box = page.getByRole('combobox');
+  await box.fill('brpd');
+  await expect(
+    page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+  ).toBeVisible();
+  await box.fill('');
+}
 
 export { expect } from '@playwright/test';

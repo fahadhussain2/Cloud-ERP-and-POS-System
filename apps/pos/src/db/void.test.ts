@@ -185,9 +185,19 @@ describe('the Void list', () => {
     expect(yesterday.businessDate).toBe('2026-11-02');
     expect(voidableBills(db, T0 + 60_000)[0]).toMatchObject({
       sellerId: SARA,
+      lineCount: first.lines.length,
       total: 432000,
       cashDue: 432000,
     });
+  });
+
+  it('counts Labour Charges among a bill’s lines (W2-39, W2-59)', () => {
+    const sale = sell();
+    db.exec(
+      `UPDATE local_documents SET payload = json_set(payload, '$.labour', json('[{"lineNo":9}]')) WHERE id = ?`,
+      [sale.id],
+    );
+    expect(voidableBills(db, T0 + 60_000)[0]!.lineCount).toBe(sale.lines.length + 1);
   });
 });
 

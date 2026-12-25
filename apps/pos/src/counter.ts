@@ -125,6 +125,8 @@ export interface Counter {
   heldBills(userId: string): Promise<HeldBill[]>;
   /** Makes a held bill the open bill again; `swap` holds the open bill first when it has lines. */
   recallBill(req: { id: string; userId: string; swap: { label: string | null } | null }): Promise<OpenBill>;
+  /** Opens a reissue; `swap` holds the open bill first when it has lines, in the same transaction (W2-59 part D). */
+  openOver(req: { userId: string; bill: OpenBill; swap: { label: string | null } | null }): Promise<void>;
   clearHeld(id: string, userId: string): Promise<boolean>;
   /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when it isn't the person's own. */
   markPickListPrinted(id: string, userId: string): Promise<boolean>;
@@ -165,6 +167,8 @@ export interface Counter {
   recordReprint(r: Omit<Reprint, 'id' | 'pushedAt'>): Promise<Reprint>;
   /** The customers the F4 dialog can pick, with their accounts and pulled balances (POS spec §15). */
   customers(): Promise<CounterCustomer[]>;
+  /** The ids of the last 10 different customers billed on this counter, newest first (W2-59 part C). */
+  recentCustomers(): Promise<string[]>;
   /** A customer's credit figures now, as finalize will read them (POS spec §15). */
   creditFigures(customerId: string, offline: boolean): Promise<CreditView>;
   /** Prints a bill on the default printer (`window.print()` under `--kiosk-printing`, POS spec §13). */

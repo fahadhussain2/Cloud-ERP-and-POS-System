@@ -8,6 +8,83 @@
 @source './';
 @source '../../../packages/ui/src';
 
+/* The counter's own look (W2-59, D-169: the owner's mockups): a lighter page, thin lines, pale table heads, and an orange
+   ring on the field that has the keys. These override the shared theme here only; the back office keeps its own. */
+:root {
+  --bg: #f6f8fa;
+  --line: #e2e8f0;
+  --hair: #e4e9ed;
+  --head: #f9fbfd;
+  --head-ink: #94a3b8;
+  --field: #e0662c;
+  /* Written out: the shop's Chrome 109 has no color-mix(). */
+  --field-ring: rgb(224 102 44 / 0.16);
+  --lit: #fbeccb;
+  --accent-h: #a94214;
+}
+@theme inline {
+  --color-hair: var(--hair);
+  --color-head: var(--head);
+  --color-head-ink: var(--head-ink);
+  --color-field: var(--field);
+  /* A key's flat label, and the darker one inside the search. */
+  --color-key: #eef2f6;
+  --color-key-strong: #e8edf4;
+  --color-key-ink: #475569;
+  /* The counter's code beside the shop's name. */
+  --color-tag: #fdf1ea;
+  --color-tag-line: #f0c9b3;
+  --color-tag-ink: #a94214;
+  --color-ok-line: #b4dec7;
+  --color-warn-line: #e6c96a;
+  --color-warn-ink: #6f4c00;
+  --color-warn-key: #f5dc8c;
+  /* Icons and dots that only decorate. */
+  --color-faint: #a9b4be;
+  /* Money that goes back to the customer. */
+  --color-back: #b45309;
+  /* The rows it goes back for, the head of those rows, and a row marked in the return pop-up. */
+  --color-back-soft: #fff7ed;
+  --color-back-head: #ffedd9;
+  --color-back-ink: #92400e;
+  --color-back-line: #f0cfa8;
+  --color-marked: #fff9f5;
+  /* A box or a payment button: its edge, its quiet fill, and its words while it is off. */
+  --color-box: #d5dde7;
+  --color-soft: #f8fafc;
+  --color-off-ink: #7b8793;
+  --color-primary-strong: var(--accent-h);
+  /* The field that has the keys. */
+  --shadow-ring: 0 0 0 3px var(--field-ring);
+}
+/* The line just added (W2-59 part B): two names for one light, so a second scan of the item starts it again. */
+@keyframes lit-a {
+  0%,
+  40% {
+    background-color: var(--lit);
+  }
+}
+@keyframes lit-b {
+  0%,
+  40% {
+    background-color: var(--lit);
+  }
+}
+tr[data-lit='a'] > td {
+  animation: lit-a 1.2s ease-out;
+}
+tr[data-lit='b'] > td {
+  animation: lit-b 1.2s ease-out;
+}
+[data-slot='input']:focus-visible {
+  border-color: var(--field);
+  --tw-ring-color: var(--field-ring);
+}
+/* Behind a pop-up the counter stays readable (W2-59 part C). */
+[data-slot='dialog-overlay'] {
+  background-color: rgb(10 16 22 / 0.45);
+}
+
 /* The printed bill (POS spec §13): only #print-root prints, black on white, no shading. Sizes in mm and pt for paper;
    logical properties throughout (rule 10). The page size, its margin and its white background come with the print
    (page-style.ts, W2-19). */

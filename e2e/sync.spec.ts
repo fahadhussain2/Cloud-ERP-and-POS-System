@@ -4,7 +4,7 @@ import pg from 'pg';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { account, menu, signOut } from './backoffice';
-import { expect, test } from './counter-test';
+import { clearSaved, expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
   MANAGER,
@@ -57,11 +57,10 @@ const storedSeqs = async (code: string) =>
     )
   ).map((r) => r.seq);
 
-const waiting = (page: Page, n: number) =>
-  page.getByText(n === 1 ? '1 bill waiting to sync' : `${n} bills waiting to sync`);
+const waiting = (page: Page, n: number) => page.getByText(`${n} pending`, { exact: true });
 /** Nothing left to sync: once the status bar shows what the counter really holds (it starts at 0 before reading). */
 const synced = async (page: Page) => {
-  await expect(page.getByText(/^Last sync/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.status-bar time')).toBeVisible({ timeout: 15_000 });
   await expect(waiting(page, 0)).toBeVisible({ timeout: 15_000 });
 };
 const billPanel = (page: Page) => page.getByRole('region', { name: pos.bill.title });
@@ -210,9 +209,9 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('c');
   await expect(row.getByTestId('cost')).toHaveText(rupees(server!.cost));
-  // The owner's layout of 13 Dec: the count beside the search, the item's unit from the catalog, no Last bought line.
+  // The count beside the search, the item's unit from the catalog, no Last bought line.
   await expect(dialog).toContainText(pos.position.found_one.replace('{{count}}', '1'));
-  await expect(row.getByTestId('unit')).not.toBeEmpty();
+  await expect(row.getByTestId('size')).not.toBeEmpty();
   await expect(dialog).not.toContainText(/Last bought/);
 
   // Enter adds it to the bill and closes; the bill is cleared again, so ENOL001 stays unsold.
@@ -225,6 +224,7 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
     .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
     .click();
   await expect(billPanel(page)).toContainText(pos.bill.empty);
+  await clearSaved(page);
 });
 
 test('the owner renames the shop and sets the bill header; the counter shows and prints them at once (W1-25)', async ({

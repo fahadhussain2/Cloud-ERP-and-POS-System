@@ -94,6 +94,7 @@ const ops = {
   holdBill: (req: held.HoldRequest) => held.holdBill(open(), req),
   heldBills: (userId: string) => held.heldBills(open(), userId, Date.now()),
   recallBill: (req: held.RecallRequest) => held.recallBill(open(), req),
+  openOver: (req: held.OpenOverRequest) => held.openOver(open(), req),
   clearHeld: (id: string, userId: string) => held.clearHeld(open(), id, userId),
   /** A held bill's pick list printed again from the recall list (W2-28, D-140). */
   markPickListPrinted: (id: string, userId: string, atMs: number) =>
@@ -112,6 +113,7 @@ const ops = {
   recordReprint: (r: Omit<checkout.Reprint, 'id' | 'pushedAt'>) => checkout.recordReprint(open(), r),
   /** Customers and credit (POS spec §15, W1-09). */
   customers: () => customers.listCustomers(open()),
+  recentCustomers: () => customers.recentCustomers(open()),
   /** The figures the On account popup shows, for today's business date: the same ones finalize uses. */
   creditFigures: (customerId: string, offline: boolean) => {
     const s = checkout.checkoutSettings(open());
