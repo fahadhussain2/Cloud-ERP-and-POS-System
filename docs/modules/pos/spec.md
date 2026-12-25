@@ -169,7 +169,7 @@ POS-03, D-053.
 - It starts on its first field; without one, on its main button.
 - **What is wrong** is said beside the field's label, in red, when `Enter` is pressed; the cursor goes to that field. Typing takes it away.
 - **A main button that isn't ready looks off but still answers**: a press says what is missing.
-- **An approval or a question opens over the pop-up that asked for it** (On account, Labour charges, Void, Return, Refund by transfer); `Esc` gives that one back as it was.
+- **An approval or a question opens over the pop-up that asked for it** (On account, Labour charges, Void, Return, Refund by transfer); `Esc` gives that one back as it was, and never closes both.
 - Amounts are grouped as they are typed (*12,000*).
 
 **Messages** show beside the buttons, over any pop-up, and move nothing: green for what a key did (*Bill held: Blue Suzuki*), for 4 seconds; red for what it could not do, until the next key or click (not within its first 0.8 seconds, so the rest of a scan doesn't take it away). *This counter could not save the bill* stays until it can.
@@ -394,7 +394,7 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 
 **The refund** for `k` of the `r` units left is the line's value left × `k` / `r`, half away from zero; all that is left refunds exactly what is left, so a line returned in parts adds up to what the customer paid, after the bill discount.
 
-**No receipt** (a lost bill, a bill from before go-live, owner answer 4): find each item, type how many come back and the **refund each**, which starts at the lowest net price of the branch's last 90 days (else today's default-tier price, else blank). Optionally the old bill's number as the reference. The manager sets the final price before approving: `Esc` on the approval goes back to it.
+**No receipt** (a lost bill, a bill from before go-live, owner answer 4): find each item (a scan waits for the items of the whole code, as in the search above), type how many come back and the **refund each**, which starts at the lowest net price of the branch's last 90 days (else today's default-tier price, else blank). Optionally the old bill's number as the reference. The manager sets the final price before approving: `Esc` on the approval goes back to it.
 
 **Approvals on the same screen** (PLT-07, as for a price, §10), with what comes back, each line's refund (*lowest Rs 900* in amber when the price typed is above it) and the refund in large figures; one approver's own PIN covers every need, and `Esc` goes back to the marks as they were (W2-59 part D): *the seller can't process returns* (`pos.return.create`, D-051), *outside the policy* (past the tenant's 30 days or the category's own window, or a non-returnable category: `pos.return.outside_policy`), *no receipt* (`pos.return.no_receipt`). The reasons are *Regular customer, Manufacturer defect, Lost bill, Bought before go-live, Owner's instruction*, or *Other* with a note (owner answer 3). Each is an override on the document; a no-receipt one keeps the suggested and the approved price.
 
