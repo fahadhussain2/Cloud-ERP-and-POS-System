@@ -40,14 +40,12 @@ const stays = async (
     expect.soft(await place(page), `${name}: ${step}`).toEqual(first);
   }
   // The counter under it: its total and its payment block on the screen, and the page itself never scrolls.
-  const under = await page.evaluate(() => {
-    const total = document.querySelector('[data-testid="bill-total"]')!.getBoundingClientRect();
-    return {
-      total: total.top >= 0 && total.bottom <= innerHeight,
-      scrolls: document.documentElement.scrollHeight > innerHeight,
-    };
-  });
-  expect.soft(under, name).toEqual({ total: true, scrolls: false });
+  for (const part of [page.getByTestId('bill-total'), page.locator(`[aria-label="${pos.pay.pad}"]`)]) {
+    const box = (await part.boundingBox())!;
+    expect.soft(box.y >= 0 && box.y + box.height <= screen.height, `${name}: ${String(part)}`).toBe(true);
+  }
+  const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
+  expect.soft(scrolls, name).toBe(false);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
 };
@@ -69,7 +67,8 @@ for (const size of SCREENS)
     await search.press('Enter');
     await expect(search).toHaveValue('');
     const key = (k: string) => () => page.keyboard.press(k);
-    const type = (label: string, text: string) => () => dialog(page).getByLabel(label).fill(text);
+    const type = (label: string, text: string) => () =>
+      dialog(page).getByLabel(label, { exact: true }).fill(text);
     const pad = page.getByRole('group', { name: pos.pay.pad });
 
     await stays(page, 'Cash', key('F9'), {
@@ -85,11 +84,11 @@ for (const size of SCREENS)
       'less cash': type('Cash amount', '1000'),
       refused: key('Enter'),
       'every method': async () => {
-        for (const chip of await dialog(page).getByRole('button', { pressed: false }).all())
-          await chip.click();
+        const unused = dialog(page).locator('button[aria-pressed="false"]');
+        while ((await unused.count()) > 0) await unused.first().click();
       },
       'too much': async () => {
-        await dialog(page).getByLabel('Cash amount').fill('90000');
+        await dialog(page).getByLabel('Cash amount', { exact: true }).fill('90000');
         await page.keyboard.press('Enter');
       },
     });

@@ -179,6 +179,7 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     recordReprint: () => Promise.reject(new Error('no bill')),
     print: () => {},
     customers: () => Promise.resolve([]),
+    recentCustomers: () => Promise.resolve([]),
     creditFigures: () => Promise.reject(new Error('no customer')),
     deskState: () => Promise.resolve({ session: null, queue: [], local: [], voidCash: [], fitters: [] }),
     openSession: () => Promise.reject(new Error('not a cash desk')),
@@ -1298,8 +1299,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const box = await unlockAs(/Asif Khan/, '4831');
       await add(box, 'hose');
       key('F7');
-      fireEvent.click(await screen.findByLabelText('Mechanic'));
-      fireEvent.click(action(en.tier.action));
+      fireEvent.click(await screen.findByRole('radio', { name: /Mechanic/ }));
       await waitFor(() => expect(total()).toBe('Rs 200'));
       fireEvent.change(box, { target: { value: 'brpd' } });
       await screen.findAllByRole('option');
@@ -2500,7 +2500,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           'Rafiq · F03',
         ]);
         fireEvent.click(d.getByRole('button', { name: en.labour.add }));
-        expect(await d.findByText(en.labour.chooseFitter)).toBeDefined();
+        expect((await d.findByRole('alert')).textContent).toBe(en.labour.chooseFitter);
         fireEvent.change(fitter, { target: { value: 'f1' } });
         fireEvent.change(d.getByLabelText(en.labour.charge), { target: { value: '0' } });
         fireEvent.click(d.getByRole('button', { name: en.labour.add }));
@@ -2524,6 +2524,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await charge('f3', '12000');
         expect(await screen.findByText(i18n.t('labour.approval', { limit: 'Rs 10,000' }))).toBeDefined();
         // Esc gives the Labour pop-up back as it was; Enter asks again (W2-59 part C).
+        await waitFor(() =>
+          expect(
+            screen.getByRole('dialog', { name: en.approval.title }).contains(document.activeElement),
+          ).toBe(true),
+        );
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         const kept = await screen.findByRole('dialog', { name: en.labour.title });
         expect(within(kept).getByLabelText<HTMLInputElement>(en.labour.charge).value).toBe('12,000');
@@ -2703,7 +2708,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         );
         fireEvent.click(pad.getByRole('button', { name: 'On account' }));
         const d = within(await screen.findByRole('dialog'));
-        expect(plain(d.getByTestId('credit-facts').textContent)).toContain('Rs 8,775');
+        expect(plain(d.getByTestId('credit-after').textContent)).toContain('Rs 8,775');
+        expect(plain(d.getByTestId('credit-left').textContent)).toBe('Rs 91,225 left');
         fireEvent.click(d.getByRole('button', { name: new RegExp(`^${en.pay.finalize}`) }));
         await waitFor(() => expect(f.docs).toHaveLength(1));
         expect(f.docs[0]).toMatchObject({
@@ -2733,6 +2739,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await screen.findByText(en.approval.credit_limit)).toBeDefined();
         expect(f.docs).toHaveLength(0);
         // Esc gives the On account pop-up back, the bill still unpaid; its button asks again (W2-59 part C).
+        await waitFor(() =>
+          expect(
+            screen.getByRole('dialog', { name: en.approval.title }).contains(document.activeElement),
+          ).toBe(true),
+        );
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         const below = await screen.findByRole('dialog', { name: en.credit.title });
         expect(screen.queryByText(en.approval.credit_limit)).toBeNull();

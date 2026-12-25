@@ -34,7 +34,7 @@ import type { BillFitter, LineItem } from '../bill/open-bill';
 import type { Counter } from '../counter';
 import type { FoundBill, ReturnableBill } from '../db/returns';
 import type { BillItem, SearchResult } from '../search/search-index';
-import { FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
 
 // Return and exchange (`F3`, POS-12, PRD W6, POS spec §19, W1-13): find the bill (scan its code, type its number, a
 // phone or a date), mark what comes back of each line with a reason and a condition, and put it on the bill; or, with
@@ -416,18 +416,18 @@ export function ReturnDialog({
             body: noneBody(state),
           };
   return (
-    <FormDialog
+    <Popup
       title={view.title}
       description={view.description}
       actionLabel={view.actionLabel}
       busy={busy}
       // Wide (W2-39, up to 768 px): each line's Qty back, Reason, Condition and Note on one row.
-      wide
+      width={768}
       onClose={onClose}
       onSubmit={view.onSubmit}
     >
       {view.body}
-    </FormDialog>
+    </Popup>
   );
 
   function findBody() {

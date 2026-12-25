@@ -165,6 +165,8 @@ export interface Counter {
   recordReprint(r: Omit<Reprint, 'id' | 'pushedAt'>): Promise<Reprint>;
   /** The customers the F4 dialog can pick, with their accounts and pulled balances (POS spec §15). */
   customers(): Promise<CounterCustomer[]>;
+  /** The ids of the last 10 different customers billed on this counter, newest first (W2-59 part C). */
+  recentCustomers(): Promise<string[]>;
   /** A customer's credit figures now, as finalize will read them (POS spec §15). */
   creditFigures(customerId: string, offline: boolean): Promise<CreditView>;
   /** Prints a bill on the default printer (`window.print()` under `--kiosk-printing`, POS spec §13). */

@@ -111,6 +111,7 @@ const ops = {
   recordReprint: (r: Omit<checkout.Reprint, 'id' | 'pushedAt'>) => checkout.recordReprint(open(), r),
   /** Customers and credit (POS spec §15, W1-09). */
   customers: () => customers.listCustomers(open()),
+  recentCustomers: () => customers.recentCustomers(open()),
   /** The figures the On account popup shows, for today's business date: the same ones finalize uses. */
   creditFigures: (customerId: string, offline: boolean) => {
     const s = checkout.checkoutSettings(open());

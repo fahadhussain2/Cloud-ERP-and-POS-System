@@ -74,6 +74,10 @@ tr[data-lit='b'] > td {
   border-color: var(--field);
   --tw-ring-color: var(--field-ring);
 }
+/* Behind a pop-up the counter stays readable (W2-59 part C). */
+[data-slot='dialog-overlay'] {
+  background-color: rgb(10 16 22 / 0.45);
+}
 
 /* The printed bill (POS spec §13): only #print-root prints, black on white, no shading. Sizes in mm and pt for paper;
    logical properties throughout (rule 10). The page size, its margin and its white background come with the print

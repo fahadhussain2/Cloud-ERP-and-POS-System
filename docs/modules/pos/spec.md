@@ -143,7 +143,7 @@ POS-04, PLT-07, D-004. The rules are pure functions in `packages/domain` (`bill.
 
 **An approval is kept on the bill** with its kind, the line (or the bill, for a bill discount), who asked, who approved, the reason, the note, the time and what it approved (a line's list, floor and price; or the bill discount and the lines it covered). It holds while the line's price stays at or above the approved price; lowering it or changing the tier asks again. A bill-discount approval holds while the discount stays at or below the approved one and the lines are unchanged. W1-06 writes the approvals as `overrides` with the document.
 
-**Price tier:** the bill starts on the default tier (Retail); `F7` picks another. Lines still at list move to the new tier's price; bargained lines keep their price and are checked again. Choosing a customer sets their tier the same way, and back to walk-in returns to the default tier (§15).
+**Price tier:** the bill starts on the default tier (Retail); `F7` picks another: a click or its number (1–9) uses it at once, `↑ ↓` move and `Enter` uses the chosen one (W2-59). Lines still at list move to the new tier's price; bargained lines keep their price and are checked again. Choosing a customer sets their tier the same way, and back to walk-in returns to the default tier (§15).
 
 **The open bill is kept on the counter** (`open_bills`, one per person, never pushed) and saved after every change. When the counter locks or the page reloads, it waits for the same person's next unlock; another person starts with their own. `Alt+C` clears it after a confirm. An app update waits while someone is unlocked with lines on their bill (§8).
 
@@ -163,6 +163,15 @@ POS-03, D-053.
 
 **The bottom bar** (W2-59, D-169) has four buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, and *Stock position* `Alt+I`. **More** opens over them, moving nothing: *Price tier*, *Find bill*, *Void* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
 
+**Pop-ups** (W2-59 part C, `apps/pos/src/popup/`) share one frame: a title, what it is about in large figures, its fields, and one bar with *Cancel (Esc)* and a main button named after its action, which does what `Enter` does (D-053).
+
+- **A pop-up never moves or changes size** while somebody types, a message comes or more rows show, and it fits 1366 × 690.
+- It starts on its first field; without one, on its main button.
+- **What is wrong** is said beside the field's label, in red, when `Enter` is pressed; the cursor goes to that field. Typing takes it away.
+- **A main button that isn't ready looks off but still answers**: a press says what is missing.
+- **An approval opens over the pop-up that asked for it** (On account, Labour charges); `Esc` gives that one back as it was. The other approvals follow in part D.
+- Amounts are grouped as they are typed (*12,000*).
+
 **Messages** show beside the buttons, over any pop-up, and move nothing: green for what a key did (*Bill held: Blue Suzuki*), for 4 seconds; red for what it could not do, until the next key or click (not within its first 0.8 seconds, so the rest of a scan doesn't take it away). *This counter could not save the bill* stays until it can.
 
 | Where | Keys |
@@ -173,6 +182,8 @@ POS-03, D-053.
 | **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
 | **Dialogs** | `Enter` the main button · `Esc` cancel · `Tab` next field · `Space` ticks a tick box |
+| **A list of choices** (the banks, the price tiers; W2-59) | `1`–`9` pick · `↑ ↓` move · `Enter` go on |
+| **Split payment** | `← →` along the methods · `Space` or `Enter` turns one on or off |
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` recall · `Del` clear · `Alt+K` print its pick list (W2-28) |
 | **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
 | **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
@@ -193,16 +204,16 @@ POS-06, POS-13, POS-15, POS-17, PRD W1 and W3, D-047, D-053. The rules are in `p
 - **And while the walk-in's phone isn't a phone number** (W2-59, §15): *Check the phone number*, with the cursor in it.
 - *On account* works for a credit customer when the seller holds `pos.credit.sell` (§15); otherwise it looks off, and a press on it says why in the bottom bar (W2-59). So does *Credit to account*.
 
-**Cash popup** (`F9` or the button): the total in large green figures, *Cash received* (optional, whole rupees), the quick-cash buttons and the change in large figures.
+**Cash popup** (`F9` or the button): *To pay* and *Change* in large figures (*Still short* in red while the amount is below the total), *Cash received* (optional, whole rupees) and the quick-cash buttons.
 
-- **Enter with the field empty = the exact amount.** A typed amount below the total is refused: *That's less than the total. Use Split payment if the rest is paid another way.*
+- **Enter with the field empty = the exact amount.** A typed amount below the total is refused: *Less than the total. Use Split payment for the rest.*
 - **Quick cash** (`quickCash(total)`): *Exact*, then three round amounts, each showing its change. For each of Rs 500, 1,000, 5,000 and 10,000, take the next multiple **strictly above** the total; keep the three smallest distinct ones; if fewer than three remain, add the next multiples of Rs 5,000 above the largest. Rs 4,320 → 4,500 / 5,000 / 10,000; Rs 9,800 → 10,000 / 15,000 / 20,000. **One click finalizes.**
 
 **Method popup** (a non-cash button): the amount (the whole total) and one reference field, labelled for the method: *Transfer reference* (bank transfer), *Raast or IBFT ID*, *JazzCash transaction ID*, *Easypaisa transaction ID*, *Card slip number or approval code*. Required when the method `requires_reference`.
 
-**The bank** (W2-23, D-131): a method that takes more than one bank (set on the back office's Payment methods page) shows them above the reference as large numbered buttons in the owner's order, **none chosen**, with the focus on them; keys 1–9 pick one and move to the reference. *Finalize* without one says *Choose the bank*. A method with one bank looks as before (its bank is filled in when the bill is finalized). Split payment gives such a row a bank list; a refund by transfer and the desk's customer collection ask the same way. The receipt prints *Bank transfer · Meezan 3* where the cashier chose the bank.
+**The bank** (W2-23, D-131): a method that takes more than one bank (set on the back office's Payment methods page) shows them above the reference as numbered rows, one under the other with the whole name, in the owner's order, **none chosen**, with the focus on them; keys 1–9 pick one and move to the reference. *Finalize* without one says *Choose the bank*. A method with one bank looks as before (its bank is filled in when the bill is finalized). Split payment gives such a row a bank list; a refund by transfer and the desk's customer collection ask the same way. The receipt prints *Bank transfer · Meezan 3* where the cashier chose the bank.
 
-**Split popup** (`Shift+F9`): one row per active method (cash first) with an amount and, for non-cash, a reference; cash is prefilled with the total; *Cash received* belongs to the cash row. Under the rows: *Rs X still to cover*, *Rs X too much* or *Fully covered*, and the change. Every tender can be paid from here with the keyboard alone (POS-03).
+**Split popup** (`Shift+F9`, W2-59 part C): the methods are buttons, and only those in use have a row; it starts with cash. A row has an amount and, for cash, *Cash received*; for the others the reference (and the bank, W2-23). **The first row nobody typed an amount in takes the rest** (`splitParts`), so cash 2,000 and one press on *JazzCash* is a whole split; a typed amount is never changed, and one that is emptied is filled in again. Above the rows: *To pay*, *Still to cover* (*Too much* in red) and *Change*. What doesn't add up or is missing is said on *Enter*, with the cursor on it. Every tender can be paid from here with the keyboard alone (POS-03).
 
 Every popup ends with *Cancel (Esc)* and *Finalize & print (Enter)* (D-053). Esc leaves the bill as it was.
 
@@ -304,15 +315,17 @@ POS-05, POS-07, PRD W1 step 3 and W2, D-013, D-085, D-096. The rules are `checkC
 | 4 or more digits found anywhere in one of the customer's phones (both sides through `normalizePhone`) | `4567`, `0300 123` |
 | every word starts a word of the name or the city | `khan mot`, `ali karachi` |
 
-Each result: code, name, city, the phone's **last four digits** (`•••• 4567`, owner answer 4), the tier, and for a credit customer *Balance · Limit · Available* (*No limit* when the limit is empty). **Walk-in** is the first row, with an optional *Walk-in phone* field. `↑ ↓` select, Enter picks, Esc cancels and leaves the bill as it was. `F4` on a bill with a customer opens on them, with *Back to walk-in*.
+**Before anything is typed** it lists the **last 10 different customers billed on this counter**, by anyone, newest first (W2-59 part C; `recentCustomers`, from the counter's own bills, so the same offline). **While typing, the best match is selected**: Enter picks them. With no match nothing is selected, so Enter never makes the bill a walk-in's by accident.
+
+Each result: name, code, city, the phone's **last four digits** (`•••• 4567`, owner answer 4), and *Cash only* for a customer without credit. The balance and the limit are in the On account popup (owner, W2-59). **Walk-in** has its own place under the list, with an optional *Walk-in phone*. `↑ ↓` select, Enter picks, Esc cancels and leaves the bill as it was. `F4` on a bill with a customer opens on them.
 
 **Phone rule** (`normalizePhone`): keep the digits; a leading `+92`, `0092` or `92` before 10 digits becomes `0`; valid = 7 to 15 digits. `0300-1234567`, `+92 300 1234567` and `923001234567` are all `03001234567`. The walk-in phone is stored normalized; one that isn't valid is refused in the dialog, and stops the payment when it was typed on the bill.
 
 **The bill and the customer:** the open bill keeps `customerId` and `walkinPhone` (both empty = walk-in; an open bill from before W1-09 is a walk-in bill). **Picking a customer sets the bill's tier to theirs**, as `F7` does (§10); **back to walk-in returns to the default tier** (owner answer 3). `F7` still works afterwards.
 
-**On top of the bill** (W2-59, D-169), always as high: a customer large on blue, with *C0042 · Karachi · •••• 4567 · Mechanic prices*, *Change* `F4` and × *Back to walk-in*; or *Walk-in customer* and their prices, a box for a phone (*Phone (optional)*) and *Add customer* `F4`. The balance is in the `F4` dialog and the On account popup. The phone is kept with the open bill as it is typed, so a held bill has it when it is recalled, and it is the same one as in the dialog; paying, holding or clearing the bill empties the box. One that isn't a phone number says *Check the phone number* once the cursor leaves it. On a return from a bill the customer is that bill's (§19): no box and no buttons.
+**On top of the bill** (W2-59, D-169), always as high: a customer large on blue, with *C0042 · Karachi · •••• 4567 · Mechanic prices*, *Change* `F4` and × *Back to walk-in*; or *Walk-in customer* and their prices, a box for a phone (*Phone (optional)*) and *Add customer* `F4`. The balance is in the On account popup. The phone is kept with the open bill as it is typed, so a held bill has it when it is recalled, and it is the same one as in the dialog; paying, holding or clearing the bill empties the box. One that isn't a phone number says *Check the phone number* once the cursor leaves it. On a return from a bill the customer is that bill's (§19): no box and no buttons.
 
-**On account** (PRD W2): enabled when the bill's customer has `credit_allowed` and the seller holds `pos.credit.sell`; otherwise off, and a press says why (*Choose a credit customer*, *Your role can't sell on account*; §12). *Split payment* may include an on-account row; only its amount is checked. The **On account popup** shows the total, the balance and when it was pulled (*as of 14:32*), this counter's unsynced on-account amount, the balance after this bill, the limit, and while offline what is used of today's cap. A bill fully on account has cash due 0 (`not_applicable`).
+**On account** (PRD W2): enabled when the bill's customer has `credit_allowed` and the seller holds `pos.credit.sell`; otherwise off, and a press says why (*Choose a credit customer*, *Your role can't sell on account*; §12). *Split payment* may include an on-account row; only its amount is checked. The **On account popup** (W2-59 part C) shows the customer, *This bill* and *New balance* in large figures, the limit with what is left of it or how far over it (*Rs 825 over*) as words and a bar, the balance and when it was pulled (*as of 14:32*), this counter's unsynced on-account amount, and while offline what is used of today's cap. A bill fully on account has cash due 0 (`not_applicable`).
 
 **The checks** (`checkCredit`), with `amount` = the bill's on-account part:
 
@@ -324,7 +337,7 @@ Each result: code, name, city, the phone's **last four digits** (`•••• 4
 - **`balance`** is the pulled balance; **`unsynced`** the on-account parts of this counter's bills (never a bill voided here, W1-12, nor a refund to account, W1-13: until the balance has it, the customer owes more) for the customer that the pulled balance can't include yet: still in the outbox (pending or refused), or accepted by the server (`local_documents.accepted_at`) after the start of the last pull that ran to `hasMore = false`.
 - **Offline** is what the status bar shows at finalize (§7). **`offlineToday`** is the on-account parts of this counter's bills for the customer **made while offline on the same business date** (their `credit.offline`, owner answer 1).
 
-**Over either:** the popup says which and by how much, and *Finalize & print* opens the approval on the same screen, as for a price (§10): an approver with **`pos.credit.over_limit`** for this branch, their own PIN (checked offline; wrong PINs count towards their own lock), and a reason: *Customer will pay soon, Regular customer, Owner's instruction*, or *Other* with a note (owner answer 2). The seller may approve themselves if they hold the permission. Both checks over at once need one approval that names both. The approval is for this bill and amount; it isn't kept on the open bill, and Esc leaves the bill unpaid.
+**Over either:** the popup says which and by how much, its button says *Ask a manager*, and that opens the approval over it (W2-59), as for a price (§10): an approver with **`pos.credit.over_limit`** for this branch, their own PIN (checked offline; wrong PINs count towards their own lock), and a reason: *Customer will pay soon, Regular customer, Owner's instruction*, or *Other* with a note (owner answer 2). The seller may approve themselves if they hold the permission. Both checks over at once need one approval that names both. The approval is for this bill and amount; it isn't kept on the open bill, and Esc leaves the bill unpaid.
 
 **On the document** (sync spec §6.1): `customerId`, or `walkinPhone` for a walk-in; each approval as an override `credit_limit` or `offline_cap`; and on a bill with an on-account payment, the `credit` block with what the counter saw: `offline`, `balance`, `balanceAsOf`, `unsynced`, `offlineToday`.
 

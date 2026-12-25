@@ -1,4 +1,3 @@
-import type { Money } from '@erp/domain';
 import { describe, expect, it } from 'vitest';
 
 import { amountText, currencySign, groupTyped, readAmount } from './amount-text';
@@ -41,6 +40,6 @@ describe('readAmount', () => {
 });
 
 it('amountText and currencySign: an amount without its currency, and the currency alone', () => {
-  expect(amountText(450000 as Money, PKR)).toBe('4,500');
+  expect(amountText(450000, PKR)).toBe('4,500');
   expect(currencySign(PKR)).toBe('Rs');
 });

@@ -30,7 +30,8 @@ import type { DeskCustomer, DeskLookups } from '../db/desk';
 import { maskPhone, searchCustomers } from '../search/customer-search';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { Facts, FormDialog } from './BillDialogs';
+import { Popup } from '../popup/Popup';
+import { Facts } from './BillDialogs';
 import { ApproverPicker, useApprovers } from './ApproverPicker';
 
 // The desk's other dialogs (W1-11, cash desk spec, CSH-05…CSH-07): a customer's collection (Alt+R), a cash-out or
@@ -116,7 +117,7 @@ export function CollectionDialog({
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('desk.collect.title')}
       description={customer === null ? t('desk.collect.help') : undefined}
       actionLabel={customer === null ? t('desk.collect.pick') : t('desk.collect.action')}
@@ -271,7 +272,7 @@ export function CollectionDialog({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-    </FormDialog>
+    </Popup>
   );
 }
 
@@ -415,7 +416,7 @@ export function CashOutDialog({
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('desk.cashOut.title')}
       description={t('desk.cashOut.help', { amount: m(expected) })}
       actionLabel={
@@ -503,7 +504,7 @@ export function CashOutDialog({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-    </FormDialog>
+    </Popup>
   );
 }
 
@@ -627,7 +628,7 @@ export function CountDialog({
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('desk.count.title')}
       description={counted === null ? t('desk.count.help') : undefined}
       actionLabel={counted === null ? t('desk.count.done') : t('desk.count.action')}
@@ -771,6 +772,6 @@ export function CountDialog({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-    </FormDialog>
+    </Popup>
   );
 }

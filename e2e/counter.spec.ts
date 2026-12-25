@@ -468,8 +468,12 @@ test('F7 changes the price tier, D gives a bill discount, and one below the floo
 
   await addToBill(page, 'brpd001');
   await page.keyboard.press('F7');
-  await page.getByRole('dialog').getByLabel('Mechanic').check();
-  await page.getByRole('dialog').getByLabel('Mechanic').press('Enter');
+  // Its number picks it at once (W2-59 part C).
+  await page
+    .getByRole('dialog')
+    .getByRole('radio', { name: /Retail/, checked: true })
+    .waitFor();
+  await page.keyboard.press('2');
   await expect(total(page)).toHaveText(/Rs\s4,275/);
   await expect(billPanel(page)).toContainText('Mechanic prices');
 
@@ -876,11 +880,13 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await page.keyboard.press('Shift+F9');
   const split = payDialog(page);
   await split.getByLabel('Cash amount', { exact: true }).fill('2000');
-  await expect(split.getByTestId('split-left')).toHaveText(/Rs\s2,500 still to cover/);
-  await split.getByLabel('JazzCash amount', { exact: true }).fill('2500');
+  await expect(split.getByTestId('split-left')).toHaveText(/Still to cover\s*Rs\s2,500/);
+  // A method in use has a row, and the rest of the bill in it (W2-59 part C).
+  await split.getByRole('button', { name: 'JazzCash' }).click();
+  await expect(split.getByLabel('JazzCash amount', { exact: true })).toHaveValue('2,500');
   await split.getByLabel(`JazzCash: ${pos.pay.reference.jazzcash}`).fill('JC-88123');
   await split.getByLabel(pos.pay.cashReceived).fill('5000');
-  await expect(split.getByTestId('split-left')).toHaveText(pos.pay.covered);
+  await expect(split.getByTestId('split-left')).toHaveText(/Still to cover\s*Rs\s0/);
   await expect(split.getByTestId('pay-change')).toHaveText(/Rs\s3,000/);
   await split.getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(
@@ -938,8 +944,10 @@ const pickCustomer = async (page: Page, text: string) => {
   await page.keyboard.press('F4');
   const dialog = page.getByRole('dialog', { name: pos.customer.title });
   await dialog.getByLabel(pos.customer.search).fill(text);
-  await expect(dialog.getByRole('option').nth(1)).toBeVisible();
-  await dialog.getByLabel(pos.customer.search).press('ArrowDown');
+  // The best match is selected while typing: Enter picks them (W2-59 part C).
+  await expect(
+    dialog.getByRole('option', { selected: true }).filter({ hasNotText: pos.customer.walkIn }),
+  ).toBeVisible();
   await dialog.getByLabel(pos.customer.search).press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 };
@@ -963,8 +971,9 @@ test('F4 finds a customer by phone: their prices, part cash and part on account,
   await page.keyboard.press('Shift+F9');
   const split = payDialog(page);
   await split.getByLabel('Cash amount', { exact: true }).fill('2000');
-  await split.getByLabel('On account amount', { exact: true }).fill('2275');
-  await expect(split.getByTestId('split-left')).toHaveText(pos.pay.covered);
+  await split.getByRole('button', { name: 'On account' }).click();
+  await expect(split.getByLabel('On account amount', { exact: true })).toHaveValue('2,275');
+  await expect(split.getByTestId('split-left')).toHaveText(/Still to cover\s*Rs\s0/);
   await split.getByLabel(pos.pay.cashReceived).press('Enter');
   await expect(notice(page)).toHaveText(/printed\s*Bring to the cash desk\s*Rs\s2,000/);
   const bill = (await printed(page))[0];
@@ -993,10 +1002,8 @@ test('over the limit, On account needs the manager’s own PIN and a reason', as
   await pickCustomer(page, 'C0042');
   await onAccount(page).click();
   // Rs 6,550 already on account (both bills before) and Rs 4,275 more: Rs 825 over the Rs 10,000 limit.
-  await expect(payDialog(page)).toContainText(/Over the credit limit by Rs\s825/);
-  await payDialog(page)
-    .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
-    .click();
+  await expect(payDialog(page).getByTestId('credit-left')).toHaveText(/^Rs\s825 over$/);
+  await payDialog(page).getByRole('button', { name: pos.pay.askManager }).click();
   const approval = page.getByRole('dialog', { name: pos.approval.title });
   await expect(approval).toContainText(pos.approval.credit_limit);
   // The salesman isn't offered (W2-22); the manager approves, with a credit reason.
@@ -1034,13 +1041,14 @@ test('offline, a customer buys on account up to the day’s cap without a PIN; p
   await addToBill(page, 'fnbl001');
   await pickCustomer(page, 'rehman');
   await onAccount(page).click();
-  await expect(payDialog(page)).toContainText(/Over today’s offline cap by Rs\s600/);
-  await payDialog(page)
-    .getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) })
-    .click();
+  await expect(payDialog(page).getByTestId('credit-cap')).toContainText(/Rs\s600 over/);
+  await payDialog(page).getByRole('button', { name: pos.pay.askManager }).click();
   await expect(page.getByRole('dialog', { name: pos.approval.title })).toContainText(
     pos.approval.offline_cap,
   );
+  // Esc gives the On account pop-up back, and once more the bill (W2-59 part C).
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: pos.credit.title })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(total(page)).toHaveText(/Rs\s1,300/);
@@ -1143,12 +1151,13 @@ test('a customer added in the back office buys on account at a counter; credit o
     const dialog = page.getByRole('dialog', { name: pos.customer.title });
     await dialog.getByLabel(pos.customer.search).fill('5550101');
     try {
-      await expect(dialog.getByRole('option').nth(1)).toContainText('Test Motors', { timeout: 1000 });
+      await expect(dialog.getByRole('option', { selected: true })).toContainText('Test Motors', {
+        timeout: 1000,
+      });
     } catch (err) {
       await page.keyboard.press('Escape');
       throw err;
     }
-    await dialog.getByLabel(pos.customer.search).press('ArrowDown');
     await dialog.getByLabel(pos.customer.search).press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   };

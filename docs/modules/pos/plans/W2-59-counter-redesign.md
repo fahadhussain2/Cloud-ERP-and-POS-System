@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (the counter), with one new rule and one change in `packages/domain` (part B's line discount, part E's *Change* on a return). **Not** the back office, `packages/ui`, the API, the database, sync or the printed bill |
-| **Status** | **Accepted** (owner, 2026-12-25, in chat), with all five questions answered as recommended. Part A merged into `w2-59-counter` (#374, 2026-12-25). In progress: part B |
+| **Status** | **Accepted** (owner, 2026-12-25, in chat), with all five questions answered as recommended. Merged into `w2-59-counter` on 2026-12-25: part A (#374) and part B (#375). In review: part C |
 | **Refs** | POS-02, POS-03, POS-04, POS-05, POS-06, POS-08, POS-11, POS-12, POS-17, PLT-07; D-169 (proposed here); amends D-053, D-127, D-140, D-157, D-158 and, for the counter, D-163; keeps D-056, D-111, D-121, D-130, D-131, D-139, D-146, D-149, D-165; POS spec §7, §9–§12, §15, §17–§21; CLAUDE.md rules 1, 2, 3, 6, 9, 10 |
 | **Depends on** | W2-60, the separate fix for recalling over a bill of Labour Charges only (*Found on the way*), in its own pull request |
 | **Size** | six parts: A medium, B large, C large, D medium, E medium, F medium. About 6,200 lines of screens and 6,300 lines of their tests are touched. Built by Claude in a few hours of working time in all, most of it test and CI runs (one CI run takes 8 to 18 minutes). The owner's review of each part sets the calendar |
