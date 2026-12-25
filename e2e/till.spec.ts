@@ -103,6 +103,14 @@ async function sell(page: Page, item: string, received?: string): Promise<string
   return /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 }
 
+/** Enter in a pop-up without a field: its main button has the keys from the start (W2-61). */
+const enterOn = async (page: Page, action: string) => {
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${action}`) }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+};
+
 const openCounter = async (page: Page) => {
   await page.addInitScript(() => {
     window.print = () => undefined;
@@ -115,12 +123,13 @@ const openCounter = async (page: Page) => {
   // name shows once the saved bill has loaded.
   const panel = page.getByRole('region', { name: pos.bill.title });
   await expect(panel).toContainText(/\S prices/);
-  if ((await page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').count()) > 0) {
+  if ((await page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').count()) > 0) {
     await page.keyboard.press('Alt+C');
-    await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
+    await enterOn(page, pos.clear.action);
   }
-  await expect(panel).toContainText(`${pos.bill.walkIn} · Retail prices`);
-  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option')).toHaveCount(0);
+  await expect(panel).toContainText(pos.bill.walkInCustomer);
+  await expect(panel).toContainText('Retail prices');
+  await expect(page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]')).toHaveCount(0);
 };
 
 test.afterAll(async () => {
@@ -278,7 +287,7 @@ test("offline, the desk records a bill whose counter hasn't synced from its code
   await desk.setOffline(false);
   await context.setOffline(false);
   // Back online, the counter pushes its bill; the server links the desk's scan to it.
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => handoverOf(bill), { timeout: 30_000 })
     .toMatchObject({ method: 'scan', linked: true, status: 'received', exceptions: 0 });
@@ -366,7 +375,7 @@ test("Alt+P on the desk finds the counter's bill, opens it from the server and p
   await expect(queue()).toBeVisible();
 });
 
-/** How many times the desk has printed (a bill, a receipt, a voucher or a slip). */
+/** How many times the desk has printed (a bill, a receipt, a voucher or a slip): right after its message, so wait for it. */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 
 /** The lines a document of `type` posted, as [account, debit, credit]. */
@@ -392,7 +401,7 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
   await dialog.getByLabel(pos.desk.collect.amount).fill('2000');
   await dialog.getByRole('button', { name: pos.desk.collect.action }).click();
   await expect(deskNotice()).toHaveText(/Received Rs\s?2,000 from Khan Motors · D01-R000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   await expect
     .poll(() => journalOf('payment'), { timeout: 15_000 })
     .toEqual([
@@ -413,7 +422,7 @@ test('offline, a cash-out is written and printed at the desk; it reaches the ser
   await dialog.getByLabel(pos.desk.cashOut.note).fill('tea for the staff');
   await dialog.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?200 · D01-M000001/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
   expect(await sql('SELECT 1 FROM erp.cash_movements')).toHaveLength(0);
 
   await desk.setOffline(false);
@@ -471,7 +480,7 @@ async function approveVoid(page: Page) {
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
   await dialog.getByLabel(pos.approval.pin).fill(MANAGER.pin);
-  await dialog.getByLabel(pos.override.reason.wrong_price).check();
+  await dialog.getByLabel(pos.approval.reason).selectOption(pos.override.reason.wrong_price);
   await dialog.getByRole('button', { name: new RegExp(`^${pos.approval.action}`) }).click();
 }
 const saleOf = async (bill: string) =>
@@ -492,7 +501,7 @@ test('a manager voids a cash bill before its handover: it leaves the queue, and 
   await voidBill(page, bill);
   await expect(page.getByRole('dialog')).toContainText(pos.void.deskStatus.pending);
   await approveVoid(page);
-  await expect(page.getByRole('dialog')).toContainText(`Reissue ${bill}?`);
+  await expect(page.getByRole('dialog', { name: `${bill} is voided` })).toBeVisible();
   // The desk drops it as soon as the server has the void (queue-changed).
   await expect(queue().getByText(bill)).toBeHidden({ timeout: 10_000 });
   await expect.poll(() => saleOf(bill)).toMatchObject({ status: 'voided' });
@@ -519,8 +528,12 @@ test('a bill the desk has taken cash for is refused, with when and by whom', asy
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
 
   await voidBill(page, bill);
-  const panel = page.getByRole('region', { name: pos.bill.title });
-  await expect(panel).toContainText(new RegExp(`${bill} was handed over at .* by ${CASHIER.fullName}`));
+  // Said over the list, which stays (W2-59 part D); Esc closes it.
+  const list = page.getByRole('dialog', { name: pos.void.title });
+  await expect(list.getByRole('alert')).toHaveText(
+    new RegExp(`${bill} was handed over at .* by ${CASHIER.fullName}`),
+  );
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await saleOf(bill))?.status).toBe('finalized');
 });
@@ -543,15 +556,18 @@ test('offline, a void of a bill the desk took cash for meanwhile is flagged on t
 
   await voidBill(page, bill);
   // Offline the counter asks (W1-23): answered not paid yet, so the clash happens.
-  await expect(page.getByRole('dialog')).toContainText(pos.void.ask.cash.replace('{{number}}', bill));
-  await page.getByRole('dialog').getByRole('button', { name: pos.void.ask.cashNo }).click();
-  await expect(page.getByRole('dialog')).toContainText(pos.void.approveAsked.replace('{{number}}', bill));
+  const question = page.getByRole('dialog', { name: pos.void.ask.cashTitle });
+  await expect(question).toContainText(`Cash for ${bill}`);
+  await question.getByRole('button', { name: pos.void.ask.cashNo }).click();
+  await expect(page.getByRole('dialog', { name: pos.approval.title })).toContainText(
+    pos.void.answer.not_arrived,
+  );
   await approveVoid(page);
   // No reissue: Esc.
-  await expect(page.getByRole('dialog')).toContainText(`Reissue ${bill}?`);
+  await expect(page.getByRole('dialog', { name: `${bill} is voided` })).toBeVisible();
   await page.keyboard.press('Escape');
   await context.setOffline(false);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => saleOf(bill), { timeout: 30_000 }).toMatchObject({ status: 'voided' });
   const flagged = await sql<{ kind: string; order: string }>(
     `SELECT e.kind, e.details->>'order' AS order FROM erp.exceptions e JOIN erp.sales_voids v ON v.id = e.document_id
@@ -623,8 +639,10 @@ test("a bill paid by JazzCash: the void asks whether the shop's account received
 
   await voidBill(page, bill);
   // Online too: only a person can see the shop's JazzCash account (W1-23).
-  await expect(page.getByRole('dialog')).toContainText(/Has the shop.s JazzCash account received/);
-  await page.getByRole('dialog').getByRole('button', { name: pos.void.ask.accountYes }).click();
+  const question = page.getByRole('dialog', { name: pos.void.ask.accountTitle });
+  await expect(question).toContainText(`JazzCash for ${bill}`);
+  // Enter answers yes: once it answered no, and went on to the void (W2-61).
+  await enterOn(page, pos.void.ask.returnIt);
   // The money had arrived: no void, the return opens on that bill.
   await expect(page.getByRole('dialog', { name: `Return from ${bill}` })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -677,7 +695,10 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
     await page.getByRole('button', { name: bo.login.submit }).click();
   }
   await report(page, bo.nav.dayReconciliation);
-  await page.getByLabel(bo.reports.day.date).fill(dayFirst(today));
+  // The page fills in yesterday a moment after it opens: typed before that, both dates stood in the box (CI, 25 Dec).
+  const day = page.getByLabel(bo.reports.day.date);
+  await expect(day).toHaveValue(/\d/);
+  await day.fill(dayFirst(today));
   await expect(page.getByText(bo.reports.day.provisional)).toBeVisible();
   // The earlier flows left cash bills nobody handed over: they are listed under their salesman.
   await expect(page.getByText(new RegExp(`${SALESMAN.fullName} ·`))).toBeVisible();
@@ -717,10 +738,10 @@ async function returnFrom(
 /** F9 on a refund, then Finalize & print; returns the return's number from the notice. */
 async function refundAtDesk(page: Page): Promise<string> {
   await page.keyboard.press('F9');
-  const dialog = page.getByRole('dialog', { name: pos.refund.title.cash });
-  await dialog.getByRole('button', { name: new RegExp(`^${pos.pay.finalize}`) }).click();
+  await expect(page.getByRole('dialog', { name: pos.refund.title.cash })).toBeVisible();
+  await enterOn(page, pos.pay.finalize);
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
-  await expect(notice).toHaveText(/^Return C\d+-S\d{6} printed · refund Rs\s?[\d,]+ at the cash desk/);
+  await expect(notice).toHaveText(/^Return C\d+-S\d{6} printed\s*Refund at the cash desk\s*Rs\s?[\d,]+$/);
   return /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 }
 
@@ -803,7 +824,7 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
   await page.keyboard.press('F9');
   await page.getByRole('dialog').getByLabel(pos.pay.cashReceived).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
-  await expect(notice).toHaveText(/^Bill C\d+-S\d{6} printed · bring Rs\s?3,600 to the cash desk/);
+  await expect(notice).toHaveText(/^Exchange C\d+-S\d{6} printed\s*Bring to the cash desk\s*Rs\s?3,600/);
   const ex = /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
   await expect.poll(() => returnOf(ex)).toMatchObject({ kind: 'exchange', cash_due: '360000' });
 });
@@ -811,7 +832,10 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
 test('without a receipt, the manager approves the refund price with their own PIN', async ({ page }) => {
   await openCounter(page);
   await page.keyboard.press('F3');
-  await page.getByRole('dialog').getByRole('button', { name: pos.return.noReceipt }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('option', { name: new RegExp(pos.return.noReceipt) })
+    .click();
   const none = page.getByRole('dialog', { name: pos.return.noReceiptTitle });
   await none.getByLabel(pos.return.itemSearch).fill('FNBL002');
   await expect(none.getByRole('option').first()).toBeVisible();
@@ -820,11 +844,12 @@ test('without a receipt, the manager approves the refund price with their own PI
   await price.fill('800');
   await price.press('Enter');
 
-  const approval = page.getByRole('dialog');
+  const approval = page.getByRole('dialog', { name: pos.approval.title });
   await expect(approval).toContainText(pos.return.need.no_receipt_return);
+  await expect(approval.getByTestId('approval-amount')).toHaveText(/Rs\s?800/);
   await approval.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
   await approval.getByLabel(pos.approval.pin).fill(MANAGER.pin);
-  await approval.getByLabel(pos.override.reason.before_go_live).check();
+  await approval.getByLabel(pos.approval.reason).selectOption(pos.override.reason.before_go_live);
   await approval.getByRole('button', { name: new RegExp(`^${pos.approval.action}`) }).click();
   await expect(page.getByTestId('return-source')).toHaveText(pos.bill.returnedNoReceipt);
   const ret = await refundAtDesk(page);
@@ -856,7 +881,7 @@ test("offline, a return of this counter's own bill is written and printed, and s
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1', { askedPaid: true });
   const ret = await refundAtDesk(page);
   await context.setOffline(false);
-  await expect(page.getByText('0 bills waiting to sync')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => returnOf(ret), { timeout: 30_000 })
     .toMatchObject({ kind: 'return', return_of_number: bill });
@@ -877,7 +902,10 @@ test('a return of a bill of today not yet paid at the desk is offered as a void 
   await dialog.getByLabel(pos.return.search).press('Enter');
   await expect(page.getByRole('dialog')).toContainText(pos.return.unpaid.replace(/\{\{number\}\}/g, bill));
   await page.getByRole('dialog').getByRole('button', { name: pos.return.voidInstead }).click();
-  await expect(page.getByRole('dialog')).toContainText(pos.void.approve.replace('{{number}}', bill));
+  await expect(page.getByRole('dialog', { name: pos.approval.title })).toContainText(`Void ${bill}`);
+  // Esc goes back to what offered the void, and once more to the counter (W2-59 part D).
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: pos.approval.title })).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect((await saleOf(bill))?.status).toBe('finalized');
 });
@@ -897,7 +925,8 @@ test("a split bill's refund waits at the desk until the bill's cash is collected
   await page.keyboard.press('Shift+F9');
   const split = page.getByRole('dialog');
   await split.getByLabel('Cash amount', { exact: true }).fill('500');
-  await split.getByLabel('JazzCash amount', { exact: true }).fill('400');
+  await split.getByRole('button', { name: 'JazzCash' }).click();
+  await expect(split.getByLabel('JazzCash amount', { exact: true })).toHaveValue('400');
   await split.getByLabel(`JazzCash: ${pos.pay.reference.jazzcash}`).fill('JC-55121');
   await split.getByLabel('Cash amount', { exact: true }).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
@@ -969,7 +998,7 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await labour.getByLabel(pos.labour.fitter).selectOption({ label: fitterOption });
   await labour.getByLabel(pos.labour.charge).fill('1500');
   await labour.getByRole('button', { name: pos.labour.add }).click();
-  await expect(page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]')).toHaveCount(2);
   await page.keyboard.press('F9');
   await page.getByRole('dialog').getByLabel(pos.pay.cashReceived).press('Enter');
   const notice = page.getByRole('region', { name: pos.bill.title }).getByRole('status');
@@ -996,7 +1025,7 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(out.getByLabel(pos.desk.cashOut.amount)).toHaveValue('1500');
   await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
-  expect(await prints()).toBe(before + 1);
+  await expect.poll(prints).toBe(before + 1);
 
   // On the server: what the shop owes him is back to nothing, and nothing was flagged.
   await expect

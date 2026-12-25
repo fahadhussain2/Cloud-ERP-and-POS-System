@@ -40,6 +40,14 @@ export interface RecallRequest {
   holdCurrent: Omit<HoldRequest, 'userId'> | null;
 }
 
+/** Opening a bill the counter made itself (a reissue, W2-59 part D) as the person's open bill. */
+export interface OpenOverRequest {
+  userId: string;
+  bill: OpenBill;
+  /** Hold the open bill first, as a recall does. */
+  holdCurrent: RecallRequest['holdCurrent'];
+}
+
 const settingsOf = (db: SqlDb) => {
   const s = checkoutSettings(db);
   if (s === null) throw new Error('this counter is not set up yet');
@@ -150,9 +158,22 @@ export function heldBills(db: SqlDb, userId: string, nowMs: number): HeldBill[] 
 }
 
 /**
+ * Makes room for another bill, inside the caller's transaction: an open bill with lines is held (`hold`), and one that
+ * can't be stops it, with everything as it was. What counts as lines is what `holdOpen` holds: items and Labour Charges
+ * (W2-60). A return with nothing sold can't be held, so it stops it too.
+ */
+function makeRoom(db: SqlDb, userId: string, hold: RecallRequest['holdCurrent']): void {
+  const open = openBillOf(db, userId);
+  if (open !== null && billLineCount(open.bill) > 0) {
+    if (hold === null) throw new DomainError('bill_open', 'hold or finish the open bill first');
+    holdOpen(db, { ...hold, userId });
+  } else if ((open?.bill.returns ?? null) !== null)
+    throw new DomainError('return_open', 'finish or clear the open return first');
+}
+
+/**
  * Recalls one of the person's held bills as their open bill (`Shift+F8`), in one transaction: with `holdCurrent`, an
- * open bill with lines is held first (the swap), so neither bill can be lost halfway. What counts as lines is what
- * `holdOpen` holds: items and Labour Charges (W2-60).
+ * open bill with lines is held first (the swap), so neither bill can be lost halfway.
  */
 export function recallBill(db: SqlDb, req: RecallRequest): OpenBill {
   return db.transaction(() => {
@@ -164,16 +185,18 @@ export function recallBill(db: SqlDb, req: RecallRequest): OpenBill {
     if (held === null) throw new DomainError('not_found', 'that held bill is not on this counter');
     // The recalled bill leaves first, so a swap never counts against the cap.
     db.exec('DELETE FROM held_bills WHERE id = ?', [req.id]);
-    const open = openBillOf(db, req.userId);
-    if (open !== null && billLineCount(open.bill) > 0) {
-      if (req.holdCurrent === null) throw new DomainError('bill_open', 'hold or finish the open bill first');
-      holdOpen(db, { ...req.holdCurrent, userId: req.userId });
-    } else if ((open?.bill.returns ?? null) !== null)
-      throw new DomainError('return_open', 'finish or clear the open return first');
+    makeRoom(db, req.userId, req.holdCurrent);
     saveOpenBill(db, req.userId, held.bill);
     return held.bill;
   });
 }
+
+/** Opens a reissue over whatever is open (W2-59 part D), in one transaction like a recall's swap. */
+export const openOver = (db: SqlDb, req: OpenOverRequest): void =>
+  db.transaction(() => {
+    makeRoom(db, req.userId, req.holdCurrent);
+    saveOpenBill(db, req.userId, req.bill);
+  });
 
 /** Clears one of the person's held bills (`Del` in the list); false when it isn't there. */
 export function clearHeld(db: SqlDb, id: string, userId: string): boolean {

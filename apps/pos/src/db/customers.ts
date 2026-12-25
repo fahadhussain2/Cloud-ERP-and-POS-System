@@ -55,6 +55,21 @@ const toCustomer = (r: Record<string, unknown>): CounterCustomer => ({
 export const listCustomers = (db: SqlDb): CounterCustomer[] =>
   db.selectObjects(`${CUSTOMER_SQL} ORDER BY c.name, c.code`).map(toCustomer);
 
+/** How far back the recent customers are looked for: some weeks of a busy counter, read in a moment. */
+const RECENT_BILLS = 2000;
+
+/** The last 10 different customers billed on this counter, by anyone, newest first (W2-59 part C, POS spec §15). */
+export const recentCustomers = (db: SqlDb): string[] =>
+  db
+    .selectObjects(
+      `SELECT d.id, max(d.seq) AS seq
+       FROM (SELECT seq, json_extract(payload, '$.customerId') AS id FROM local_documents
+             WHERE family = 'S' ORDER BY seq DESC LIMIT ${RECENT_BILLS}) d
+       WHERE d.id IN (SELECT id FROM (${CUSTOMER_SQL}))
+       GROUP BY d.id ORDER BY seq DESC LIMIT 10`,
+    )
+    .map((r) => String(r['id']));
+
 export const getCustomer = (db: SqlDb, id: string): CounterCustomer | null => {
   const [r] = db.selectObjects(`${CUSTOMER_SQL} AND c.id = ?`, [id]);
   return r === undefined ? null : toCustomer(r);

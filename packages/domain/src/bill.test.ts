@@ -7,12 +7,14 @@ import editCases from '../golden/bill-edits.json';
 import inputCases from '../golden/bill-input.json';
 import pricingCases from '../golden/bill-pricing.json';
 import totalCases from '../golden/bill-totals.json';
+import discountedPriceCases from '../golden/discounted-price.json';
 import {
   addLine,
   approve,
   billAmounts,
   canApprove,
   changeTier,
+  discountedPrice,
   emptyBill,
   parseDiscount,
   parseWholeAmount,
@@ -142,6 +144,38 @@ runGolden(
       ? parseWholeAmount(i.text, i.minorUnits)
       : parseDiscount(i.text, money(i.base), i.minorUnits),
 );
+
+runGolden(
+  discountedPriceCases as GoldenFile<{
+    list: number | null;
+    qty: number;
+    text: string;
+    minorUnits: number;
+  }>,
+  (i) => discountedPrice(m(i.list), qty(i.qty), i.text, i.minorUnits),
+);
+
+describe('a line discount in rupees (W2-59)', () => {
+  it('is never less than typed, and more only by the rupees that do not split over the pieces', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 100_000 }),
+        fc.integer({ min: 1, max: 9_999 }),
+        fc.integer({ min: 0, max: 10_000 }),
+        (rupees, pieces, share) => {
+          const list = money(rupees * 100);
+          const typed = Math.floor((rupees * pieces * share) / 10_000);
+          const price = discountedPrice(list, qty(pieces * 1000), String(typed), 2);
+          const given = (list - price) * pieces;
+          expect(price % 100).toBe(0);
+          expect(price).toBeGreaterThanOrEqual(0);
+          expect(given).toBeGreaterThanOrEqual(typed * 100);
+          expect(given).toBeLessThan((typed + pieces) * 100);
+        },
+      ),
+    );
+  });
+});
 
 describe('bill amount properties', () => {
   const lines = fc.array(

@@ -17,6 +17,7 @@
     "@erp/ui": "workspace:*",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "i18next": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-i18next": "catalog:",

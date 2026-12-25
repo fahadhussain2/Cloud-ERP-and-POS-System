@@ -1,9 +1,10 @@
 import { can } from '@erp/domain';
-import { AppFrame } from '@erp/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Counter, CounterHealth, CounterStatus } from './counter';
+import { Frame } from './counter/Frame';
+import { TopBar, type Connection } from './counter/TopBar';
 import type { QuarantinedRow } from './db/outbox';
 import type { DeviceInfo } from './db/repo';
 import { CardScreen } from './screens/Card';
@@ -13,7 +14,6 @@ import { CounterScreen } from './screens/CounterScreen';
 import { HealthDialog, type RetryAttempt, type SendAttempt } from './screens/HealthDialog';
 import { RevokedScreen } from './screens/RevokedScreen';
 import { SetupScreen } from './screens/SetupScreen';
-import { StatusBar, type Connection } from './screens/StatusBar';
 import { StopScreen } from './screens/StopScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import type { StorageProblem } from './storage/checks';
@@ -491,6 +491,7 @@ export function App({ counter }: { counter: Counter }) {
             deviceCode={device?.code ?? null}
             offline={connection.state !== 'online'}
             onLock={() => setPhase({ name: 'locked' })}
+            onOpenHealth={() => void openHealth()}
             onSaved={() => {
               void refresh();
               // A finalized bill goes to the server at once, not on a timer (SYN-02).
@@ -505,9 +506,9 @@ export function App({ counter }: { counter: Counter }) {
   }
 
   return (
-    <AppFrame
+    <Frame
       top={
-        <StatusBar
+        <TopBar
           shopName={settings?.name ?? null}
           deviceCode={device?.code ?? null}
           connection={connection}
@@ -518,6 +519,7 @@ export function App({ counter }: { counter: Counter }) {
           attention={status.attention}
           offline={offline}
           onOpenHealth={() => void openHealth()}
+          onLock={phase.name === 'unlocked' ? () => setPhase({ name: 'locked' }) : null}
         />
       }
     >
@@ -537,6 +539,6 @@ export function App({ counter }: { counter: Counter }) {
           onClose={() => setHealth(null)}
         />
       )}
-    </AppFrame>
+    </Frame>
   );
 }

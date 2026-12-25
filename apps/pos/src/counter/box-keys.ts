@@ -1,0 +1,77 @@
+import type { KeyboardEvent } from 'react';
+
+import type { BoxField } from '../bill/line-box';
+
+// A key pressed while the cursor is in one of the bill's boxes (W2-59 part B, D-169): a line's quantity, price or
+// discount, or the walk-in's phone. A scan must never land there: a shop code starts with letters, a maker's barcode
+// has 8 or more digits, and a scanner sends its keys faster than anyone types. It goes to the search instead, and the
+// box stays as it was before the scan, with whatever the person had typed.
+
+/** Keys closer together than a person types (ms). */
+const SCAN_MS = 50;
+/** More digits than this in one run are a barcode. */
+const RUN_DIGITS = 7;
+
+/** Keys that came one right after another, and what the box showed before the first of them. */
+export interface KeyRun {
+  before: string;
+  keys: string;
+  at: number;
+}
+
+export interface BoxRules {
+  /** The keys this box takes. */
+  own: RegExp;
+  /** The most digits its text can have, however slowly they come. */
+  maxDigits: number;
+}
+
+export type BoxKey =
+  | { kind: 'type'; run: KeyRun }
+  /** A sign that means nothing in this box. */
+  | { kind: 'ignore' }
+  /** A scan: the box goes back to `keep` (null: to what it was before anything was typed), the search takes `keys`. */
+  | { kind: 'scan'; keep: string | null; keys: string };
+
+export interface Press {
+  key: string;
+  /** When the key was pressed (the event's own time, so a busy screen doesn't change it). */
+  at: number;
+  /** What the box shows. */
+  text: string;
+  /** What of it stays: without the selected part, which the key replaces. */
+  rest: string;
+}
+
+/** A price has at most 7 digits: Rs 9,999,999. */
+export const LINE_KEYS: Readonly<Record<BoxField, BoxRules>> = {
+  qty: { own: /[0-9.]/, maxDigits: 7 },
+  price: { own: /[0-9.,]/, maxDigits: 7 },
+  discount: { own: /[0-9.,%]/, maxDigits: 7 },
+};
+export const PHONE_KEYS: BoxRules = { own: /[0-9+\-() ]/, maxDigits: Infinity };
+
+const digits = (text: string) => text.replace(/\D/g, '').length;
+
+export function readBoxKey(run: KeyRun | null, press: Press, rules: BoxRules): BoxKey {
+  const { key, at, text, rest } = press;
+  const goesOn = run !== null && at - run.at < SCAN_MS;
+  const now: KeyRun = goesOn
+    ? { before: run.before, keys: run.keys + key, at }
+    : { before: text, keys: key, at };
+  const scan: BoxKey = { kind: 'scan', keep: now.before, keys: now.keys };
+  if (/\p{L}/u.test(key)) return scan;
+  // A dash inside a run of keys is part of a code (04465-02220); on its own it is a slip.
+  if (!rules.own.test(key)) return goesOn ? scan : { kind: 'ignore' };
+  if (digits(now.keys) > RUN_DIGITS) return scan;
+  if (digits(rest + key) > rules.maxDigits) return { kind: 'scan', keep: null, keys: rest + key };
+  return { kind: 'type', run: now };
+}
+
+/** The press, or null for a key that types nothing (Enter, arrows, a shortcut). */
+export function pressOf(e: KeyboardEvent<HTMLInputElement>): Press | null {
+  if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return null;
+  const { value, selectionStart, selectionEnd } = e.currentTarget;
+  const rest = value.slice(0, selectionStart ?? value.length) + value.slice(selectionEnd ?? value.length);
+  return { key: e.key, at: e.timeStamp, text: value, rest };
+}

@@ -218,12 +218,17 @@ test("the counter's Return of the bill can take the cancelled return's pieces ag
   await page.goto(POS);
   await unlock(page, SALESMAN.fullName, OWN_PIN);
   await expect(page.getByRole('combobox')).toBeVisible();
-  if ((await page.getByRole('listbox', { name: pos.keys.lines }).getByRole('option').count()) > 0) {
+  if ((await page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]').count()) > 0) {
     await page.keyboard.press('Alt+C');
     await page.getByRole('dialog').getByRole('button', { name: pos.clear.action }).click();
   }
   // Counted from the return's current version once the counter pulls the correction.
-  const facts = `sold ${pieces(line.sold)} · back ${pieces(line.before)}`;
+  const facts =
+    line.before === 0
+      ? `of ${pieces(line.sold)}`
+      : line.before === line.sold
+        ? pos.return.gone
+        : `${pieces(line.before)} back already`;
   await expect(async () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -235,8 +240,11 @@ test("the counter's Return of the bill can take the cancelled return's pieces ag
     });
     await find.getByLabel(pos.return.search).press('Enter');
     const marks = page.getByRole('dialog', { name: `Return from ${bill}` });
-    await expect(
-      marks.getByTestId('return-line').filter({ hasText: `${line.lineNo}. ${line.name}` }),
-    ).toContainText(facts, { timeout: 3_000 });
+    const row = marks
+      .getByTestId('return-line')
+      .filter({ hasText: line.name })
+      .filter({ hasText: `sold ${pieces(line.sold)} at` });
+    await expect(row.first()).toContainText(facts, { timeout: 3_000 });
+    if (line.before === 0) await expect(row.first()).not.toContainText('back already');
   }).toPass({ timeout: 30_000 });
 });

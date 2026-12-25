@@ -1790,4 +1790,27 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - restyling `packages/ui`: it would change the back office.
 - **Why:** less to read and fewer pop-ups for the sale done hundreds of times a day, without giving up the layout and the keys the staff know.
 - **Trade-off:** a branch that lives for some weeks and must be kept in step with `staging`; the pale table heads the owner chose are under the usual contrast (about 2.5 : 1); a line discount can round here but not in the back office.
-- **Status:** **Proposed** (with the W2-59 plan). The look is accepted (owner, 2026-12-24, in chat); the rounding, the cash desk, the timing and the branch wait for the plan's questions. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).
+- **Status:** Accepted (owner, in chat): the look on 2026-12-24; the plan with its five questions as recommended (the rounding, the cash desk, the timing, all at once, recent customers) on 2026-12-25. Amends D-053, D-127, D-140, D-157 and D-158, and D-163 for the counter. [Plan](modules/pos/plans/W2-59-counter-redesign.md).
+
+### D-170 The shop opens on the new counter (2026-12-25)
+- **Context:** D-169 kept the new counter (W2-59) back until the first full week of January had closed. All six parts were built and green on 25 Dec, a week before the opening.
+- **Decision:**
+  - **The new counter goes out in the release before the opening**, together with the two fixes of today's counter (W2-61, W2-62). The shop opens on it on 1 Jan 2027.
+  - **The owner tries it first.** It goes to the staging site from its open pull request (the `deploy:staging` label), and is merged into `staging` only after the owner's word. Until then `staging` holds the two fixes alone, so they can still be released without it.
+- **Alternatives:**
+  - after the first full week of January, as decided the same day (D-169): the staff would learn today's counter and change to another one a week or two later;
+  - the two fixes first and the new counter some days later: two releases in the last week instead of one.
+- **Why:** the owner wants the shop to start on the counter it will keep.
+- **Trade-off:** a week, with the rehearsals in it, to try the new counter and show it to the staff. Going back stays possible: both counters keep the same local database and bill format, so one release brings today's counter back and no bill is lost.
+- **Status:** Accepted (owner, in chat, 2026-12-25). Amends the timing in D-169.
+
+### D-171 The counter's worker refuses to delete its database files (2026-12-25)
+- **Context:** W2-63. The storage library deletes the counter's whole database when it can't open it. Current Chrome refuses that while another window holds the files; Chrome 109, on the shop's Windows 7 PCs, lets it through. Counters lost their setup in the pilot; from go-live, unsynced bills would go with it (rule 9).
+- **Decision:** the worker that owns the database refuses every delete in the browser's file storage, except the library's own empty check file. When the files can't be opened, the counter stops with its message and everything stays.
+- **Alternatives:**
+  - patching the library (`pnpm patch`): the release build would have to change days before the opening, and the patch be made again for each version;
+  - a lock that allows only one window: the page from before the release doesn't know it, and a delete for another reason would still go through;
+  - another storage for SQLite: a new way of storing bills a week before the opening.
+- **Why:** old Chrome then behaves as today's does, which kept the setup in every test.
+- **Trade-off:** it replaces a browser function inside this one worker. A test runs the real library, so a new version that deletes in another way is caught.
+- **Status:** Accepted (owner, in chat, 2026-12-25). [Plan](modules/pos/plans/W2-63-storage-kept.md).

@@ -8,8 +8,8 @@ import { StaffPicker } from './StaffPicker';
 // approval's rule), found once when the dialog opens. Nobody: one line in place of the list.
 
 /** The approvers `find` gives, once; null while their grants load. */
-export function useApprovers(find: () => Promise<StaffUser[]>): StaffUser[] | null {
-  const [approvers, setApprovers] = useState<StaffUser[] | null>(null);
+export function useApprovers<P extends StaffUser>(find: () => Promise<P[]>): P[] | null {
+  const [approvers, setApprovers] = useState<P[] | null>(null);
   const first = useRef(find);
   useEffect(() => {
     let live = true;

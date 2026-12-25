@@ -17,6 +17,7 @@ import { stockFor } from './stock';
 import * as voids from './void';
 import { currentVersion, migrate } from './migrate';
 import * as outbox from './outbox';
+import { openPool } from './pool';
 import * as repo from './repo';
 import { wrapOo1, type SqlDb } from './sql';
 
@@ -38,7 +39,7 @@ const ops = {
   open: async () => {
     if (!db) {
       const sqlite3 = await sqlite3InitModule();
-      const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'erp-pos' });
+      const pool = await openPool(sqlite3);
       db = wrapOo1(new pool.OpfsSAHPoolDb('/erp-pos.sqlite3'));
     }
     const quickCheck = String(db.selectValue('PRAGMA quick_check'));
@@ -93,6 +94,7 @@ const ops = {
   holdBill: (req: held.HoldRequest) => held.holdBill(open(), req),
   heldBills: (userId: string) => held.heldBills(open(), userId, Date.now()),
   recallBill: (req: held.RecallRequest) => held.recallBill(open(), req),
+  openOver: (req: held.OpenOverRequest) => held.openOver(open(), req),
   clearHeld: (id: string, userId: string) => held.clearHeld(open(), id, userId),
   /** A held bill's pick list printed again from the recall list (W2-28, D-140). */
   markPickListPrinted: (id: string, userId: string, atMs: number) =>
@@ -111,6 +113,7 @@ const ops = {
   recordReprint: (r: Omit<checkout.Reprint, 'id' | 'pushedAt'>) => checkout.recordReprint(open(), r),
   /** Customers and credit (POS spec §15, W1-09). */
   customers: () => customers.listCustomers(open()),
+  recentCustomers: () => customers.recentCustomers(open()),
   /** The figures the On account popup shows, for today's business date: the same ones finalize uses. */
   creditFigures: (customerId: string, offline: boolean) => {
     const s = checkout.checkoutSettings(open());

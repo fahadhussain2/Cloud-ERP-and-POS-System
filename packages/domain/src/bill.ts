@@ -621,3 +621,29 @@ export function parseDiscount(text: string, base: Money, minorUnits: number): Mo
   const unit = BigInt(parseMoney('1', minorUnits));
   return toSafeNumber(((BigInt(base) * bp) / (10_000n * unit)) * unit) as Money;
 }
+
+/**
+ * The unit price a typed line discount comes to (W2-59, D-169). An amount comes off the whole line and is shared over
+ * its pieces; a percent comes off the price of one piece, as `parseDiscount` takes it. The line keeps one unit price in
+ * whole major units, so an amount that doesn't split goes down to the next one and a little more comes off than typed
+ * (owner answer 3): Rs 100 off 3 pieces at Rs 500 is Rs 466 each. Nothing typed is no discount.
+ */
+export function discountedPrice(list: Money | null, qty: Qty, text: string, minorUnits: number): Money {
+  if (!hasListPrice(list))
+    throw new DomainError('price_required', 'a line without a list price has nothing to discount');
+  const t = text.trim();
+  if (t === '') return list;
+  const unit = BigInt(parseMoney('1', minorUnits));
+  const whole = (n: bigint) => toSafeNumber((n / unit) * unit) as Money;
+  if (t.endsWith('%')) {
+    const off = parseDiscount(t, list, minorUnits);
+    return off === 0 ? list : whole(BigInt(sub(list, off)));
+  }
+  const off = parseWholeAmount(t, minorUnits);
+  if (off === 0) return list;
+  if (off > mulQty(qty, list))
+    throw new DomainError('discount_too_large', `a discount of ${off} is more than the line`);
+  // What is left of the line, in thousandths of a minor unit; a line amount rounded up may pass it by a hair.
+  const left = BigInt(list) * BigInt(qty) - BigInt(off) * BigInt(QTY_SCALE);
+  return left <= 0n ? ZERO : whole(left / BigInt(qty));
+}

@@ -1,275 +1,224 @@
 import {
-  add,
   checkCredit,
   checkTender,
-  DomainError,
   money as toMoney,
   negate,
-  parseWholeAmount,
   quickCash,
   sub,
-  sum,
   type CreditView,
   type Money,
   type Tender,
-  type TenderLine,
 } from '@erp/domain';
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  cn,
-  formatMoney,
-  Input,
-  LABEL_CLASS,
-  plainAmount,
-  TextField,
-} from '@erp/ui';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
-import { FormDialog } from './BillDialogs';
+import { initials } from '../counter/TopBar';
+import type { PaymentMethodRow } from '../db/checkout';
+import { amountText, readAmount } from '../popup/amount-text';
+import { boxClass, chipClass, KeyList, LabelRow, MoneyBox, Tile, Tiles } from '../popup/parts';
+import { Popup } from '../popup/Popup';
+import { check, choosesBank, goTo, usePaying, useReferenceLabel, withBank, type PayProps } from './paying';
 
-// Paying a bill (POS spec §12, §15, POS-06, POS-07, POS-17, D-053): the Cash, method, On account and Split popups. Each ends with Cancel (Esc)
-// and Finalize & print (Enter); Esc leaves the bill as it was. The rules are checkTender's; `onPay` finalizes and
-// answers with the i18n key of what went wrong, or null. A method that takes several banks asks which one (W2-23,
-// D-131): large buttons in the owner's order, none chosen, keys 1–9 pick; one bank needs no choice.
+// Paying a bill (POS spec §12, §15, POS-06, POS-07, POS-17, D-053; W2-59 part C, D-169): the Cash, method and On account
+// pop-ups, and a refund's. Each ends with Cancel (Esc) and Finalize & print (Enter); Esc leaves the bill as it was. What
+// is wrong is said on Enter, beside the field it is about. A method that takes several banks asks which one (W2-23, D-131).
 
-export type Pay = (tender: Tender) => Promise<string | null>;
-
-interface PayProps {
-  settings: CheckoutSettings;
-  total: Money;
-  money: { locale: string; currency: string; minorUnits: number };
-  /** The bill's customer may buy on account and the seller may sell on account (POS spec §15). */
-  creditCustomer?: boolean;
-  onPay: Pay;
-  onClose: () => void;
-}
-
-/** A typed whole amount: empty, a value, or the i18n key of what is wrong with it. */
-type Typed = { kind: 'empty' } | { kind: 'ok'; value: Money } | { kind: 'bad'; key: string };
-
-function useAmounts(minorUnits: number) {
-  const { i18n } = useTranslation();
-  const keyOf = (err: unknown) => {
-    if (!(err instanceof DomainError)) throw err;
-    return i18n.exists(`error.${err.code}`) ? `error.${err.code}` : 'error.other';
-  };
-  const read = (text: string): Typed => {
-    if (text.trim() === '') return { kind: 'empty' };
-    try {
-      return { kind: 'ok', value: parseWholeAmount(text, minorUnits) };
-    } catch (err) {
-      return { kind: 'bad', key: keyOf(err) };
-    }
-  };
-  return { read, keyOf };
-}
-
-/** Runs one payment at a time: a second Enter while the first is saving does nothing. */
-function usePaying(onPay: Pay) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const pay = async (tender: Tender) => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const problem = await onPay(tender);
-    setBusy(false);
-    if (problem) setError(t(problem));
-  };
-  return { busy, error, setError: (key: string | null) => setError(key && t(key)), pay };
-}
-
-function Problem({ text }: { text: string | null }) {
-  if (!text) return null;
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>{text}</AlertDescription>
-    </Alert>
-  );
-}
-
-function Big({ label, children, tone }: { label: string; children: ReactNode; tone?: 'good' | 'refund' }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className={LABEL_CLASS}>{label}</span>
-      <span
-        className={cn(
-          'font-display text-[34px] leading-none font-bold tabular-nums',
-          tone === 'good' && 'text-ok',
-          tone === 'refund' && 'text-warn',
-        )}
-      >
-        {children}
-      </span>
-    </div>
-  );
-}
-
-/** Does the cashier choose this method's bank (W2-23)? Only when it takes more than one. */
-const choosesBank = (method: PaymentMethodRow | undefined) => (method?.bankOptions.length ?? 0) > 1;
-
-/** A payment row with its bank, when one was chosen. */
-const withBank = (line: TenderLine, bank: string | null): TenderLine =>
-  bank === null ? line : { ...line, bankAccountId: bank };
-
-/**
- * The banks of a method that takes several (W2-23, POS spec §12): one large button each, numbered, in the owner's
- * order; none chosen at first. The group takes the focus when `autoFocus`; a key 1–9 picks a bank and moves on.
- */
-function BankChoice({
-  method,
-  value,
-  onChange,
-  autoFocus = false,
-}: {
-  method: PaymentMethodRow;
-  value: string | null;
-  onChange: (bank: string, byKey: boolean) => void;
-  autoFocus?: boolean;
-}) {
-  const { t } = useTranslation();
-  const group = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (autoFocus) group.current?.focus();
-  }, [autoFocus]);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className={LABEL_CLASS}>{t('pay.bank')}</span>
-      <div
-        ref={group}
-        role="radiogroup"
-        aria-label={t('pay.bank')}
-        tabIndex={0}
-        className="grid grid-cols-2 gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-focus"
-        onKeyDown={(e) => {
-          if (!/^[1-9]$/.test(e.key)) return;
-          const bank = method.bankOptions[Number(e.key) - 1];
-          if (!bank) return;
-          e.preventDefault();
-          onChange(bank.id, true);
-        }}
-      >
-        {method.bankOptions.map((b, i) => (
-          <Button
-            key={b.id}
-            type="button"
-            role="radio"
-            aria-checked={b.id === value}
-            tabIndex={-1}
-            variant={b.id === value ? 'default' : 'outline'}
-            className="h-12 justify-start gap-2 text-base"
-            onClick={() => onChange(b.id, false)}
-          >
-            {i < 9 && (
-              <kbd aria-hidden="true" className="font-mono text-xs opacity-70">
-                {i + 1}
-              </kbd>
-            )}
-            <span>{b.name}</span>
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const SELECT =
-  'h-9 rounded-md border border-line bg-surface px-2 text-sm focus-visible:outline-2 focus-visible:outline-focus';
-
-const check = (s: CheckoutSettings, total: Money, tender: Tender, creditCustomer = false) =>
-  checkTender({
-    total,
-    increment: s.increment,
-    methods: s.methods,
-    tender,
-    hasCreditCustomer: creditCustomer,
-  });
-
-/** Cash (`F9`): Enter with the field empty is the exact amount; the quick-cash buttons finalize in one click. */
-export function CashDialog({ settings, total, money, onPay, onClose }: PayProps) {
+/** Cash (`F9`): Enter with the box empty is the exact amount; a quick amount finalizes in one click. */
+export function CashDialog({ settings, total, money, onPay, onProblem, onClose }: PayProps) {
   const { t } = useTranslation();
   const m = (minor: number) => formatMoney(minor, money);
-  const { read } = useAmounts(money.minorUnits);
-  const { busy, error, setError, pay } = usePaying(onPay);
+  const { busy, pay, action } = usePaying({ onPay, onProblem });
+  const id = useId();
   const [text, setText] = useState('');
+  /** What was typed can't be taken: said once Enter was pressed on it. */
+  const [refused, setRefused] = useState(false);
   const cash = settings.methods.find((x) => x.isCash)?.code ?? 'cash';
   const tender = (cashReceived: Money | null): Tender => ({
     payments: [{ method: cash, amount: total, reference: null }],
     cashReceived,
   });
-  const typed = read(text);
-  const change = typed.kind === 'ok' && typed.value >= total ? sub(typed.value, total) : null;
+  const typed = readAmount(text, money.minorUnits);
+  const short = typed.kind === 'ok' && typed.value < total ? sub(total, typed.value) : null;
+  const change = typed.kind === 'ok' && short === null ? sub(typed.value, total) : toMoney(0);
 
   const submit = () => {
-    if (typed.kind === 'empty') return void pay(tender(null));
-    if (typed.kind === 'bad') return setError(typed.key);
-    if (typed.value < total) return setError('pay.lessThanTotal');
-    void pay(tender(typed.value));
+    if (typed.kind === 'bad' || short !== null) {
+      setRefused(true);
+      return goTo(id);
+    }
+    void pay(tender(typed.kind === 'ok' ? typed.value : null));
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('pay.cashTitle')}
-      actionLabel={busy ? t('pay.saving') : t('pay.finalize')}
+      actionLabel={action}
       busy={busy}
+      off={typed.kind === 'bad' || short !== null}
       onClose={onClose}
       onSubmit={submit}
     >
-      <Big label={t('pay.total')} tone="good">
-        <span data-testid="pay-total">{m(total)}</span>
-      </Big>
-      <TextField
-        label={t('pay.cashReceived')}
-        inputMode="numeric"
-        autoComplete="off"
-        autoFocus
-        className="h-12 font-mono text-xl"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setError(null);
-        }}
-      />
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('pay.quickCash')}>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void pay(tender(null))}>
-          {t('pay.exact')}
-        </Button>
-        {quickCash(total, toMoney(10 ** money.minorUnits)).map((a) => (
-          <Button
-            key={a}
+      <Tiles>
+        <Tile label={t('pay.toPay')} amount={m(total)} amountTestId="pay-total" />
+        <Tile
+          live
+          testId="pay-change"
+          label={t(short === null ? 'pay.change' : 'pay.stillShort')}
+          amount={m(short ?? change)}
+          tone={short !== null ? (refused ? 'bad' : 'plain') : change > 0 ? 'good' : 'nil'}
+        />
+      </Tiles>
+      <div>
+        <LabelRow
+          htmlFor={id}
+          label={t('pay.cashReceived')}
+          note={refused ? { text: t(short === null ? 'pay.badAmount' : 'pay.lessThanTotal') } : null}
+        />
+        <MoneyBox
+          id={id}
+          money={money}
+          aria-invalid={refused || undefined}
+          placeholder={amountText(total, money)}
+          value={text}
+          onText={(value) => {
+            setText(value);
+            setRefused(false);
+          }}
+        />
+      </div>
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label={t('pay.quickCash')}>
+        {[null, ...quickCash(total, toMoney(10 ** money.minorUnits))].map((a) => (
+          <button
+            key={a ?? 'exact'}
             type="button"
-            variant="outline"
-            disabled={busy}
-            className="flex h-auto flex-col items-start py-1.5"
             onClick={() => void pay(tender(a))}
+            className="h-[60px] min-w-0 cursor-pointer rounded-xl border border-box bg-surface px-1 leading-tight hover:border-focus hover:bg-select focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field"
           >
-            <span className="font-semibold tabular-nums">{m(a)}</span>
-            <span className="text-xs text-muted-foreground">
-              {t('pay.changeAmount', { amount: m(sub(a, total)) })}
-            </span>
-          </Button>
+            <strong className="block truncate text-base font-semibold tabular-nums">
+              {a === null ? t('pay.exact') : m(a)}
+            </strong>
+            <small className="block truncate text-xs text-muted-foreground">
+              {a === null ? t('pay.noChange') : t('pay.changeAmount', { amount: m(sub(a, total)) })}
+            </small>
+          </button>
         ))}
       </div>
-      <Big label={t('pay.change')}>
-        <span data-testid="pay-change">{m(change ?? 0)}</span>
-      </Big>
-      <Problem text={error} />
-    </FormDialog>
+    </Popup>
   );
 }
 
-/** The reference field's label for a method (POS spec §12), "(optional)" when the method doesn't require one. */
-function useReferenceLabel() {
-  const { t, i18n } = useTranslation();
-  return (method: PaymentMethodRow) => {
-    const key = `pay.reference.${method.code}`;
-    const label = t(i18n.exists(key) ? key : 'pay.reference.other');
-    return method.requiresReference ? label : t('pay.optional', { label });
+/** What is missing in a pop-up with a bank and a reference. */
+type Missing = 'bank' | 'reference';
+
+/** The bank, when the method takes several, and the reference; what is missing is said beside it. */
+function BankAndReference({
+  method,
+  bank,
+  reference,
+  missing,
+  ids,
+  onBank,
+  onReference,
+  onEnter,
+}: {
+  method: PaymentMethodRow;
+  bank: string | null;
+  reference: string;
+  missing: Missing | null;
+  ids: Record<Missing, string>;
+  onBank: (id: string) => void;
+  onReference: (text: string) => void;
+  onEnter: () => void;
+}) {
+  const { t } = useTranslation();
+  const referenceLabel = useReferenceLabel();
+  return (
+    <>
+      {choosesBank(method) && (
+        <div>
+          <LabelRow
+            id={`${ids.bank}-label`}
+            label={t('pay.bank')}
+            note={missing === 'bank' ? { text: t('tender.bank_required') } : null}
+          />
+          <KeyList
+            id={ids.bank}
+            labelledBy={`${ids.bank}-label`}
+            options={method.bankOptions}
+            value={bank}
+            invalid={missing === 'bank'}
+            onPick={(id, sure) => {
+              onBank(id);
+              if (sure) goTo(ids.reference);
+            }}
+            // On a bank, Enter goes on to its reference first.
+            onEnter={() =>
+              bank !== null && method.requiresReference && reference.trim() === ''
+                ? goTo(ids.reference)
+                : onEnter()
+            }
+          />
+        </div>
+      )}
+      <div>
+        <LabelRow
+          htmlFor={ids.reference}
+          label={referenceLabel(method)}
+          note={missing === 'reference' ? { text: t('tender.reference_required') } : null}
+        />
+        <input
+          id={ids.reference}
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={40}
+          aria-invalid={missing === 'reference' || undefined}
+          className={cn(boxClass, 'h-12')}
+          value={reference}
+          onChange={(e) => onReference(e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
+
+/** A bank and a reference as they are filled in, and what a tender rule says is missing. */
+function useBankAndReference() {
+  const uid = useId();
+  const ids = { bank: `${uid}-bank`, reference: `${uid}-reference` };
+  const [bank, setBank] = useState<string | null>(null);
+  const [reference, setReference] = useState('');
+  const [missing, setMissing] = useState<Missing | null>(null);
+  return {
+    bank,
+    reference,
+    fields: {
+      bank,
+      reference,
+      missing,
+      ids,
+      onBank: (id: string) => {
+        setBank(id);
+        setMissing(null);
+      },
+      onReference: (text: string) => {
+        setReference(text);
+        setMissing(null);
+      },
+    },
+    clearBank: () => {
+      setBank(null);
+      setMissing(null);
+    },
+    /** Shows a problem beside its field; false when none of the two is what it is about. */
+    refuse: (problem: string) => {
+      const field =
+        problem === 'bank_required' ? 'bank' : problem === 'reference_required' ? 'reference' : null;
+      setMissing(field);
+      if (field !== null) goTo(ids[field]);
+      return field !== null;
+    },
   };
 }
 
@@ -280,304 +229,180 @@ export function MethodDialog({
   total,
   money,
   onPay,
+  onProblem,
   onClose,
 }: PayProps & { method: PaymentMethodRow }) {
   const { t } = useTranslation();
-  const referenceLabel = useReferenceLabel();
-  const { busy, error, setError, pay } = usePaying(onPay);
-  const [reference, setReference] = useState('');
-  const [bank, setBank] = useState<string | null>(null);
-  const referenceId = useId();
-  const banks = choosesBank(method);
+  const { busy, pay, action } = usePaying({ onPay, onProblem });
+  const { bank, reference, fields, refuse } = useBankAndReference();
 
   const submit = () => {
-    const tender: Tender = {
-      payments: [
-        withBank(
-          { method: method.code, amount: total, reference: reference.trim() === '' ? null : reference },
-          bank,
-        ),
-      ],
-      cashReceived: null,
-    };
+    const line = { method: method.code, amount: total, reference: reference.trim() || null };
+    const tender: Tender = { payments: [withBank(line, bank)], cashReceived: null };
     const problem = check(settings, total, tender);
-    if (problem) return setError(`tender.${problem}`);
-    void pay(tender);
+    if (problem === null) void pay(tender);
+    else if (!refuse(problem)) onProblem(t(`tender.${problem}`));
   };
 
   return (
-    <FormDialog
-      title={method.name}
-      actionLabel={busy ? t('pay.saving') : t('pay.finalize')}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={submit}
-    >
-      <Big label={t('pay.amount')} tone="good">
-        <span data-testid="pay-total">{formatMoney(total, money)}</span>
-      </Big>
-      {banks && (
-        <BankChoice
-          method={method}
-          value={bank}
-          autoFocus
-          onChange={(id, byKey) => {
-            setBank(id);
-            setError(null);
-            if (byKey) document.getElementById(referenceId)?.focus();
-          }}
-        />
-      )}
-      <TextField
-        id={referenceId}
-        label={referenceLabel(method)}
-        autoComplete="off"
-        autoFocus={!banks}
-        className="font-mono"
-        value={reference}
-        onChange={(e) => {
-          setReference(e.target.value);
-          setError(null);
-        }}
-      />
-      <Problem text={error} />
-    </FormDialog>
+    <Popup title={method.name} actionLabel={action} busy={busy} onClose={onClose} onSubmit={submit}>
+      <Tiles columns={1}>
+        <Tile label={t('pay.toPay')} amount={formatMoney(total, money)} amountTestId="pay-total" />
+      </Tiles>
+      <BankAndReference method={method} {...fields} onEnter={submit} />
+    </Popup>
   );
 }
 
-/** Split payment (`Shift+F9`): one row per method, cash first and prefilled with the total; cash received on its row. */
-export function SplitDialog({ settings, total, money, creditCustomer = false, onPay, onClose }: PayProps) {
-  const { t } = useTranslation();
-  const m = (minor: number) => formatMoney(minor, money);
-  const referenceLabel = useReferenceLabel();
-  const { read } = useAmounts(money.minorUnits);
-  const { busy, error, setError, pay } = usePaying(onPay);
-  // On account only for a credit customer (POS spec §15); its part is checked against the limit when finalizing.
-  const rows = settings.methods
-    .filter((x) => x.code !== 'on_account' || creditCustomer)
-    .sort((a, b) => Number(b.isCash) - Number(a.isCash));
-  const first = rows[0]?.code;
-  const [amounts, setAmounts] = useState<Record<string, string>>(
-    first ? { [first]: plainAmount(total, money.minorUnits) } : {},
-  );
-  const [references, setReferences] = useState<Record<string, string>>({});
-  const [banks, setBanks] = useState<Record<string, string>>({});
-  const [receivedText, setReceivedText] = useState('');
-
-  const typed = rows.map((r) => ({ row: r, amount: read(amounts[r.code] ?? '') }));
-  const covered = sum(typed.flatMap((x) => (x.amount.kind === 'ok' ? [x.amount.value] : [])));
-  const left = sub(total, covered);
-  const cashRow = typed.find((x) => x.row.isCash);
-  const received = read(receivedText);
-  const change =
-    cashRow?.amount.kind === 'ok' && received.kind === 'ok' && received.value >= cashRow.amount.value
-      ? sub(received.value, cashRow.amount.value)
-      : toMoney(0);
-
-  const submit = () => {
-    const bad =
-      typed.find((x) => x.amount.kind === 'bad')?.amount ?? (received.kind === 'bad' ? received : null);
-    if (bad?.kind === 'bad') return setError(bad.key);
-    const payments: TenderLine[] = typed.flatMap(({ row, amount }) =>
-      amount.kind === 'ok' && amount.value !== 0
-        ? [
-            withBank(
-              { method: row.code, amount: amount.value, reference: references[row.code]?.trim() || null },
-              banks[row.code] || null,
-            ),
-          ]
-        : [],
-    );
-    const tender: Tender = { payments, cashReceived: received.kind === 'ok' ? received.value : null };
-    const problem = check(settings, total, tender, creditCustomer);
-    if (problem) return setError(`tender.${problem}`);
-    void pay(tender);
-  };
-
-  const edit =
-    (setter: (v: Record<string, string>) => void, all: Record<string, string>, code: string) =>
-    (value: string) => {
-      setter({ ...all, [code]: value });
-      setError(null);
-    };
-
-  return (
-    <FormDialog
-      title={t('pay.splitTitle')}
-      actionLabel={busy ? t('pay.saving') : t('pay.finalize')}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={submit}
-    >
-      <Big label={t('pay.total')} tone="good">
-        <span data-testid="pay-total">{m(total)}</span>
-      </Big>
-      <div className="flex flex-col gap-2">
-        {rows.map((row, i) => (
-          <div
-            key={row.code}
-            className="grid grid-cols-[110px_minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2"
-          >
-            <span className="font-semibold">{row.name}</span>
-            <Input
-              aria-label={t('pay.amountOf', { method: row.name })}
-              inputMode="numeric"
-              autoComplete="off"
-              autoFocus={i === 0}
-              className="font-mono tabular-nums"
-              value={amounts[row.code] ?? ''}
-              onChange={(e) => edit(setAmounts, amounts, row.code)(e.target.value)}
-            />
-            {row.isCash ? (
-              <Input
-                aria-label={t('pay.cashReceived')}
-                placeholder={t('pay.cashReceived')}
-                inputMode="numeric"
-                autoComplete="off"
-                className="font-mono tabular-nums"
-                value={receivedText}
-                onChange={(e) => {
-                  setReceivedText(e.target.value);
-                  setError(null);
-                }}
-              />
-            ) : row.code === 'on_account' ? (
-              <span />
-            ) : (
-              <Input
-                aria-label={t('pay.referenceOf', { method: row.name, label: referenceLabel(row) })}
-                placeholder={referenceLabel(row)}
-                autoComplete="off"
-                className="font-mono"
-                value={references[row.code] ?? ''}
-                onChange={(e) => edit(setReferences, references, row.code)(e.target.value)}
-              />
-            )}
-            {choosesBank(row) && (
-              <select
-                aria-label={t('pay.bankOf', { method: row.name })}
-                className={cn(SELECT, 'col-span-2 col-start-2')}
-                value={banks[row.code] ?? ''}
-                onChange={(e) => edit(setBanks, banks, row.code)(e.target.value)}
-              >
-                <option value="">{t('pay.chooseBank')}</option>
-                {row.bankOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        ))}
-      </div>
-      <p className="m-0 font-semibold" role="status" data-testid="split-left">
-        {left > 0
-          ? t('pay.toCover', { amount: m(left) })
-          : left < 0
-            ? t('pay.tooMuch', { amount: m(negate(left)) })
-            : t('pay.covered')}
-      </p>
-      {cashRow && (
-        <Big label={t('pay.change')}>
-          <span data-testid="pay-change">{m(change)}</span>
-        </Big>
-      )}
-      <Problem text={error} />
-    </FormDialog>
-  );
-}
+/** A part of the credit limit's bar. */
+const Part = ({ share, className }: { share: number; className: string }) =>
+  share > 0 ? <i className={className} style={{ width: `${share * 100}%` }} /> : null;
 
 /**
- * On account (POS spec §15, PRD W2): the whole bill on the customer's account. Shows the balance and when it was
- * pulled, this counter's bills the server hasn't counted yet, the balance after this bill, the limit and, offline,
- * today's cap. Over either, Finalize asks for an approval (the screen opens it); no cash moves.
+ * On account (POS spec §15, PRD W2): the whole bill on the customer's account, what they owe after it, and what is left
+ * of their limit. This counter's bills the server hasn't counted yet, and offline today's cap, show only when there is
+ * something to say. Over either, the button asks a manager (the screen opens the approval); no cash moves.
  */
 export function OnAccountDialog({
   total,
   money,
-  customerName,
+  customer,
   figures,
   timeZone,
   onPay,
+  onProblem,
   onClose,
-}: {
-  total: Money;
-  money: { locale: string; currency: string; minorUnits: number };
-  customerName: string;
+}: Omit<PayProps, 'settings' | 'money'> & {
+  money: MoneyFormat;
+  customer: { name: string; details: string };
   figures: CreditView;
   timeZone: string;
-  onPay: Pay;
-  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const m = (minor: number) => formatMoney(minor, money);
-  const { busy, error, pay } = usePaying(onPay);
+  const { busy, pay, action } = usePaying({ onPay, onProblem });
   const c = checkCredit({ ...figures, amount: total });
+  if (!c.allowed) {
+    // Their credit was taken away since the button was drawn.
+    return (
+      <Popup title={t('credit.title')} actionLabel={action} off onClose={onClose} onSubmit={onClose}>
+        <p className="m-0">{t('tender.on_account_needs_customer')}</p>
+      </Popup>
+    );
+  }
+  const limit = figures.account?.creditLimit ?? null;
+  const cap = figures.account?.offlineDailyCap ?? toMoney(0);
+  const over = c.overLimitBy > 0;
+  // The bar is as long as the limit, or as what they will owe when that is more.
+  const length = Math.max(limit ?? 0, c.after, 1);
+  const before = Math.min(Math.max(c.after - total, 0), limit ?? 0);
+  const within = Math.max(Math.min(c.after, limit ?? 0) - before, 0);
   const asOf =
     figures.balanceAsOf === null
       ? t('credit.notPulled')
-      : new Intl.DateTimeFormat(money.locale, { timeStyle: 'short', timeZone }).format(
-          new Date(figures.balanceAsOf),
-        );
-  const facts: [string, ReactNode][] = [
-    [t('credit.balance', { time: asOf }), m(figures.balance)],
-    [t('credit.unsynced'), m(figures.unsynced)],
-    [t('credit.after'), m(add(add(figures.balance, figures.unsynced), total))],
-    [
-      t('credit.limit'),
-      figures.account?.creditLimit === null || figures.account === null
-        ? t('credit.noLimit')
-        : m(figures.account.creditLimit),
-    ],
-  ];
-  if (figures.offline && figures.account)
-    facts.push([
-      t('credit.capToday'),
-      t('credit.capUsed', { used: m(figures.offlineToday), cap: m(figures.account.offlineDailyCap) }),
-    ]);
-  const warnings = c.allowed
-    ? [
-        c.overLimitBy > 0 ? t('credit.overLimit', { amount: m(c.overLimitBy) }) : null,
-        c.overCapBy > 0 ? t('credit.overCap', { amount: m(c.overCapBy) }) : null,
-      ].filter((x): x is string => x !== null)
-    : [t('tender.on_account_needs_customer')];
+      : t('credit.asOf', {
+          time: new Intl.DateTimeFormat(money.locale, { timeStyle: 'short', timeZone }).format(
+            new Date(figures.balanceAsOf),
+          ),
+        });
+  const line = 'flex items-baseline justify-between gap-3 font-medium';
+  const legend = (dot: string, text: ReactNode) => (
+    <span>
+      <i aria-hidden className={cn('me-[7px] inline-block size-2 rounded-full', dot)} />
+      {text}
+    </span>
+  );
 
   return (
-    <FormDialog
-      title={t('credit.title', { name: customerName })}
-      actionLabel={busy ? t('pay.saving') : t('pay.finalize')}
-      busy={busy || !c.allowed}
+    <Popup
+      title={t('credit.title')}
+      actionLabel={busy || c.needs.length === 0 ? action : t('pay.askManager')}
+      busy={busy}
       onClose={onClose}
       onSubmit={() =>
         void pay({ payments: [{ method: 'on_account', amount: total, reference: null }], cashReceived: null })
       }
     >
-      <Big label={t('pay.total')} tone="good">
-        <span data-testid="pay-total">{m(total)}</span>
-      </Big>
-      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1" data-testid="credit-facts">
-        {facts.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="m-0 text-end font-semibold tabular-nums">{value}</dd>
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="grid size-10 flex-none place-items-center rounded-full bg-focus text-[13px] font-semibold text-white"
+        >
+          {initials(customer.name)}
+        </span>
+        <span className="min-w-0">
+          <strong className="block truncate text-[17px] font-semibold" title={customer.name}>
+            {customer.name}
+          </strong>
+          <small className="block truncate text-[12.5px] text-muted-foreground">{customer.details}</small>
+        </span>
+      </div>
+      <Tiles>
+        <Tile label={t('credit.thisBill')} amount={m(total)} amountTestId="pay-total" />
+        <Tile
+          label={t('credit.after')}
+          amount={m(c.after)}
+          tone={over ? 'bad' : 'plain'}
+          testId="credit-after"
+        />
+      </Tiles>
+      <div data-testid="credit-facts" className="flex flex-col gap-2">
+        <div className={line}>
+          <span>{limit === null ? t('credit.limit') : t('credit.limitOf', { amount: m(limit) })}</span>
+          <b
+            role="status"
+            data-testid="credit-left"
+            className={cn(
+              'font-semibold',
+              limit === null ? 'text-muted-foreground' : over ? 'text-bad' : 'text-ok',
+            )}
+          >
+            {limit === null
+              ? t('credit.noLimit')
+              : over
+                ? t('credit.over', { amount: m(c.overLimitBy) })
+                : t('credit.left', { amount: m(sub(limit, c.after)) })}
+          </b>
+        </div>
+        {limit !== null && (
+          <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-key-strong">
+            <Part share={before / length} className="bg-head-ink" />
+            <Part share={within / length} className="bg-focus" />
+            <Part share={c.overLimitBy / length} className="bg-bad" />
           </div>
-        ))}
-      </dl>
-      {warnings.map((w) => (
-        <Alert key={w} variant="destructive">
-          <AlertDescription>{w}</AlertDescription>
-        </Alert>
-      ))}
-      <Problem text={error} />
-    </FormDialog>
+        )}
+        <div className="flex flex-wrap gap-x-5 text-[13px] text-muted-foreground">
+          {legend('bg-head-ink', `${t('credit.balanceNow', { amount: m(figures.balance) })} ${asOf}`)}
+          {legend('bg-focus', t('credit.thisBill'))}
+        </div>
+        {figures.unsynced > 0 && (
+          <div className={line} data-testid="credit-unsynced">
+            <span>{t('credit.unsynced')}</span>
+            <b className="font-semibold tabular-nums">{m(figures.unsynced)}</b>
+          </div>
+        )}
+        {figures.offline && (
+          <div className={line} data-testid="credit-cap">
+            <span>{t('credit.capToday')}</span>
+            <b className={cn('font-semibold tabular-nums', c.overCapBy > 0 && 'text-bad')}>
+              {[
+                t('credit.capUsed', { used: m(figures.offlineToday), cap: m(cap) }),
+                c.overCapBy > 0 ? t('credit.over', { amount: m(c.overCapBy) }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </b>
+          </div>
+        )}
+      </div>
+    </Popup>
   );
 }
 
 /**
  * A refund (POS spec §19, PRD W7, D-007, D-053): the whole net back in orange, to the cash desk (a payout in its
  * queue), to the customer's account, or by transfer to a bank or wallet method with its reference (owner answer 1 to
- * W1-13: a manager approves it next). `total` is below 0.
+ * W1-13: a manager approves it next). `total` is below 0; an even exchange (POS-17) has nothing to pay either way.
  */
 export function RefundDialog({
   to,
@@ -586,22 +411,29 @@ export function RefundDialog({
   money,
   customerName,
   onPay,
+  onProblem,
   onClose,
-}: Omit<PayProps, 'creditCustomer'> & { to: 'cash' | 'account' | 'transfer'; customerName: string | null }) {
+}: PayProps & { to: 'cash' | 'account' | 'transfer' | 'even'; customerName: string | null }) {
   const { t } = useTranslation();
-  const referenceLabel = useReferenceLabel();
-  const { busy, error, setError, pay } = usePaying(onPay);
+  const { busy, pay, action } = usePaying({ onPay, onProblem });
+  const { bank, reference, fields, refuse, clearBank } = useBankAndReference();
   const transfers = settings.methods.filter((x) => !x.isCash && x.code !== 'on_account');
   const [method, setMethod] = useState(transfers[0]?.code ?? '');
-  const [reference, setReference] = useState('');
-  // The bank it is paid from (W2-23), when the method takes several.
-  const [bank, setBank] = useState<string | null>(null);
-  const referenceId = useId();
   const chosen = transfers.find((x) => x.code === method);
   const code = to === 'cash' ? 'cash' : to === 'account' ? 'on_account' : method;
+  // As high as the method with the most banks: the bar stays where it is, whichever is picked.
+  const mostBanks = Math.max(0, ...transfers.filter(choosesBank).map((x) => x.bankOptions.length));
+  const height = 72 + (mostBanks === 0 ? 0 : 24 + Math.min(mostBanks * 56 - 8, 272) + 14);
+  const { ids } = fields;
+  useEffect(() => {
+    if (to === 'transfer' && chosen) goTo(choosesBank(chosen) ? ids.bank : ids.reference);
+    // When another method is picked; the ids never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method]);
 
   const submit = () => {
-    const line = { method: code, amount: total, reference: reference.trim() === '' ? null : reference };
+    if (to === 'even') return void pay({ payments: [], cashReceived: null });
+    const line = { method: code, amount: total, reference: reference.trim() || null };
     const tender: Tender = {
       payments: [to === 'transfer' ? withBank(line, bank) : line],
       cashReceived: null,
@@ -615,75 +447,56 @@ export function RefundDialog({
       hasReturns: true,
       hasCustomerAccount: customerName !== null,
     });
-    if (problem) return setError(`tender.${problem}`);
-    void pay(tender);
+    if (problem === null) void pay(tender);
+    else if (!refuse(problem)) onProblem(t(`tender.${problem}`));
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t(`refund.title.${to}`)}
-      description={
-        to === 'account' && customerName ? t('refund.toAccount', { name: customerName }) : undefined
-      }
-      actionLabel={busy ? t('pay.saving') : t('pay.finalize')}
+      actionLabel={to === 'transfer' && !busy ? t('refund.askManager') : action}
       busy={busy}
       onClose={onClose}
       onSubmit={submit}
     >
-      <Big label={t('refund.amount')} tone="refund">
-        <span data-testid="refund-total">{formatMoney(negate(total), money)}</span>
-      </Big>
-      {to === 'cash' && <p className="m-0 text-muted-foreground">{t('refund.atDesk')}</p>}
-      {to === 'transfer' && (
+      <Tiles columns={1}>
+        <Tile
+          {...(to === 'even' ? {} : { tone: 'back' as const })}
+          label={t(to === 'even' ? 'pay.toPay' : 'refund.amount')}
+          amount={formatMoney(negate(total), money)}
+          amountTestId="refund-total"
+        />
+      </Tiles>
+      {to === 'transfer' ? (
         <>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('refund.method')}>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('refund.method')}>
             {transfers.map((x) => (
-              <Button
+              <button
                 key={x.code}
                 type="button"
                 role="radio"
                 aria-checked={x.code === method}
-                variant={x.code === method ? 'default' : 'outline'}
                 onClick={() => {
-                  if (x.code !== method) setBank(null);
+                  if (x.code !== method) clearBank();
                   setMethod(x.code);
-                  setError(null);
                 }}
+                className={cn(chipClass, 'flex-auto')}
               >
                 {x.name}
-              </Button>
+              </button>
             ))}
           </div>
-          {chosen && choosesBank(chosen) && (
-            <BankChoice
-              key={chosen.code}
-              method={chosen}
-              value={bank}
-              onChange={(id, byKey) => {
-                setBank(id);
-                setError(null);
-                if (byKey) document.getElementById(referenceId)?.focus();
-              }}
-            />
-          )}
           {chosen && (
-            <TextField
-              id={referenceId}
-              label={referenceLabel(chosen)}
-              autoComplete="off"
-              autoFocus
-              className="font-mono"
-              value={reference}
-              onChange={(e) => {
-                setReference(e.target.value);
-                setError(null);
-              }}
-            />
+            <div style={{ height }} className="flex flex-col gap-3.5">
+              <BankAndReference key={chosen.code} method={chosen} {...fields} onEnter={submit} />
+            </div>
           )}
-          <p className="m-0 text-muted-foreground">{t('refund.transferApproval')}</p>
         </>
+      ) : (
+        <p className="m-0 text-[15px] text-muted-foreground">
+          {t(`refund.help.${to}`, { name: customerName })}
+        </p>
       )}
-      <Problem text={error} />
-    </FormDialog>
+    </Popup>
   );
 }

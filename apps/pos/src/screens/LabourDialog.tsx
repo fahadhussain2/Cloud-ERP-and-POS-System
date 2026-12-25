@@ -1,14 +1,17 @@
-import { DomainError, labourNeedsApproval, parseWholeAmount, type Money } from '@erp/domain';
-import { formatMoney, LABEL_CLASS, TextField, type MoneyFormat } from '@erp/ui';
-import { useId, useState } from 'react';
+import { labourNeedsApproval, type Money } from '@erp/domain';
+import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { CounterFitter } from '../db/labour';
-import { FormDialog } from './BillDialogs';
+import { readAmount } from '../popup/amount-text';
+import { boxClass, LabelRow, MoneyBox } from '../popup/parts';
+import { Popup } from '../popup/Popup';
+import { goTo } from './paying';
 
-// Labour Charges (`Alt+B`, W2-39 part B, D-149, mockup F1): a fitter from the dropdown (typing a name or code jumps to
-// it) and the charge in whole rupees. Nothing else (owner's answer 4). A charge above the shop's limit goes to a
-// manager's approval before it reaches the bill; the parent asks for it.
+// Labour Charges (`Alt+B`, W2-39 part B, D-149; W2-59 part C, D-169): a fitter from the dropdown (typing a name or code
+// jumps to it) and the charge in whole rupees. A charge above the shop's limit goes to a manager's approval before it
+// reaches the bill; the button says so, and the parent asks for it.
 
 export function LabourDialog({
   fitters,
@@ -30,80 +33,101 @@ export function LabourDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const fitterId = useId();
+  const uid = useId();
+  const ids = { fitter: `${uid}-fitter`, charge: `${uid}-charge` };
   const [chosen, setChosen] = useState('');
   const [text, setText] = useState('');
-  const [error, setError] = useState<{ field: 'fitter' | 'charge'; key: string } | null>(null);
+  const [wrong, setWrong] = useState<{ field: 'fitter' | 'charge'; key: string } | null>(null);
+  /** The keys walk through the closed list, a change at a time; the mouse picks one. */
+  const byKeys = useRef(false);
+  const typed = readAmount(text, money.minorUnits);
+  const amount = typed.kind === 'ok' && typed.value > 0 ? typed.value : null;
+  const above = amount !== null && labourNeedsApproval(amount, limit);
 
+  const refuse = (field: 'fitter' | 'charge', key: string) => {
+    setWrong({ field, key });
+    goTo(ids[field]);
+  };
   const submit = () => {
     const fitter = fitters.find((f) => f.id === chosen);
-    if (fitter === undefined) return setError({ field: 'fitter', key: 'labour.chooseFitter' });
-    let amount: Money;
-    try {
-      amount = parseWholeAmount(text, money.minorUnits);
-    } catch (err) {
-      if (!(err instanceof DomainError)) throw err;
-      return setError({ field: 'charge', key: 'labour.invalidCharge' });
-    }
-    if (amount <= 0) return setError({ field: 'charge', key: 'labour.invalidCharge' });
-    const problem = onAdd(fitter, amount, labourNeedsApproval(amount, limit));
-    if (problem !== null) setError({ field: 'charge', key: problem });
+    if (!fitter) return refuse('fitter', 'labour.chooseFitter');
+    if (amount === null) return refuse('charge', 'labour.invalidCharge');
+    const problem = onAdd(fitter, amount, above);
+    if (problem !== null) refuse('charge', problem);
   };
 
   return (
-    <FormDialog
+    <Popup
       title={t('labour.title')}
-      description={
-        limit > 0 ? t('labour.limitNote', { limit: formatMoney(limit, money) }) : t('labour.noLimitNote')
-      }
-      actionLabel={t('labour.add')}
-      busy={fitters.length === 0}
-      onSubmit={submit}
+      actionLabel={above ? t('pay.askManager') : t('labour.add')}
+      off={fitters.length === 0}
+      onSubmit={() => fitters.length > 0 && submit()}
       onClose={onClose}
     >
       {fitters.length === 0 ? (
         <p className="m-0 text-muted-foreground">{t('labour.noFitters')}</p>
       ) : (
         <>
-          {/* A label beside the select, not around it: Chrome would name the select after its options too. */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor={fitterId} className={LABEL_CLASS}>
-              {t('labour.fitter')}
-            </label>
+          <div>
+            {/* A label beside the select, not around it: Chrome would name the select after its options too. */}
+            <LabelRow
+              htmlFor={ids.fitter}
+              label={t('labour.fitter')}
+              note={wrong?.field === 'fitter' ? { text: t(wrong.key) } : null}
+            />
             <select
-              id={fitterId}
-              autoFocus
-              className="h-11 rounded-md border border-input bg-surface px-2 text-lg"
+              id={ids.fitter}
+              className={cn(boxClass, 'h-12', chosen === '' && 'text-muted-foreground')}
               value={chosen}
-              aria-invalid={error?.field === 'fitter'}
+              aria-invalid={wrong?.field === 'fitter' || undefined}
               onChange={(e) => {
                 setChosen(e.target.value);
-                setError(null);
+                setWrong(null);
+                if (e.target.value !== '' && !byKeys.current) goTo(ids.charge);
+              }}
+              onPointerDown={() => (byKeys.current = false)}
+              onKeyDown={(e) => {
+                byKeys.current = true;
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                if (chosen !== '' && text.trim() === '') goTo(ids.charge);
+                else submit();
               }}
             >
               <option value="">{t('labour.choose')}</option>
               {fitters.map((f) => (
-                <option key={f.id} value={f.id}>
+                <option key={f.id} value={f.id} className="text-ink">
                   {f.name} · {f.code}
                 </option>
               ))}
             </select>
-            {error?.field === 'fitter' && <p className="m-0 text-sm text-bad">{t(error.key)}</p>}
           </div>
-          <TextField
-            label={t('labour.charge')}
-            inputMode="numeric"
-            autoComplete="off"
-            className="font-mono text-lg"
-            value={text}
-            error={error?.field === 'charge' ? t(error.key) : null}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError(null);
-            }}
-          />
+          <div>
+            <LabelRow
+              htmlFor={ids.charge}
+              label={t('labour.charge')}
+              note={
+                wrong?.field === 'charge'
+                  ? { text: t(wrong.key) }
+                  : above
+                    ? { text: t('labour.above', { limit: formatMoney(limit, money) }), tone: 'warn' }
+                    : null
+              }
+            />
+            <MoneyBox
+              id={ids.charge}
+              money={money}
+              placeholder="0"
+              aria-invalid={wrong?.field === 'charge' || undefined}
+              value={text}
+              onText={(value) => {
+                setText(value);
+                setWrong(null);
+              }}
+            />
+          </div>
         </>
       )}
-    </FormDialog>
+    </Popup>
   );
 }
