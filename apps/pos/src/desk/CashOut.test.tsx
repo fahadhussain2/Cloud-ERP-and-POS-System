@@ -124,7 +124,7 @@ describe('Cash out (W2-66 part D)', () => {
     );
   });
 
-  it('an expense, a supplier and a bank deposit need a note; the button says so when pressed', async () => {
+  it('an expense, a supplier and a bank deposit need a note; the button says so when pressed', () => {
     const f = show();
     for (const [key, name, id] of [
       ['1', 'Expense category', 'e2'],

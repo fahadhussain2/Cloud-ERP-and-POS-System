@@ -1,5 +1,5 @@
-import { denominations, money, parseBillCode, parseWholeAmount, type Money } from '@erp/domain';
-import { formatMoney, Panel, plainAmount, useShortcuts, type MoneyFormat } from '@erp/ui';
+import { denominations, money, parseBillCode, type Money } from '@erp/domain';
+import { formatMoney, Panel, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { Check, FileText, LockOpen, Search, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,20 +11,22 @@ import type { Counter } from '../counter';
 import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import { BillAtHand, type AtHand, type CashEdit } from '../desk/BillAtHand';
+import { CashOut } from '../desk/CashOut';
 import { DeskBar } from '../desk/DeskBar';
 import { DeskBills, readBooks, type BillBooks, type DeskBillsCounter } from '../desk/DeskBills';
 import { MainButton } from '../desk/MainButton';
+import { OpenSession } from '../desk/OpenSession';
 import { queueList, typedDigits, type WaitingBill } from '../desk/queue-list';
 import { QueuePanel } from '../desk/QueuePanel';
 import { Quiet } from '../desk/Quiet';
+import { ReceivePayment } from '../desk/ReceivePayment';
 import { TodaysCash } from '../desk/TodaysCash';
 import { useDeskWork } from '../desk/use-desk-work';
 import { amountText, readAmount } from '../popup/amount-text';
 import { varianceApprovers, voidCashApprovers } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog } from './ApprovalDialog';
-import { EntryDialog } from './BillDialogs';
-import { CashOutDialog, CollectionDialog, CountDialog } from './DeskDialogs';
+import { CountDialog } from './DeskDialogs';
 
 // The cash desk (W1-10, W2-66, D-174, cash desk spec, CSH-01…CSH-04, PRD W4, W7): the bills that wait on the left, one
 // bill and one amount on the right. The scan box always has the keys. Enter takes the cash as shown; E changes the cash
@@ -550,22 +552,12 @@ export function CashDeskScreen({
         />
       )}
       {dialog?.kind === 'open' && (
-        <EntryDialog
-          title={t('desk.open.title')}
-          description={t('desk.open.help')}
-          label={t('desk.open.label')}
-          initial={plainAmount(session?.leftInDrawer ?? 0, fmt.minorUnits)}
-          actionLabel={t('desk.open.action')}
-          onSubmit={(value) => {
-            let float: Money;
-            try {
-              float = parseWholeAmount(value, fmt.minorUnits);
-            } catch {
-              return t('handover.invalid_float');
-            }
+        <OpenSession
+          stayed={session?.leftInDrawer ?? null}
+          money={fmt}
+          onOpen={(float) => {
             setDialog(null);
             void work.openSession(float);
-            return null;
           }}
           onClose={() => setDialog(null)}
         />
@@ -591,20 +583,25 @@ export function CashDeskScreen({
         />
       )}
       {dialog?.kind === 'collect' && (
-        <CollectionDialog
+        <ReceivePayment
           customers={dialog.customers}
-          lookups={dialog.lookups}
+          methods={dialog.lookups.methods}
           money={fmt}
+          at={dayAndTime}
           load={(id) => counter.deskCustomer(id)}
           onReceive={(input) => work.receive(input, dialog.lookups.methods)}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === 'cashOut' && open && (
-        <CashOutDialog
-          lookups={dialog.lookups}
+        <CashOut
+          categories={dialog.lookups.categories}
+          suppliers={dialog.lookups.suppliers}
+          banks={dialog.lookups.banks}
+          fitters={desk?.fitters ?? []}
           expected={open.expected}
           money={fmt}
+          time={time}
           onRecord={work.recordOut}
           onClose={() => setDialog(null)}
         />

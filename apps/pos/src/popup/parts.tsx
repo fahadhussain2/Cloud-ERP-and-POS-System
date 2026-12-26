@@ -12,6 +12,12 @@ import { currencySign, groupTyped } from './amount-text';
 export const chipClass =
   'h-[38px] cursor-pointer rounded-full border border-box bg-surface px-2.5 text-sm font-medium whitespace-nowrap hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field aria-checked:border-focus aria-checked:bg-select aria-checked:font-semibold aria-pressed:border-focus aria-pressed:bg-select aria-pressed:font-semibold';
 
+/**
+ * One of a few ways as a box, in a group that has the keys itself (`group outline-none`): the ring is on the chosen one.
+ */
+export const choiceClass =
+  'inline-flex min-w-0 cursor-pointer items-center rounded-xl border border-box bg-surface text-[15px] font-medium whitespace-nowrap hover:bg-bg aria-checked:border-focus aria-checked:bg-select group-focus-visible:aria-checked:border-field group-focus-visible:aria-checked:shadow-ring';
+
 /** A box to type in: the orange ring while it has the keys, a red edge when it is what is wrong. */
 export const boxClass =
   'w-full min-w-0 rounded-xl border border-box bg-surface px-3 text-base text-ink outline-none placeholder:font-normal placeholder:text-off-ink focus:border-field focus:shadow-ring aria-invalid:border-bad';
@@ -141,7 +147,7 @@ export const AmountInput = ({
 /** The search box on top of a list: the list's arrows and Enter work from it. */
 export const SearchBox = ({ className, keys, ...props }: ComponentProps<'input'> & { keys?: string }) => (
   <div className="relative">
-    <Search aria-hidden className="absolute start-[15px] top-3.5 size-5 text-head-ink" />
+    <Search aria-hidden className="absolute start-[15px] top-1/2 size-5 -translate-y-1/2 text-head-ink" />
     <input
       data-autofocus=""
       type="text"
@@ -158,6 +164,51 @@ export const SearchBox = ({ className, keys, ...props }: ComponentProps<'input'>
     )}
   </div>
 );
+
+/**
+ * A dropdown that knows how it was picked from: the mouse picks one for sure, while the keys walk through the closed list
+ * a change at a time, until Enter.
+ */
+export function PickSelect({
+  options,
+  value,
+  placeholder,
+  className,
+  onPick,
+  onEnter,
+  ...props
+}: Omit<ComponentProps<'select'>, 'onChange' | 'value' | 'children'> & {
+  options: readonly { id: string; name: string }[];
+  /** '' while nothing is chosen. */
+  value: string;
+  placeholder: string;
+  onPick: (id: string, sure: boolean) => void;
+  onEnter: () => void;
+}) {
+  const byKeys = useRef(false);
+  return (
+    <select
+      className={cn(boxClass, 'h-[52px]', value === '' && 'text-muted-foreground', className)}
+      value={value}
+      onChange={(e) => onPick(e.target.value, !byKeys.current)}
+      onPointerDown={() => (byKeys.current = false)}
+      onKeyDown={(e) => {
+        byKeys.current = true;
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        onEnter();
+      }}
+      {...props}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((o) => (
+        <option key={o.id} value={o.id} className="text-ink">
+          {o.name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** One bill in a line: whose it is, how many lines, its total. */
 export const BillSummary = ({ who, detail, total }: { who: string; detail: string; total: string }) => (

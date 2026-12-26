@@ -143,6 +143,7 @@ describe('Receive payment (W2-66 part D)', () => {
     fireEvent.click(screen.getByRole('option', { name: /Al Madina/ }));
     await waitFor(() => expect(who().value).toBe('Al Madina Motors'));
     expect(screen.queryByRole('listbox')).toBeNull();
+    who().focus();
     type(who(), 'nobody by that name');
     expect(await screen.findByText(/No customer matches/)).toBeTruthy();
   });
