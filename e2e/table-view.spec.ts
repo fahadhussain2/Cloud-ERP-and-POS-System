@@ -214,7 +214,14 @@ test("a report's filter fields line up, the named item field too", async ({ page
   await report(page, bo.nav.stockLedger);
   const row = page.getByRole('search', { name: bo.reports.frame.filters });
   await expect(row).toBeVisible();
-  const search = (await row.getByRole('searchbox').first().boundingBox())!;
-  const item = (await row.getByRole('button', { name: bo.reports.stockReports.item }).boundingBox())!;
-  expect(Math.abs(search.y + search.height - (item.y + item.height))).toBeLessThanOrEqual(1);
+  // The page still moves while the report comes, and the two boxes are measured one after the other: measure again.
+  const bottom = async (field: Locator) => {
+    const box = (await field.boundingBox())!;
+    return box.y + box.height;
+  };
+  await expect(async () => {
+    const search = await bottom(row.getByRole('searchbox').first());
+    const item = await bottom(row.getByRole('button', { name: bo.reports.stockReports.item }));
+    expect(Math.abs(search - item)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
 });
