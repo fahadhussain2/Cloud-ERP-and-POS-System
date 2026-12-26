@@ -193,7 +193,7 @@ describe('A short or over drawer (W2-66 part E)', () => {
     const d = countShort();
     fireEvent.click(await d.findByRole('button', { name: 'Later' }));
     next();
-    expect(d.getByText('Choose why the drawer is short or over.')).toBeTruthy();
+    expect(d.getByText('Choose the reason.')).toBeTruthy();
     expect(document.activeElement).toBe(reason());
     type(reason(), 'other');
     next();

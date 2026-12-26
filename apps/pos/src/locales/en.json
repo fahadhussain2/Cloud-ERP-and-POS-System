@@ -970,7 +970,7 @@
     "not_permitted": "Your role can’t close a session.",
     "invalid_count": "Type whole numbers of notes and coins.",
     "left_invalid": "What stays is whole rupees, from 0 to the count.",
-    "reason_required": "Choose why the drawer is short or over.",
+    "reason_required": "Choose the reason.",
     "note_required": "Say what happened in the note.",
     "note_too_long": "The note is at most 200 characters.",
     "own_variance": "The session’s own cashier can’t acknowledge its variance.",
