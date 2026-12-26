@@ -452,7 +452,8 @@
     "status": {
       "partReturned": "Part returned",
       "returned": "Returned",
-      "voided": "Voided"
+      "voided": "Voided",
+      "waiting": "Waiting"
     },
     "synced": "Synced {{at}} · a counter that's offline shows its bills once it syncs",
     "notSynced": "Not synced yet · a counter that's offline shows its bills once it syncs",
@@ -499,6 +500,7 @@
       "change": "Change",
       "whenOnline": "When online",
       "since": "Since the sale",
+      "atDesk": "At the cash desk",
       "noReturns": "No returns",
       "returnRow": "{{number}} · {{date}} · {{total}}",
       "copies_zero": "No copies printed",
@@ -726,7 +728,8 @@
       "close": "Count and close",
       "collect": "Receive payment",
       "cashOut": "Cash out",
-      "today": "Today’s cash"
+      "today": "Today’s cash",
+      "view": "View bill"
     },
     "note": "Note (optional)",
     "collect": {
@@ -864,6 +867,37 @@
     "notListedOffline": "This desk is offline, so this bill isn’t in the list yet. Check the amount on the paper.",
     "fittersToPay_one": "{{count}} fitter to pay",
     "fittersToPay_other": "{{count}} fitters to pay",
+    "view": {
+      "missing": "This bill hasn’t come from its counter yet.",
+      "missingHelp": "It shows here with the next sync. The amount to receive is right."
+    },
+    "did": {
+      "at": "at {{time}}",
+      "on": "on {{time}}",
+      "here": {
+        "in": "Received {{when}} by {{name}} · {{number}}",
+        "payout": "Paid out {{when}} by {{name}} · {{number}}"
+      },
+      "elsewhere": {
+        "in": "Received",
+        "payout": "Paid out"
+      },
+      "waiting": {
+        "in": "Cash not received yet",
+        "payout": "Refund not paid out yet"
+      },
+      "voidedBefore": {
+        "in": "Voided before its cash was received",
+        "payout": "Voided before its refund was paid out"
+      },
+      "given": "Cash given {{got}}, change {{change}}",
+      "gave": "The customer gave {{got}}, change {{change}}",
+      "corrected": "The bill said {{said}} received; changed to {{got}}",
+      "voided": "Voided",
+      "giveBack": "Voided: give the cash back",
+      "back": "Voided: cash given back {{when}} by {{name}} · {{number}}",
+      "backElsewhere": "Voided: cash given back · {{number}}"
+    },
     "today": {
       "title": "Today’s cash",
       "since": "Session open since {{time}}",

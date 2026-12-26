@@ -1,15 +1,18 @@
 import { denominations, money, parseBillCode, parseWholeAmount, type Money } from '@erp/domain';
 import { formatMoney, Panel, plainAmount, useShortcuts, type MoneyFormat } from '@erp/ui';
-import { Check, LockOpen, Search, UserRound } from 'lucide-react';
+import { Check, FileText, LockOpen, Search, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { keepKeys } from '../counter/keep-keys';
+import { Key } from '../counter/Key';
 import { useMessages } from '../counter/use-messages';
 import type { Counter } from '../counter';
 import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import { BillAtHand, type AtHand, type CashEdit } from '../desk/BillAtHand';
 import { DeskBar } from '../desk/DeskBar';
+import { DeskBills, readBooks, type BillBooks, type DeskBillsCounter } from '../desk/DeskBills';
 import { MainButton } from '../desk/MainButton';
 import { queueList, typedDigits, type WaitingBill } from '../desk/queue-list';
 import { QueuePanel } from '../desk/QueuePanel';
@@ -27,7 +30,7 @@ import { CashOutDialog, CollectionDialog, CountDialog } from './DeskDialogs';
 // bill and one amount on the right. The scan box always has the keys. Enter takes the cash as shown; E changes the cash
 // received in its place; a scan or the last digits pick a bill, and digits only ever pick. A scanned bill that isn't in
 // the list yet (its counter hasn't synced, or this desk is offline) shows on the right, and Enter records it from the
-// code (owner answer 2 to W1-10). What is written and printed is in `desk/use-desk-work.ts`.
+// code (owner answer 2 to W1-10). V shows the whole bill, Alt+P any other. What is written and printed is in `desk/use-desk-work.ts`.
 
 export type CashDeskCounter = Pick<
   Counter,
@@ -43,19 +46,19 @@ export type CashDeskCounter = Pick<
   | 'recordCashMovement'
   | 'giveBackVoidCash'
   | 'printDesk'
-  | 'print'
-  | 'serverBill'
-  | 'customers'
-  | 'checkout'
   | 'getPinState'
   | 'setPinState'
   | 'verifyPin'
   | 'recordPinEvent'
->;
+> &
+  DeskBillsCounter;
 
 type Dialog =
   | { kind: 'open' }
   | { kind: 'today' }
+  /** The bill at hand as an invoice, or any bill (W2-66 part C). */
+  | { kind: 'bill'; start: WaitingBill; books: BillBooks }
+  | { kind: 'findBill'; books: BillBooks }
   | { kind: 'count'; currency: string }
   | { kind: 'collect'; customers: CounterCustomer[]; lookups: DeskLookups }
   | { kind: 'cashOut'; lookups: DeskLookups }
@@ -72,6 +75,7 @@ export function CashDeskScreen({
   staff,
   branchId,
   shopName = '',
+  deviceCode = null,
   timeZone,
   offline,
   offlineSince,
@@ -88,6 +92,8 @@ export function CashDeskScreen({
   branchId: string | null;
   /** On the printed slips. */
   shopName?: string;
+  /** This desk's code, on a copy it prints. */
+  deviceCode?: string | null;
   timeZone: string;
   offline: boolean;
   offlineSince: Date | null;
@@ -317,6 +323,12 @@ export function CashDeskScreen({
     setCash(null);
   };
 
+  /** V: the bill at hand as an invoice. Anyone unlocked may look, with or without a session (D-158, owner answer 1). */
+  const viewBill = async () => {
+    if (current !== null) setDialog({ kind: 'bill', start: current, books: await readBooks(counter) });
+  };
+  const openFindBill = async () => setDialog({ kind: 'findBill', books: await readBooks(counter) });
+
   /** The keys of the scan box. True when the key did its work here. */
   const onKey = (e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => {
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
@@ -350,6 +362,11 @@ export function CashDeskScreen({
     if (e.key === 'e' || e.key === 'E') {
       if (atHand?.kind !== 'in' || !mine) return false;
       startEdit();
+      return true;
+    }
+    if (e.key === 'v' || e.key === 'V') {
+      if (paper !== null || current === null) return false;
+      void viewBill();
       return true;
     }
     return false;
@@ -420,6 +437,7 @@ export function CashDeskScreen({
       'Alt+X': () => ask('count'),
       'Alt+R': () => ask('collect'),
       'Alt+M': () => ask('cashOut'),
+      'Alt+P': () => void openFindBill(),
       'Alt+T': () => ask('today'),
       'Alt+Q': onSell,
       'Alt+L': onLock,
@@ -509,6 +527,20 @@ export function CashDeskScreen({
                 scan.current?.focus();
               }}
               onGo={() => void go()}
+              action={
+                paper === null && (
+                  <button
+                    type="button"
+                    {...keepKeys}
+                    aria-keyshortcuts="V"
+                    onClick={() => void viewBill()}
+                    className="inline-flex h-10 flex-none cursor-pointer items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 font-medium hover:border-muted-foreground"
+                  >
+                    <FileText aria-hidden className="size-[18px] text-muted-foreground" />
+                    {t('desk.keys.view')} <Key aria-hidden>V</Key>
+                  </button>
+                )
+              }
             />
           )}
         </Panel>
@@ -518,10 +550,31 @@ export function CashDeskScreen({
         message={shown}
         onCollect={() => ask('collect')}
         onCashOut={() => ask('cashOut')}
+        onFindBill={() => void openFindBill()}
         onToday={() => ask('today')}
         onSell={onSell}
       />
 
+      {(dialog?.kind === 'bill' || dialog?.kind === 'findBill') && (
+        <DeskBills
+          counter={counter}
+          books={dialog.books}
+          view={dialog.kind === 'bill' ? { start: dialog.start, rows: bills } : null}
+          waiting={new Set(all.flatMap((b) => b.bills.filter((x) => x.kind !== 'voided').map((x) => x.id)))}
+          money={fmt}
+          timeZone={timeZone}
+          shopName={shopName}
+          deviceCode={deviceCode}
+          offline={offline}
+          user={user}
+          nameOf={nameOf}
+          onMove={(id) => {
+            const at = bills.findIndex((b) => b.id === id);
+            if (at >= 0) pick(bills[at]!, at);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'open' && (
         <EntryDialog
           title={t('desk.open.title')}

@@ -403,6 +403,48 @@ test("Alt+P on the desk finds the counter's bill, opens it from the server and p
   await expect(queue()).toBeVisible();
 });
 
+// W2-66 part C (D-174, the owner, 25 Dec): the desk shows the complete bill, with what it did with it.
+test('V shows the waiting bill whole; once its cash is in, Alt+P says when, by whom and on which number', async ({
+  page,
+}) => {
+  await openCounter(page);
+  const bill = await sell(page, 'FNBL002');
+  await expect(waiting(bill)).toBeVisible({ timeout: 10_000 });
+  await waiting(bill).click();
+  const dialog = till.getByRole('dialog');
+  const sheet = till.getByTestId('bill-sheet');
+  const atDesk = sheet.getByRole('region', { name: pos.findBill.sheet.atDesk });
+  await scanField().press('v');
+  await expect(sheet).toHaveAccessibleName(bill);
+  await expect(sheet).toContainText('FAN BELT');
+  await expect(sheet).toContainText(SALESMAN.fullName);
+  await expect(atDesk).toContainText(pos.desk.did.waiting.in);
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.findBill.print}`) })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.findBill.return}`) })).toHaveCount(0);
+  // It only shows: Enter takes no cash until the desk is back.
+  await till.keyboard.press('Enter');
+  await till.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(scanField()).toBeFocused();
+  expect(await handoverOf(bill)).toBeNull();
+  await scanField().press('Enter');
+  await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?900 for ${bill}`));
+
+  await till.keyboard.press('Alt+P');
+  const box = dialog.getByLabel(pos.findBill.search);
+  await box.fill(bill);
+  const row = dialog.getByRole('option', { name: new RegExp(bill) });
+  await expect(row).toBeVisible();
+  // Its cash is in: no longer Waiting.
+  await expect(row).not.toContainText(pos.findBill.status.waiting);
+  await box.press('Enter');
+  await expect(atDesk).toContainText(new RegExp(`Received at .* by ${CASHIER.fullName} · D01-H\\d{6}`));
+  await till.keyboard.press('Escape');
+  await expect(box).toBeVisible();
+  await till.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 /** How many times the desk has printed (a bill, a receipt, a voucher or a slip): right after its message, so wait for it. */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 

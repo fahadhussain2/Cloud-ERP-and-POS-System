@@ -183,6 +183,7 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     recentCustomers: () => Promise.resolve([]),
     creditFigures: () => Promise.reject(new Error('no customer')),
     deskState: () => Promise.resolve({ session: null, queue: [], local: [], voidCash: [], fitters: [] }),
+    deskBill: () => Promise.resolve(null),
     openSession: () => Promise.reject(new Error('not a cash desk')),
     closeSession: () => Promise.reject(new Error('not a cash desk')),
     confirmHandover: () => Promise.reject(new Error('not a cash desk')),
