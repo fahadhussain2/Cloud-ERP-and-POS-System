@@ -403,16 +403,42 @@ export function CashDeskScreen({
     setDialog({ kind: 'count', currency: (await counter.deskLookups()).currency });
   };
 
+  /** What the session decides on. Asked before the desk has read its session, it waits for it: nobody can say yet. */
+  const openers = {
+    session: () => {
+      if (open === null) setDialog({ kind: 'open' });
+    },
+    count: () => void openCount(),
+    collect: () => void openCollect(),
+    cashOut: () => void openCashOut(),
+    today: () => void openToday(),
+  };
+  const early = useRef<keyof typeof openers | null>(null);
+  const ask = (what: keyof typeof openers) => {
+    if (desk === null) early.current = what;
+    else openers[what]();
+  };
+  const latest = useRef(openers);
+  useEffect(() => {
+    latest.current = openers;
+  });
+  useEffect(() => {
+    if (desk === null || early.current === null) return;
+    const what = early.current;
+    early.current = null;
+    latest.current[what]();
+  }, [desk]);
+
   useShortcuts(
     {
       // Not gated on the roles, which load after the screen: the worker refuses without the permission
       // (`not_permitted`), and the message says so.
-      'Alt+O': () => open === null && setDialog({ kind: 'open' }),
-      'Alt+X': () => void openCount(),
-      'Alt+R': () => void openCollect(),
-      'Alt+M': () => void openCashOut(),
+      'Alt+O': () => ask('session'),
+      'Alt+X': () => ask('count'),
+      'Alt+R': () => ask('collect'),
+      'Alt+M': () => ask('cashOut'),
       'Alt+P': () => void openFindBill(),
-      'Alt+T': () => void openToday(),
+      'Alt+T': () => ask('today'),
       'Alt+Q': onSell,
       'Alt+L': onLock,
     },
@@ -522,10 +548,10 @@ export function CashDeskScreen({
       <DeskBar
         fitters={open === null ? 0 : (desk?.fitters ?? []).filter((f) => f.payableNow > 0).length}
         message={shown}
-        onCollect={() => void openCollect()}
-        onCashOut={() => void openCashOut()}
+        onCollect={() => ask('collect')}
+        onCashOut={() => ask('cashOut')}
         onFindBill={() => void openFindBill()}
-        onToday={openToday}
+        onToday={() => ask('today')}
         onSell={onSell}
       />
 
