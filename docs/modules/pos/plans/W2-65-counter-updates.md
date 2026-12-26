@@ -83,3 +83,5 @@ Different from the plan:
 - **Not during the setup.** The plan named the setup screen among those where a new version may load; its one-time code works once, so it is left out.
 - The W2-63 test says how long to wait (not at all); what it checks is the same.
 - A test of the Return pop-up (`ReturnDialog.test.tsx`) failed once in a full run: it pressed `Enter` before the pop-up had put the cursor in the quantity. It now waits for the cursor. The pop-up is unchanged.
+
+**After the merge (2026-12-26):** staging's own checks failed on *not while someone chooses their PIN*. The counter said that somebody was there a moment after the screen showed, so a version could have loaded in exactly that moment. It now says so as the screen is committed, and the test looks at that moment itself. Fixed in the pull request of W2-64.
