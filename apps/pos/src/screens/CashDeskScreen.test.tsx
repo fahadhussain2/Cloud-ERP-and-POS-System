@@ -776,8 +776,8 @@ describe('the cash desk screen', () => {
 
     fireEvent.keyDown(window, { key: 'x', altKey: true });
     fireEvent.change(await screen.findByRole('textbox', { name: /5,000.*×/ }), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Close & print' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close and print' }));
     await screen.findByText(/Session D01-Z000003 closed/);
     expect(f.sessions).toEqual(['open 500000', 'close {"500000":1} - - 500000']);
   });
@@ -1125,22 +1125,21 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(f.printed()).toEqual(['cash_out D01-M000001', 'cash_out D01-M000001']);
   });
 
-  it('counts blind: the expected cash shows only after the count; a variance needs a reason and a manager, or later', async () => {
+  // The count's own tests are in desk/CloseDay.test.tsx: here, that it closes and prints, and who may confirm it.
+  it('counts an exact drawer: the close is written and its slip printed', async () => {
     const f = fakeDesk();
     show(f.counter);
     await listed('C03-S000412');
-    // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'x', altKey: true });
-    const fiveThousands = await screen.findByRole('textbox', { name: /5,000.*×/ }, { timeout: 5000 });
-    expect(screen.queryByText(/Expected in the drawer/)).toBeNull();
-    fireEvent.change(fiveThousands, { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
-    // Float Rs 5,000 expected, Rs 5,000 counted.
-    expect(await screen.findByText('Exact')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
+    const notes = await screen.findByRole('textbox', { name: '5,000 ×' }, { timeout: 5000 });
+    type(notes, '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    // Float Rs 5,000 expected, Rs 5,000 counted: no reason, and the float stays.
+    fireEvent.click(await screen.findByRole('button', { name: 'Close and print' }));
     await screen.findByText(/Session D01-Z000003 closed/);
     expect(f.sessions).toEqual(['close {"500000":1} - - 500000']);
+    expect(f.printed()).toEqual(['close D01-Z000003']);
   });
 
   it("gives back the cash taken for a voided bill after a manager's PIN, never the cashier's (W1-23)", async () => {
@@ -1204,52 +1203,42 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a short count lists only who may acknowledge it: the manager, not the salesman (W2-22)', async () => {
+  const countShort = async () => {
+    await listed('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'x', altKey: true });
+    type(await screen.findByRole('textbox', { name: '1,000 ×' }, { timeout: 5000 }), '4');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const d = within(await screen.findByRole('dialog', { name: /^Short Rs\s?1,000$/ }));
+    type(d.getByRole('combobox', { name: 'Why' }), 'unknown');
+    return d;
+  };
+
+  it('a short count lists only who may confirm it: the manager, not the salesman (W2-22)', async () => {
     const f = fakeDesk();
     const MANAGER: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['cash.variance.approve'] }];
     const SALESMAN: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['pos.sale.create'] }];
     f.counter.grants = (id) =>
       Promise.resolve(id === 'bilal' ? MANAGER : id === 'imran' ? SALESMAN : CASHIER);
     show(f.counter);
-    await listed('C03-S000412');
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'x', altKey: true });
-    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
-      target: { value: '4' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
-    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
-    const dialog = within(screen.getByRole('dialog'));
-    expect(await dialog.findByRole('button', { name: /Bilal/ })).toBeTruthy();
-    expect(dialog.queryByRole('button', { name: /Imran/ })).toBeNull();
-    expect(dialog.queryByRole('button', { name: /^Ali/ })).toBeNull();
+    const d = await countShort();
+    expect(await d.findByRole('button', { name: /Bilal/ })).toBeTruthy();
+    expect(d.queryByRole('button', { name: /Imran/ })).toBeNull();
+    expect(d.queryByRole('button', { name: /^Ali/ })).toBeNull();
   });
 
-  const countShort = async () => {
-    await listed('C03-S000412');
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'x', altKey: true });
-    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
-      target: { value: '4' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
-    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: 'Not known' }));
-    return within(screen.getByRole('dialog'));
-  };
-
-  it('the owner closing their own drawer short acknowledges it with their own PIN (W2-22, D-130)', async () => {
+  it('the owner closing their own drawer short confirms it with their own PIN (W2-22, D-130)', async () => {
     const f = fakeDesk();
     const OWNER: RoleGrant[] = [{ ...CASHIER[0]!, permissions: ['*'] }];
     f.counter.grants = (id) => Promise.resolve(id === 'ali' ? OWNER : CASHIER);
     f.counter.verifyPin = () => Promise.resolve(true);
     show(f.counter);
-    const dialog = await countShort();
-    fireEvent.click(await dialog.findByRole('button', { name: /^Ali/ }));
-    fireEvent.change(dialog.getByLabelText(/Ali’s PIN/), { target: { value: '1234' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
-    expect(await screen.findByText('Acknowledged by Ali')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
+    const d = await countShort();
+    fireEvent.click(await d.findByRole('button', { name: /Ali/ }));
+    type(d.getByLabelText('PIN'), '1234');
+    enter(d.getByLabelText('PIN'));
+    expect(await screen.findByText(/confirmed by Ali/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close and print' }));
     await screen.findByText(/closed, variance/);
     expect(f.sessions).toEqual(['close {"100000":4} unknown ali 400000']);
   });
@@ -1261,32 +1250,19 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     ];
     f.counter.grants = (id) => Promise.resolve(id === 'ali' || id === 'bilal' ? MANAGER : CASHIER);
     show(f.counter);
-    const dialog = await countShort();
-    expect(await dialog.findByRole('button', { name: /Bilal/ })).toBeTruthy();
-    expect(dialog.queryByRole('button', { name: /^Ali/ })).toBeNull();
+    const d = await countShort();
+    expect(await d.findByRole('button', { name: /Bilal/ })).toBeTruthy();
+    expect(d.queryByRole('button', { name: /^Ali/ })).toBeNull();
   });
 
-  it('a short count needs its reason; with nobody here to acknowledge it, Acknowledge later is ticked (W2-22)', async () => {
+  it('with nobody here to confirm it, a short drawer closes for the back office to look at (W2-22)', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await listed('C03-S000412');
-    // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'x', altKey: true });
-    fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
-      target: { value: '4' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Count done' }));
-    expect(await screen.findByText(/Short .*1,000/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
-    expect(await screen.findByText('Choose why the drawer is short or over.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: 'Not known' }));
-    // Only cashiers on this counter: nobody may acknowledge, so it waits for the back office.
-    expect(await screen.findByText(/No one on this counter can acknowledge it/)).toBeTruthy();
-    const later = screen.getByRole<HTMLInputElement>('checkbox', { name: /Acknowledge later/ });
-    expect(later.checked).toBe(true);
-    expect(later.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Close & print' }));
+    const d = await countShort();
+    // Only cashiers on this counter.
+    expect(await d.findByText('Nobody here can confirm it.')).toBeTruthy();
+    fireEvent.click(d.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close and print' }));
     await screen.findByText(/closed, variance/);
     expect(f.sessions).toEqual(['close {"100000":4} unknown - 400000']);
     expect(f.printed()).toEqual(['close D01-Z000003']);
