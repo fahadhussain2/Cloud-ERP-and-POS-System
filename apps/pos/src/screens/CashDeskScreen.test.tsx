@@ -20,8 +20,8 @@ import { i18n } from '../i18n';
 import type { StaffUser } from '../unlock/unlock';
 import { CashDeskScreen, type CashDeskCounter } from './CashDeskScreen';
 
-// The Cash desk screen (W1-10, cash desk spec, CSH-01…CSH-04) over a fake desk: the queue by salesman, Enter, E, a
-// scan of a queued bill, a scan of one not in the queue, the session, and offline.
+// The Cash desk screen (W1-10, W2-66, cash desk spec, CSH-01…CSH-04) over a fake desk: the list of waiting bills, the
+// one amount beside it, Enter, the box for the cash received, a scan, the last digits, the session, and offline.
 
 const person = (id: string, fullName: string): StaffUser => ({
   id,
@@ -256,54 +256,93 @@ function fakeDesk(state: Partial<DeskState> = {}) {
   return { counter, calls, sessions, views, desk: () => deskCalls, printed: () => prints };
 }
 
+const deskWith = (
+  counter: CashDeskCounter,
+  over: { user?: StaffUser; offline?: boolean; syncTick?: number } = {},
+) => (
+  <I18nextProvider i18n={i18n}>
+    <CashDeskScreen
+      counter={counter}
+      money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
+      user={over.user ?? ALI}
+      staff={[ALI, IMRAN, BILAL]}
+      branchId="b"
+      timeZone="Asia/Karachi"
+      offline={over.offline ?? false}
+      offlineSince={over.offline ? new Date('2026-11-02T09:05:00.000Z') : null}
+      syncTick={over.syncTick ?? 0}
+      onSaved={() => {}}
+      onSell={() => {}}
+      onLock={() => {}}
+    />
+  </I18nextProvider>
+);
 const show = (counter: CashDeskCounter, over: { user?: StaffUser; offline?: boolean } = {}) =>
-  render(
-    <I18nextProvider i18n={i18n}>
-      <CashDeskScreen
-        counter={counter}
-        money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
-        user={over.user ?? ALI}
-        staff={[ALI, IMRAN, BILAL]}
-        branchId="b"
-        timeZone="Asia/Karachi"
-        offline={over.offline ?? false}
-        offlineSince={over.offline ? new Date('2026-11-02T09:05:00.000Z') : null}
-        syncTick={0}
-        onSaved={() => {}}
-        onSell={() => {}}
-        onLock={() => {}}
-      />
-    </I18nextProvider>,
-  );
+  render(deskWith(counter, over));
 
-const scanField = () => screen.getByRole('textbox', { name: 'Scan a bill' });
+const plain = (el: Element | null | undefined) =>
+  (el?.textContent ?? '').replaceAll(String.fromCharCode(160), ' ');
+const scanField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Scan a bill' });
 const press = (key: string) => fireEvent.keyDown(scanField(), { key });
 const typeScan = (text: string) => {
   fireEvent.change(scanField(), { target: { value: text } });
   press('Enter');
 };
+/** The list on the left, and the bill at hand on the right. */
+const listed = (text: string | RegExp) =>
+  within(screen.getByRole('region', { name: 'Waiting for the cash desk' })).findByText(text);
+const picked = () => plain(screen.queryByRole('option', { selected: true }));
+const hand = () => screen.getByRole('region', { name: 'The bill at hand' });
+const cashBox = () => within(hand()).getByRole<HTMLInputElement>('textbox', { name: 'Cash received' });
 
 afterEach(() => cleanup());
 
 describe('the cash desk screen', () => {
-  it('lists the queue under its salesman, with what they bring and are owed', async () => {
+  it('lists the bills in one box per salesman: to receive first, then the refund with a tag and a minus', async () => {
+    const f = fakeDesk({
+      queue: [
+        bill('C03-S000415', 'imran', -45000, { cashReceived: null, createdAt: '2026-11-02T09:00:00.000Z' }),
+        bill('C03-S000412', 'imran', 432000),
+        bill('C03-S000413', 'imran', 100000),
+      ],
+    });
+    show(f.counter);
+    await listed('C03-S000412');
+    const box = screen.getByRole('group', { name: 'Imran' });
+    expect(plain(box)).toContain('To receive Rs 5,320');
+    const rows = within(box).getAllByRole('option').map(plain);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatch(/^C03-S000412.*Rs 4,320$/);
+    expect(rows[2]).toMatch(/^C03-S000415Refund-Rs 450$|^C03-S000415Refund−Rs 450$/);
+  });
+
+  it('shows one amount: what to receive, the cash received and the change', async () => {
     show(fakeDesk().counter);
-    const group = await screen.findByRole('rowgroup', { name: 'Imran' });
-    expect(within(group).getByText('C03-S000412')).toBeTruthy();
-    expect(within(group).getByText(/Bring/)).toBeTruthy();
-    expect(within(group).getByText(/Pay out .*450/, { selector: 'td' })).toBeTruthy();
+    await listed('C03-S000412');
+    expect(plain(hand())).toMatch(/C03-S000412Imran · /);
+    expect(plain(hand())).toContain('To receiveRs 4,320');
+    expect(plain(hand())).toContain('Cash receivedRs 5,000');
+    expect(plain(hand())).toContain('Change to giveRs 680');
+    // A refund has only its amount.
+    press('ArrowDown');
+    expect(picked()).toContain('C03-S000415');
+    expect(plain(hand())).toContain('Refund to pay outRs 450');
+    expect(plain(hand())).not.toContain('Cash received');
+    expect(within(hand()).getByRole('button', { name: /Pay out cash/ })).toBeTruthy();
   });
 
   it('confirms the selected bill with Enter, as the salesman entered it', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     press('Enter');
     await screen.findByText(/Received .*4,320 for C03-S000412 · change .*680/);
     expect(f.calls).toEqual([
       { userId: 'ali', billNumber: 'C03-S000412', cashReceived: null, code: null, method: 'queue' },
     ]);
-    await waitFor(() => expect(screen.queryByText('C03-S000412')).toBeNull());
+    // The next one is at hand.
+    await waitFor(() => expect(picked()).toContain('C03-S000415'));
+    expect(screen.queryByText('C03-S000412')).toBeNull();
   });
 
   it('keeps the bill the cashier picked when the queue changes before Enter', async () => {
@@ -315,61 +354,183 @@ describe('the cash desk screen', () => {
       ...f.counter,
       deskState: async () => ({ ...(await f.counter.deskState()), queue }),
     };
-    const screenWith = (syncTick: number) => (
-      <I18nextProvider i18n={i18n}>
-        <CashDeskScreen
-          counter={counter}
-          money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
-          user={ALI}
-          staff={[ALI, IMRAN, BILAL]}
-          branchId="b"
-          timeZone="Asia/Karachi"
-          offline={false}
-          offlineSince={null}
-          syncTick={syncTick}
-          onSaved={() => {}}
-          onSell={() => {}}
-          onLock={() => {}}
-        />
-      </I18nextProvider>
-    );
-    const { rerender } = render(screenWith(0));
-    fireEvent.click((await screen.findByText('C03-S000416')).closest('tr')!);
+    const { rerender } = render(deskWith(counter, { syncTick: 0 }));
+    fireEvent.click(await listed('C03-S000416'));
     queue = [bill('C01-S000100', 'ali', 517500), ...queue];
-    rerender(screenWith(1));
-    await screen.findByText('C01-S000100');
-    expect(screen.getByRole('row', { selected: true }).textContent).toContain('C03-S000416');
+    rerender(deskWith(counter, { syncTick: 1 }));
+    await listed('C01-S000100');
+    expect(picked()).toContain('C03-S000416');
     press('Enter');
     await waitFor(() => expect(f.calls[0]).toMatchObject({ billNumber: 'C03-S000416', method: 'queue' }));
   });
 
-  it('E corrects the cash received before confirming', async () => {
-    const f = fakeDesk();
-    show(f.counter);
-    await screen.findByText('C03-S000412');
-    press('e');
-    const field = await screen.findByRole('textbox', { name: 'Cash received (whole rupees)' });
-    fireEvent.change(field, { target: { value: '10000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm handover' }));
-    await waitFor(() => expect(f.calls[0]).toMatchObject({ cashReceived: 1000000, method: 'queue' }));
+  describe('the cash received', () => {
+    it('E opens its box in place; Enter receives with the new figure', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      press('e');
+      expect(cashBox().value).toBe('5,000');
+      expect(document.activeElement).toBe(cashBox());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.change(cashBox(), { target: { value: '10000' } });
+      expect(plain(hand())).toContain('Change to giveRs 5,680');
+      fireEvent.keyDown(cashBox(), { key: 'Enter' });
+      await waitFor(() => expect(f.calls[0]).toMatchObject({ cashReceived: 1000000, method: 'queue' }));
+    });
+
+    it('Esc puts the salesman’s figure back', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      press('e');
+      fireEvent.change(cashBox(), { target: { value: '10000' } });
+      fireEvent.keyDown(cashBox(), { key: 'Escape' });
+      expect(plain(hand())).toContain('Cash receivedRs 5,000');
+      expect(document.activeElement).toBe(scanField());
+      press('Enter');
+      await waitFor(() => expect(f.calls[0]).toMatchObject({ cashReceived: null }));
+    });
+
+    it('a short amount is refused in the box', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      press('e');
+      fireEvent.change(cashBox(), { target: { value: '4000' } });
+      expect(plain(hand())).toContain('Short byRs 320');
+      fireEvent.keyDown(cashBox(), { key: 'Enter' });
+      expect(await screen.findByText(/less than the amount due/)).toBeTruthy();
+      expect(cashBox().getAttribute('aria-invalid')).toBe('true');
+      expect(f.calls).toEqual([]);
+    });
+
+    it('a quick amount fills it, and the next Enter receives', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      fireEvent.click(within(hand()).getByRole('button', { name: /Edit/ }));
+      const quick = within(within(hand()).getByRole('group', { name: 'Quick amounts' }));
+      expect(quick.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Exact',
+        '4,500',
+        '5,000',
+        '10,000',
+      ]);
+      fireEvent.click(quick.getByRole('button', { name: 'Exact' }));
+      expect(document.activeElement).toBe(scanField());
+      expect(plain(hand())).toContain('Cash receivedRs 4,320');
+      press('Enter');
+      await waitFor(() => expect(f.calls[0]).toMatchObject({ cashReceived: 432000 }));
+    });
+
+    it('a scan while the box is open goes to the scan box, and the figure stays the salesman’s', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      press('e');
+      fireEvent.keyDown(cashBox(), { key: 'C' });
+      expect(document.activeElement).toBe(scanField());
+      expect(scanField().value).toBe('C');
+      expect(plain(hand())).toContain('Cash receivedRs 5,000');
+    });
+
+    it('goes with the bill: another bill starts with its own figure', async () => {
+      const f = fakeDesk({
+        queue: [bill('C03-S000412', 'imran', 432000), bill('C03-S000413', 'imran', 100000)],
+      });
+      show(f.counter);
+      await listed('C03-S000412');
+      press('e');
+      fireEvent.change(cashBox(), { target: { value: '10000' } });
+      fireEvent.click(await listed('C03-S000413'));
+      expect(plain(hand())).toContain('Cash receivedRs 5,000');
+      press('Enter');
+      await waitFor(() =>
+        expect(f.calls[0]).toMatchObject({ billNumber: 'C03-S000413', cashReceived: null }),
+      );
+    });
+
+    it('a refund has no box to open', async () => {
+      show(fakeDesk().counter);
+      await listed('C03-S000412');
+      press('ArrowDown');
+      press('e');
+      expect(within(hand()).queryByRole('textbox')).toBeNull();
+    });
   });
 
-  it('refuses a correction below the amount due', async () => {
-    const f = fakeDesk();
-    show(f.counter);
-    await screen.findByText('C03-S000412');
-    press('e');
-    const field = await screen.findByRole('textbox', { name: 'Cash received (whole rupees)' });
-    fireEvent.change(field, { target: { value: '4000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm handover' }));
-    expect(await screen.findByText(/less than the amount due/)).toBeTruthy();
-    expect(f.calls).toEqual([]);
+  describe('the last digits', () => {
+    const queue = [
+      bill('C03-S000412', 'imran', 432000),
+      bill('C03-S000413', 'imran', 100000),
+      bill('C01-S000512', 'ali', 90000),
+    ];
+
+    it('filter the list; Enter only selects, a second Enter takes the cash', async () => {
+      const f = fakeDesk({ queue });
+      show(f.counter);
+      await listed('C03-S000412');
+      fireEvent.change(scanField(), { target: { value: '413' } });
+      expect(screen.getAllByRole('option').map(plain)).toEqual([expect.stringContaining('C03-S000413')]);
+      expect(plain(hand())).toContain('To receiveRs 1,000');
+      press('Enter');
+      expect(f.calls).toEqual([]);
+      expect(scanField().value).toBe('');
+      expect(screen.getAllByRole('option')).toHaveLength(3);
+      expect(picked()).toContain('C03-S000413');
+      press('Enter');
+      await waitFor(() => expect(f.calls[0]).toMatchObject({ billNumber: 'C03-S000413', method: 'queue' }));
+    });
+
+    it('the arrows go through what is left of the list', async () => {
+      show(fakeDesk({ queue }).counter);
+      await listed('C03-S000412');
+      fireEvent.change(scanField(), { target: { value: '12' } });
+      expect(picked()).toContain('C01-S000512');
+      press('ArrowDown');
+      expect(picked()).toContain('C03-S000412');
+      press('Enter');
+      expect(picked()).toContain('C03-S000412');
+      expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('that no bill ends in: says so, and Enter takes nothing', async () => {
+      const f = fakeDesk({ queue });
+      show(f.counter);
+      await listed('C03-S000412');
+      fireEvent.change(scanField(), { target: { value: '999' } });
+      expect(await listed('No waiting bill ends in 999')).toBeTruthy();
+      expect(plain(hand())).toContain('No such bill waiting');
+      press('Enter');
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(f.calls).toEqual([]);
+      expect(scanField().value).toBe('');
+      expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('Esc gives the whole list back', async () => {
+      show(fakeDesk({ queue }).counter);
+      await listed('C03-S000412');
+      fireEvent.change(scanField(), { target: { value: '413' } });
+      press('Escape');
+      expect(scanField().value).toBe('');
+      expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('a number that is typed never says e or v is a key', async () => {
+      show(fakeDesk({ queue }).counter);
+      await listed('C03-S000412');
+      fireEvent.change(scanField(), { target: { value: '41' } });
+      press('e');
+      expect(within(hand()).queryByRole('textbox')).toBeNull();
+    });
   });
 
   it('a scan of a queued bill selects it; Enter then records it as scanned', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     press('ArrowDown');
     typeScan('C03-S000412 4320');
     expect(f.calls).toEqual([]);
@@ -377,23 +538,76 @@ describe('the cash desk screen', () => {
     await waitFor(() => expect(f.calls[0]).toMatchObject({ billNumber: 'C03-S000412', method: 'scan' }));
   });
 
-  it('a scan of a bill not in the queue asks before recording it from the code (owner answer 2)', async () => {
-    const f = fakeDesk();
-    show(f.counter);
-    await screen.findByText('C03-S000412');
-    typeScan('C04-S000077 1250');
-    expect(await screen.findByText('C04-S000077 isn’t in the queue yet')).toBeTruthy();
-    expect(f.calls).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: /Record .*1,250/ }));
-    await waitFor(() =>
-      expect(f.calls[0]).toEqual({
-        userId: 'ali',
-        billNumber: 'C04-S000077',
-        cashReceived: null,
-        code: { cashDue: 125000 },
-        method: 'scan',
-      }),
-    );
+  describe('a scan of a bill that isn’t in the list (owner answer 2 to W1-10)', () => {
+    it('shows it on the right; Enter records it from the code', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      typeScan('C04-S000077 1250');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(plain(hand())).toContain('C04-S000077');
+      expect(plain(hand())).toContain('To receiveRs 1,250');
+      expect(plain(hand())).toContain('isn’t in the list yet');
+      expect(picked()).toBe('');
+      expect(f.calls).toEqual([]);
+      press('Enter');
+      await waitFor(() =>
+        expect(f.calls[0]).toEqual({
+          userId: 'ali',
+          billNumber: 'C04-S000077',
+          cashReceived: null,
+          code: { cashDue: 125000 },
+          method: 'scan',
+        }),
+      );
+      await waitFor(() => expect(picked()).toContain('C03-S000412'));
+    });
+
+    it('its cash can be typed too', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      typeScan('C04-S000077 1250');
+      press('e');
+      expect(cashBox().value).toBe('1,250');
+      fireEvent.change(cashBox(), { target: { value: '2000' } });
+      fireEvent.keyDown(cashBox(), { key: 'Enter' });
+      await waitFor(() =>
+        expect(f.calls[0]).toMatchObject({ billNumber: 'C04-S000077', cashReceived: 200000 }),
+      );
+    });
+
+    it('Esc drops it, and Enter is on the list again', async () => {
+      const f = fakeDesk();
+      show(f.counter);
+      await listed('C03-S000412');
+      typeScan('C04-S000077 -300');
+      expect(plain(hand())).toContain('Refund to pay outRs 300');
+      press('Escape');
+      expect(plain(hand())).not.toContain('C04-S000077');
+      press('Enter');
+      await waitFor(() => expect(f.calls[0]).toMatchObject({ billNumber: 'C03-S000412', method: 'queue' }));
+    });
+
+    it('is picked in the list when it arrives meanwhile, still as scanned', async () => {
+      const f = fakeDesk();
+      let queue = [bill('C03-S000412', 'imran', 432000)];
+      const counter: CashDeskCounter = {
+        ...f.counter,
+        deskState: async () => ({ ...(await f.counter.deskState()), queue }),
+      };
+      const { rerender } = render(deskWith(counter, { syncTick: 0 }));
+      await listed('C03-S000412');
+      typeScan('C04-S000077 1250');
+      queue = [...queue, bill('C04-S000077', 'imran', 125000)];
+      rerender(deskWith(counter, { syncTick: 1 }));
+      await waitFor(() => expect(picked()).toContain('C04-S000077'));
+      expect(plain(hand())).not.toContain('isn’t in the list yet');
+      press('Enter');
+      await waitFor(() =>
+        expect(f.calls[0]).toMatchObject({ billNumber: 'C04-S000077', code: null, method: 'scan' }),
+      );
+    });
   });
 
   it('a second scan of a bill already taken here says who took it, and writes nothing', async () => {
@@ -409,7 +623,7 @@ describe('the cash desk screen', () => {
       ],
     });
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     typeScan('C04-S000077 1250');
     expect(await screen.findByText(/Already handed over: D01-H000009 by Ali/)).toBeTruthy();
     expect(f.calls).toEqual([]);
@@ -417,7 +631,7 @@ describe('the cash desk screen', () => {
 
   it('refuses something that is not a bill code', async () => {
     show(fakeDesk().counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     typeScan('ABEA001');
     expect(await screen.findByText('That isn’t a bill code: ABEA001')).toBeTruthy();
   });
@@ -426,7 +640,10 @@ describe('the cash desk screen', () => {
     const f = fakeDesk();
     f.counter.confirmHandover = () => Promise.reject(new DomainError('not_session_cashier', 'not theirs'));
     show(f.counter, { user: BILAL });
-    expect(await screen.findByText(/Ali’s session is open/)).toBeTruthy();
+    expect(await screen.findByText('Ali’s session is open')).toBeTruthy();
+    expect(within(hand()).queryByRole('button', { name: /Receive cash/ })).toBeNull();
+    // Whoever may close a session counts it from here too.
+    expect(within(hand()).getByRole('button', { name: /Count and close/ })).toBeTruthy();
     press('Enter');
     expect(await screen.findByText(/Only the cashier of the open session takes cash/)).toBeTruthy();
   });
@@ -434,9 +651,9 @@ describe('the cash desk screen', () => {
   it('opens a session with its float (Alt+O) and counts it to close (Alt+X)', async () => {
     const f = fakeDesk({ session: null });
     show(f.counter);
-    await screen.findByText('C03-S000412');
-    expect(screen.getByText('No session open on this desk')).toBeTruthy();
-    fireEvent.keyDown(window, { key: 'o', altKey: true });
+    await listed('C03-S000412');
+    expect(plain(hand())).toContain('No session open');
+    fireEvent.click(within(hand()).getByRole('button', { name: /Open session/ }));
     const field = await screen.findByRole('textbox', { name: 'Opening float (whole rupees)' });
     fireEvent.change(field, { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
@@ -455,7 +672,7 @@ describe('the cash desk screen', () => {
     const f = fakeDesk({ session: null });
     f.counter.grants = () => new Promise(() => {});
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     fireEvent.keyDown(window, { key: 'o', altKey: true });
     expect(await screen.findByRole('textbox', { name: 'Opening float (whole rupees)' })).toBeTruthy();
   });
@@ -475,7 +692,7 @@ describe('the cash desk screen', () => {
     });
     try {
       show(fakeDesk({ queue }).counter);
-      await screen.findByText('C03-S000529');
+      await listed('C03-S000529');
       for (let i = 0; i < 29; i++) press('ArrowDown');
       await waitFor(() => expect(scrolled.at(-1)).toContain('C03-S000529'));
     } finally {
@@ -484,24 +701,44 @@ describe('the cash desk screen', () => {
     }
   });
 
-  it('scrolls only the rows of a long queue: its heading and column headings stay in place', async () => {
-    const queue = Array.from({ length: 30 }, (_, i) =>
-      bill(`C03-S0005${String(i).padStart(2, '0')}`, 'imran', 10000 + i * 100),
-    );
-    show(fakeDesk({ queue }).counter);
-    await screen.findByText('C03-S000529');
-    const panel = screen.getByRole('region', { name: 'Waiting for the cash desk' });
-    // jsdom has no layout: the scrolling box is the one with overflow-y-auto.
-    const scroller = panel.querySelector('.overflow-y-auto');
-    expect(scroller).not.toBeNull();
-    expect(scroller!.contains(within(panel).getByRole('heading', { level: 2 }))).toBe(false);
-    expect(scroller!.contains(within(panel).getByRole('table'))).toBe(true);
-    expect(panel.querySelector('thead')!.className).toContain('sticky');
+  it('nothing waiting: an icon and one line on each side', async () => {
+    show(fakeDesk({ queue: [] }).counter);
+    expect(await listed('Nothing waiting')).toBeTruthy();
+    expect(plain(hand())).toContain('All cash is in');
   });
 
-  it('offline, says the queue is not updating and to scan each bill', async () => {
+  it('offline, says that new bills don’t show and to scan each one', async () => {
     show(fakeDesk().counter, { offline: true });
-    expect(await screen.findByText(/queue is not updating · scan each bill/)).toBeTruthy();
+    expect(await screen.findByText(/Offline since .* New bills don’t show here: scan each one/)).toBeTruthy();
+  });
+
+  it('a key pressed while nothing has the keys goes to the scan box', async () => {
+    show(fakeDesk().counter);
+    await listed('C03-S000412');
+    scanField().blur();
+    fireEvent.keyDown(document.body, { key: 'C' });
+    expect(document.activeElement).toBe(scanField());
+  });
+
+  it('the number on Cash out is the fitters who can be paid now', async () => {
+    const fitter = (partyId: string, payableNow: number, owed = payableNow) => ({
+      partyId,
+      code: partyId,
+      name: partyId,
+      owed: money(owed),
+      waiting: money(0),
+      payableNow: money(payableNow),
+      jobs: 1,
+      paidToday: money(0),
+      lastPaidAt: null,
+    });
+    const f = fakeDesk({ fitters: [fitter('f1', 150000), fitter('f2', 80000), fitter('f3', 0, 70000)] });
+    const { unmount } = show(f.counter);
+    expect(await screen.findByLabelText('2 fitters to pay')).toBeTruthy();
+    unmount();
+    show(fakeDesk({ fitters: [fitter('f3', 0, 70000)] }).counter);
+    await listed('C03-S000412');
+    expect(screen.queryByLabelText(/to pay$/)).toBeNull();
   });
 });
 
@@ -512,7 +749,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   it('receives a payment from a customer found by name, and prints the receipt', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'r', altKey: true });
@@ -535,7 +772,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   it('W2-23: a payment by bank transfer names the bank it went into', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'r', altKey: true });
     fireEvent.change(
@@ -565,7 +802,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   it('asks before paying out more than the drawer should hold, then pays on the second Enter', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'm', altKey: true });
@@ -589,7 +826,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   it('counts blind: the expected cash shows only after the count; a variance needs a reason and a manager, or later', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'x', altKey: true });
@@ -606,8 +843,11 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
 
   it("gives back the cash taken for a voided bill after a manager's PIN, never the cashier's (W1-23)", async () => {
     const f = fakeDesk({
+      queue: [],
       voidCash: [
         {
+          id: 'v51',
+          sellerId: 'imran',
           number: 'C03-S000051',
           voidNumber: 'C03-V000004',
           amount: money(100000),
@@ -619,11 +859,12 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     f.counter.grants = (id) => Promise.resolve(id === 'imran' ? MANAGER : CASHIER);
     f.counter.verifyPin = () => Promise.resolve(true);
     show(f.counter);
-    const section = within(await screen.findByRole('region', { name: 'Cash taken for voided bills' }));
-    expect(section.getByText('C03-S000051')).toBeTruthy();
-    expect(section.getByText('voided on C03-V000004')).toBeTruthy();
-    await screen.findAllByText('Receive payment');
-    fireEvent.click(section.getByRole('button', { name: /Give back .*1,000/ }));
+    // It waits in the salesman's box, with a tag (W2-66).
+    await listed('C03-S000051');
+    expect(plain(screen.getByRole('group', { name: 'Imran' }))).toMatch(/C03-S000051Voided.Rs 1,000$/);
+    expect(plain(hand())).toContain('To give backRs 1,000');
+    expect(plain(hand())).toContain('voided on C03-V000004');
+    press('Enter');
     const approval = within(await screen.findByRole('dialog'));
     // Only who may void is offered, never the session's cashier (W2-22).
     await approval.findByRole('button', { name: /Imran/ });
@@ -634,8 +875,31 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     fireEvent.submit(approval.getByLabelText(/PIN/).closest('form')!);
     await screen.findByText(/given back for C03-S000051 \(D01-M000012\)/);
     expect(f.desk()).toEqual(['give back C03-S000051 approved by imran']);
+    expect(f.calls).toEqual([]);
     expect(f.printed()).toEqual(['cash_out D01-M000012']);
-    expect(screen.queryByRole('region', { name: 'Cash taken for voided bills' })).toBeNull();
+    await waitFor(() => expect(screen.queryByText('C03-S000051')).toBeNull());
+  });
+
+  it('a voided bill gives nothing back without a session', async () => {
+    const f = fakeDesk({
+      session: null,
+      queue: [],
+      voidCash: [
+        {
+          id: 'v51',
+          sellerId: 'imran',
+          number: 'C03-S000051',
+          voidNumber: null,
+          amount: money(100000),
+          createdAt: '2026-11-02T10:10:00.000Z',
+        },
+      ],
+    });
+    show(f.counter);
+    await listed('C03-S000051');
+    press('Enter');
+    expect(await screen.findByText('Open a session first (Alt+O).')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('a short count lists only who may acknowledge it: the manager, not the salesman (W2-22)', async () => {
@@ -645,7 +909,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     f.counter.grants = (id) =>
       Promise.resolve(id === 'bilal' ? MANAGER : id === 'imran' ? SALESMAN : CASHIER);
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'x', altKey: true });
     fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
@@ -660,7 +924,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   });
 
   const countShort = async () => {
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'x', altKey: true });
     fireEvent.change(await screen.findByRole('textbox', { name: /1,000.*×/ }, { timeout: 5000 }), {
@@ -703,7 +967,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   it('a short count needs its reason; with nobody here to acknowledge it, Acknowledge later is ticked (W2-22)', async () => {
     const f = fakeDesk();
     show(f.counter);
-    await screen.findByText('C03-S000412');
+    await listed('C03-S000412');
     // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
     await screen.findAllByText('Receive payment');
     fireEvent.keyDown(window, { key: 'x', altKey: true });
@@ -728,64 +992,6 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
 });
 
 describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
-  const FITTERS = [
-    {
-      partyId: 'f1',
-      code: 'F01',
-      name: 'Akram',
-      owed: money(350000),
-      waiting: money(200000),
-      payableNow: money(150000),
-      jobs: 2,
-      paidToday: money(0),
-      lastPaidAt: null,
-    },
-    {
-      partyId: 'f2',
-      code: 'F02',
-      name: 'Rafiq',
-      owed: money(0),
-      waiting: money(0),
-      payableNow: money(0),
-      jobs: 1,
-      paidToday: money(80000),
-      lastPaidAt: '2026-11-02T10:30:00.000Z',
-    },
-  ];
-
-  it('lists each fitter with his jobs, what can be paid now and what is waiting; Pay fills the cash-out', async () => {
-    const f = fakeDesk({ fitters: FITTERS });
-    show(f.counter);
-    const panel = await screen.findByRole('region', { name: 'Fitters to pay' });
-    const akram = within(panel).getByText('Akram').closest('li')!;
-    expect(akram.textContent).toMatch(/F01/);
-    expect(akram.textContent).toMatch(/2 jobs/);
-    expect(akram.textContent).toMatch(/Can be paid Rs\s?1,500/);
-    expect(akram.textContent).toMatch(/Rs\s?2,000 waiting/);
-    const rafiq = within(panel).getByText('Rafiq').closest('li')!;
-    expect(rafiq.textContent).toMatch(/Paid Rs\s?800 at 3:30/);
-    expect(within(rafiq).getByRole<HTMLButtonElement>('button', { name: 'Pay Rafiq' }).disabled).toBe(true);
-
-    fireEvent.click(within(panel).getByRole('button', { name: 'Pay Akram' }));
-    expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Fitter payment' })).checked).toBe(
-      true,
-    );
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Fitter' }).value).toBe('f1');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount (whole rupees)' }).value).toBe(
-      '1500',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
-    await screen.findByText(/Paid out .*1,500.* · D01-M000001/);
-    expect(f.desk()).toEqual(['out fitter_payment 150000 unconfirmed to f1']);
-    expect(f.printed()).toEqual(['cash_out D01-M000001']);
-  });
-
-  it('hides the panel when no fitter is owed or worked today', async () => {
-    show(fakeDesk().counter);
-    await screen.findByText('C03-S000412');
-    expect(screen.queryByRole('region', { name: 'Fitters to pay' })).toBeNull();
-  });
-
   it('refuses more than the fitter can be paid now, saying what can be (answer 1)', async () => {
     const f = fakeDesk();
     show(f.counter);
@@ -862,8 +1068,9 @@ describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
       const f = fakeDesk({ queue: [correction] });
       f.views['C03-S000412-1'] = view('C03-S000412-1', 'C03-S000412', 60000);
       show(f.counter);
-      const group = await screen.findByRole('rowgroup', { name: 'Imran' });
-      expect(within(group).getByText('Correction of C03-S000412')).toBeTruthy();
+      await listed('C03-S000412-1');
+      expect(plain(screen.getByRole('group', { name: 'Imran' }))).toContain('Corrected');
+      expect(plain(hand())).toContain('corrects C03-S000412');
       press('Enter');
       await screen.findByText(/Received .*600 for C03-S000412-1/);
       await waitFor(() => expect(f.printed()).toEqual(['bill C03-S000412-1 corrects C03-S000412 due 60000']));
@@ -872,50 +1079,10 @@ describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
     it("offline, the difference is still collected; the corrected bill doesn't print and the message says where to", async () => {
       const f = fakeDesk({ queue: [correction] });
       show(f.counter, { offline: true });
-      await screen.findByText('Correction of C03-S000412');
+      await listed('C03-S000412-1');
       press('Enter');
       expect(await screen.findByText(/print it from the back office/)).toBeTruthy();
       expect(f.printed()).toEqual([]);
-    });
-
-    it('a fitter who owes the shop: Owes the shop, and Pays back takes the cash in and prints a receipt', async () => {
-      const f = fakeDesk({
-        fitters: [
-          {
-            partyId: 'f2',
-            code: 'F02',
-            name: 'Rafiq',
-            owed: money(-100000),
-            waiting: money(0),
-            payableNow: money(0),
-            jobs: 0,
-            paidToday: money(0),
-            lastPaidAt: null,
-          },
-        ],
-      });
-      f.counter.deskLookups = () =>
-        Promise.resolve({
-          ...LOOKUPS,
-          fittersOwing: [{ partyId: 'f2', code: 'F02', name: 'Rafiq', owes: money(100000) }],
-        });
-      show(f.counter);
-      const panel = await screen.findByRole('region', { name: 'Fitters to pay' });
-      const rafiq = within(panel).getByText('Rafiq').closest('li')!;
-      expect(rafiq.textContent).toMatch(/Owes the shop Rs\s?1,000/);
-      expect(within(rafiq).queryByRole('button', { name: 'Pay Rafiq' })).toBeNull();
-      fireEvent.click(within(rafiq).getByRole('button', { name: 'Rafiq pays back' }));
-      expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Fitter pays back' })).checked).toBe(
-        true,
-      );
-      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Fitter' }).value).toBe('f2');
-      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount (whole rupees)' }).value).toBe(
-        '1000',
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Take in & print' }));
-      await screen.findByText(/Took in .*1,000.* from Rafiq · D01-M000001/);
-      expect(f.desk()).toEqual(['out fitter_payback 100000 unconfirmed to f2']);
-      expect(f.printed()).toEqual(['cash_out D01-M000001']);
     });
 
     it('refuses a pay back above what the fitter owes, saying what they owe', async () => {
