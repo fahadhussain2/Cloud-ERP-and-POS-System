@@ -1215,7 +1215,8 @@ for (const size of SCREENS)
       'Close the session',
       async () => {
         await key('Alt+X')();
-        await type('5,000 ×', '1')();
+        // Rs 7: short, whatever the flows before left in the drawer.
+        await type('1 ×', '7')();
         await next();
         await dialog(till).getByLabel(count.reasonLabel).selectOption({ label: count.reason.unknown });
         await dialog(till).getByRole('button', { name: count.later, exact: true }).click();

@@ -94,7 +94,7 @@ async function screens(page: Page, code: string) {
   await field(desk.open.label).fill('5000');
   await look(page, 'desk-open', top);
   await page.keyboard.press('Enter');
-  await expect(top).toHaveCount(0);
+  await expect(page.getByText(desk.noSession)).toHaveCount(0);
 
   await page.keyboard.press('Alt+R');
   await expect(top.getByLabel(desk.collect.customer, { exact: true })).toBeFocused();
