@@ -6,6 +6,8 @@ import type { CounterBillView } from '@erp/contracts';
 import {
   DomainError,
   money,
+  qty,
+  type AnySaleDocument,
   type CashHandoverDocument,
   type CashMovementDocument,
   type CashSessionDocument,
@@ -15,7 +17,8 @@ import {
 } from '@erp/domain';
 
 import type { CounterCustomer } from '../db/customers';
-import type { DeskLookups, DeskState, HandoverRequest } from '../db/desk';
+import type { DeskBill, DeskLookups, DeskState, HandoverRequest } from '../db/desk';
+import type { FindBillDetail, FindBillRow } from '../db/find-bill';
 import { i18n } from '../i18n';
 import type { StaffUser } from '../unlock/unlock';
 import { CashDeskScreen, type CashDeskCounter } from './CashDeskScreen';
@@ -116,13 +119,77 @@ const LOOKUPS: DeskLookups = {
   currency: 'PKR',
 };
 
-function fakeDesk(state: Partial<DeskState> = {}) {
+/** A bill as Find bill reads it: the desk's own (`D01-`) whole, another counter's as pulled. */
+const found = (number: string, over: Partial<FindBillRow> = {}): FindBillRow => ({
+  id: `id-${number}`,
+  number,
+  counter: number.split('-')[0]!,
+  kind: 'sale',
+  businessDate: '2026-11-02',
+  createdAt: '2026-11-02T10:15:30.000Z',
+  customer: null,
+  walkinPhone: null,
+  lines: 1,
+  paidBy: 'cash',
+  total: money(432000),
+  status: 'finalized',
+  replacedNumber: null,
+  ...over,
+});
+const LINE = {
+  lineNo: 1,
+  itemId: 'i-pads',
+  qty: qty(1000),
+  unitPrice: money(432000),
+  lineTotal: money(432000),
+};
+const detailOf = (r: FindBillRow): FindBillDetail => ({
+  row: r,
+  document:
+    r.counter !== 'D01'
+      ? null
+      : ({
+          id: r.id,
+          number: r.number,
+          kind: 'sale',
+          createdAt: r.createdAt,
+          sellerId: 'imran',
+          customerId: null,
+          walkinPhone: null,
+          lines: [{ ...LINE, listPrice: money(432000), lineDiscount: 0, billShare: 0 }],
+          labour: [],
+          payments: [{ methodCode: 'cash', amount: r.total, changeDue: money(0), cashReceived: r.total }],
+          totals: { rounding: 0, total: r.total, billDiscount: 0 },
+        } as unknown as AnySaleDocument),
+  voided: null,
+  summary:
+    r.counter === 'D01'
+      ? null
+      : {
+          ...r,
+          status: 'finalized',
+          customerId: null,
+          returnOf: null,
+          lines: [LINE],
+          labour: [],
+          payments: [{ method: 'cash', amount: r.total }],
+        },
+  customer: null,
+  since: [],
+  returns: [],
+  copiesHere: 0,
+  items: { 'i-pads': { code: 'BRPD001', name: 'BRAKE PADS', unit: 'PCS', oem: null, rack: null } },
+});
+
+function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
+  const copies: string[] = [];
   const calls: Omit<HandoverRequest, 'id' | 'createdAtMs' | 'clientVersion'>[] = [];
   const sessions: string[] = [];
   const deskCalls: string[] = [];
   const prints: string[] = [];
   /** The server's whole bills, by number (W2-50: a corrected bill prints from it). */
   const views: Record<string, CounterBillView> = {};
+  const rows = () => [...desk.queue.map((b) => found(b.number, { total: b.cashDue })), ...bills];
   let desk: DeskState = {
     session: SESSION,
     queue: [
@@ -220,6 +287,49 @@ function fakeDesk(state: Partial<DeskState> = {}) {
         `bill ${job.document.number}${job.corrected ? ` corrects ${job.corrected.replaces} due ${job.corrected.cashDue}` : ''}`,
       ),
     serverBill: (number) => Promise.resolve(views[number] ?? null),
+    // W2-66 part C: every waiting bill can be read, and `bills` adds more to Find bill's list.
+    findBillList: (q) => Promise.resolve(rows().filter((r) => r.number.includes(q.trim()))),
+    findBillDetail: (id) => {
+      const r = rows().find((x) => x.id === id);
+      return Promise.resolve(r === undefined || r.number === 'C03-S000999' ? null : detailOf(r));
+    },
+    deskBill: (number) => {
+      const queued = desk.queue.find((b) => b.number === number);
+      const here = desk.local.find((h) => h.billNumber === number);
+      if (!queued && !here) return Promise.resolve(null);
+      return Promise.resolve({
+        kind: (queued?.cashDue ?? 1) < 0 ? 'payout' : 'in',
+        here: here
+          ? {
+              number: here.number,
+              at: here.at,
+              cashierId: here.cashierId,
+              cashReceived: null,
+              changeGiven: null,
+              correctedFrom: null,
+            }
+          : null,
+        done: here !== undefined,
+        voided: false,
+        back: null,
+        cashReceived: queued?.cashReceived ?? null,
+        changeDue: queued?.changeDue ?? null,
+      } satisfies DeskBill);
+    },
+    billItem: () => Promise.resolve(null),
+    voidOf: () => Promise.resolve(null),
+    recordReprint: (r) => {
+      copies.push(`${r.number} by ${r.userId}`);
+      return Promise.resolve({ ...r, id: 'r1', pushedAt: null });
+    },
+    fitters: () => Promise.resolve([]),
+    status: () =>
+      Promise.resolve({
+        outboxCount: 0,
+        lastSyncAt: '2026-11-02T10:20:00.000Z',
+        lastContactAt: null,
+        attention: 0,
+      }),
     checkout: () => Promise.resolve(null),
     getPinState: () => Promise.resolve({ failures: 0, locked: false }),
     setPinState: () => Promise.resolve(),
@@ -253,7 +363,7 @@ function fakeDesk(state: Partial<DeskState> = {}) {
       } as CashHandoverDocument);
     },
   };
-  return { counter, calls, sessions, views, desk: () => deskCalls, printed: () => prints };
+  return { counter, calls, sessions, views, copies, desk: () => deskCalls, printed: () => prints };
 }
 
 const deskWith = (
@@ -267,6 +377,8 @@ const deskWith = (
       user={over.user ?? ALI}
       staff={[ALI, IMRAN, BILAL]}
       branchId="b"
+      shopName="Delux Autos"
+      deviceCode="D01"
       timeZone="Asia/Karachi"
       offline={over.offline ?? false}
       offlineSince={over.offline ? new Date('2026-11-02T09:05:00.000Z') : null}
@@ -739,6 +851,139 @@ describe('the cash desk screen', () => {
     show(fakeDesk({ fitters: [fitter('f3', 0, 70000)] }).counter);
     await listed('C03-S000412');
     expect(screen.queryByLabelText(/to pay$/)).toBeNull();
+  });
+});
+
+// W2-66 part C (D-174, the owner, 25 Dec: "the cash desk should also be able to view the complete bills in the bill
+// format"): V on the bill at hand, Alt+P for any bill, with what the desk did with it. Read only; no Return here.
+describe('bills at the desk (W2-66 part C)', { timeout: 15_000 }, () => {
+  const sheet = () => screen.findByTestId('bill-sheet');
+  const dialogKey = (key: string) => fireEvent.keyDown(screen.getByRole('dialog'), { key });
+
+  it('V opens the bill at hand as an invoice, with what became of its cash; no Return button', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await listed('C03-S000412');
+    press('v');
+    const page = await sheet();
+    expect(screen.getByRole('dialog', { name: 'Bill C03-S000412' })).toBeTruthy();
+    expect(plain(page)).toContain('BRAKE PADS');
+    expect(plain(within(page).getByRole('region', { name: 'At the cash desk' }))).toContain(
+      'Cash not received yet',
+    );
+    expect(screen.queryByRole('button', { name: /^Return/ })).toBeNull();
+    // Looking takes no cash, whatever is pressed.
+    dialogKey('Enter');
+    dialogKey('F3');
+    expect(f.calls).toEqual([]);
+    expect(screen.getByTestId('bill-sheet')).toBeTruthy();
+  });
+
+  it('its button does the same; the arrows go along the waiting bills and Esc comes back to that one', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await listed('C03-S000412');
+    fireEvent.click(within(hand()).getByRole('button', { name: /^View bill/ }));
+    await sheet();
+    expect(screen.getByRole('button', { name: 'Previous bill' }).getAttribute('aria-disabled')).toBe('true');
+    dialogKey('ArrowRight');
+    await screen.findByRole('dialog', { name: 'Bill C03-S000415' });
+    expect(plain(await sheet())).toContain('Refund not paid out yet');
+    expect(screen.getByRole('button', { name: 'Next bill' }).getAttribute('aria-disabled')).toBe('true');
+    dialogKey('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(picked()).toContain('C03-S000415');
+    await waitFor(() => expect(document.activeElement).toBe(scanField()));
+    press('Enter');
+    await waitFor(() => expect(f.calls.map((c) => c.billNumber)).toEqual(['C03-S000415']));
+  });
+
+  it("P prints a marked copy and logs it; another counter's bill needs the server", async () => {
+    const f = fakeDesk({
+      queue: [bill('D01-S000007', 'imran', 432000), bill('C03-S000412', 'imran', 432000)],
+    });
+    show(f.counter, { offline: true });
+    await listed('D01-S000007');
+    press('v');
+    await sheet();
+    dialogKey('p');
+    await screen.findByText('Copy of D01-S000007 printed');
+    expect(f.copies).toEqual(['D01-S000007 by ali']);
+    expect(f.printed()).toEqual(['bill D01-S000007']);
+    dialogKey('ArrowRight');
+    await screen.findByRole('dialog', { name: 'Bill C03-S000412' });
+    expect(plain(await sheet())).toContain('Offline');
+    dialogKey('p');
+    await screen.findByText('Another counter’s bill can only be copied online');
+    expect(f.copies).toHaveLength(1);
+  });
+
+  it('a waiting bill whose lines have not come yet says so instead of an empty page', async () => {
+    show(fakeDesk({ queue: [bill('C03-S000999', 'imran', 432000)] }).counter);
+    await listed('C03-S000999');
+    press('v');
+    expect(await screen.findByText('This bill hasn’t come from its counter yet.')).toBeTruthy();
+    dialogKey('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('V does nothing without a listed bill: none waiting, or one known only from its paper', async () => {
+    const f = fakeDesk({ queue: [] });
+    show(f.counter, { offline: true });
+    await listed('Nothing waiting');
+    press('v');
+    typeScan('C04-S000077 1250');
+    await within(hand()).findByText('C04-S000077');
+    expect(within(hand()).queryByRole('button', { name: /^View bill/ })).toBeNull();
+    press('v');
+    await Promise.resolve();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Alt+P finds any bill: Waiting on those whose cash is still to move, and what the desk did with the others', async () => {
+    const f = fakeDesk(
+      {
+        queue: [bill('C03-S000412', 'imran', 432000)],
+        local: [
+          {
+            billNumber: 'C02-S000406',
+            kind: 'in',
+            number: 'D01-H000001',
+            cashierId: 'bilal',
+            at: '2026-11-02T10:16:00.000Z',
+          },
+        ],
+      },
+      [found('C02-S000406'), found('C01-S000387', { status: 'voided' })],
+    );
+    show(f.counter);
+    await listed('C03-S000412');
+    fireEvent.click(screen.getByRole('button', { name: /^Find bill/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Find bill' }));
+    const options = await dialog.findAllByRole('option');
+    expect(options.map((o) => within(o).getByTestId('status').textContent)).toEqual([
+      'Waiting',
+      '',
+      'Voided',
+    ]);
+    expect(dialog.queryByRole('button', { name: /^Return/ })).toBeNull();
+    fireEvent.change(dialog.getByLabelText('Find a bill'), { target: { value: '406' } });
+    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
+    dialogKey('Enter');
+    expect(plain(await sheet())).toMatch(/Received (at|on) .*3:16 pm by Bilal · D01-H000001/);
+    // Esc: back to the list, then to the desk, where the same bill is still picked.
+    dialogKey('Escape');
+    await dialog.findByLabelText('Find a bill');
+    dialogKey('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(picked()).toContain('C03-S000412');
+  });
+
+  it('anyone may look, also without a session of their own', async () => {
+    show(fakeDesk({ session: null }).counter);
+    await listed('C03-S000412');
+    fireEvent.keyDown(window, { key: 'p', altKey: true });
+    expect(await screen.findByRole('dialog', { name: 'Find bill' })).toBeTruthy();
   });
 });
 
