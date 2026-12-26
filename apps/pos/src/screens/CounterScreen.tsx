@@ -1745,8 +1745,6 @@ export function CounterScreen({
   /** The actions used less often, behind More (`F1`, W2-59). */
   const more: BarAction[] = [
     { keys: 'F7', label: t('keys.tier'), run: () => first(openTier) },
-    { keys: 'Alt+P', label: t('keys.findBill'), run: () => first(openFindBill) },
-    { keys: 'Alt+V', label: t('keys.void'), run: () => first(openVoid) },
     { keys: 'Alt+S', label: t('health.title'), run: onOpenHealth },
   ];
 
@@ -1853,6 +1851,8 @@ export function CounterScreen({
         onRecall={() => first(openRecall)}
         held={heldCount}
         onPosition={() => first(openPosition)}
+        onFindBill={() => first(openFindBill)}
+        onVoid={() => first(openVoid)}
         message={saveFailed ? { tone: 'bad', text: t('bill.saveFailed') } : message}
       />
 

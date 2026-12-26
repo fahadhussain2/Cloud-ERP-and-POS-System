@@ -713,6 +713,37 @@ test('cash with change, typed and by quick cash; less than the total is refused'
 
 // W2-59 part A: the counter fits the shop's screens, full and with a title bar and the taskbar: the page never scrolls,
 // the total and the payment are always in view, and a message or More moves nothing.
+/** The longest texts said beside the bottom buttons (W2-64: six buttons leave them less room). */
+const LONGEST_MESSAGES = [
+  pos.error.invalid_quantity,
+  pos.error.too_many_decimals,
+  pos.error.return_over_quantity,
+  pos.labour.approveFirst,
+  pos.labour.noFitters,
+  pos.bill.saveFailed,
+  pos.pay.notReady,
+  pos.void.moneyArrived.replace('{{number}}', 'C01-S000412'),
+  pos.void.paymentMissing.replace('{{amount}}', 'Rs 1,250,000').replace('{{method}}', 'Bank transfer'),
+  pos.void.failed,
+  pos.void.error.corrected,
+  pos.void.error.payment_missing,
+];
+
+/** Which of `texts` would be cut in the message on screen, with the room a Recall badge takes (28 px) left free. */
+const cutTexts = (message: Element, texts: string[]) => {
+  const span = message.querySelector('span')!;
+  const { style } = message as HTMLElement;
+  const shown = span.textContent;
+  style.marginInlineStart = '28px';
+  const cut = texts.filter((text) => {
+    span.textContent = text;
+    return span.scrollHeight > span.clientHeight + 1;
+  });
+  span.textContent = shown;
+  style.marginInlineStart = '';
+  return cut;
+};
+
 test('the counter fits 1366 × 768 and 1366 × 690; a message and More move nothing', async ({ page }) => {
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
@@ -737,8 +768,10 @@ test('the counter fits 1366 × 768 and 1366 × 690; a message and More move noth
       expect(scrolls).toEqual([]);
       const still = await places();
       await page.keyboard.press('F3');
-      await expect(actions(page).getByRole('alert')).toHaveText(pos.return.holdFirst);
+      const said = actions(page).getByRole('alert');
+      await expect(said).toHaveText(pos.return.holdFirst);
       expect(await places()).toEqual(still);
+      expect(await said.evaluate(cutTexts, LONGEST_MESSAGES)).toEqual([]);
       await page.keyboard.press('F1');
       const more = page.getByRole('group', { name: pos.more.title });
       await expect(more).toBeInViewport({ ratio: 1 });
@@ -752,9 +785,9 @@ test('the counter fits 1366 × 768 and 1366 × 690; a message and More move noth
       .click();
     await page
       .getByRole('group', { name: pos.more.title })
-      .getByRole('button', { name: new RegExp(`^${pos.keys.findBill}`) })
+      .getByRole('button', { name: new RegExp(`^${pos.keys.tier}`) })
       .click();
-    await expect(page.getByRole('dialog', { name: pos.findBill.title })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: pos.tier.title })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('combobox')).toBeFocused();

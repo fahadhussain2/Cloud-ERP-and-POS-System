@@ -166,7 +166,7 @@ Small buttons under the lines, *% Discount* `D`, *+ Labour* `Alt+B`, *Hold* `F8`
 
 POS-03, D-053.
 
-**The bottom bar** (W2-59, D-169) has four buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, and *Stock position* `Alt+I`. **More** opens over them, moving nothing: *Price tier*, *Find bill*, *Void* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
+**The bottom bar** (W2-59, D-169; W2-64, D-172) has six buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, *Stock position* `Alt+I`, *Find bill* `Alt+P` and *Void* `Alt+V`. **More** opens over them, moving nothing: *Price tier* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
 
 **Pop-ups** (W2-59 part C, `apps/pos/src/popup/`) share one frame: a title, what it is about in large figures, its fields, and one bar with *Cancel (Esc)* and a main button named after its action, which does what `Enter` does (D-053).
 

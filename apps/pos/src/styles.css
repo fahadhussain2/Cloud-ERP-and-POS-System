@@ -39,6 +39,7 @@
   --color-warn-line: #e6c96a;
   --color-warn-ink: #6f4c00;
   --color-warn-key: #f5dc8c;
+  --color-bad-line: #efc3bd;
   /* Icons and dots that only decorate. */
   --color-faint: #a9b4be;
   /* Money that goes back to the customer. */
