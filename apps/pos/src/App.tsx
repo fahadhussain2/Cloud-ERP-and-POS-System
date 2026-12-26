@@ -89,10 +89,11 @@ export function App({ counter }: { counter: Counter }) {
   }, [phase]);
 
   // A new version loads the page again: only on a screen where nobody can be in the middle of something (D-173). Not
-  // during the setup, whose one-time code works once, nor over an open Counter health.
+  // during the setup, whose one-time code works once, nor over an open Counter health. Said as the screen is committed,
+  // like the phase above: after the paint, a version could load over a screen that had just opened.
   const unattended =
     (phase.name === 'locked' || phase.name === 'stop' || phase.name === 'revoked') && health === null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     setUnattended(unattended);
     return () => setUnattended(false);
   }, [unattended]);

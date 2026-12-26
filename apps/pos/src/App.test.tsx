@@ -298,8 +298,14 @@ describe('counter screens', () => {
       open({ staff: () => Promise.resolve([staff({ pinMustChange: true })]) });
       fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
       enterPin('4831');
-      await screen.findByLabelText(en.choosePin.newPin);
-      expect(isUnattended()).toBe(false);
+      // From the moment the screen shows, not a moment later (staging's checks, 26 Dec): waitFor looks at every change
+      // of the page as it happens.
+      let asItShows: boolean | null = null;
+      await waitFor(() => {
+        screen.getByLabelText(en.choosePin.newPin);
+        asItShows ??= isUnattended();
+      });
+      expect(asItShows).toBe(false);
     });
 
     it('not during the start-up checks, nor while the counter is set up: the one-time code works once', async () => {
