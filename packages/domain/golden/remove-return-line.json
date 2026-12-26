@@ -1,0 +1,969 @@
+{
+  "description": "Deleting one row of what comes back on an open bill (POS-12, POS spec §19, W2-66, D-174): an item or a refunded Labour Charge. The rest of the return, the new items, their discount and the new Labour Charges stay. An approval stays, since less comes back at the prices the manager saw; only its Labour Charges part goes once none come back. The last row takes the return off. The result is the whole bill. The seller is …f1, the approver …f3.",
+  "cases": [
+    {
+      "name": "one of two items goes; the other, the new item, its discount and the new Labour Charges stay",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [
+            {
+              "id": "l1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c2",
+              "qty": 1000,
+              "allowsFraction": false,
+              "list": 480000,
+              "floor": null,
+              "unitPrice": 480000,
+              "approval": null
+            }
+          ],
+          "billDiscount": 10000,
+          "billApproval": null,
+          "labour": [
+            {
+              "id": "w1",
+              "fitterId": "019a0000-0000-7000-8000-000000000001",
+              "amount": 80000,
+              "approval": null
+            }
+          ],
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              },
+              {
+                "id": "r2",
+                "itemId": "019a0000-0000-7000-8000-0000000000c3",
+                "qty": 2000,
+                "allowsFraction": false,
+                "originalLineNo": 2,
+                "refund": 40000,
+                "unitPrice": 20000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": null
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c2",
+            "qty": 1000,
+            "allowsFraction": false,
+            "list": 480000,
+            "floor": null,
+            "unitPrice": 480000,
+            "approval": null
+          }
+        ],
+        "billDiscount": 10000,
+        "billApproval": null,
+        "labour": [
+          {
+            "id": "w1",
+            "fitterId": "019a0000-0000-7000-8000-000000000001",
+            "amount": 80000,
+            "approval": null
+          }
+        ],
+        "returns": {
+          "source": {
+            "kind": "bill",
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "businessDate": "2026-11-02",
+            "customerId": null
+          },
+          "lines": [
+            {
+              "id": "r2",
+              "itemId": "019a0000-0000-7000-8000-0000000000c3",
+              "qty": 2000,
+              "allowsFraction": false,
+              "originalLineNo": 2,
+              "refund": 40000,
+              "unitPrice": 20000,
+              "suggested": null,
+              "reason": "wrong_part",
+              "note": null,
+              "condition": "resellable"
+            }
+          ],
+          "approval": null
+        }
+      }
+    },
+    {
+      "name": "the last one goes and the return with it: the new items stay as a sale",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [
+            {
+              "id": "l1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c2",
+              "qty": 1000,
+              "allowsFraction": false,
+              "list": 480000,
+              "floor": null,
+              "unitPrice": 480000,
+              "approval": null
+            }
+          ],
+          "billDiscount": 10000,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": null
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c2",
+            "qty": 1000,
+            "allowsFraction": false,
+            "list": 480000,
+            "floor": null,
+            "unitPrice": 480000,
+            "approval": null
+          }
+        ],
+        "billDiscount": 10000,
+        "billApproval": null,
+        "returns": null
+      }
+    },
+    {
+      "name": "the last one goes and nothing else is on the bill: it is empty",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": null
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": null
+      }
+    },
+    {
+      "name": "without a receipt: less comes back at the prices the manager saw, so the approval stays",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "none",
+              "ref": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": null,
+                "refund": 400000,
+                "unitPrice": 400000,
+                "suggested": 410000,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              },
+              {
+                "id": "r2",
+                "itemId": "019a0000-0000-7000-8000-0000000000c3",
+                "qty": 2000,
+                "allowsFraction": false,
+                "originalLineNo": null,
+                "refund": 36000,
+                "unitPrice": 18000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["no_receipt_return"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            }
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": {
+          "source": {
+            "kind": "none",
+            "ref": null
+          },
+          "lines": [
+            {
+              "id": "r2",
+              "itemId": "019a0000-0000-7000-8000-0000000000c3",
+              "qty": 2000,
+              "allowsFraction": false,
+              "originalLineNo": null,
+              "refund": 36000,
+              "unitPrice": 18000,
+              "suggested": null,
+              "reason": "wrong_part",
+              "note": null,
+              "condition": "resellable"
+            }
+          ],
+          "approval": {
+            "kinds": ["no_receipt_return"],
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-05T10:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "the last approved one goes: nothing is left to approve",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "none",
+              "ref": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": null,
+                "refund": 400000,
+                "unitPrice": 400000,
+                "suggested": 410000,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["no_receipt_return"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            }
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": null
+      }
+    },
+    {
+      "name": "the refunded Labour Charges go, and the approval that was only for them",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "labour",
+          "originalLineNo": 3
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": {
+          "source": {
+            "kind": "bill",
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "businessDate": "2026-11-02",
+            "customerId": null
+          },
+          "lines": [
+            {
+              "id": "r1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "allowsFraction": false,
+              "originalLineNo": 1,
+              "refund": 435000,
+              "unitPrice": 435000,
+              "suggested": null,
+              "reason": "wrong_part",
+              "note": null,
+              "condition": "resellable"
+            }
+          ],
+          "approval": null
+        }
+      }
+    },
+    {
+      "name": "the refunded Labour Charges go; an approval that was for the items too stays for the items",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["return_outside_policy", "labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "labour",
+          "originalLineNo": 3
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": {
+          "source": {
+            "kind": "bill",
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "businessDate": "2026-11-02",
+            "customerId": null
+          },
+          "lines": [
+            {
+              "id": "r1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "allowsFraction": false,
+              "originalLineNo": 1,
+              "refund": 435000,
+              "unitPrice": 435000,
+              "suggested": null,
+              "reason": "wrong_part",
+              "note": null,
+              "condition": "resellable"
+            }
+          ],
+          "approval": {
+            "kinds": ["return_outside_policy"],
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-05T10:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "one of two Labour Charges goes; the approval stays for the other",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              },
+              {
+                "originalLineNo": 4,
+                "fitterId": "019a0000-0000-7000-8000-000000000002",
+                "amount": 60000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "labour",
+          "originalLineNo": 3
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": {
+          "source": {
+            "kind": "bill",
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "businessDate": "2026-11-02",
+            "customerId": null
+          },
+          "lines": [
+            {
+              "id": "r1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "allowsFraction": false,
+              "originalLineNo": 1,
+              "refund": 435000,
+              "unitPrice": 435000,
+              "suggested": null,
+              "reason": "wrong_part",
+              "note": null,
+              "condition": "resellable"
+            }
+          ],
+          "approval": {
+            "kinds": ["labour_refund"],
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-05T10:00:00.000Z"
+          },
+          "labour": [
+            {
+              "originalLineNo": 4,
+              "fitterId": "019a0000-0000-7000-8000-000000000002",
+              "amount": 60000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the only item goes; its Labour Charges still come back, as approved",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": {
+          "source": {
+            "kind": "bill",
+            "id": "019a5000-0000-7000-8000-000000000412",
+            "number": "C03-S000412",
+            "businessDate": "2026-11-02",
+            "customerId": null
+          },
+          "lines": [],
+          "approval": {
+            "kinds": ["labour_refund"],
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-05T10:00:00.000Z"
+          },
+          "labour": [
+            {
+              "originalLineNo": 3,
+              "fitterId": "019a0000-0000-7000-8000-000000000001",
+              "amount": 150000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the last Labour Charges go and the return with them",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [],
+            "approval": {
+              "kinds": ["labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "labour",
+          "originalLineNo": 3
+        }
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [],
+        "billDiscount": 0,
+        "billApproval": null,
+        "returns": null
+      }
+    },
+    {
+      "name": "an item that is not coming back",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": null
+          }
+        },
+        "row": {
+          "kind": "item",
+          "id": "l1"
+        }
+      },
+      "error": "unknown_line"
+    },
+    {
+      "name": "Labour Charges that are not coming back",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["labour_refund"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-05T10:00:00.000Z"
+            },
+            "labour": [
+              {
+                "originalLineNo": 3,
+                "fitterId": "019a0000-0000-7000-8000-000000000001",
+                "amount": 150000
+              }
+            ]
+          }
+        },
+        "row": {
+          "kind": "labour",
+          "originalLineNo": 1
+        }
+      },
+      "error": "unknown_line"
+    },
+    {
+      "name": "a bill without a return",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [
+            {
+              "id": "l1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c2",
+              "qty": 1000,
+              "allowsFraction": false,
+              "list": 480000,
+              "floor": null,
+              "unitPrice": 480000,
+              "approval": null
+            }
+          ],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": null
+        },
+        "row": {
+          "kind": "item",
+          "id": "r1"
+        }
+      },
+      "error": "unknown_line"
+    }
+  ]
+}

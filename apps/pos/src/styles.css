@@ -16,6 +16,9 @@
   --hair: #e4e9ed;
   --head: #f9fbfd;
   --head-ink: #94a3b8;
+  /* What is selected is the shop's orange here, not the back office's blue (W2-66, D-174). */
+  --focus: #c24e1a;
+  --select: #fef1e8;
   --field: #e0662c;
   /* Written out: the shop's Chrome 109 has no color-mix(). */
   --field-ring: rgb(224 102 44 / 0.16);
@@ -42,6 +45,8 @@
   --color-bad-line: #efc3bd;
   /* Icons and dots that only decorate. */
   --color-faint: #a9b4be;
+  /* The bill's part of the credit bar: dark, since orange beside the red *over* reads as one (W2-66). */
+  --color-bar: #334155;
   /* Money that goes back to the customer. */
   --color-back: #b45309;
   /* The rows it goes back for, the head of those rows, and a row marked in the return pop-up. */
@@ -57,6 +62,18 @@
   --color-primary-strong: var(--accent-h);
   /* The field that has the keys. */
   --shadow-ring: 0 0 0 3px var(--field-ring);
+}
+/* The strip at the start of what is selected in a list: an item found, a line of the bill, a bill at the desk (W2-66). */
+@utility strip {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 3px;
+    background-color: var(--focus);
+  }
 }
 /* The line just added (W2-59 part B): two names for one light, so a second scan of the item starts it again. */
 @keyframes lit-a {

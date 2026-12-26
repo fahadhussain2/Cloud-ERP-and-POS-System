@@ -87,7 +87,7 @@ export function BillPanel({
           reissueOf={reissueOf}
           needsApproval={new Set(pending.flatMap((p) => (p.target === 'bill' ? [] : [p.target.lineId])))}
           pendingLabour={pendingLabour}
-          selected={active ? selected : -1}
+          selected={active ? selected : null}
           money={money}
           nameOf={nameOf}
           onNeedsApproval={(lineId) => onNeedsApproval({ lineId })}

@@ -25,7 +25,8 @@ import { boxId, type LineBoxes } from './use-line-box';
 // The lines of the bill (W2-59 part B, D-169, POS spec §10): a quantity with − and +, the price and the discount as
 // boxes, the amount and a bin. Every line has the same height, whatever it says. A grid, not a list: its boxes are used
 // in place, while the panel around it takes the keys of the selected line. What comes back (part E, POS spec §19) is at
-// the top in orange, under a row that says where from; it is changed in the return pop-up only.
+// the top in orange, under a row that says where from: *Change* opens the return pop-up again, and a bin takes one row off
+// (W2-66, D-174). Those rows count back from the first new one: the last of them is −1.
 
 /** The line just added, lit for a moment. `beat` changes each time, or the browser would not start the light again. */
 export interface Lit {
@@ -34,6 +35,8 @@ export interface Lit {
 }
 
 const cell = 'relative h-[62px] border-b border-hair px-1.5 py-[5px] align-middle group-last:border-b-0';
+/** A cell of what comes back: orange, and as light as any other row while it is selected. */
+const back = 'bg-back-soft group-aria-selected:bg-transparent';
 const ring = 'outline-none focus:border-field focus:shadow-ring';
 /** The small figure under a box. */
 const under =
@@ -65,8 +68,8 @@ export function BillLines({
   /** The lines whose price waits for an approval, by id. */
   needsApproval: ReadonlySet<string>;
   pendingLabour: readonly string[];
-  /** The selected row while the lines have the keys; -1 otherwise. */
-  selected: number;
+  /** The selected row while the lines have the keys, below 0 for one that comes back; null otherwise. */
+  selected: number | null;
   lit: Lit | null;
   money: MoneyFormat;
   nameOf: (userId: string) => string;
@@ -92,7 +95,7 @@ export function BillLines({
     if (lit) document.getElementById(`line-${lit.id}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [lit]);
   useEffect(() => {
-    if (selected >= 0)
+    if (selected !== null)
       body.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selected]);
 
@@ -120,7 +123,7 @@ export function BillLines({
     </tr>
   );
   const bin = (index: number, item: string) => (
-    <td className={cn(cell, 'text-end')}>
+    <td className={cn(cell, 'text-end', index < 0 && back)}>
       <button
         type="button"
         aria-label={t('line.delete', { item })}
@@ -133,7 +136,9 @@ export function BillLines({
     </td>
   );
   const number = (index: number) => (
-    <td className={cn(cell, 'ps-3.5 text-muted-foreground tabular-nums')}>{index + 1}</td>
+    <td className={cn(cell, 'group-aria-selected:strip ps-3.5 text-muted-foreground tabular-nums')}>
+      {index + 1}
+    </td>
   );
   const amount = (value: number) => (
     <td className={cn(cell, 'text-end text-[15px] font-semibold whitespace-nowrap tabular-nums')}>
@@ -327,28 +332,38 @@ export function BillLines({
         : r.source.ref === null
           ? t('bill.returnedNoReceipt')
           : t('bill.returnedNoReceiptRef', { ref: r.source.ref });
-    const back = cn(cell, 'bg-back-soft');
+    const backCell = cn(cell, back);
+    const count = r.lines.length + (r.labour?.length ?? 0);
+    /** `at`: its place among what comes back. */
     const line = (
       key: string,
+      at: number,
       testId: string,
       name: string,
       small: ReactNode,
       value: Money,
       q?: ReactNode,
-    ) => (
-      <tr key={key} data-testid={testId}>
-        <td className={back} />
-        {what(name, small, back)}
-        {q ?? <td className={back} colSpan={2} />}
-        <td className={back} />
-        <td
-          className={cn(back, 'text-end text-[15px] font-semibold whitespace-nowrap text-back tabular-nums')}
-        >
-          {m(negate(value))}
-        </td>
-        <td className={back} />
-      </tr>
-    );
+    ) =>
+      row(
+        key,
+        at - count,
+        <>
+          <td className={cn(backCell, 'group-aria-selected:strip')} />
+          {what(name, small, backCell)}
+          {q ?? <td className={backCell} colSpan={2} />}
+          <td className={backCell} />
+          <td
+            className={cn(
+              backCell,
+              'text-end text-[15px] font-semibold whitespace-nowrap text-back tabular-nums',
+            )}
+          >
+            {m(negate(value))}
+          </td>
+          {bin(at - count, name)}
+        </>,
+        testId,
+      );
     return [
       section(
         'returned',
@@ -361,9 +376,10 @@ export function BillLines({
           {t('return.change')}
         </button>,
       ),
-      ...r.lines.map((l) =>
+      ...r.lines.map((l, i) =>
         line(
           l.id,
+          i,
           'returned-line',
           openBill!.items[l.itemId]?.name ?? l.itemId,
           <>
@@ -375,18 +391,19 @@ export function BillLines({
           </>,
           l.refund,
           <>
-            <td className={cn(back, 'text-center text-[15px] font-semibold tabular-nums')}>
+            <td className={cn(backCell, 'text-center text-[15px] font-semibold tabular-nums')}>
               {formatQty(l.qty, money.locale)}
             </td>
-            <td className={cn(back, 'pe-[15px] text-end text-[14.5px] font-medium tabular-nums')}>
+            <td className={cn(backCell, 'pe-[15px] text-end text-[14.5px] font-medium tabular-nums')}>
               {m(l.unitPrice)}
             </td>
           </>,
         ),
       ),
-      ...(r.labour ?? []).map((l) =>
+      ...(r.labour ?? []).map((l, i) =>
         line(
           `labour-${l.originalLineNo}`,
+          r.lines.length + i,
           'returned-labour',
           t('labour.lineName'),
           <span className="truncate">

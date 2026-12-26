@@ -38,6 +38,8 @@ const look = async (page: Page, name: string) => {
   // fails the test (a key bar change took one CI run per picture, W2-49, 15 Dec).
   await expect.soft(page).toHaveScreenshot(`${name}.png`, {
     maxDiffPixels: 0,
+    // Strict on colours too: at the usual 0.2 a light blue row that became light orange passed as the same (W2-66).
+    threshold: 0.05,
     animations: 'disabled',
     caret: 'hide',
     stylePath: join(import.meta.dirname, 'pos-look.css'),
@@ -230,7 +232,8 @@ async function screens(page: Page, browser: Browser) {
     page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
   ).toBeVisible();
   await box.press('Enter');
-  await expect(lines).toHaveCount(1);
+  // The returned item is a line one can stand on too, to delete it (W2-66).
+  await expect(lines).toHaveCount(2);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   await look(page, 'counter-return');
   await clear();

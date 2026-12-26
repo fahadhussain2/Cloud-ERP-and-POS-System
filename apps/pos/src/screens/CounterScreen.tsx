@@ -29,6 +29,7 @@ import {
   returnNeeds,
   returnTotal,
   removeLine,
+  removeReturnLine,
   saleTotal,
   setBillDiscount,
   setQty,
@@ -49,6 +50,7 @@ import {
   type ReturnApprovalBy,
   type ReturnApprovalKind,
   type ReturnApprovalReason,
+  type ReturnedRow,
   type RoleGrant,
   type AnySaleDocument,
   type SaleDocument,
@@ -70,7 +72,15 @@ import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { addItem, addLabourLine, formatQty, quantityPrefix, setCustomer, tryEdit } from '../bill/bill-state';
+import {
+  addItem,
+  addLabourLine,
+  formatQty,
+  quantityPrefix,
+  returnedRows,
+  setCustomer,
+  tryEdit,
+} from '../bill/bill-state';
 import type { BillCustomer } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
@@ -157,7 +167,7 @@ type DialogState =
   | { kind: 'customer'; recent: string[] }
   | { kind: 'onAccount'; figures: CreditView }
   /** `billId` opens on that bill; `marked` is the return already on the bill, opened again to change it. */
-  | { kind: 'return'; windowDays: number; billId?: string; marked?: BillReturn }
+  | { kind: 'return'; windowDays: number; billId?: string; marked?: BillReturn; startAt?: string }
   | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' | 'even' }
   | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
 
@@ -343,6 +353,8 @@ export function CounterScreen({
   /** Labour Charges (W2-39): rows after the items; the selection runs over both. */
   const labour = openBill ? labourOf(openBill.bill) : [];
   const rowCount = lines.length + labour.length;
+  /** What comes back, above them (W2-66): the selection counts it below 0, its last row being −1. */
+  const backCount = openBill ? returnedRows(openBill.bill).length : 0;
   const tierId = openBill?.bill.tierId;
   const amounts = openBill ? billAmounts(openBill.bill) : null;
   const pending = kept && maxDiscountBp !== null ? pendingApprovals(kept.bill, maxDiscountBp) : [];
@@ -515,8 +527,10 @@ export function CounterScreen({
   const toLines = () => {
     const ob = get();
     const n = ob ? billLineCount(ob.bill) : 0;
-    if (n === 0) return;
-    setLineSel((s) => Math.min(s, n - 1));
+    const back = ob ? returnedRows(ob.bill).length : 0;
+    if (n + back === 0) return;
+    // On the last new item, as before; with only a return, on the first thing that comes back.
+    setLineSel((s) => (n === 0 && s >= 0 ? -back : Math.max(-back, Math.min(s, n - 1))));
     setZone('bill');
   };
 
@@ -584,7 +598,9 @@ export function CounterScreen({
    */
   const openPosition = () => {
     const ob = get();
-    const line = zone === 'bill' ? ob?.bill.lines[lineSel] : undefined;
+    const returned = ob?.bill.returns?.lines ?? [];
+    const line =
+      zone !== 'bill' ? undefined : lineSel < 0 ? returned[lineSel + backCount] : ob?.bill.lines[lineSel];
     if (ob && line)
       return setDialog({ kind: 'position', text: ob.items[line.itemId]?.code ?? '', itemId: line.itemId });
     const { results: onScreen, selected: sel } = shown.current;
@@ -631,10 +647,30 @@ export function CounterScreen({
     leaveRow(line.id);
     editLine((b) => setQty(b, line.id, (line.qty + by * QTY_SCALE) as Qty));
   };
-  /** Takes a row off: an item, or Labour Charges (W2-39). */
+  /** The row of what comes back that a selection below 0 is on (W2-66). */
+  const returnedAt = (index: number): ReturnedRow | undefined => {
+    const rows = returnedRows(get()?.bill);
+    return rows[index + rows.length];
+  };
+  /** Takes one row of what comes back off (W2-66, D-174); with the last one the return is off. */
+  const removeReturned = (index: number) => {
+    const row = returnedAt(index);
+    if (!row) return;
+    const hadKeys =
+      leaveRow(row.kind === 'item' ? row.id : `labour-${row.originalLineNo}`) || zone === 'bill';
+    editLine((b) => removeReturnLine(b, row));
+    const now = get()!.bill;
+    // The rows above it count one less from the first new one, and the one after it takes its place.
+    const back = returnedRows(now).length;
+    const rows = billLineCount(now);
+    if (back + rows > 0) setLineSel((s) => Math.max(-back, Math.min(s <= index ? s + 1 : s, rows - 1)));
+    else if (hadKeys) focusSearch();
+  };
+  /** Takes a row off: an item, Labour Charges (W2-39), or something that comes back. */
   const removeRow = (index: number) => {
     // Whatever is being typed goes with the row, or is kept on another.
     box.settle();
+    if (index < 0) return removeReturned(index);
     const ob = get();
     if (!ob) return;
     const line = ob.bill.lines[index];
@@ -643,7 +679,9 @@ export function CounterScreen({
     const hadKeys = leaveRow((line ?? charge)!.id) || zone === 'bill';
     editLine((b) => (line ? removeLine(b, line.id) : removeLabour(b, charge!.id)));
     const left = billLineCount(get()!.bill);
-    if (left > 0) setLineSel((s) => Math.min(index < s ? s - 1 : s, left - 1));
+    // Above the new ones, what comes back can still be selected.
+    if (left + backCount > 0)
+      setLineSel((s) => Math.max(-backCount, Math.min(index < s ? s - 1 : s, left - 1)));
     // The search keeps the keys when it had them.
     else if (hadKeys) focusSearch();
   };
@@ -651,8 +689,11 @@ export function CounterScreen({
   const lineAction = (key: string) => {
     const ob = get();
     if (!ob) return;
-    if (key === 'd') return setDialog({ kind: 'discount' });
     if (key === 'Delete') return removeRow(lineSel);
+    // Nothing to discount on a bill that only takes back, as its button says.
+    if (key === 'd') return ob.bill.lines.length > 0 ? setDialog({ kind: 'discount' }) : undefined;
+    if (lineSel < 0)
+      return key === 'q' ? void openReturn(undefined, lineSel) : setMessage(t('return.rowKeys'));
     // Labour Charges: the amount once, nothing to change but take it off.
     if (lineSel >= ob.bill.lines.length && labourOf(ob.bill).length > 0)
       return setMessage(t('labour.onlyRemove'));
@@ -666,10 +707,10 @@ export function CounterScreen({
   const onBillKey = (e: KeyboardEvent<HTMLElement>) => {
     if (dialog !== null || e.ctrlKey || e.metaKey || e.altKey || e.target !== panel.current) return;
     const k = e.key;
-    const next = moveSelection(lineSel, k, rowCount);
+    const next = moveSelection(lineSel + backCount, k, backCount + rowCount);
     if (next !== null) {
       e.preventDefault();
-      setLineSel(next);
+      setLineSel(next - backCount);
     } else if (k === 'Escape' || k === 'Tab') {
       e.preventDefault();
       focusSearch();
@@ -1319,7 +1360,8 @@ export function CounterScreen({
     return null;
   };
   /** `F3` Return / exchange (POS spec §19): on an empty bill; a bill with lines is held first (F8). */
-  const openReturn = async (billId?: string) => {
+  /** `at`: the row of what comes back to start on (`Q`, W2-66). */
+  const openReturn = async (billId?: string, at?: number) => {
     const ob = get();
     if (!ob) return;
     // F3 on a marked return changes it (W2-59 part E); a bill found elsewhere starts one, on an empty bill.
@@ -1337,10 +1379,12 @@ export function CounterScreen({
       if (bill && !(await returnGuard({ id: bill.id, number: bill.number }))) return;
     }
     const { windowDays } = await counter.returnPolicy([]);
+    const start = at === undefined ? undefined : marked?.lines[at + returnedRows(ob.bill).length];
     setDialog({
       kind: 'return',
       windowDays,
       ...(marked !== null ? { marked } : billId === undefined ? {} : { billId }),
+      ...(start ? { startAt: String(start.originalLineNo ?? start.id) } : {}),
     });
   };
   const todayIs = () => businessDate(nowMs(), settings?.timeZone ?? tenantZone(), settings?.cutoffHour ?? 4);

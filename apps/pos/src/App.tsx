@@ -540,6 +540,8 @@ export function App({ counter }: { counter: Counter }) {
           health={health.health}
           attention={health.attention}
           live={liveShown}
+          connection={connection.state}
+          deviceCode={device?.code ?? null}
           managers={() =>
             approversAmong(staff, (id) => counter.grants(id), pinManagers(device?.branchId ?? null))
           }

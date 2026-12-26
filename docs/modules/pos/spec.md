@@ -168,6 +168,8 @@ POS-03, D-053.
 
 **The bottom bar** (W2-59, D-169; W2-64, D-172) has six buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, *Stock position* `Alt+I`, *Find bill* `Alt+P` and *Void* `Alt+V`. **More** opens over them, moving nothing: *Price tier* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
 
+**What is selected is orange** (W2-66, D-174): a pale fill in every list and pop-up, with a strip at its start on a found item and a bill line. The back office keeps its blue.
+
 **Pop-ups** (W2-59 part C, `apps/pos/src/popup/`) share one frame: a title, what it is about in large figures, its fields, and one bar with *Cancel (Esc)* and a main button named after its action, which does what `Enter` does (D-053).
 
 - **A pop-up never moves or changes size** while somebody types, a message comes or more rows show, and it fits 1366 × 690.
@@ -182,7 +184,7 @@ POS-03, D-053.
 | Where | Keys |
 |---|---|
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
-| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search |
+| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search. The arrows go up into the returned items too, where `Del` deletes one and `Q` opens *Change* on it (W2-66, §19) |
 | **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |
 | **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
@@ -287,23 +289,23 @@ POS-09, POS-10, POS-16, architecture §4.5 and §8, D-048, D-055.
 
 ## 14. Device health and needs attention (W1-07)
 
-PLT-09, architecture §11.3, owner answer 4 to W1-07. `HealthDialog` over any screen, opened by clicking the status bar's sync figures or with `Alt+S`, from the staff list, the counter and the revoked screen. **Anyone may look**, offline too; nothing needs a PIN except *Try again*.
+PLT-09, architecture §11.3, owner answer 4 to W1-07; its look W2-66, D-174. `HealthDialog` over any screen, opened by clicking the status bar's sync figures or with `Alt+S`, from the staff list, the counter and the revoked screen. **Anyone may look**, offline too; only *Try again* and *Send diagnostics* need a PIN. It is read fresh each time it opens, and `Enter` or `Esc` closes it.
 
-**What it shows**, read fresh each time it opens:
+**First, whether every bill has reached the server**, in one line with its colour:
 
-| Line | From |
+| State | Says |
 |---|---|
-| App version, database version | the build (`VITE_ERP_VERSION`), local schema (§2) |
-| Storage | permanent or not, used of quota (`navigator.storage`) |
-| Live updates | the SSE nudge on, or off and checking every minute (sync spec §8) |
-| Last download, last upload, last reached the server | `last_pull_at`, `last_push_at`, `last_contact_at` |
-| Clock difference with the server | from the last push's `serverTime`; over 5 minutes: *set this PC's clock* |
-| Bills waiting to sync, oldest waiting since | the outbox, refused bills included |
-| PIN and reprint records waiting | `pin_events` and `reprints` not yet pushed |
+| Nothing waiting (green) | *All bills have reached the server. Nothing is waiting on this counter.* |
+| Bills waiting (amber) | *2 bills are waiting on this counter. The oldest since 5:40 pm*, and that they go by themselves once the internet is back |
+| The server refused a bill (red) | *The server refused 1 bill. They are safe on this counter. A manager can send them again.* and how many more are waiting |
 
-**Needs attention:** the bills the server refused (sync spec §6.2), with their number and the reason in words (`health.error.<code>`). They stay on this counter (rule 9) and are never sent again by themselves.
+**The refused bills** (sync spec §6.2) stand under it, each with its number, the reason in words (`health.error.<code>`) and *Try again*. They stay on this counter (rule 9) and are never sent again by themselves.
 
-**Try again** (a manager): pick the manager, their own PIN, checked offline like an approval (`checkManager`: `admin.devices` for this branch; a wrong PIN counts towards the manager's own lock, §10). The bill goes back to the queue and is pushed at once; *Bill … will be sent again* shows. Use it once the cause is fixed (the [needs-attention runbook](../../runbooks/bill-needs-attention.md)).
+**Then four checks**, each with a tick or an amber sign: *Internet* · *Last reached the server* (`last_contact_at`) · *This PC's clock* (from the last push's `serverTime`; over 5 minutes: *set it*) · *Storage* (permanent or not).
+
+***For support***, small at the bottom: the app and database versions, storage used, the last download and upload, live updates on or off (sync spec §8), and the PIN and reprint records waiting.
+
+**Try again** and **Send diagnostics** ask for the manager and their own PIN on one screen, checked offline like an approval (`checkManager`: `admin.devices` for this branch; a wrong PIN counts towards the manager's own lock, §10). *Back* `Esc` returns to the figures. A bill sent again goes back to the queue and is pushed at once; *Bill … will be sent again* shows. Use it once the cause is fixed (the [needs-attention runbook](../../runbooks/bill-needs-attention.md)). The diagnostics are the counter's recent log and these figures (PLT-12); a failed send says why and asks for the PIN again.
 
 The same figures reach the server with every push and show on the back office's **Counters** list for every counter (sync spec §6.2): last seen, waiting (amber after 10 minutes, red after 4 hours), refused, app version, clock (red over 5 minutes), storage, missing bills.
 
@@ -404,6 +406,8 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 **Approvals on the same screen** (PLT-07, as for a price, §10), with what comes back, each line's refund (*lowest Rs 900* in amber when the price typed is above it) and the refund in large figures; one approver's own PIN covers every need, and `Esc` goes back to the marks as they were (W2-59 part D): *the seller can't process returns* (`pos.return.create`, D-051), *outside the policy* (past the tenant's 30 days or the category's own window, or a non-returnable category: `pos.return.outside_policy`), *no receipt* (`pos.return.no_receipt`). The reasons are *Regular customer, Manufacturer defect, Lost bill, Bought before go-live, Owner's instruction*, or *Other* with a note (owner answer 3). Each is an override on the document; a no-receipt one keeps the suggested and the approved price.
 
 **On the bill panel** the returned lines come first, in orange, under *Returned from C03-S000412* (or *Returned without a receipt*), then the sold lines under *New items* (an exchange: add them from search as on any bill, with every price rule; a bill discount is on them only). The totals show *Returned −Rs X*; a negative total is orange. **Change** beside the bill's number, or `F3` again, opens the marks as they were (W2-59 part E): *Save* puts the changed return in place of the old one and keeps the new items (`replaceReturn`, the same checks), *Cancel* changes nothing, and what needs an approval asks for it again. `Alt+C` clears the whole bill.
+
+**Deleting one returned item** (W2-66, `removeReturnLine`): the bin at its end, or `Del` on it. The refund follows; the last one takes the whole return off, and the new items stay as a normal sale. It asks for no new PIN, since less comes back at the prices the manager saw; only the approval of a refunded Labour Charge goes when no Labour Charge comes back any more.
 
 **Settling** (§12, POS-17, D-053): the total is sold − bill discount − refunds, cash-rounded. Above 0 the pad pays as usual. **Below 0** the pad offers **Refund cash at desk** (`F9`: the desk pays it out from its queue or by a scan, cash desk spec §6), **Credit to account** (only with a customer with an account; the counter doesn't count it against the customer's unsynced credit, §15), and **Refund by transfer** (a bank or wallet method with its reference, then the PIN of someone with `pos.override.approve`, override `refund_transfer`, owner answer 1). **At 0**: *Finish even exchange* (`F9`), with no payment. One refund method per document; refund popups show the amount in orange.
 

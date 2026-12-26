@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { expect, test } from './counter-test';
@@ -14,6 +14,16 @@ const SCREENS = [
   { width: 1366, height: 768 },
   { width: 1366, height: 690 },
 ];
+
+/** What is selected on the counter: `--select` and the strip in `--focus` (W2-66, D-174). */
+const SELECTED = 'rgb(254, 241, 232)';
+const STRIP = 'rgb(194, 78, 26) 3px';
+/** The strip at the start of a selected row. */
+const strip = (row: Locator) =>
+  row.evaluate((el) => {
+    const s = getComputedStyle(el, '::before');
+    return `${s.backgroundColor} ${s.width}`;
+  });
 
 const dialog = (page: Page) => page.getByRole('dialog');
 /** Where the open pop-up is, once it has stopped moving. */
@@ -70,6 +80,9 @@ for (const size of SCREENS)
     await expect(
       page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
     ).toBeVisible();
+    const found = page.getByRole('option', { selected: true });
+    await expect(found).toHaveCSS('background-color', SELECTED);
+    expect(await strip(found)).toBe(STRIP);
     await search.press('Enter');
     await expect(search).toHaveValue('');
     const key = (k: string) => () => page.keyboard.press(k);
@@ -219,6 +232,27 @@ for (const size of SCREENS)
       },
       1,
     );
+    // On the bill, a returned item can be deleted like any other (W2-66, D-174): the last one takes the return off.
+    await page.keyboard.press('F3');
+    await dialog(page).getByLabel(pos.return.search).fill('S000004');
+    await page.keyboard.press('Enter');
+    await dialog(page).getByRole('button', { name: pos.return.everything }).click();
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toHaveCount(0);
+    const returned = page.getByTestId('returned-line');
+    await expect(returned).not.toHaveCount(0);
+    await search.press('Tab');
+    await expect(returned.first()).toHaveAttribute('aria-selected', 'true');
+    // What is selected is orange, with a strip at its start; the back office's blue is another theme (D-174).
+    await expect(returned.first()).toHaveCSS('background-color', SELECTED);
+    expect(await strip(returned.first().locator('td').first())).toBe(STRIP);
+    for (let n = await returned.count(); n > 0; n--) {
+      await page.keyboard.press('Delete');
+      await expect(returned).toHaveCount(n - 1);
+    }
+    await expect(page.getByText(pos.bill.empty)).toBeVisible();
+    await expect(search).toBeFocused();
+
     const item = async (code: string) => {
       await dialog(page).getByLabel(pos.return.itemSearch).fill(code);
       await expect(dialog(page).getByRole('option').first()).toBeVisible();
@@ -252,6 +286,23 @@ for (const size of SCREENS)
             .fill('');
           await page.keyboard.press('Enter');
         },
+      },
+      1,
+    );
+
+    // Counter health (W2-66): what matters, four checks; then the manager and the PIN on one screen.
+    await stays(page, 'Counter health', key('Alt+S'), {});
+    await stays(
+      page,
+      'Send diagnostics',
+      async () => {
+        await page.keyboard.press('Alt+S');
+        await dialog(page).getByRole('button', { name: pos.health.diagnostics.send }).click();
+        await expect(page.getByRole('dialog', { name: pos.health.diagnostics.title })).toBeVisible();
+      },
+      {
+        'somebody picked': () => dialog(page).getByRole('button', { name: MANAGER.fullName }).click(),
+        'no PIN': key('Enter'),
       },
       1,
     );
