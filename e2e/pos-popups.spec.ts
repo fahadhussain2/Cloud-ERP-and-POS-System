@@ -244,7 +244,7 @@ for (const size of SCREENS)
     await search.press('Tab');
     await expect(returned.first()).toHaveAttribute('aria-selected', 'true');
     // What is selected is orange, with a strip at its start; the back office's blue is another theme (D-174).
-    await expect(returned.first().locator('td').first()).toHaveCSS('background-color', SELECTED);
+    await expect(returned.first()).toHaveCSS('background-color', SELECTED);
     expect(await strip(returned.first().locator('td').first())).toBe(STRIP);
     for (let n = await returned.count(); n > 0; n--) {
       await page.keyboard.press('Delete');
