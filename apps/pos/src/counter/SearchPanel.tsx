@@ -121,7 +121,7 @@ export function SearchPanel({
               selected={selected}
               itemKey={(r) => r.id}
               onSelect={onAdd}
-              className="flex-1 [&>*]:rounded-none [&>*]:border-b [&>*]:border-hair"
+              className="flex-1 [&>*]:rounded-none [&>*]:border-b [&>*]:border-hair [&>[aria-selected=true]]:strip"
             >
               {(r) => (
                 <div className={`${columns} min-h-[54px] py-[7px]`}>

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { expect, test } from './counter-test';
@@ -17,7 +17,13 @@ const SCREENS = [
 
 /** What is selected on the counter: `--select` and the strip in `--focus` (W2-66, D-174). */
 const SELECTED = 'rgb(254, 241, 232)';
-const STRIP = 'rgb(194, 78, 26) 3px 0px 0px 0px inset';
+const STRIP = 'rgb(194, 78, 26) 3px';
+/** The strip at the start of a selected row. */
+const strip = (row: Locator) =>
+  row.evaluate((el) => {
+    const s = getComputedStyle(el, '::before');
+    return `${s.backgroundColor} ${s.width}`;
+  });
 
 const dialog = (page: Page) => page.getByRole('dialog');
 /** Where the open pop-up is, once it has stopped moving. */
@@ -76,7 +82,7 @@ for (const size of SCREENS)
     ).toBeVisible();
     const found = page.getByRole('option', { selected: true });
     await expect(found).toHaveCSS('background-color', SELECTED);
-    await expect(found).toHaveCSS('box-shadow', STRIP);
+    expect(await strip(found)).toBe(STRIP);
     await search.press('Enter');
     await expect(search).toHaveValue('');
     const key = (k: string) => () => page.keyboard.press(k);
@@ -239,7 +245,7 @@ for (const size of SCREENS)
     await expect(returned.first()).toHaveAttribute('aria-selected', 'true');
     // What is selected is orange, with a strip at its start; the back office's blue is another theme (D-174).
     await expect(returned.first().locator('td').first()).toHaveCSS('background-color', SELECTED);
-    await expect(returned.first().locator('td').first()).toHaveCSS('box-shadow', STRIP);
+    expect(await strip(returned.first().locator('td').first())).toBe(STRIP);
     for (let n = await returned.count(); n > 0; n--) {
       await page.keyboard.press('Delete');
       await expect(returned).toHaveCount(n - 1);

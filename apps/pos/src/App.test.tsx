@@ -197,6 +197,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
   return { counter, calls, pushes, setDevice: (d: DeviceInfo | null) => (device = d) };
 };
 
+/** A page's text with ordinary spaces: `Rs 4,500` has another between its parts. */
+const plain = (s: string | null | undefined) => (s ?? '').replaceAll(String.fromCharCode(160), ' ');
 const show = (counter: Counter) =>
   render(
     <I18nextProvider i18n={i18n}>
@@ -600,8 +602,6 @@ describe('the counter screen (W1-03)', () => {
     enterPin('4831');
     return screen.findByRole('combobox');
   };
-  const plain = (s: string | null) => (s ?? '').replace(/\u00a0/g, ' ');
-
   it('searches as you type and shows code, name, OEM, vehicle, bin and the price in rupees', async () => {
     const searched: string[] = [];
     const { counter } = fakeCounter({
@@ -899,7 +899,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     enterPin(pin);
     return screen.findByRole('combobox');
   };
-  const plain = (s: string | null | undefined) => (s ?? '').replaceAll(String.fromCharCode(160), ' ');
   const total = () => plain(screen.queryByTestId('bill-total')?.textContent);
   // `hidden`: an open dialog hides the page from the accessibility tree, and the lines are still checked behind it.
   const lines = () =>
@@ -3992,7 +3991,7 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     fireEvent.click(screen.getByRole('button', { name: en.status.openHealth }));
     return { f, health: within(await screen.findByRole('dialog', { name: en.health.title })) };
   };
-  const check = (health: ReturnType<typeof within>, name: string) => {
+  const check = (health: Pick<typeof screen, 'getByText'>, name: string) => {
     const row = health.getByText(name).closest('li')!;
     return { ok: row.dataset['ok'] === 'true', text: plain(row.textContent) };
   };

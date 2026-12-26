@@ -12,6 +12,7 @@ import {
   type LabourApprovedBy,
   type Money,
   type Qty,
+  type ReturnedRow,
 } from '@erp/domain';
 
 import type { BillItem } from '../search/search-index';
@@ -47,6 +48,15 @@ export function tryEdit(
     throw err;
   }
 }
+
+/** What comes back on a bill, row by row as it shows (W2-66): the items, then the refunded Labour Charges. */
+export const returnedRows = (bill: Bill | undefined): ReturnedRow[] => [
+  ...(bill?.returns?.lines ?? []).map((l) => ({ kind: 'item' as const, id: l.id })),
+  ...(bill?.returns?.labour ?? []).map((l) => ({
+    kind: 'labour' as const,
+    originalLineNo: l.originalLineNo,
+  })),
+];
 
 /** Adds a catalog item (with a typed price when it has none) and keeps what its line shows. */
 export function addItem(ob: OpenBill, item: BillItem, qty: Qty, lineId: string, unitPrice?: Money) {
