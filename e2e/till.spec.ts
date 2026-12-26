@@ -20,6 +20,7 @@ import {
   SALESMAN,
   SHOP,
 } from './fixtures';
+import { dialog, popupStays, SCREENS } from './popup-size';
 
 // W1-10 plan scope 7: the cash desk (the "till"), after the counter and sync flows built the counter and its staff.
 // The desk is a second PC, so a second browser profile. A session with a float; a counter's cash bill in the queue
@@ -72,11 +73,12 @@ let till: Page;
 
 const queue = () => till.getByRole('region', { name: pos.desk.queue });
 const scanField = () => till.getByRole('textbox', { name: pos.desk.scan });
-const deskNotice = () =>
-  till
-    .getByRole('status')
-    .filter({ hasNotText: /Offline/ })
-    .last();
+/** The bill at hand and its one amount (W2-66). */
+const hand = () => till.getByRole('region', { name: pos.desk.hand });
+/** A bill in the list, under its salesman. */
+const waiting = (number: string) => queue().getByRole('option', { name: new RegExp(number) });
+/** What the last key came to, in the bottom bar. */
+const deskNotice = () => till.locator('footer').getByRole('status');
 
 const unlock = async (page: Page, fullName: string, pin: string) => {
   await page.getByRole('button', { name: new RegExp(fullName) }).click();
@@ -213,15 +215,13 @@ test("a counter's cash bill is in the queue within 5 seconds under its salesman;
   await openCounter(page);
   const bill = await sell(page, 'FNBL002');
   const started = Date.now();
-  const group = queue().getByRole('rowgroup', { name: SALESMAN.fullName });
+  const group = queue().getByRole('group', { name: SALESMAN.fullName });
   await expect(group.getByText(bill)).toBeVisible({ timeout: 5_000 });
   test.info().annotations.push({ type: 'finalize to visible', description: `${Date.now() - started} ms` });
 
   // The earlier flows' cash bills wait in the queue too (nobody handed them over): pick this one, as the cashier
   // matches the salesman's paper to its row.
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?900 for ${bill}`));
   await expect(queue().getByText(bill)).toBeHidden();
@@ -236,13 +236,17 @@ test('E corrects the cash received; the correction is kept on the handover, the 
   await openCounter(page);
   const bill = await sell(page, 'FNBL002', '1000');
   await expect(queue().getByText(bill)).toBeVisible({ timeout: 10_000 });
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('e');
-  const dialog = till.getByRole('dialog');
-  await dialog.getByLabel(pos.desk.correct.label).fill('5000');
-  await dialog.getByRole('button', { name: pos.desk.correct.action }).click();
+  const cash = hand().getByLabel(pos.desk.cashReceived);
+  await expect(cash).toHaveValue('1,000');
+  // Short: said, and nothing is written.
+  await cash.fill('500');
+  await cash.press('Enter');
+  await expect(till.getByRole('alert')).toHaveText(pos.handover.received_short);
+  await cash.fill('5000');
+  await expect(hand().getByTestId('desk-change')).toHaveText(/Change to give\s*Rs\s?4,100/);
+  await cash.press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`for ${bill} · change Rs\\s?4,100`));
   await expect
     .poll(() => handoverOf(bill))
@@ -255,9 +259,25 @@ test('a scan of a queued bill selects it, and Enter records it as scanned', asyn
   await expect(queue().getByText(bill)).toBeVisible({ timeout: 10_000 });
   await scanField().fill(`${bill} 1400`);
   await scanField().press('Enter');
-  await expect(queue().getByRole('row', { selected: true })).toContainText(bill);
+  await expect(queue().getByRole('option', { selected: true })).toContainText(bill);
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ method: 'scan', linked: true });
+});
+
+test('the last digits pick a bill; only a second Enter takes its cash', async ({ page }) => {
+  await openCounter(page);
+  const bill = await sell(page, 'AFLT001');
+  await expect(waiting(bill)).toBeVisible({ timeout: 10_000 });
+  await scanField().fill(bill.slice(-3));
+  await expect(queue().getByRole('option', { selected: true })).toContainText(bill);
+  await expect(hand()).toContainText(bill);
+  await scanField().press('Enter');
+  await expect(scanField()).toHaveValue('');
+  await expect(queue().getByRole('option', { selected: true })).toContainText(bill);
+  expect(await handoverOf(bill)).toBeNull();
+  await scanField().press('Enter');
+  await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?1,400 for ${bill}`));
+  await expect.poll(() => handoverOf(bill)).toMatchObject({ method: 'queue', linked: true });
 });
 
 test("offline, the desk records a bill whose counter hasn't synced from its code; the server matches it later", async ({
@@ -270,13 +290,14 @@ test("offline, the desk records a bill whose counter hasn't synced from its code
   await context.setOffline(true);
   await desk.setOffline(true);
   const bill = await sell(page, 'FNBL001');
-  await expect(till.getByText(/queue is not updating · scan each bill/)).toBeVisible({ timeout: 10_000 });
+  await expect(till.getByText(/New bills don’t show here: scan each one/)).toBeVisible({ timeout: 10_000 });
 
   await scanField().fill(`${bill} 1300`);
   await scanField().press('Enter');
-  const dialog = till.getByRole('dialog');
-  await expect(dialog).toContainText(`${bill} isn’t in the queue yet`);
-  await dialog.getByRole('button', { name: /Record Rs\s?1,300/ }).click();
+  await expect(hand()).toContainText(bill);
+  await expect(hand()).toContainText(pos.desk.notListedOffline);
+  await expect(hand().getByTestId('desk-amount')).toHaveText(/Rs\s?1,300/);
+  await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?1,300 for ${bill}`));
 
   // A second scan of the same paper is refused on the desk, offline too.
@@ -313,8 +334,16 @@ test('a cash sale on the desk itself is handed over by itself', async () => {
 
   await till.keyboard.press('Alt+Q');
   await expect(queue()).toBeVisible();
-  // The desk reads its session again when the screen comes back: wait for the bar, as the cashier sees it.
-  await expect(till.getByText(pos.desk.expected)).toBeVisible();
+  // Today's cash: the five sums add up to what the drawer should hold.
+  await till.keyboard.press('Alt+T');
+  const today = till.getByRole('dialog', { name: pos.desk.today.title });
+  // It opens once the desk has read its session: wait for its figures.
+  await expect(today.locator('dd')).toHaveCount(6);
+  const sums = await today.locator('dd').allInnerTexts();
+  const rupees = (text: string) => Number(text.replace(/[^\d-]/g, ''));
+  expect(sums.slice(0, 5).reduce((n, x) => n + rupees(x), 0)).toBe(rupees(sums[5]!));
+  await till.keyboard.press('Escape');
+  await expect(today).toHaveCount(0);
 });
 
 // W2-49 (D-158): Find bill on a second PC of the branch. The desk's selling screen is the counter's: Alt+P there finds
@@ -375,6 +404,48 @@ test("Alt+P on the desk finds the counter's bill, opens it from the server and p
   await expect(queue()).toBeVisible();
 });
 
+// W2-66 part C (D-174, the owner, 25 Dec): the desk shows the complete bill, with what it did with it.
+test('V shows the waiting bill whole; once its cash is in, Alt+P says when, by whom and on which number', async ({
+  page,
+}) => {
+  await openCounter(page);
+  const bill = await sell(page, 'FNBL002');
+  await expect(waiting(bill)).toBeVisible({ timeout: 10_000 });
+  await waiting(bill).click();
+  const dialog = till.getByRole('dialog');
+  const sheet = till.getByTestId('bill-sheet');
+  const atDesk = sheet.getByRole('region', { name: pos.findBill.sheet.atDesk });
+  await scanField().press('v');
+  await expect(sheet).toHaveAccessibleName(bill);
+  await expect(sheet).toContainText('FAN BELT');
+  await expect(sheet).toContainText(SALESMAN.fullName);
+  await expect(atDesk).toContainText(pos.desk.did.waiting.in);
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.findBill.print}`) })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.findBill.return}`) })).toHaveCount(0);
+  // It only shows: Enter takes no cash until the desk is back.
+  await till.keyboard.press('Enter');
+  await till.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(scanField()).toBeFocused();
+  expect(await handoverOf(bill)).toBeNull();
+  await scanField().press('Enter');
+  await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?900 for ${bill}`));
+
+  await till.keyboard.press('Alt+P');
+  const box = dialog.getByLabel(pos.findBill.search);
+  await box.fill(bill);
+  const row = dialog.getByRole('option', { name: new RegExp(bill) });
+  await expect(row).toBeVisible();
+  // Its cash is in: no longer Waiting.
+  await expect(row).not.toContainText(pos.findBill.status.waiting);
+  await box.press('Enter');
+  await expect(atDesk).toContainText(new RegExp(`Received at .* by ${CASHIER.fullName} · D01-H\\d{6}`));
+  await till.keyboard.press('Escape');
+  await expect(box).toBeVisible();
+  await till.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 /** How many times the desk has printed (a bill, a receipt, a voucher or a slip): right after its message, so wait for it. */
 const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
 
@@ -395,11 +466,15 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
   const before = await prints();
   await till.keyboard.press('Alt+R');
   const dialog = till.getByRole('dialog');
-  await dialog.getByRole('combobox').fill('Khan');
-  await dialog.getByRole('button', { name: pos.desk.collect.pick }).click();
-  await expect(dialog).toContainText('Khan Motors (C0042)');
-  await dialog.getByLabel(pos.desk.collect.amount).fill('2000');
-  await dialog.getByRole('button', { name: pos.desk.collect.action }).click();
+  // By keys alone: the name, Enter, the amount, Enter.
+  await expect(dialog.getByLabel(pos.desk.collect.customer, { exact: true })).toBeFocused();
+  await till.keyboard.type('Khan');
+  await expect(dialog.getByRole('option', { selected: true })).toContainText('Khan Motors');
+  await till.keyboard.press('Enter');
+  await expect(dialog).toContainText(/C0042 · owes/);
+  await till.keyboard.type('2000');
+  await expect(dialog.getByRole('status')).toHaveText(/Owes Rs\s?[\d,]+ after this/);
+  await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Received Rs\s?2,000 from Khan Motors · D01-R000001/);
   await expect.poll(prints).toBe(before + 1);
   await expect
@@ -413,14 +488,17 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
 test('offline, a cash-out is written and printed at the desk; it reaches the server once the desk is back', async () => {
   test.setTimeout(90_000);
   await desk.setOffline(true);
-  await expect(till.getByText(/queue is not updating · scan each bill/)).toBeVisible({ timeout: 10_000 });
+  await expect(till.getByText(/New bills don’t show here: scan each one/)).toBeVisible({ timeout: 10_000 });
   const before = await prints();
   await till.keyboard.press('Alt+M');
   const dialog = till.getByRole('dialog');
+  await expect(dialog.getByRole('radiogroup')).toBeFocused();
+  await till.keyboard.press('1');
   await dialog.getByLabel(pos.desk.cashOut.target.expense).selectOption({ label: 'General expenses' });
-  await dialog.getByLabel(pos.desk.cashOut.amount).fill('200');
-  await dialog.getByLabel(pos.desk.cashOut.note).fill('tea for the staff');
-  await dialog.getByRole('button', { name: pos.desk.cashOut.action }).click();
+  await till.keyboard.type('200');
+  await till.keyboard.press('Enter');
+  await till.keyboard.type('tea for the staff');
+  await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?200 · D01-M000001/);
   await expect.poll(prints).toBe(before + 1);
   expect(await sql('SELECT 1 FROM erp.cash_movements')).toHaveLength(0);
@@ -521,9 +599,7 @@ test('a bill the desk has taken cash for is refused, with when and by whom', asy
   await openCounter(page);
   const bill = await sell(page, 'FNBL002');
   await expect(queue().getByText(bill)).toBeVisible({ timeout: 10_000 });
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
 
@@ -548,9 +624,7 @@ test('offline, a void of a bill the desk took cash for meanwhile is flagged on t
   await expect(queue().getByText(bill)).toBeVisible({ timeout: 10_000 });
   await context.setOffline(true);
   // The desk, still online, takes the cash.
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
 
@@ -577,20 +651,17 @@ test('offline, a void of a bill the desk took cash for meanwhile is flagged on t
   expect(flagged).toEqual([{ kind: 'cash_received_for_void', order: 'before_void' }]);
 
   // W1-23 (D-111): the desk lists the cash it took for the voided bill and gives it back after the manager's PIN.
-  const section = till.getByRole('region', { name: pos.desk.voidCash.title });
-  await expect(section.getByText(bill)).toBeVisible({ timeout: 30_000 });
-  await section
-    .getByRole('listitem')
-    .filter({ hasText: bill })
-    .getByRole('button', { name: /^Give back/ })
-    .click();
+  await expect(waiting(bill)).toContainText(pos.desk.tag.voided, { timeout: 30_000 });
+  await waiting(bill).click();
+  await expect(hand()).toContainText(pos.desk.word.voided);
+  await scanField().press('Enter');
   const approval = till.getByRole('dialog');
   await expect(approval.getByRole('button', { name: new RegExp(CASHIER.fullName) })).toHaveCount(0);
   await approval.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
   await approval.getByLabel(pos.approval.pin).fill(MANAGER.pin);
   await approval.getByRole('button', { name: new RegExp(`^${pos.approval.action}`) }).click();
   await expect(deskNotice()).toHaveText(new RegExp(`given back for ${bill}`));
-  await expect(section.getByText(bill)).toHaveCount(0);
+  await expect(waiting(bill)).toHaveCount(0);
   await expect
     .poll(
       async () =>
@@ -657,16 +728,22 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
   await till.keyboard.press('Alt+X');
   const dialog = till.getByRole('dialog');
   // Blind (owner answer 2): the expected cash shows nowhere while counting.
-  await expect(till.getByText(pos.desk.expected)).toBeHidden();
-  await dialog.getByRole('textbox', { name: /5,000.*×/ }).fill('1');
-  await dialog.getByRole('button', { name: pos.desk.count.done }).click();
-  await expect(dialog.getByText(/^Short Rs/)).toBeVisible();
-  await dialog.getByLabel(pos.desk.count.reason.unknown).check();
-  // Only who may acknowledge is offered (W2-22): the manager, never the session's cashier.
+  await expect(dialog).toContainText(pos.desk.count.counted);
+  await expect(dialog).not.toContainText(/should be|Short|Over/);
+  // One note of 5,000; Enter walks down the other nine and goes on.
+  await expect(dialog.getByRole('textbox', { name: '5,000 ×' })).toBeFocused();
+  await till.keyboard.type('1');
+  for (let i = 0; i < 10; i++) await till.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: /^Short Rs/ })).toBeVisible();
+  // Only who may confirm it is offered (W2-22): the manager, never the session's cashier.
   await expect(dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
   await expect(dialog.getByRole('button', { name: new RegExp(CASHIER.fullName) })).toHaveCount(0);
-  await dialog.getByLabel(pos.desk.count.later).check();
-  await dialog.getByRole('button', { name: pos.desk.count.action }).click();
+  await dialog.getByLabel(pos.desk.count.reasonLabel).selectOption({ label: pos.desk.count.reason.unknown });
+  await dialog.getByRole('button', { name: pos.desk.count.later, exact: true }).click();
+  await till.keyboard.press('Enter');
+  // The float this session opened with stays (D-174), so all of the one note does.
+  await expect(dialog.getByLabel(pos.desk.count.left)).toHaveValue('5,000');
+  await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Session D01-Z000002 closed, variance/);
   const closed = async () =>
     (
@@ -773,16 +850,14 @@ test("a handed-over bill is returned on the counter; the refund is in the desk's
 }) => {
   await openCounter(page);
   const bill = await sell(page, 'FNBL002');
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click({ timeout: 10_000 });
+  await waiting(bill).click({ timeout: 10_000 });
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
 
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1');
   const ret = await refundAtDesk(page);
-  const row = queue().getByRole('row', { name: new RegExp(ret) });
-  await expect(row).toContainText('Pay out', { timeout: 5_000 });
+  const row = waiting(ret);
+  await expect(row).toContainText(pos.desk.tag.refund, { timeout: 5_000 });
   await row.click();
   await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Paid out Rs\\s?900 for ${ret}`));
@@ -808,9 +883,7 @@ test('an exchange: the fan belt back, the brake pads out, only the difference pa
   await openCounter(page);
   const bill = await sell(page, 'FNBL002');
   // Paid at the desk first: a return of an unpaid bill of today is a void instead (W1-23, guard 1).
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click({ timeout: 10_000 });
+  await waiting(bill).click({ timeout: 10_000 });
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1');
@@ -872,9 +945,7 @@ test("offline, a return of this counter's own bill is written and printed, and s
   test.setTimeout(90_000);
   await openCounter(page);
   const bill = await sell(page, 'FNBL002');
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click({ timeout: 10_000 });
+  await waiting(bill).click({ timeout: 10_000 });
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
   await context.setOffline(true);
@@ -939,20 +1010,16 @@ test("a split bill's refund waits at the desk until the bill's cash is collected
   await expect(queue().getByText(bill)).toBeVisible({ timeout: 10_000 });
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1');
   const ret = await refundAtDesk(page);
-  const refund = queue().getByRole('row', { name: new RegExp(ret) });
-  await expect(refund).toContainText('Pay out', { timeout: 10_000 });
+  const refund = waiting(ret);
+  await expect(refund).toContainText(pos.desk.tag.refund, { timeout: 10_000 });
   await refund.click();
   await scanField().press('Enter');
   await expect(till.getByRole('alert')).toHaveText(pos.handover.original_unpaid);
   // The bill's Rs 500 first, then the refund.
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('Enter');
   await expect.poll(() => handoverOf(bill)).toMatchObject({ status: 'received' });
-  await queue()
-    .getByRole('row', { name: new RegExp(ret) })
-    .click();
+  await waiting(ret).click();
   await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Paid out Rs\\s?900 for ${ret}`));
   await expect.poll(() => returnOf(ret)).toMatchObject({ handover_status: 'paid_out' });
@@ -1008,25 +1075,29 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(notice).toHaveText(/^Bill C\d+-S\d{6} printed/);
   const bill = /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 
-  // On the desk: waiting for the bill's cash, so nothing can be paid yet.
-  const akram = till
-    .getByRole('region', { name: pos.desk.fitters.title })
-    .getByRole('listitem')
-    .filter({ hasText: 'Akram' });
-  await expect(akram).toContainText(/Rs\s?1,500 waiting/, { timeout: 30_000 });
-  await expect(akram.getByRole('button', { name: 'Pay Akram' })).toBeDisabled();
+  // On the desk: waiting for the bill's cash, so nothing can be paid yet; the number on Cash out is for who can be paid.
+  const toPay = till.locator('footer').getByRole('img', { name: /fitters? to pay$/ });
+  await expect(waiting(bill)).toBeVisible({ timeout: 30_000 });
+  await expect(toPay).toHaveCount(0);
 
-  await queue()
-    .getByRole('row', { name: new RegExp(bill) })
-    .click();
+  await waiting(bill).click();
   await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?2,400 for ${bill}`));
-  await expect(akram).toContainText(/Can be paid Rs\s?1,500/, { timeout: 30_000 });
+  await expect(toPay).toHaveText('1', { timeout: 30_000 });
   const before = await prints();
-  await akram.getByRole('button', { name: 'Pay Akram' }).click();
+  await till.keyboard.press('Alt+M');
   const out = till.getByRole('dialog');
-  await expect(out.getByLabel(pos.desk.cashOut.amount)).toHaveValue('1500');
-  await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
+  await expect(out.getByRole('radiogroup')).toBeFocused();
+  await till.keyboard.press('3');
+  const akram = out
+    .getByRole('radiogroup', { name: pos.desk.cashOut.target.fitter_payment })
+    .getByRole('radio', { name: /^Akram/ });
+  await expect(akram).toHaveText(/1 job.*Rs\s?1,500$/);
+  // ↓ picks him and fills in what he can be paid; the first Enter goes to the amount, the second pays it.
+  await till.keyboard.press('ArrowDown');
+  await expect(out.getByLabel(pos.desk.cashOut.amount, { exact: true })).toHaveValue('1,500');
+  await till.keyboard.press('Enter');
+  await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
   await expect.poll(prints).toBe(before + 1);
 
@@ -1054,3 +1125,110 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   );
   await expect(page.getByText(/The shop owes Rs\s?0(?![\d,])/)).toBeVisible();
 });
+
+// W2-66 parts D and E (D-174): the desk's pop-ups never change size or place, whatever is chosen in them. Nothing is
+// written: each is left with Esc.
+for (const size of SCREENS)
+  test(`the desk's pop-ups keep their size and place at ${size.width} × ${size.height}`, async () => {
+    const usual = till.viewportSize();
+    await till.setViewportSize(size);
+    // Found by its hint, not its role: an open pop-up hides the roles under it.
+    const under = [till.getByPlaceholder(pos.desk.scanPlaceholder), till.locator('footer')];
+    const key = (k: string) => () => till.keyboard.press(k);
+    const type = (label: string, text: string) => () =>
+      dialog(till).getByLabel(label, { exact: true }).fill(text);
+    // A main button that is grey still takes a click, and says what is missing: Playwright would wait for it to turn on.
+    const grey = (action: string) => () =>
+      dialog(till).getByRole('button', { name: action }).click({ force: true });
+
+    const { collect, cashOut } = pos.desk;
+    await popupStays(
+      till,
+      'Receive payment',
+      key('Alt+R'),
+      {
+        'many names': type(collect.customer, 'a'),
+        nobody: type(collect.customer, 'nobody by that name'),
+        'a name': type(collect.customer, 'Khan'),
+        picked: key('Enter'),
+        'no amount': key('Enter'),
+        'paid ahead': type(collect.amount, '9000000'),
+        'a transfer': () => dialog(till).getByRole('radio', { name: 'Bank transfer' }).click(),
+        'no reference': grey(collect.action),
+      },
+      { under, whole: true },
+    );
+    await popupStays(
+      till,
+      'Cash out',
+      key('Alt+M'),
+      {
+        'nothing chosen': grey(cashOut.action),
+        'more than the drawer': type(cashOut.amount, '9000000'),
+        'a supplier': () => dialog(till).getByRole('radio', { name: cashOut.kind.supplier_payment }).click(),
+        'one of them': async () => {
+          const supplier = dialog(till).getByLabel(cashOut.target.supplier_payment, { exact: true });
+          await supplier.selectOption({ index: 1 });
+        },
+        fitters: () => dialog(till).getByRole('radio', { name: cashOut.kind.fitter_payment }).click(),
+        'a bank': () => dialog(till).getByRole('radio', { name: cashOut.kind.bank_deposit }).click(),
+        'the safe': () => dialog(till).getByRole('radio', { name: cashOut.kind.to_safe }).click(),
+        'too much for it': type(cashOut.amount, '9000000'),
+        asked: key('Enter'),
+        'from it': () => dialog(till).getByRole('radio', { name: cashOut.kind.from_safe }).click(),
+      },
+      { under, whole: true },
+    );
+
+    // The day's end: each of its three pop-ups keeps its own size; Esc goes back to the count, then out of it.
+    const { count } = pos.desk;
+    const next = () => dialog(till).getByRole('button', { name: count.next }).click();
+    await popupStays(till, 'Today’s cash', key('Alt+T'), {}, { under, whole: true });
+    await popupStays(
+      till,
+      'Count the drawer',
+      key('Alt+X'),
+      { 'all of it': type('5,000 ×', '999999'), 'the next one': key('Enter') },
+      { under, whole: true },
+    );
+    await popupStays(
+      till,
+      'Short',
+      async () => {
+        await key('Alt+X')();
+        await next();
+        await expect(dialog(till).getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+      },
+      {
+        'no reason': grey(count.next),
+        other: async () => {
+          await dialog(till).getByLabel(count.reasonLabel).selectOption({ label: count.reason.other });
+        },
+        'no note': grey(count.next),
+        'with a note': type(pos.desk.note, 'a torn note'),
+        somebody: () =>
+          dialog(till)
+            .getByRole('button', { name: new RegExp(MANAGER.fullName) })
+            .click(),
+        later: () => dialog(till).getByRole('button', { name: count.later, exact: true }).click(),
+      },
+      { under, before: 1, whole: true },
+    );
+    await popupStays(
+      till,
+      'Close the session',
+      async () => {
+        await key('Alt+X')();
+        // Rs 7: short, whatever the flows before left in the drawer.
+        await type('1 ×', '7')();
+        await next();
+        await dialog(till).getByLabel(count.reasonLabel).selectOption({ label: count.reason.unknown });
+        await dialog(till).getByRole('button', { name: count.later, exact: true }).click();
+        await next();
+        await expect(dialog(till).getByRole('heading', { name: count.closeTitle })).toBeVisible();
+      },
+      { 'too much': type(count.left, '999999'), refused: key('Enter') },
+      { under, before: 1, whole: true },
+    );
+    if (usual) await till.setViewportSize(usual);
+  });

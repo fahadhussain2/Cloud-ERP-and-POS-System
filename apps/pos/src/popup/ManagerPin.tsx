@@ -68,7 +68,8 @@ export function useManagerPin<P extends Asked>(
   const toPin = useCallback(() => document.getElementById(pinId)?.focus(), [pinId]);
   const toNames = useCallback(() => {
     const names = document.getElementById(namesId);
-    (names?.querySelector<HTMLElement>('button:enabled') ?? names)?.focus();
+    // Never the extra answer by itself: while the names are read, Enter would give it.
+    (names?.querySelector<HTMLElement>('button:enabled:not([data-extra])') ?? names)?.focus();
   }, [namesId]);
 
   const isLocked = (u: P) => u.locked === true || lockedNow.includes(u.id);
@@ -169,7 +170,7 @@ export function ManagerPin<P extends Asked>({
   /** What shows when nobody may, already in words. */
   nobody?: string;
   /** One more answer beside the names, that needs no PIN (*Later, in the back office*). */
-  extra?: { text: string; on: boolean; pick: () => void } | undefined;
+  extra?: { text: string; help: string; on: boolean; pick: () => void } | undefined;
 }) {
   const { t } = useTranslation();
   const uid = useId();
@@ -214,7 +215,13 @@ export function ManagerPin<P extends Asked>({
             </button>
           ))}
           {extra && (
-            <button type="button" aria-pressed={extra.on} onClick={extra.pick} className={choice}>
+            <button
+              type="button"
+              data-extra=""
+              aria-pressed={extra.on}
+              onClick={extra.pick}
+              className={choice}
+            >
               <span className="truncate" title={extra.text}>
                 {extra.text}
               </span>
@@ -252,7 +259,7 @@ export function ManagerPin<P extends Asked>({
               (who !== null
                 ? t('approval.ownPin', { name: who.fullName })
                 : extra?.on
-                  ? ''
+                  ? extra.help
                   : t('approval.pickFirst'))}
           </span>
         </div>

@@ -52,10 +52,8 @@ import {
   type ReturnApprovalReason,
   type ReturnedRow,
   type RoleGrant,
-  type AnySaleDocument,
   type SaleDocument,
   type Tender,
-  type SaleVoidDocument,
   type VoidReason,
   VOID_REASONS,
   answeredParts,
@@ -93,13 +91,12 @@ import { SearchPanel } from '../counter/SearchPanel';
 import { boxId, useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
-import { printJobFromBillView } from '../print/from-bill-view';
+import { billPrinter, itemName } from '../print/bill-printer';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';
 import type { HeldBill } from '../db/held';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
-import type { PrintJob } from '../print/print-job';
 import { maskPhone } from '../search/customer-search';
 import type { BillItem, SearchResult } from '../search/search-index';
 import {
@@ -128,7 +125,7 @@ import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
 import { SplitDialog } from './SplitDialog';
 import { CLIENT_VERSION } from '../version';
-import { FindBillDialog, type CopyOutcome, type OpenedBill } from './FindBillDialog';
+import { FindBillDialog } from './FindBillDialog';
 import { StockPositionDialog } from './StockPositionDialog';
 import { ReissueDialog, VoidDialog } from './VoidDialog';
 
@@ -783,52 +780,22 @@ export function CounterScreen({
 
   const methodName = (code: string) => settings?.methods.find((x) => x.code === code)?.name ?? code;
   const tenantZone = () => settings?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const itemName = (i: { name: string; variant: string | null }) =>
-    [i.name, i.variant].filter(Boolean).join(' ');
-
-  /** Sends a bill to the printer; a print that fails changes nothing, and Alt+P prints it again (POS spec §13). */
-  const printDocument = (
-    document: AnySaleDocument,
-    items: PrintJob['items'],
-    reprint: PrintJob['reprint'],
-    voided: SaleVoidDocument | null = null,
-    // A reprint reads them fresh: the owner may have changed the bill header since (W1-25, D-112).
-    using: CheckoutSettings | null = settings,
-  ) => {
-    const c = document.customerId === null ? undefined : customers.find((x) => x.id === document.customerId);
-    try {
-      counter.print({
-        document,
-        customer:
-          document.customerId === null ? null : { code: c?.code ?? '', name: c?.name ?? document.customerId },
-        profile: using?.printProfile ?? null,
-        shopName,
-        headerLines: using?.receiptHeader ?? [],
-        items,
-        fitters: fitterNames,
-        sellerName: nameOf(document.sellerId),
-        methodNames: Object.fromEntries((using?.methods ?? []).map((x) => [x.code, x.name])),
-        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
-        bankNames: Object.fromEntries(
-          (using?.methods ?? [])
-            .filter((x) => x.bankOptions.length > 1)
-            .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
-        ),
-        money,
-        timeZone: using?.timeZone ?? tenantZone(),
-        reprint,
-        voided: voided && {
-          number: voided.number,
-          at: voided.createdAt,
-          by: nameOf(voided.userId),
-          approvedBy: nameOf(voided.approvedBy),
-          reason: voided.note ?? t(`override.reason.${voided.reason}`),
-        },
-      });
-    } catch (err) {
-      void counter.log('bill.print_failed', { number: document.number, error: String(err) });
-    }
-  };
+  const nameOf = (id: string) =>
+    staff.find((u) => u.id === id)?.fullName ?? (id === user.id ? user.fullName : id);
+  const { itemsOf, printDocument, printCopy } = billPrinter({
+    counter,
+    settings,
+    shopName,
+    money,
+    timeZone: tenantZone(),
+    customers,
+    fitters: fitterNames,
+    deviceCode,
+    user,
+    nameOf,
+    t,
+    onSettings: setSettings,
+  });
 
   /**
    * Finalize & print (POS spec §12): saved first, in one local transaction; printed only after the commit. An
@@ -900,68 +867,9 @@ export function CounterScreen({
     return null;
   };
 
-  /** The code and name of each item on a stored bill, from the local catalog (an item gone from it shows its id). */
-  const itemsOf = async (document: AnySaleDocument) => {
-    const ids = [...new Set(document.lines.map((l) => l.itemId))];
-    const found = await Promise.all(ids.map((id) => counter.billItem(id, null)));
-    return {
-      found: Object.fromEntries(ids.map((id, i) => [id, found[i] ?? null])),
-      items: Object.fromEntries(
-        ids.flatMap((id, i) => {
-          const item = found[i];
-          return item
-            ? [[id, { code: item.code, name: itemName(item), unit: item.unit ?? null }] as const]
-            : [];
-        }),
-      ),
-    };
-  };
-
   /** Find bill (`Alt+P`, W2-49, D-158): opens with the last sync's time, which the list and the balance show. */
   const openFindBill = async () =>
     setDialog({ kind: 'findBill', syncedAt: (await counter.status()).lastSyncAt });
-
-  /**
-   * A marked copy from Find bill (POS spec §13, §21): REPRINT with when, who and this counter (question 3), kept for the
-   * audit log whichever counter made the bill; a voided bill as VOID. This counter's own bill prints from its document,
-   * online or not; another counter's only from the server's whole bill (owner answer 4).
-   */
-  const printCopy = async ({ detail, view }: OpenedBill): Promise<CopyOutcome> => {
-    const document = detail.document;
-    if (document === null && view === null) return 'needs_connection';
-    const at = new Date().toISOString();
-    const reprint = { at, by: user.fullName, counter: deviceCode ?? '' };
-    const number = document?.number ?? view!.bill.number;
-    await counter.recordReprint({ documentId: detail.row.id, number, userId: user.id, at });
-    // A reprint reads the settings fresh: the owner may have changed the bill header since (W1-25, D-112).
-    const fresh = await counter.checkout();
-    setSettings(fresh);
-    if (document !== null) {
-      const [{ items }, voided] = await Promise.all([itemsOf(document), counter.voidOf(document.id)]);
-      printDocument(document, items, reprint, voided, fresh);
-      return 'printed';
-    }
-    const job = printJobFromBillView(
-      view!,
-      {
-        profile: fresh?.printProfile ?? null,
-        shopName,
-        headerLines: fresh?.receiptHeader ?? [],
-        money,
-        timeZone: fresh?.timeZone ?? tenantZone(),
-        reprint,
-      },
-      (code) => t(`override.reason.${code}`),
-    );
-    // The items as this counter names them on its own bills, where it has them.
-    const { items } = await itemsOf(job.document);
-    try {
-      counter.print({ ...job, items: { ...job.items, ...items } });
-    } catch (err) {
-      void counter.log('bill.print_failed', { number, error: String(err) });
-    }
-    return 'printed';
-  };
 
   const openTier = () => tiers.length > 0 && setDialog({ kind: 'tier' });
   const openCustomer = async () => {
@@ -1574,8 +1482,6 @@ export function CounterScreen({
   );
 
   const m = (minor: number) => formatMoney(minor, money);
-  const nameOf = (id: string) =>
-    staff.find((u) => u.id === id)?.fullName ?? (id === user.id ? user.fullName : id);
   const lineOf = (id: string) => openBill?.bill.lines.find((l) => l.id === id);
 
   /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */

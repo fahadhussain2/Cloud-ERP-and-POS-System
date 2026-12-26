@@ -5,8 +5,8 @@ name: CI
 
 on:
   pull_request:
-    # w2-59-counter collects the parts of the counter's redesign until they go to staging together (D-169).
-    branches: [staging, main, w2-59-counter]
+    # w2-66-cash-desk collects the parts of the cash desk's redesign until they go to staging together (D-174).
+    branches: [staging, main, w2-66-cash-desk]
     # `labeled`: adding the deploy:staging label deploys the pull request to staging.
     types: [opened, synchronize, reopened, labeled]
     paths-ignore: ['docs/**', '**/*.md']
@@ -134,7 +134,7 @@ jobs:
           name: e2e-results
           path: |
             e2e/test-results/
-            e2e/pos-look.spec.ts-snapshots/
+            e2e/*-snapshots/
             e2e/api.log
           retention-days: 7
           if-no-files-found: ignore

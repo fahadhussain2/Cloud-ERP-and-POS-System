@@ -14,6 +14,7 @@ import type { OpenBill } from '../bill/open-bill';
 import { finalizeSale, type FinalizeRequest } from './checkout';
 import { findBillList } from './find-bill';
 import {
+  deskBill,
   closeSession,
   confirmHandover,
   deskCustomer,
@@ -671,6 +672,9 @@ describe('voids and returns by payment at the desk (W1-23, D-111)', () => {
     ]);
     expect(deskState(db, T0).voidCash).toEqual([
       {
+        // Whose box it waits in (W2-66).
+        id: '019a5000-0000-7000-8000-000300000412',
+        sellerId: SARA,
         number: 'C03-S000412',
         voidNumber: 'C03-V000004',
         amount: 432000,
@@ -718,6 +722,84 @@ describe('voids and returns by payment at the desk (W1-23, D-111)', () => {
     expect(deskState(db, T0).voidCash.map((v) => [v.number, v.amount])).toEqual([['C03-S000412', 432000]]);
     expect(refused(() => giveBack({ billNumber: 'C03-S000420' }))).toBe('already_given_back');
     expect(refused(() => giveBack({ billNumber: 'C03-S000421' }))).toBe('no_cash_taken');
+  });
+});
+
+describe('what the desk did with a bill (W2-66 part C, D-174)', () => {
+  const TARIQ = ID('a2');
+  const pullQueue = (rows: Record<string, unknown>[]) => applyPull(db, { cash_queue: rows }, 'cursor');
+  const NOTHING = { here: null, done: false, voided: false, back: null };
+
+  it("a bill that waits: the salesman's figures; one the desk knows nothing of: null", () => {
+    expect(deskBill(db, 'C03-S000412')).toEqual({
+      ...NOTHING,
+      kind: 'in',
+      cashReceived: 500000,
+      changeDue: 68000,
+    });
+    expect(deskBill(db, 'C03-S000415')).toMatchObject({ ...NOTHING, kind: 'payout' });
+    // Paid without cash, or older than what the desk keeps.
+    expect(deskBill(db, 'C03-S999999')).toBeNull();
+  });
+
+  it('a bill it took: when, who, on which number, the cash and the change, and the figure it replaced', () => {
+    open();
+    const h = hand({ cashReceived: money(450000) });
+    expect(deskBill(db, 'C03-S000412')).toMatchObject({
+      kind: 'in',
+      done: true,
+      here: {
+        number: h.number,
+        at: h.createdAt,
+        cashierId: ALI,
+        cashReceived: 450000,
+        changeGiven: 18000,
+        correctedFrom: 500000,
+      },
+    });
+    const out = hand({ billNumber: 'C03-S000415' });
+    expect(deskBill(db, 'C03-S000415')).toMatchObject({
+      kind: 'payout',
+      done: true,
+      here: { number: out.number, cashReceived: null, changeGiven: null, correctedFrom: null },
+    });
+  });
+
+  it('a bill known only from its paper, and one another desk took: only that it was', () => {
+    open();
+    const h = hand({ billNumber: 'C04-S000077', method: 'scan', code: { cashDue: money(125000) } });
+    expect(deskBill(db, 'C04-S000077')).toMatchObject({ kind: 'in', done: true, here: { number: h.number } });
+    pullQueue([queued('C03-S000412', 432000, { handover_status: 'received' })]);
+    expect(deskBill(db, 'C03-S000412')).toMatchObject({ here: null, done: true, voided: false });
+  });
+
+  it('a voided bill: its cash still here, then given back by this desk; or by another', () => {
+    applyPull(
+      db,
+      {
+        users: [user(TARIQ, 'tariq')],
+        roles: [role(ID('r2'), ['pos.sale.create', 'pos.void'])],
+        user_roles: [row({ id: ID('u2'), user_id: TARIQ, role_id: ID('r2'), branch_id: null })],
+      },
+      'cursor',
+    );
+    open();
+    hand();
+    const voided = { status: 'voided', handover_status: 'received', void_number: 'C03-V000004' };
+    pullQueue([queued('C03-S000412', 432000, voided)]);
+    expect(deskBill(db, 'C03-S000412')).toMatchObject({ done: true, voided: true, back: null });
+    const m = giveBackVoidCash(db, {
+      userId: ALI,
+      approverId: TARIQ,
+      billNumber: 'C03-S000412',
+      ...made(),
+    });
+    expect(deskBill(db, 'C03-S000412')?.back).toEqual({ number: m.number, at: m.createdAt, cashierId: ALI });
+    pullQueue([queued('C03-S000420', 100000, { ...voided, cash_given_back_number: 'D02-M000003' })]);
+    expect(deskBill(db, 'C03-S000420')?.back).toEqual({ number: 'D02-M000003', at: null, cashierId: null });
+    // Voided before anybody took its cash.
+    pullQueue([queued('C03-S000421', 100000, { status: 'voided', void_number: 'C03-V000006' })]);
+    expect(deskBill(db, 'C03-S000421')).toMatchObject({ done: false, voided: true, back: null });
   });
 });
 

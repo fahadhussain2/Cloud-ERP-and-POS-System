@@ -75,7 +75,7 @@ Every check result is written to `diagnostic_log`.
 
 ## 7. The top bar
 
-Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**; the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
+Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**, and under the name what the PC is: a cash desk says *Cash desk* (W2-66); the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
 - **Connection:** *Online*, or *Offline since HH:MM* (red after 30 minutes). It changes as soon as the browser loses the network; when the network comes back, the counter pulls at once and retries for about 30 seconds until a pull succeeds, then shows *Online*.
 - **Unsynced:** *N pending* (outbox rows), amber while there are any, with the time of the **last sync** beside it; on hover, both in words.
 - **Who is unlocked**, or *Locked*.
@@ -435,7 +435,7 @@ D-157, POS-02, POS-03, owner answers of 12 Dec 2026; the look of [W2-59](plans/W
 
 ## 21. Find bill (W2-49)
 
-D-158, POS-10, POS-12, PLT-12, [plan](plans/W2-49-find-bill.md), the owner's answers of 15 Dec 2026; the look of [W2-59](plans/W2-59-counter-redesign.md) part F (D-169). `FindBillDialog`, opened with **`Alt+P`** from the search or the bill lines (it replaced the reprint list, §13); the cash desk's selling screen has it too. The frame is Stock position's (§20). **Anyone unlocked** may use it, without a PIN.
+D-158, POS-10, POS-12, PLT-12, [plan](plans/W2-49-find-bill.md), the owner's answers of 15 Dec 2026; the look of [W2-59](plans/W2-59-counter-redesign.md) part F (D-169). `FindBillDialog`, opened with **`Alt+P`** from the search or the bill lines (it replaced the reprint list, §13); the cash desk's selling screen has it too, and the Cash desk screen itself without *Return* and with what the desk did with the bill (W2-66, cash desk spec §3a). The frame is Stock position's (§20). **Anyone unlocked** may use it, without a PIN.
 
 - **The list** reads what the counter has, offline too: the branch's pulled bills of the last 90 days (SYN-01) and this counter's own `local_documents`, its unsynced ones included; a local document wins over the pulled row of the same id. With nothing typed it shows **today's bills of every counter**, newest first (*Today · 11 bills*); one search box (`F2`) takes a bill number or its end, a scanned bill code (D-146), a date, a phone, or a customer's name or code (*3 bills found*). At most 200 rows.
 - **Columns:** Bill no. (its prefix is the counter; this counter's marked *This*) · Date and time · Customer (the name, or *Walk-in*; the code and the phone's last four digits under it) · Items · Paid by (the method, or *Split*) · Total · the status (*Part returned*, *Returned*, *Voided*; a voided row is grey, its total struck through). The bar says *Synced 4:20 pm · a counter that's offline shows its bills once it syncs*.

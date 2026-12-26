@@ -23,6 +23,7 @@ import type {
   CollectionRequest,
   DeskCustomer,
   DeskLookups,
+  DeskBill,
   DeskState,
   HandoverRequest,
   VoidCashRequest,
@@ -177,6 +178,8 @@ export interface Counter {
   printPickList(job: PickListJob): void;
   /** The cash desk (W1-10, cash desk spec): its session, the pulled queue and its own handovers. */
   deskState(): Promise<DeskState>;
+  /** What became of a bill's cash at the desk (W2-66); null when it never had any here. */
+  deskBill(number: string): Promise<DeskBill | null>;
   /** Opens a session with its float; the document is written with its outbox row, then signed. */
   openSession(req: { userId: string; openingFloat: Money }): Promise<CashSessionDocument>;
   /** Closes it with the drawer count (W1-11); refused with the close check's problem as a DomainError. */
