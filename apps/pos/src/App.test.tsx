@@ -299,7 +299,8 @@ describe('counter screens', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
       enterPin('4831');
       await screen.findByLabelText(en.choosePin.newPin);
-      expect(isUnattended()).toBe(false);
+      // Said in an effect, just after the screen is drawn.
+      await waitFor(() => expect(isUnattended()).toBe(false));
     });
 
     it('not during the start-up checks, nor while the counter is set up: the one-time code works once', async () => {
