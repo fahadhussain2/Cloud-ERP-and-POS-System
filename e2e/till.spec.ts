@@ -336,9 +336,10 @@ test('a cash sale on the desk itself is handed over by itself', async () => {
   // Today's cash: the five sums add up to what the drawer should hold.
   await till.keyboard.press('Alt+T');
   const today = till.getByRole('dialog', { name: pos.desk.today.title });
+  // The figures are read as it opens: wait for them.
+  await expect(today.locator('dd')).toHaveCount(6);
   const sums = await today.locator('dd').allInnerTexts();
   const rupees = (text: string) => Number(text.replace(/[^\d-]/g, ''));
-  expect(sums).toHaveLength(6);
   expect(sums.slice(0, 5).reduce((n, x) => n + rupees(x), 0)).toBe(rupees(sums[5]!));
   await till.keyboard.press('Escape');
   await expect(today).toHaveCount(0);
