@@ -768,9 +768,9 @@ describe('the cash desk screen', () => {
     await listed('C03-S000412');
     expect(plain(hand())).toContain('No session open');
     fireEvent.click(within(hand()).getByRole('button', { name: /Open session/ }));
-    const field = await screen.findByRole('textbox', { name: 'Opening float (whole rupees)' });
+    const field = await screen.findByRole('textbox', { name: 'Cash in the drawer now' });
     fireEvent.change(field, { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+    fireEvent.submit(field.closest('form')!);
     await screen.findByText(/Session D01-Z000002 opened/);
     expect(f.sessions).toEqual(['open 500000']);
 
@@ -788,7 +788,24 @@ describe('the cash desk screen', () => {
     show(f.counter);
     await listed('C03-S000412');
     fireEvent.keyDown(window, { key: 'o', altKey: true });
-    expect(await screen.findByRole('textbox', { name: 'Opening float (whole rupees)' })).toBeTruthy();
+    expect(await screen.findByRole('textbox', { name: 'Cash in the drawer now' })).toBeTruthy();
+  });
+
+  it('the float starts as what stayed at the last close, and says so', async () => {
+    const f = fakeDesk({ session: { ...SESSION, status: 'closed', leftInDrawer: money(350000) } });
+    show(f.counter);
+    await listed('C03-S000412');
+    fireEvent.keyDown(window, { key: 'o', altKey: true });
+    const field = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Cash in the drawer now' });
+    expect(field.value).toBe('3,500');
+    expect(plain(screen.getByRole('dialog'))).toContain('Rs 3,500 stayed at the last close.');
+    fireEvent.change(field, { target: { value: '-5' } });
+    fireEvent.submit(field.closest('form')!);
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toBeTruthy();
+    expect(f.sessions).toEqual([]);
+    fireEvent.change(field, { target: { value: '3500' } });
+    fireEvent.submit(field.closest('form')!);
+    await waitFor(() => expect(f.sessions).toEqual(['open 350000']));
   });
 
   it('keeps the selected bill in view while ↓ walks down a long queue', async () => {
@@ -996,55 +1013,48 @@ describe('bills at the desk (W2-66 part C)', { timeout: 15_000 }, () => {
 // The shortcuts work only once the open session has loaded, so each test waits for it before pressing one (the key
 // was lost in CI on W1-11 and W1-14 when the session loaded after the queue); a loaded runner still needs over 5 s.
 describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () => {
+  // Their pop-ups have tests of their own (desk/ReceivePayment.test.tsx, desk/CashOut.test.tsx): here, that the desk
+  // writes, prints and says it.
+  const openPopup = async (key: 'r' | 'm') => {
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key, altKey: true });
+    // It opens after reads from the desk: give a loaded run time.
+    return within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
+  };
+  const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+  const enter = (el: HTMLElement) => fireEvent.submit(el.closest('form')!);
+
   it('receives a payment from a customer found by name, and prints the receipt', async () => {
     const f = fakeDesk();
     show(f.counter);
     await listed('C03-S000412');
-    // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'r', altKey: true });
-    // The dialog opens after two reads from the desk: give a loaded run time.
-    fireEvent.change(
-      await screen.findByRole('combobox', { name: 'Name, phone or code' }, { timeout: 5000 }),
-      {
-        target: { value: 'ali autos' },
-      },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Choose customer' }));
-    expect(await screen.findByText('Ali Autos (C0042)')).toBeTruthy();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Amount received' }), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
-    await screen.findByText(/Received Rs\.?\s?5,000(\.00)? from Ali Autos · D01-R000001/);
+    const d = await openPopup('r');
+    type(d.getByRole('combobox', { name: 'Customer' }), 'ali autos');
+    enter(d.getByRole('combobox', { name: 'Customer' }));
+    await d.findByText(/C0042 · owes Rs\s?12,500/);
+    type(d.getByRole('textbox', { name: 'Amount received' }), '5000');
+    enter(d.getByRole('textbox', { name: 'Amount received' }));
+    await screen.findByText(/Received Rs\s?5,000 from Ali Autos · D01-R000001/);
     expect(f.desk()).toEqual(['collect C0042 500000 cash']);
     expect(f.printed()).toEqual(['collection D01-R000001']);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('W2-23: a payment by bank transfer names the bank it went into', async () => {
     const f = fakeDesk();
     show(f.counter);
     await listed('C03-S000412');
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'r', altKey: true });
-    fireEvent.change(
-      await screen.findByRole('combobox', { name: 'Name, phone or code' }, { timeout: 5000 }),
-      { target: { value: 'ali autos' } },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Choose customer' }));
-    await screen.findByText('Ali Autos (C0042)');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Amount received' }), { target: { value: '5000' } });
-    expect(screen.queryByRole('group', { name: 'Bank' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Bank transfer' }));
-    const banks = screen.getByRole('group', { name: 'Bank' });
-    expect(
-      within(banks)
-        .getAllByRole('radio')
-        .map((r) => (r as HTMLInputElement).checked),
-    ).toEqual([false, false]);
-    fireEvent.change(screen.getByRole('textbox', { name: /Reference/ }), { target: { value: 'TRF-5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
-    expect(await screen.findByText('Choose the bank it went into.')).toBeTruthy();
-    fireEvent.click(within(banks).getByRole('radio', { name: 'Meezan 2' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Receive & print' }));
+    const d = await openPopup('r');
+    type(d.getByRole('combobox', { name: 'Customer' }), 'ali autos');
+    enter(d.getByRole('combobox', { name: 'Customer' }));
+    await d.findByText(/C0042 · owes/);
+    type(d.getByRole('textbox', { name: 'Amount received' }), '5000');
+    fireEvent.click(d.getByRole('radio', { name: 'Bank transfer' }));
+    type(d.getByRole('textbox', { name: 'Reference' }), 'TRF-5');
+    enter(d.getByRole('textbox', { name: 'Reference' }));
+    expect(d.getByText('Choose the bank it went into.')).toBeTruthy();
+    type(d.getByRole('combobox', { name: 'Bank' }), 'b2');
+    enter(d.getByRole('textbox', { name: 'Reference' }));
     await screen.findByText(/D01-R000001/);
     expect(f.desk()).toEqual(['collect C0042 500000 m2 into b2']);
   });
@@ -1053,24 +1063,66 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     const f = fakeDesk();
     show(f.counter);
     await listed('C03-S000412');
-    // Alt+R, Alt+M and Alt+X work once the open session has loaded, which may come after the queue.
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'm', altKey: true });
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Expense category' }, { timeout: 5000 }), {
-      target: { value: 'e7' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Amount (whole rupees)' }), {
-      target: { value: '9000' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: /Note: what it was for/ }), {
-      target: { value: 'diesel' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
-    expect(await screen.findByText(/should be in the drawer. Pay out anyway/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Pay out anyway' }));
+    const d = await openPopup('m');
+    type(d.getByRole('combobox', { name: 'Expense category' }), 'e7');
+    type(d.getByRole('textbox', { name: 'Amount' }), '9000');
+    type(d.getByRole('textbox', { name: 'Note' }), 'diesel');
+    enter(d.getByRole('textbox', { name: 'Note' }));
+    await d.findByRole('button', { name: 'Pay out anyway' });
+    enter(d.getByRole('textbox', { name: 'Note' }));
     await screen.findByText(/Paid out .*9,000.* · D01-M000001/);
     expect(f.desk()).toEqual(['out expense 900000 unconfirmed', 'out expense 900000 confirmed']);
     expect(f.printed()).toEqual(['cash_out D01-M000001']);
+  });
+
+  it('cash to and from the safe is said for what it is, and prints nothing', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await listed('C03-S000412');
+    let d = await openPopup('m');
+    fireEvent.click(d.getByRole('radio', { name: /To the safe/ }));
+    type(d.getByRole('textbox', { name: 'Amount' }), '2000');
+    enter(d.getByRole('textbox', { name: 'Amount' }));
+    await screen.findByText(/Moved Rs\s?2,000 to the safe · D01-M000001/);
+    d = await openPopup('m');
+    fireEvent.click(d.getByRole('radio', { name: /From the safe/ }));
+    type(d.getByRole('textbox', { name: 'Amount' }), '700');
+    enter(d.getByRole('textbox', { name: 'Amount' }));
+    await screen.findByText(/Took in Rs\s?700 from the safe · D01-M000001/);
+    expect(f.desk()).toEqual(['out to_safe 200000 unconfirmed', 'out from_safe 70000 unconfirmed']);
+    expect(f.printed()).toEqual([]);
+  });
+
+  it('pays a fitter from the desk’s own list, and takes back what one owes the shop', async () => {
+    const fitter = (partyId: string, name: string, owed: number) => ({
+      partyId,
+      code: partyId.toUpperCase(),
+      name,
+      owed: money(owed),
+      waiting: money(0),
+      payableNow: money(Math.max(0, owed)),
+      jobs: 1,
+      paidToday: money(0),
+      lastPaidAt: null,
+    });
+    const f = fakeDesk({ fitters: [fitter('f1', 'Akram', 150000), fitter('f2', 'Rafiq', -100000)] });
+    show(f.counter);
+    await listed('C03-S000412');
+    let d = await openPopup('m');
+    fireEvent.click(d.getByRole('radio', { name: /Fitter payment/ }));
+    fireEvent.click(d.getByRole('radio', { name: /Akram/ }));
+    enter(d.getByRole('textbox', { name: 'Amount' }));
+    await screen.findByText(/Paid out Rs\s?1,500/);
+    d = await openPopup('m');
+    fireEvent.click(d.getByRole('radio', { name: /Fitter payment/ }));
+    fireEvent.click(d.getByRole('radio', { name: /Rafiq/ }));
+    enter(d.getByRole('textbox', { name: 'Amount' }));
+    await screen.findByText(/Took in Rs\s?1,000 from Rafiq/);
+    expect(f.desk()).toEqual([
+      'out fitter_payment 150000 unconfirmed to f1',
+      'out fitter_payback 100000 unconfirmed to f2',
+    ]);
+    expect(f.printed()).toEqual(['cash_out D01-M000001', 'cash_out D01-M000001']);
   });
 
   it('counts blind: the expected cash shows only after the count; a variance needs a reason and a manager, or later', async () => {
@@ -1241,29 +1293,8 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   });
 });
 
-describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
-  it('refuses more than the fitter can be paid now, saying what can be (answer 1)', async () => {
-    const f = fakeDesk();
-    show(f.counter);
-    await screen.findAllByText('Receive payment');
-    fireEvent.keyDown(window, { key: 'm', altKey: true });
-    fireEvent.click(await screen.findByRole('radio', { name: 'Fitter payment' }, { timeout: 5000 }));
-    const fitter = screen.getByRole('combobox', { name: 'Fitter' });
-    expect(
-      within(fitter).getByRole('option', {
-        name: /Akram \(F01\) · can be paid Rs\s?1,500 · owed Rs\s?3,500/,
-      }),
-    ).toBeTruthy();
-    fireEvent.change(fitter, { target: { value: 'f1' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Amount (whole rupees)' }), {
-      target: { value: '2000' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Pay out & print' }));
-    expect(await screen.findByText(/Akram can be paid only Rs\s?1,500 now/)).toBeTruthy();
-    expect(f.printed()).toEqual([]);
-  });
-
-  // W2-50 (D-159): a bill corrected in the back office, and a fitter who owes the shop.
+describe('Bills corrected in the back office', { timeout: 15_000 }, () => {
+  // W2-50 (D-159). The fitters' payments are tested in desk/CashOut.test.tsx.
   describe('corrections (W2-50)', () => {
     const correction = bill('C03-S000412-1', 'imran', 60000, {
       cashReceived: null,
@@ -1333,38 +1364,6 @@ describe('Fitters to pay (W2-39 part C, D-149)', { timeout: 15_000 }, () => {
       press('Enter');
       expect(await screen.findByText(/print it from the back office/)).toBeTruthy();
       expect(f.printed()).toEqual([]);
-    });
-
-    it('refuses a pay back above what the fitter owes, saying what they owe', async () => {
-      const f = fakeDesk();
-      f.counter.deskLookups = () =>
-        Promise.resolve({
-          ...LOOKUPS,
-          fittersOwing: [{ partyId: 'f2', code: 'F02', name: 'Rafiq', owes: money(100000) }],
-        });
-      show(f.counter);
-      await screen.findAllByText('Receive payment');
-      fireEvent.keyDown(window, { key: 'm', altKey: true });
-      fireEvent.click(await screen.findByRole('radio', { name: 'Fitter pays back' }, { timeout: 5000 }));
-      const fitter = screen.getByRole('combobox', { name: 'Fitter' });
-      expect(
-        within(fitter).getByRole('option', { name: /Rafiq \(F02\) · owes the shop Rs\s?1,000/ }),
-      ).toBeTruthy();
-      fireEvent.change(fitter, { target: { value: 'f2' } });
-      fireEvent.change(screen.getByRole('textbox', { name: 'Amount (whole rupees)' }), {
-        target: { value: '1500' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Take in & print' }));
-      expect(await screen.findByText(/Rafiq owes the shop only Rs\s?1,000/)).toBeTruthy();
-      expect(f.printed()).toEqual([]);
-    });
-
-    it('offers no pay back while no fitter owes the shop', async () => {
-      show(fakeDesk().counter);
-      await screen.findAllByText('Receive payment');
-      fireEvent.keyDown(window, { key: 'm', altKey: true });
-      await screen.findByRole('radio', { name: 'Fitter payment' }, { timeout: 5000 });
-      expect(screen.queryByRole('radio', { name: 'Fitter pays back' })).toBeNull();
     });
   });
 });
