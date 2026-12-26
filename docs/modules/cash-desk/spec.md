@@ -20,7 +20,7 @@ A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as 
 
 ## 2. The session (CSH-01)
 
-- **Open** (`Alt+O`, needs `cash.handover.receive`): the **opening float**, whole rupees, 0 or more: the cash already in the drawer. It is filled in with what stayed in the drawer at this desk's last counted close (`floatExpected` on the document). One open session per desk; it belongs to the cashier who opened it.
+- **Open** (`Alt+O`, needs `cash.handover.receive`): the **opening float**, whole rupees, 0 or more: the cash already in the drawer. It is filled in with what stayed in the drawer at this desk's last counted close (`floatExpected` on the document), and the pop-up says so. One open session per desk; it belongs to the cashier who opened it.
 - **While open**, only its cashier takes cash. Another cashier who unlocks sees *Ali's session is open* and since when, and can only sell or count it. **Today's cash** (`Alt+T`) shows the float, the bills' cash, customer payments, refunds and cash out (less what came back from the safe or a fitter), which add up to the **expected cash** (§9), and leads to the count. The screen itself shows none of these.
 - **Close** (`Alt+X`, anyone with `cash.session.close`, owner answer 1 to W1-10): the drawer count, §10. The next cashier opens their own.
 - **The float posts nothing** when it is what stayed (or on a desk's first session). A float typed differently posts the difference between `CASH_SHORT_OVER` and `CASH_DRAWER` and is flagged `float_mismatch` (owner answer 3 to W1-11).
@@ -78,22 +78,26 @@ A cash sale (or refund) finalized on the desk itself is **handed over automatica
 
 ## 8. Collections (CSH-05, `Alt+R`)
 
-Needs `cash.collection.receive` and the open session's cashier. Find the customer (the same search as `F4`: code, phone, name or city); the dialog shows what they **owe** as this desk knows it (the last synced balance, plus this desk's unsynced bills on account, minus its unsynced collections) and their last collection here. Type the amount and pick the method: any active method except on account; a method with `requiresReference` needs its reference (40 characters at most). Cash is whole rupees. Paying more than the balance is allowed: the rest is an **advance**. *Receive & print (Enter)* writes the document and prints the **receipt** (customer, amount, method and reference, balance before and after *as of the last sync*, cashier). Customer ageing at the desk comes with W1-20 (owner answer 4).
+Needs `cash.collection.receive` and the open session's cashier. **One screen** (W2-66, D-174): the customer and the amount side by side, then how it was paid. Find the customer (the same search as `F4`: code, phone, name or city; the list opens under the box with what each one owes); under the name it shows what they **owe** as this desk knows it (the last synced balance, plus this desk's unsynced bills on account, minus its unsynced collections) and their last collection here, and under the amount what they owe after it. Any active method except on account can be picked, Cash is ready; one that takes several banks asks which (W2-23), and one with `requiresReference` needs its reference (40 characters at most). Cash is whole rupees. Paying more than the balance is allowed: the rest is an **advance** (*Rs 5,000 paid ahead*). There is no note since W2-66 (the owner's answer to D-174; the document keeps the field, empty). `Enter` goes to what is still open, then receives: a cash payment is the name, `Enter`, the amount, `Enter`. *Receive and print* writes the document and prints the **receipt** (customer, amount, method and reference, balance before and after *as of the last sync*, cashier). Customer ageing at the desk comes with W1-20 (owner answer 4).
 
 `checkCollection`'s first problem, as `collection.<code>`: `no_session`, `not_session_cashier`, `not_permitted`, `no_customer`, `invalid_method`, `amount_not_positive`, `amount_not_rounded`, `reference_required`, `reference_too_long`, `note_too_long`. Only cash collections count in the expected cash.
 
 ## 9. Cash-out and the safe (CSH-06, `Alt+M`)
 
-Needs `cash.movement.create` and the open session's cashier. Five kinds, each naming exactly what it needs:
+Needs `cash.movement.create` and the open session's cashier. **One screen** (W2-66, D-174): six choices with the numbers `1` to `6`, then to whom, the amount and the note. `Enter` goes to what is still open, then pays. The pop-up keeps one size whatever is chosen. Each kind names exactly what it needs:
 
 | Kind | Names | Note |
 |---|---|---|
 | `expense` | an active expense category | required |
 | `supplier_payment` | a supplier (shown with what we owe them) | required |
 | `bank_deposit` | an active bank account of kind `bank` | required |
+| `fitter_payment` (W2-39) | a fitter who can be paid now | optional |
+| `fitter_payback` (W2-50) | a fitter who owes the shop: cash in | optional |
 | `to_safe`, `from_safe` | nothing | optional |
 
-Amounts are whole rupees; a reference is optional. Money out above the **expected cash** asks for a second Enter (*Only Rs 3,200 should be in the drawer*), it never refuses: the figure may be what is wrong. The **voucher** prints for the three cash-outs, with a line for the receiver to sign. `checkCashMovement`'s problems, as `cashOut.<code>`: `no_session`, `not_session_cashier`, `not_permitted`, `amount_not_positive`, `amount_not_rounded`, `missing_target`, `extra_target`, `note_required`, `note_too_long`, `reference_too_long`, `over_drawer`.
+**The fitters** (W2-39, D-149) are a list under *Fitter payment*, not a panel: per fitter today's jobs, what waits for its bill's cash, what was paid today, and what can be paid now. Who can be paid comes first; who has nothing to pay yet is grey. Picking one fills in the amount, and it is never more than can be paid now. A fitter who owes the shop is a row in the same list (*Owes the shop Rs 300*): picking them turns the payment into a pay back (*Take in and print*), never more than they owe. A dot on the choice, and a number on the bar's *Cash out*, say that somebody can be paid.
+
+Amounts are whole rupees. There is no reference box since W2-66: the slip's number goes in the note (the owner's answer to D-174; the document keeps the field, empty). Money out above the **expected cash** says so while it is typed (*Only Rs 3,200 should be in the drawer*) and asks for a second Enter (*Pay out anyway*); it never refuses: the figure may be what is wrong. The **voucher** prints for the cash-outs and the fitters, with a line for the receiver to sign; cash to and from the safe prints nothing, so its button doesn't say it does (*Move to the safe*, *Take in*). `checkCashMovement`'s problems, as `cashOut.<code>`: `no_session`, `not_session_cashier`, `not_permitted`, `amount_not_positive`, `amount_not_rounded`, `missing_target`, `extra_target`, `note_required`, `note_too_long`, `reference_too_long`, `over_payable`, `over_owed`, `over_drawer`.
 
 **Expected cash** = float + handovers in − payouts + cash collections − expenses − supplier payments − bank deposits − to safe + from safe.
 

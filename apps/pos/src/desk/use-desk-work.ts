@@ -9,12 +9,7 @@ import type { DeskSlip } from '../print/DeskSlipPrint';
 import { printJobFromBillView } from '../print/from-bill-view';
 import type { ApprovalAttempt } from '../screens/ApprovalDialog';
 import type { CashDeskCounter } from '../screens/CashDeskScreen';
-import type {
-  AcknowledgeAttempt,
-  CashOutInputUi,
-  CloseInputUi,
-  CollectionInputUi,
-} from '../screens/DeskDialogs';
+import type { AcknowledgeAttempt, CloseInputUi } from '../screens/DeskDialogs';
 import {
   approversHere,
   checkVarianceApprover,
@@ -22,6 +17,8 @@ import {
   type ApproverRule,
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
+import type { CashOutInput } from './CashOut';
+import type { PaymentInput } from './ReceivePayment';
 
 /**
  * What the cash desk writes and prints (cash desk spec §4-§8): every confirmation is a document in this desk's outbox,
@@ -166,12 +163,9 @@ export function useDeskWork({
     }
   };
 
-  const receive = async (
-    input: CollectionInputUi,
-    methods: DeskLookups['methods'],
-  ): Promise<string | null> => {
+  const receive = async (input: PaymentInput, methods: DeskLookups['methods']): Promise<string | null> => {
     try {
-      const doc = await counter.receiveCollection({ userId: user.id, ...input });
+      const doc = await counter.receiveCollection({ userId: user.id, note: null, ...input });
       const method = methods.find((x) => x.id === doc.methodId);
       // The bank too when the cashier chose it (W2-23): "Bank transfer · Meezan 2".
       const bank =
@@ -194,17 +188,17 @@ export function useDeskWork({
     }
   };
 
-  const recordOut = async (input: CashOutInputUi): Promise<string | null> => {
+  const recordOut = async (input: CashOutInput): Promise<string | null> => {
     try {
-      const doc = await counter.recordCashMovement({ userId: user.id, ...input });
+      // The slip's number goes in the note (owner's answer, D-174).
+      const doc = await counter.recordCashMovement({ userId: user.id, reference: null, ...input });
+      const said = { amount: rs(doc.amount), number: doc.number };
       await written(
         doc.kind === 'fitter_payback'
-          ? t('desk.cashOut.doneBack', {
-              amount: rs(doc.amount),
-              name: doc.targetName ?? '',
-              number: doc.number,
-            })
-          : t('desk.cashOut.done', { amount: rs(doc.amount), number: doc.number }),
+          ? t('desk.cashOut.doneBack', { ...said, name: doc.targetName ?? '' })
+          : doc.kind === 'to_safe' || doc.kind === 'from_safe'
+            ? t(`desk.cashOut.done_${doc.kind}`, said)
+            : t('desk.cashOut.done', said),
       );
       if (doc.kind !== 'to_safe' && doc.kind !== 'from_safe') await printSlip({ kind: 'cash_out', doc });
       return null;

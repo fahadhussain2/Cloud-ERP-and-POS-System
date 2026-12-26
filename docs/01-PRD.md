@@ -141,7 +141,7 @@ Refunds follow the original payment method:
 At the cash desk, the cashier searches for the customer, sees the balance and ageing, records the payment (any method, with reference) and prints a receipt. Works offline.
 
 ### W9. Cash-out from the drawer
-The cashier records each cash-out with a category, amount, note and an optional reference:
+The cashier records each cash-out with a category, amount and note (the slip's number goes in the note, D-174):
 - **shop expense:** tea, petrol, generator, and so on (each category maps to a GL account)
 - **supplier payment:** to a supplier account, for example cash given to the pickup runner
 - **bank deposit:** to a bank account.
@@ -246,7 +246,7 @@ Printing to the shared network printer keeps working, because it only needs the 
 | CSH-03 | **Scan handover:** scanning a bill's code jumps to it in the queue. When offline, the scan records the handover from the code's bill number and amount. Only active when handover confirmation is Required. | 1 |
 | CSH-04 | Refund payout from the queue, or by scanning (W7). | 1 |
 | CSH-05 | Customer collections with receipt print (W8). | 1 |
-| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note and reference (W9). | 1 |
+| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note (W9). | 1 |
 | CSH-07 | Drawer close by denomination, expected vs counted, variance with a reason and manager acknowledgement (W10.1). | 1 |
 | CSH-08 | Business-day reconciliation report (W10.2): missing handovers (when Required), exceptions, provisional/final status. | 1 |
 | CSH-09 | Handover confirmation **Off** mode: automatic handovers for all cash bills and refunds, and the drawer close expects every finalized cash bill (W4, W10). Not needed by Delux at go-live. | 2 |
