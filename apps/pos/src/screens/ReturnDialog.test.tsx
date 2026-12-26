@@ -136,6 +136,8 @@ async function pick(name: string) {
   await screen.findByRole('option', { name: new RegExp(name) });
   fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }));
   await screen.findByLabelText(`${en.return.qtyBack} · ${name}`);
+  // The keys follow a moment after the line: an Enter before that would be taken back (full run, 25 Dec).
+  await waitFor(() => expect(document.activeElement).toBe(box(name)));
 }
 
 afterEach(cleanup);

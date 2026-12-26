@@ -54,7 +54,7 @@ Then the public HTTPS addresses are checked as well (`/api/health` returns the n
   ssh admin@204.168.217.64 systemctl list-timers erp-release.timer
   ```
 
-**Migrations must work with the previous release too** (`REVIEW.md`): a rollback switches the code, not the database.
+**Migrations must work with the previous release too** (`REVIEW.md`): a rollback switches the code, not the database. The counter's own database is different: an older POS refuses a newer one, and open counters load whatever is live within about an hour (D-173). So a release that changed `apps/pos/src/db/migrate.ts` is repaired with a new one, not rolled back.
 
 **What runs where:**
 ```bash

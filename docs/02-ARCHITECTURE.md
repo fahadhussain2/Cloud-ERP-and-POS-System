@@ -111,7 +111,7 @@ The bootstrap download is ~20 MB uncompressed (a few MB gzipped).
 2. Every time the app opens, check that the local DB is readable, that its schema version matches, and that the outbox is intact. If a check fails, show a blocking alert and call the manager.
 3. Counter PC setup: Chrome/Edge policies disable clearing browsing data and site data, the PWA is installed and launched with `--kiosk-printing`, and the bill printer (Delux: the shared network dot-matrix printer) is installed in Windows and set as the default printer. For half-page bills, a custom paper size is defined in Windows. A setup script and checklist are provided in `infra/`.
 4. **Never drop or rebuild the local DB while the outbox holds unsynced documents.** Schema migrations run in place. A full rebuild from a server snapshot is only allowed when the outbox is empty.
-5. App updates (service worker): a new version downloads in the background and **activates only when no bill is open**. The server accepts push payloads from version N-1.
+5. App updates (service worker): the counter looks for a new version by itself; it downloads in the background and **loads only when nobody is unlocked** (D-173). The server accepts push payloads from version N-1.
 6. The architecture is **wrapper-ready**: no PWA-only assumptions leak into the domain layer, so the same app can be packaged as a desktop app (e.g. Tauri) later.
 
 ### 4.3 Device identity, staff PIN and overrides

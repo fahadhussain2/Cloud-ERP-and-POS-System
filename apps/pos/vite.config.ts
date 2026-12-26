@@ -16,7 +16,7 @@ export default defineConfig({
     react(),
     // Styles: Tailwind on the prototype's tokens (D-066, @erp/ui/theme.css).
     tailwindcss(),
-    // The app shell works offline (POS spec §8). 'prompt': a new version waits until no bill is open (pwa/update.ts).
+    // The app shell works offline (POS spec §8). 'prompt': a new version waits until nobody is unlocked (pwa/update.ts).
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,

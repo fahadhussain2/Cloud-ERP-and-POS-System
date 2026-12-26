@@ -7,6 +7,7 @@ import { Frame } from './counter/Frame';
 import { TopBar, type Connection } from './counter/TopBar';
 import type { QuarantinedRow } from './db/outbox';
 import type { DeviceInfo } from './db/repo';
+import { setUnattended } from './pwa/unattended';
 import { CardScreen } from './screens/Card';
 import { CashDeskScreen } from './screens/CashDeskScreen';
 import { ChoosePinScreen } from './screens/ChoosePinScreen';
@@ -86,6 +87,15 @@ export function App({ counter }: { counter: Counter }) {
   useLayoutEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  // A new version loads the page again: only on a screen where nobody can be in the middle of something (D-173). Not
+  // during the setup, whose one-time code works once, nor over an open Counter health.
+  const unattended =
+    (phase.name === 'locked' || phase.name === 'stop' || phase.name === 'revoked') && health === null;
+  useEffect(() => {
+    setUnattended(unattended);
+    return () => setUnattended(false);
+  }, [unattended]);
 
   const refresh = useCallback(async () => {
     const [s, st, set] = await Promise.all([counter.staff(), counter.status(), counter.settings()]);
