@@ -1837,3 +1837,20 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** a counter locks after 3 minutes without use and at closing time, so its turn comes every day, and nobody can be in the middle of something on the staff list.
 - **Trade-off:** a counter in use without a break stays on the old version until it locks; the server accepts the previous one. Going back to an older release reaches the open counters too: if the newer one changed the counter's own database, they stop until a repaired release is out (runbooks).
 - **Status:** Accepted (owner, in chat, 2026-12-25). Amends D-089. [Plan](modules/pos/plans/W2-65-counter-updates.md).
+
+### D-174 The cash desk gets one list and one amount; what is selected is orange (2026-12-26)
+- **Context:** W2-66. The new counter (D-169) left the cash desk in its old look, which the owner finds too busy. On the counter the selection is blue, a returned item can't be taken off the bill, and *Counter health* is a list of technical lines.
+- **Decision:**
+  - The desk shows one list of waiting bills, a box per salesman, with refunds and voided bills in it, and the selected bill's one amount beside it. Its figures move to *Today's cash*, its fitters to *Cash out*, and the complete bill can be viewed.
+  - *Cash out* and *Receive payment* are one screen each. The optional *Reference* (cash out) and *Note* (customer payment) go; the slip's number goes in the note.
+  - At the close, what stays in the drawer starts as the float the session opened with (it was everything counted, D-098).
+  - What is selected is orange on the POS only. The back office keeps its blue.
+  - A returned item can be deleted from the open bill, and an approval given for the return stays: less comes back, at the prices the manager saw.
+  - It goes live with the opening if the owner's check on staging is finished by 29 Dec, else after the first full week of January. The small counter part can go out before. This is an exception to the PRD's freeze (bug fixes only from 19 Dec), as D-170 was.
+- **Alternatives:**
+  - *receive* and *pay out* as two lists: refused by the owner, one person's bills would be in two places;
+  - tabs for bills, fitters and voided bills: drawn first, still too busy;
+  - a new approval after each delete: a manager called for a smaller refund.
+- **Why:** the desk's work is one bill at a time; everything else is looked at now and then.
+- **Trade-off:** voided bills and fitters have no panel of their own any more, so a tag and a number on *Cash out* have to be enough.
+- **Status:** Accepted (owner, in chat, 2026-12-26). Amends D-097, D-098, D-111, D-149 and D-169. [Plan](modules/cash-desk/plans/W2-66-cash-desk-and-counter.md).
