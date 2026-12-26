@@ -86,8 +86,10 @@ export interface DeskState {
   fitters: FitterToPay[];
 }
 
-/** A voided bill whose cash a desk took: what the section "Cash taken for voided bills" lists. */
+/** A voided bill whose cash a desk took: it waits in its salesman's box until the cash is given back. */
 export interface VoidCashRow {
+  id: string;
+  sellerId: string;
   number: string;
   voidNumber: string | null;
   /** The cash taken: this desk's handover's figure, else the bill's cash due. */
@@ -212,7 +214,8 @@ const handedInHere = (db: SqlDb, billNumber: string): Money | null => {
 function voidCashRows(db: SqlDb): VoidCashRow[] {
   return db
     .selectObjects(
-      `SELECT number, created_at_device, cash_due, handover_status, status, void_number, cash_given_back_number, id
+      `SELECT id, number, salesperson_user_id, created_at_device, cash_due, handover_status, status, void_number,
+         cash_given_back_number
        FROM cash_queue WHERE cash_due > 0 AND deleted_at IS NULL ORDER BY created_at_device, number`,
     )
     .flatMap((r) => {
@@ -223,6 +226,8 @@ function voidCashRows(db: SqlDb): VoidCashRow[] {
       if (here === null && r['handover_status'] !== 'received') return [];
       return [
         {
+          id: String(r['id']),
+          sellerId: String(r['salesperson_user_id']),
           number,
           voidNumber: typeof r['void_number'] === 'string' ? r['void_number'] : null,
           amount: here ?? money(Number(r['cash_due'])),

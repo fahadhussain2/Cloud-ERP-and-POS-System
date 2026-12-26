@@ -671,6 +671,9 @@ describe('voids and returns by payment at the desk (W1-23, D-111)', () => {
     ]);
     expect(deskState(db, T0).voidCash).toEqual([
       {
+        // Whose box it waits in (W2-66).
+        id: '019a5000-0000-7000-8000-000300000412',
+        sellerId: SARA,
         number: 'C03-S000412',
         voidNumber: 'C03-V000004',
         amount: 432000,

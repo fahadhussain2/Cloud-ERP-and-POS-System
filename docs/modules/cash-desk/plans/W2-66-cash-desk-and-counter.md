@@ -76,6 +76,8 @@ One amount on the screen, not a table. **One list** of waiting bills, never spli
 | **D. Money in and out** | *Receive payment*, *Cash out* with the fitters, the opening float |
 | **E. The day's end** | *Today's cash*, the count, the reason, what stays; the documents and the whole run |
 
+*Today's cash* is built in part B, not E: the figures leave the screen there, and the cashier must still find them.
+
 **How it reaches the shop:** part A has its own pull request into `staging`. Parts B to E collect on one branch, `w2-66-cash-desk`, each with its own pull request, because the desk isn't complete in between: the fitters leave the screen in B and come back in D. The line for `w2-59-counter` in `ci.yml` becomes this branch's. Then one pull request takes it to `staging`.
 
 ## Scope

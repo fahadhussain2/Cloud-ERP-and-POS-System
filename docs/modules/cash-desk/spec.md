@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted v1 with the [W1-10 plan](plans/W1-10-cash-desk-handover.md) and owner answers 1–4 (2026-11-01), D-097: session, live queue, scan handover, refund payout. v2 with the [W1-11 plan](plans/W1-11-collections-cash-out-close.md) and owner answers 1–5 (2026-11-02), D-098: collections, cash-out and the safe, the counted close, the day reconciliation and the cash variance. |
-| **Refs** | CSH-01…CSH-08, RPT-02; PRD W4, W7–W10, W15; architecture §4.4–§4.7; data model §6, §12; posting rules §4.5; sync spec §3, §6.2, §8; CLAUDE.md rules 1, 3, 6, 7, 9, 10; D-001, D-024, D-025, D-047, D-049, D-055, D-059, D-097, D-098 |
+| **Status** | Accepted v1 with the [W1-10 plan](plans/W1-10-cash-desk-handover.md) and owner answers 1–4 (2026-11-01), D-097: session, live queue, scan handover, refund payout. v2 with the [W1-11 plan](plans/W1-11-collections-cash-out-close.md) and owner answers 1–5 (2026-11-02), D-098: collections, cash-out and the safe, the counted close, the day reconciliation and the cash variance. v3 with the [W2-66 plan](plans/W2-66-cash-desk-and-counter.md) and owner answers 1–3 (2026-12-26), D-174: the desk's new screen; no rule or document changes. |
+| **Refs** | CSH-01…CSH-08, RPT-02; PRD W4, W7–W10, W15; architecture §4.4–§4.7; data model §6, §12; posting rules §4.5; sync spec §3, §6.2, §8; CLAUDE.md rules 1, 3, 6, 7, 9, 10; D-001, D-024, D-025, D-047, D-049, D-055, D-059, D-097, D-098, D-174 |
 
 The PRD (W4, W7–W10) says what the cash desk does; this spec fixes how it behaves, precisely enough to build and test. The rules are `checkHandover`, `buildHandoverDocument`, `reviewHandover`, `queueGroups`, `expectedCash`, `buildSessionDocument`, `checkCollection`, `checkCashMovement`, `countDrawer`, `checkClose`, `reviewDeskDocument`, `reviewSession` and `reconcileDay` in `packages/domain`; the desk and the server use the same functions (rule 2).
 
@@ -11,19 +11,26 @@ The PRD (W4, W7–W10) says what the cash desk does; this spec fixes how it beha
 
 A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as a counter. After unlock, someone who holds `cash.handover.receive` lands on the **Cash desk** screen; anyone else lands on selling. **`Alt+Q`** switches between the two: the desk also sells (D-001). A counter (`C…`) has no Cash desk screen.
 
+**The screen** (W2-66, D-174), in the counter's look (POS spec §7):
+
+- **Left: the bills waiting** (§3), under the scan box (§5).
+- **Right: the bill at hand**: its number, salesman and time, and one amount, *To receive*, *To pay out* or *To give back*. Under the amount, for cash that comes in, the **cash received** (the salesman's figure) and the **change to give**. Then one button, which `Enter` does. The amount stands at the same height for every bill.
+- **Bottom bar:** *Receive payment* `Alt+R` (§8), *Cash out* `Alt+M` with the number of fitters who can be paid now (§9), *Today's cash* `Alt+T` (§2) and *Sell* `Alt+Q`. What the last key came to shows at its right. `Alt+L` locks, at the top.
+- **Nothing to do** shows as an icon and one line on the right: no session (with *Open session*), another cashier's session (with *Count and close*), no bill waiting, no bill with the typed digits.
+
 ## 2. The session (CSH-01)
 
 - **Open** (`Alt+O`, needs `cash.handover.receive`): the **opening float**, whole rupees, 0 or more: the cash already in the drawer. It is filled in with what stayed in the drawer at this desk's last counted close (`floatExpected` on the document). One open session per desk; it belongs to the cashier who opened it.
-- **While open**, only its cashier takes cash. Another cashier who unlocks sees *Ali's session is open since 10:02* and can only sell. The session bar shows the float, handed in, paid out, collected, cash out and the **expected cash** (§9).
+- **While open**, only its cashier takes cash. Another cashier who unlocks sees *Ali's session is open* and since when, and can only sell or count it. **Today's cash** (`Alt+T`) shows the float, the bills' cash, customer payments, refunds and cash out (less what came back from the safe or a fitter), which add up to the **expected cash** (§9), and leads to the count. The screen itself shows none of these.
 - **Close** (`Alt+X`, anyone with `cash.session.close`, owner answer 1 to W1-10): the drawer count, §10. The next cashier opens their own.
 - **The float posts nothing** when it is what stayed (or on a desk's first session). A float typed differently posts the difference between `CASH_SHORT_OVER` and `CASH_DRAWER` and is flagged `float_mismatch` (owner answer 3 to W1-11).
 
 ## 3. The live queue (CSH-02)
 
 - **What it holds:** the pulled `cash_queue` (sync spec §3): the branch's bills with cash due ≠ 0, pending or of the last 7 days. The screen lists those still `pending` and not voided, **minus the bills this desk has handed over already** (so one leaves the queue at once, before the server confirms).
-- **Grouped by salesman** (by name; one the desk has no name for comes last), each group with *Bring Rs X* and, for refunds, *Pay out Rs Y*. Bills oldest first. Each row: counter, bill number, time, the amount (green; a refund in orange as *Pay out Rs 450*), the salesman's cash received (*Exact* when left empty) and the change.
+- **A box per salesman** (by name; one the desk has no name for comes last) with *To receive Rs X* on it. In a box the bills to receive come first, then refunds and voided bills whose cash is to be given back (§12a), oldest first; a salesman with only a voided bill has a box too. Each row: the bill number, the time and the amount. A refund, a voided bill and a bill corrected in the back office carry a tag; money that goes out is orange, with a minus. A bill that waits over 15 minutes shows how long, in amber. The rest of a bill (cash received, change, what it corrects) is on the right once it is picked.
 - **Updates within seconds:** the server sends `queue-changed` to the branch's desks after any change to a bill with cash (sync spec §8), and the desk pulls. Target: finalize to visible ≤ 5 s (architecture §4.6); the e2e checks it.
-- **Keys:** `↑ ↓` select · **Enter** confirms the selected bill as shown · **`E`** corrects the cash received first · a click selects a row. The scan field always has the focus when no dialog is open; the queue scrolls inside its panel, the session bar and the scan field never move (POS-17).
+- **Keys:** `↑ ↓` or a click pick a bill · **Enter** takes (or pays out) the cash as shown · **`E`** changes the cash received, in its place on the right: `Enter` receives, `Esc` puts the salesman's figure back, a short amount is refused there · **the last digits** of a number filter the list, and `Enter` only **picks** the bill; a second `Enter` takes its cash, so a typed number never takes money by itself. The picked bill stays picked by its id while the queue changes. The scan box has the keys when no pop-up is open and no figure is being typed; a scan while the cash box is open goes to the scan box, never into the figure. The list scrolls inside its panel; the page never does (POS-17).
 
 ## 4. Confirming: the handover check
 
@@ -46,12 +53,12 @@ A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as 
 The scanner types the bill code (`C03-S000412 4320`, POS spec §13) and Enter into the scan field; `parseBillCode` reads it (a refund has a minus: `C03-S000415 -450`; `-0` is refused).
 
 - **In the queue:** the bill is selected; Enter then records it (method `scan`).
-- **Not in the queue** (its counter hasn't synced, or the desk is offline): *C04-S000077 isn't in the queue yet. Record Rs 1,250 from the bill?* Enter records it from the code's number and amount, with no sale id (owner answer 2). Esc cancels.
+- **Not in the queue** (its counter hasn't synced, or the desk is offline): it shows on the right as *Not in the list yet* with the amount of its code. Enter records it from the code's number and amount, with no sale id (owner answer 2 to W1-10). Esc drops it. When it arrives meanwhile, it is picked in the list.
 - **Already handed over here:** refused with *Already handed over: D01-H000031 by Ali at 10:16*; nothing is written.
 - **A voided bill** (the queue says so, or this desk voided it): refused with *C03-S000412 was voided: don't take cash for it* (`handover.bill_voided`, W1-12). Offline the desk can't know; the server flags it (`cash_received_for_void`, §13).
 - **Not a bill code** (an item label, a typo): *That isn't a bill code*.
 
-**Offline** the queue stays on screen but stops updating; a banner says *Offline since 14:05 · the queue is not updating · scan each bill*. Handovers keep being written and wait in the outbox (PRD W15).
+**Offline** the queue stays on screen but stops updating; a line on it says since when, and to scan each bill. Handovers keep being written and wait in the outbox (PRD W15).
 
 ## 6. Refund payouts (CSH-04)
 
@@ -84,7 +91,7 @@ Amounts are whole rupees; a reference is optional. Money out above the **expecte
 
 ## 10. The drawer close (CSH-07, `Alt+X`)
 
-1. **The count, blind** (owner answer 2): a row per note and coin of the currency (PKR 5000 … 1; the Rs 10 note and coin are one row), count × note = line total, the counted total below. The expected cash shows nowhere meanwhile, not even in the session bar. *Count done (Enter)*.
+1. **The count, blind** (owner answer 2): a row per note and coin of the currency (PKR 5000 … 1; the Rs 10 note and coin are one row), count × note = line total, the counted total below. The expected cash shows nowhere meanwhile. *Count done (Enter)*.
 2. **The variance** = counted − expected: *Exact* (green), *Short Rs 300* (red), *Over Rs 50* (orange). A variance needs a **reason** (`change_error`, `wrong_bill_confirmed`, `unrecorded_cash_out`, `counterfeit_note`, `unknown`, `other` with a note) and a **manager's acknowledgement** (owner answer 1): a person with `cash.variance.approve`, never the session's cashier unless they hold `cash.variance.approve_own` (the owner, W2-22, D-130), picks their name and enters their PIN (checked offline like an approval, POS spec §10); or *Acknowledge later*, which closes anyway and leaves the variance *waiting* for the back office. The list offers only those people (`canAcknowledgeVariance`); with nobody, the dialog says *No one on this counter can acknowledge it. It will wait for the back office.* and *Acknowledge later* is ticked.
 3. **What stays in the drawer** for the next session (default: all of the count, whole rupees, 0 to the count); the rest goes to the safe with the close (owner answer 3).
 4. *Close & print (Enter)* writes the close and prints the **close slip** (the count by note, expected, variance and reason, what stayed, what went to the safe, the cashier, who acknowledged or *to acknowledge*, signature lines).
@@ -112,7 +119,7 @@ Each is written with its outbox row in **one local transaction** (rule 6), signe
 
 ## 12a. Cash taken for a voided bill (W1-23, D-111)
 
-When a counter voids a bill offline and the desk takes its cash meanwhile, the server flags `cash_received_for_void` (§13). A section **Cash taken for voided bills** above the queue lists each voided bill whose cash this desk, or another (as the queue says), took and that isn't given back yet: the bill, its void and the amount, with **Give back Rs 1,000**. It needs the PIN of someone holding `pos.void` who is **never the session's cashier** (owner answer 1), and gives back **the full amount taken** (owner answer 2), at any desk of the branch, on any later day, in an open session (owner answer 4). It is a cash movement of kind `void_cash`, written with its outbox row in one transaction, printed as a voucher and in the session's expected cash. A reissued bill is collected from the queue as usual.
+When a counter voids a bill offline and the desk takes its cash meanwhile, the server flags `cash_received_for_void` (§13). Each voided bill whose cash this desk, or another (as the queue says), took and that isn't given back yet waits in its salesman's box, tagged *Voided*, with the void's number and *To give back Rs 1,000* on the right. `Enter` asks for approval: it needs the PIN of someone holding `pos.void` who is **never the session's cashier** (owner answer 1), and gives back **the full amount taken** (owner answer 2), at any desk of the branch, on any later day, in an open session (owner answer 4). It is a cash movement of kind `void_cash`, written with its outbox row in one transaction, printed as a voucher and in the session's expected cash. A reissued bill is collected from the queue as usual.
 
 **A refund waits for its bill (guard 2):** the desk won't pay out a return's refund while its original bill's cash is still pending in its queue: *This refund's bill hasn't been handed over yet: collect the bill's cash first, then pay out the refund.* A refund slip scanned offline carries only the return's own number, so it can't be linked and is paid out; the server flags `refund_before_payment` (§13).
 
@@ -142,7 +149,7 @@ A collection for a customer, or a cash-out naming a category, supplier or bank t
 
 **A collection's bank** (W2-23, D-131): a method that takes several banks asks which one it went into; the collection carries `bankAccountId`, stored and posted there. Recorded by the server, never sent back to the desk: `bank_missing` (medium: several banks, none named, posted to the method's first) and `bank_not_linked` (medium: a bank the method doesn't take, posted there). A bank that isn't the shop's is refused as `unknown_reference`.
 
-**Cash given back for a voided bill** (W1-23) posts `Dr CASH_IN_TRANSIT / Cr CASH_DRAWER` and sets the bill's `cash_given_back_number`, so the bill leaves every desk's section. Findings, never refusals:
+**Cash given back for a voided bill** (W1-23) posts `Dr CASH_IN_TRANSIT / Cr CASH_DRAWER` and sets the bill's `cash_given_back_number`, so the bill leaves every desk's list. Findings, never refusals:
 
 | Exception | Severity | When |
 |---|---|---|
