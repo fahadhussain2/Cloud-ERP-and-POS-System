@@ -126,3 +126,12 @@ Tests of rules that don't change (handover, collections, cash out, variance, pos
 | A typed number takes the wrong bill's cash | The first `Enter` only selects; the amount stands large on the right before the second |
 | Orange already means a refund or a returned item | Refunds also have a tag and a minus; the selected row has the strip |
 | `CounterScreen.tsx` changes in W2-64, W2-65 and here | Part A starts from `staging` after both |
+
+## Different from the plan and the boards
+
+- **Cash to and from the safe** doesn't say *and print* on its button (*Move to the safe*, *Take in*): it prints no slip today, and this plan changes no slip.
+- **The reason of a short or over drawer** isn't chosen beforehand, as the board shows it: it stays something the cashier says. The *Note, if needed* box stays beside it, because *Other* needs one.
+- **Counting again drops the manager's confirmation:** it was for the other count.
+- **The count's rows** are a little lower than drawn, so that all ten fit the 690 px of a browser window.
+- **The payment methods' buttons** are as wide as their words, not all the same: with six of them *Bank transfer* touched its edges.
+- **The desk's look-pictures** are a flow of their own (`z-desk-look.spec.ts`), not part of `pos-look.spec.ts`.
