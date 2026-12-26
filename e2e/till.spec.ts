@@ -1128,7 +1128,8 @@ for (const size of SCREENS)
   test(`the desk's pop-ups keep their size and place at ${size.width} × ${size.height}`, async () => {
     const usual = till.viewportSize();
     await till.setViewportSize(size);
-    const under = [scanField(), till.locator('footer')];
+    // Found by its hint, not its role: an open pop-up hides the roles under it.
+    const under = [till.getByPlaceholder(pos.desk.scanPlaceholder), till.locator('footer')];
     const key = (k: string) => () => till.keyboard.press(k);
     const type = (label: string, text: string) => () =>
       dialog(till).getByLabel(label, { exact: true }).fill(text);
