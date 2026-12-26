@@ -1122,10 +1122,14 @@ for (const size of SCREENS)
   test(`the desk's pop-ups keep their size and place at ${size.width} × ${size.height}`, async () => {
     const usual = till.viewportSize();
     await till.setViewportSize(size);
-    const under = [scanField(), till.locator('footer')];
+    // Found by its hint, not its role: an open pop-up hides the roles under it.
+    const under = [till.getByPlaceholder(pos.desk.scanPlaceholder), till.locator('footer')];
     const key = (k: string) => () => till.keyboard.press(k);
     const type = (label: string, text: string) => () =>
       dialog(till).getByLabel(label, { exact: true }).fill(text);
+    // A main button that is grey still takes a click, and says what is missing: Playwright would wait for it to turn on.
+    const grey = (action: string) => () =>
+      dialog(till).getByRole('button', { name: action }).click({ force: true });
 
     const { collect, cashOut } = pos.desk;
     await popupStays(
@@ -1140,16 +1144,16 @@ for (const size of SCREENS)
         'no amount': key('Enter'),
         'paid ahead': type(collect.amount, '9000000'),
         'a transfer': () => dialog(till).getByRole('radio', { name: 'Bank transfer' }).click(),
-        'no reference': () => dialog(till).getByRole('button', { name: collect.action }).click(),
+        'no reference': grey(collect.action),
       },
-      { under },
+      { under, whole: true },
     );
     await popupStays(
       till,
       'Cash out',
       key('Alt+M'),
       {
-        'nothing chosen': () => dialog(till).getByRole('button', { name: cashOut.action }).click(),
+        'nothing chosen': grey(cashOut.action),
         'more than the drawer': type(cashOut.amount, '9000000'),
         'a supplier': () => dialog(till).getByRole('radio', { name: cashOut.kind.supplier_payment }).click(),
         'one of them': async () => {
@@ -1163,7 +1167,7 @@ for (const size of SCREENS)
         asked: key('Enter'),
         'from it': () => dialog(till).getByRole('radio', { name: cashOut.kind.from_safe }).click(),
       },
-      { under },
+      { under, whole: true },
     );
     if (usual) await till.setViewportSize(usual);
   });

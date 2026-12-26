@@ -293,7 +293,7 @@ export function ReceivePayment({
               <div
                 id={fields.id('customer') + '-list'}
                 role="listbox"
-                aria-label={t('desk.collect.customer')}
+                aria-label={t('customer.matches', { count: found.length })}
               >
                 {found.map((c, i) => (
                   <div
@@ -347,7 +347,7 @@ export function ReceivePayment({
                 chooseWay(x.id);
                 fields.goAfterRender(openField(x, '', '') ?? 'amount');
               }}
-              className={cn(choiceClass, 'h-11 flex-1 justify-center px-2.5')}
+              className={cn(choiceClass, 'h-11 flex-auto justify-center px-2.5')}
             >
               {x.name}
             </button>

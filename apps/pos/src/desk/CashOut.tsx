@@ -316,7 +316,7 @@ export function CashOut({
             tabIndex={-1}
             aria-checked={k === choice}
             onClick={() => take(k)}
-            className={cn(choiceClass, 'h-14 gap-2.5 px-3.5')}
+            className={cn(choiceClass, 'h-14 min-w-0 gap-2 ps-3 pe-2.5')}
           >
             <Icon aria-hidden className="size-5 flex-none text-muted-foreground" />
             <span className="min-w-0 truncate">{t(`desk.cashOut.kind.${k}`)}</span>
