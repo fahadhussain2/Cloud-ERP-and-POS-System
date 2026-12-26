@@ -134,7 +134,7 @@ jobs:
           name: e2e-results
           path: |
             e2e/test-results/
-            e2e/pos-look.spec.ts-snapshots/
+            e2e/*-snapshots/
             e2e/api.log
           retention-days: 7
           if-no-files-found: ignore

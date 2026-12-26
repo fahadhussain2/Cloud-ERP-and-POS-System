@@ -98,7 +98,7 @@ One amount on the screen, not a table. **One list** of waiting bills, never spli
   - **D:** each kind of cash out; the note where it is needed; more than the drawer asks once more; never more than a fitter can be paid; a pay back; a bank asked only when the method has several; paying ahead.
   - **E:** the five sums add up to the drawer; no total anywhere during the count; an exact count skips the reason; *Later*; the owner's own drawer (D-130); `Esc` goes back to the count with its numbers.
 - **Database worker** (`desk.test.ts`): the salesman on a voided bill; what this desk did with a bill.
-- **e2e:** `till.spec.ts` goes through the new screens with the same figures, and `pos-popups.spec.ts` measures the desk's pop-ups. At 1366 × 768 and 1366 × 690 nothing is cut and the page never scrolls. `pos-look.spec.ts` gets its first pictures of the desk; the counter's are taken again.
+- **e2e:** `till.spec.ts` goes through the new screens with the same figures, and `pos-popups.spec.ts` measures the desk's pop-ups. At 1366 × 768 and 1366 × 690 nothing is cut and the page never scrolls. The desk gets its first look-pictures (`z-desk-look.spec.ts`: a flow of its own that runs last, so its new desk changes no other flow's device codes or figures); the counter's in `pos-look.spec.ts` are taken again.
 
 Tests of rules that don't change (handover, collections, cash out, variance, posting, sync) keep their expected values. If one must change, the part stops and asks.
 
