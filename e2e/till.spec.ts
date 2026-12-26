@@ -975,6 +975,8 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await page.getByRole('button', { name: bo.fitters.add }).click();
   const add = page.getByRole('dialog');
   await add.getByLabel(field(bo.fitters.fields.name)).fill('Akram');
+  // The next code comes from the server as the form opens.
+  await expect(add.getByLabel(field(bo.fitters.fields.code))).toHaveValue(/^F\d+$/);
   await add.getByRole('button', { name: bo.fitters.create }).click();
   // His page opens once he is added.
   await expect(page.getByText(bo.fitters.ledger.empty)).toBeVisible();
