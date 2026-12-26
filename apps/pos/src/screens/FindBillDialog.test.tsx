@@ -4,10 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { CopyOutcome, OpenedBill } from '../bill/bill-view';
 import type { FindBillDetail, FindBillRow, PulledBill } from '../db/find-bill';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import { FindBillDialog, type CopyOutcome, type OpenedBill } from './FindBillDialog';
+import { FindBillDialog } from './FindBillDialog';
 
 // Find bill (`Alt+P`, W2-49 plan part B, D-158, the owner's mockup of 15 Dec): the list of the branch's bills with each
 // one's counter (this one marked), customer and phone, lines, payment, total and status; Enter opens it as an invoice

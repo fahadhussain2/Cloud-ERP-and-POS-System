@@ -158,8 +158,10 @@ const detailOf = (r: FindBillRow): FindBillDetail => ({
           walkinPhone: null,
           lines: [{ ...LINE, listPrice: money(432000), lineDiscount: 0, billShare: 0 }],
           labour: [],
-          payments: [{ methodCode: 'cash', amount: r.total, changeDue: money(0), cashReceived: r.total }],
-          totals: { rounding: 0, total: r.total, billDiscount: 0 },
+          payments: [
+            { method: 'cash', amount: r.total, reference: null, changeDue: money(0), cashReceived: r.total },
+          ],
+          amounts: { rounding: money(0), total: r.total, billDiscount: money(0) },
         } as unknown as AnySaleDocument),
   voided: null,
   summary:
@@ -900,7 +902,10 @@ describe('bills at the desk (W2-66 part C)', { timeout: 15_000 }, () => {
 
   it("P prints a marked copy and logs it; another counter's bill needs the server", async () => {
     const f = fakeDesk({
-      queue: [bill('D01-S000007', 'imran', 432000), bill('C03-S000412', 'imran', 432000)],
+      queue: [
+        bill('D01-S000007', 'imran', 432000, { createdAt: '2026-11-02T10:01:00.000Z' }),
+        bill('C03-S000412', 'imran', 432000),
+      ],
     });
     show(f.counter, { offline: true });
     await listed('D01-S000007');

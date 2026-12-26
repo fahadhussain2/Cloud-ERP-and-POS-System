@@ -1,21 +1,11 @@
-import type { CounterBillView } from '@erp/contracts';
 import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  sheetFromDocument,
-  sheetFromSummary,
-  sheetFromView,
-  type BillSheetModel,
-  type SheetHead,
-  type SheetNames,
-} from '../bill/bill-sheet';
-import { BillSheet } from '../bill/BillSheet';
-import { Key } from '../counter/Key';
+import { isWhole, useBillView, type BillReading } from '../bill/bill-view';
+import { BillPage, BillSays, BillSteps, CopyButton } from '../bill/BillPage';
 import type { Counter } from '../counter';
-import type { FindBillDetail, FindBillRow } from '../db/find-bill';
+import type { FindBillRow } from '../db/find-bill';
 import {
   Blank,
   FullButton,
@@ -35,16 +25,9 @@ import { maskPhone } from '../search/customer-search';
 // nothing typed. Enter opens it as an invoice: this counter's own document, else the server's whole bill (5 seconds at
 // most), else the pulled summary (*Offline · summary only*). P prints a marked copy: offline, only this counter's own
 // bills. F3 starts a return of it. Anyone unlocked may look, without a PIN (owner answer 1). Read only (rule 3).
+// The cash desk has it too (W2-66 part C, D-174): without Return, with *Waiting* on the bills whose cash is to move.
 
 const COLUMNS = 'gap-[22px] grid-cols-[172px_176px_minmax(0,1fr)_52px_112px_112px_112px]';
-
-/** A bill read for the invoice or a copy: what the counter has, and the server's whole bill when it answered. */
-export interface OpenedBill {
-  detail: FindBillDetail;
-  view: CounterBillView | null;
-}
-
-export type CopyOutcome = 'printed' | 'needs_connection';
 
 export function FindBillDialog({
   counter,
@@ -56,49 +39,42 @@ export function FindBillDialog({
   head,
   names,
   onPrint,
+  atDesk,
+  waiting,
   onReturn,
   onClose,
-}: {
+}: Omit<BillReading, 'counter'> & {
   counter: Pick<Counter, 'findBillList' | 'findBillDetail' | 'serverBill'>;
   money: MoneyFormat;
   timeZone: string;
   /** This counter's code: its bills are marked *This*. */
   deviceCode: string | null;
-  offline: boolean;
   /** The last sync, under the list and beside the balance. */
   syncedAt: string | null;
-  /** This counter's shop name, header lines and policy, for its own bills and the summary. */
-  head: SheetHead;
-  names: SheetNames;
-  /** Prints a marked copy (the counter's own document, or the server's whole bill); else says it needs the server. */
-  onPrint: (bill: OpenedBill) => Promise<CopyOutcome>;
-  /** F3: Return with this bill chosen; the counter closes the screen. */
-  onReturn: (billId: string) => void;
+  /** At the cash desk: the bills whose cash is still to move, by id. */
+  waiting?: ReadonlySet<string>;
+  /** F3: Return with this bill chosen; the counter closes the screen. Absent at the cash desk. */
+  onReturn?: (billId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<FindBillRow[] | null>(null);
   const [selected, setSelected] = useState(0);
-  const [opened, setOpened] = useState<{ index: number; bill: OpenedBill; sheet: BillSheetModel } | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'bad' } | null>(null);
+  /** Why nothing of this bill can come back. */
+  const [why, setWhy] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
-  const page = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
   /**
-   * Where the focus goes once the next view is drawn: the bill, the list or the search box come and go with `opened`,
-   * so a focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
+   * Where the focus goes once the next view is drawn: the list and the search box come and go with the open bill, so a
+   * focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
    */
-  const focusNext = useRef<'page' | 'table' | 'box' | null>(null);
+  const focusNext = useRef<'table' | 'box' | null>(null);
   useEffect(() => {
     const target = focusNext.current;
     if (target === null) return;
     focusNext.current = null;
-    if (target === 'page') page.current?.focus();
     if (target === 'table') table.current?.focus();
     if (target === 'box') {
       box.current?.focus();
@@ -121,59 +97,27 @@ export function FindBillDialog({
       new Date(iso),
     );
 
-  /** What the counter has of a bill, and the server's whole bill for another counter's, online. */
-  const read = async (row: FindBillRow): Promise<OpenedBill | null> => {
-    const detail = await counter.findBillDetail(row.id);
-    if (detail === null) return null;
-    const view = detail.document !== null || offline ? null : await counter.serverBill(row.number);
-    return { detail, view };
+  const view = useBillView(list, { counter, offline, head, names, onPrint, atDesk });
+  const { opened, busy } = view;
+  /** Another bill: what was said about the last one goes. */
+  const forget = () => {
+    setWhy(null);
+    view.forget();
   };
-  const sheetOf = ({ detail, view }: OpenedBill): BillSheetModel =>
-    detail.document !== null
-      ? sheetFromDocument(detail, detail.document, head, names)
-      : view !== null
-        ? sheetFromView(detail, view)
-        : sheetFromSummary(detail, detail.summary!, head, names);
 
-  const open = async (index = selected) => {
-    const row = list[index];
-    if (!row || busy) return;
-    setBusy(true);
-    setNotice(null);
-    const bill = await read(row);
-    setBusy(false);
-    if (bill === null) return;
-    setSelected(index);
-    focusNext.current = 'page';
-    setOpened({ index, bill, sheet: sheetOf(bill) });
+  const open = async (row = list[selected]) => {
+    if (row === undefined || busy) return;
+    setWhy(null);
+    if (await view.open(row)) setSelected(list.indexOf(row));
   };
   const back = () => {
     focusNext.current = 'table';
-    setOpened(null);
-    setNotice(null);
+    setWhy(null);
+    view.close();
   };
-  const print = async () => {
-    if (busy) return;
-    const row = opened ? null : list[selected];
-    if (!opened && !row) return;
-    setBusy(true);
-    setNotice(null);
-    const bill = opened?.bill ?? (await read(row!));
-    // Another counter's bill copies only from the server's whole bill: the summary hasn't its discounts, salesman or
-    // cash received, and a copy must match the original (owner answer 4).
-    const outcome =
-      bill === null || (bill.detail.document === null && bill.view === null)
-        ? 'needs_connection'
-        : await onPrint(bill);
-    setBusy(false);
-    const number = opened?.sheet.number ?? row!.number;
-    if (outcome === 'printed')
-      setOpened((o) => o && { ...o, sheet: { ...o.sheet, copies: o.sheet.copies + 1 } });
-    setNotice(
-      outcome === 'printed'
-        ? { text: t('findBill.printed', { number }), tone: 'ok' }
-        : { text: t('findBill.needsConnection'), tone: 'bad' },
-    );
+  const print = () => {
+    setWhy(null);
+    return view.print(list[selected]);
   };
   /** Why nothing of this bill can come back: it is voided, or a return itself; null: Return opens it. */
   const here = opened?.sheet ?? list[selected];
@@ -184,19 +128,19 @@ export function FindBillDialog({
         ? t('findBill.returnNoReturn')
         : null;
   const startReturn = () => {
-    if (here === undefined) return;
-    const why = noReturn(here);
-    if (why === null) onReturn(here.id);
-    else setNotice({ text: why, tone: 'bad' });
+    if (here === undefined || onReturn === undefined) return;
+    const reason = noReturn(here);
+    if (reason === null) return onReturn(here.id);
+    view.forget();
+    setWhy(reason);
   };
-  const step = (by: number) => {
-    if (!opened) return;
-    const next = opened.index + by;
-    if (next >= 0 && next < list.length) void open(next);
+  const step = (by: -1 | 1) => {
+    const row = view.neighbour(by);
+    if (row !== undefined) void open(row);
   };
   const toSearch = () => {
     focusNext.current = 'box';
-    if (opened) setOpened(null);
+    if (opened) view.close();
     // Already on the list: nothing to draw, so focus it now.
     else {
       box.current?.focus();
@@ -204,19 +148,17 @@ export function FindBillDialog({
       focusNext.current = null;
     }
   };
-  /** Another bill: what was said about the last one goes. */
   const pick = (index: number) => {
     setSelected(index);
-    setNotice(null);
+    forget();
   };
   const toTable = useCallback(() => table.current?.focus(), []);
 
   /** Another counter's bill can be copied only from the server's whole bill (owner answer 4). */
-  const canCopy = (bill: OpenedBill | null, row: FindBillRow | undefined) =>
-    bill !== null
-      ? bill.detail.document !== null || bill.view !== null
-      : row !== undefined && (!offline || row.counter === deviceCode);
-  const copyHere = canCopy(opened?.bill ?? null, list[selected]);
+  const picked = list[selected];
+  const copyHere = opened
+    ? isWhole(opened.bill)
+    : picked !== undefined && (!offline || picked.counter === deviceCode);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -253,22 +195,14 @@ export function FindBillDialog({
 
   const query = text.trim();
   const count = t(query === '' ? 'findBill.today' : 'findBill.found', { count: list.length });
-  const status = (s: FindBillRow['status']) =>
-    s === 'finalized' ? '' : t(`findBill.status.${s === 'part_returned' ? 'partReturned' : s}`);
-  const says =
-    busy || notice !== null ? (
-      <span
-        role="status"
-        className={cn('font-medium', !busy && (notice?.tone === 'bad' ? 'text-bad' : 'text-ok'))}
-      >
-        {busy ? t('findBill.reading') : notice?.text}
-      </span>
-    ) : opened || list.length === 0 ? null : (
-      <span data-slot="time" className="text-[13px] text-muted-foreground">
-        {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
-      </span>
-    );
-  const returnButton = (
+  /** At the cash desk, that the cash is still to move says more than a return since. */
+  const tag = ({ id, status: s }: FindBillRow) =>
+    s !== 'voided' && waiting?.has(id)
+      ? t('findBill.status.waiting')
+      : s === 'finalized'
+        ? ''
+        : t(`findBill.status.${s === 'part_returned' ? 'partReturned' : s}`);
+  const returnButton = onReturn && (
     <FullButton
       keys="F3"
       aria-keyshortcuts="F3"
@@ -279,15 +213,7 @@ export function FindBillDialog({
     </FullButton>
   );
   const printButton = (
-    <FullButton
-      main={opened !== null}
-      keys="P"
-      aria-keyshortcuts="P"
-      off={here === undefined || !copyHere}
-      onClick={() => void print()}
-    >
-      {t('findBill.print')}
-    </FullButton>
+    <CopyButton main={opened !== null} off={here === undefined || !copyHere} onClick={() => void print()} />
   );
 
   return (
@@ -295,30 +221,11 @@ export function FindBillDialog({
       title={opened ? t('findBill.billTitle', { number: opened.sheet.number }) : t('findBill.title')}
       head={
         opened ? (
-          <span className="ms-auto flex gap-2">
-            <FullButton
-              aria-label={t('findBill.previous')}
-              title={t('findBill.previous')}
-              aria-keyshortcuts="ArrowLeft"
-              className="h-10 px-3"
-              off={opened.index === 0}
-              onClick={() => step(-1)}
-            >
-              <ChevronLeft aria-hidden className="size-[18px] rtl:rotate-180" />
-              <Key aria-hidden>←</Key>
-            </FullButton>
-            <FullButton
-              aria-label={t('findBill.next')}
-              title={t('findBill.next')}
-              aria-keyshortcuts="ArrowRight"
-              className="h-10 px-3"
-              off={opened.index >= list.length - 1}
-              onClick={() => step(1)}
-            >
-              <Key aria-hidden>→</Key>
-              <ChevronRight aria-hidden className="size-[18px] rtl:rotate-180" />
-            </FullButton>
-          </span>
+          <BillSteps
+            previous={view.neighbour(-1) !== undefined}
+            next={view.neighbour(1) !== undefined}
+            onStep={step}
+          />
         ) : (
           <FullSearch count={rows === null ? null : count}>
             <SearchBox
@@ -333,14 +240,22 @@ export function FindBillDialog({
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
-                setNotice(null);
+                forget();
               }}
             />
           </FullSearch>
         )
       }
       way={opened ? { label: t('findBill.back'), run: back } : { label: t('findBill.close'), run: onClose }}
-      message={says}
+      message={
+        <BillSays view={view} other={why}>
+          {opened || list.length === 0 ? null : (
+            <span data-slot="time" className="text-[13px] text-muted-foreground">
+              {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
+            </span>
+          )}
+        </BillSays>
+      }
       actions={
         opened ? (
           <>
@@ -366,14 +281,13 @@ export function FindBillDialog({
       onClose={onClose}
     >
       {opened ? (
-        <div
-          ref={page}
-          tabIndex={-1}
-          aria-keyshortcuts="P F3 ArrowLeft ArrowRight Escape"
-          className={cn(tableClass, 'block overflow-auto px-7 py-5 outline-none')}
-        >
-          <BillSheet sheet={opened.sheet} money={money} timeZone={timeZone} syncedAt={syncedAt} />
-        </div>
+        <BillPage
+          view={view}
+          money={money}
+          timeZone={timeZone}
+          syncedAt={syncedAt}
+          keys={`P ${onReturn ? 'F3 ' : ''}ArrowLeft ArrowRight Escape`}
+        />
       ) : (
         <div className={tableClass}>
           <div
@@ -411,7 +325,7 @@ export function FindBillDialog({
                   pick(i);
                   toTable();
                 }}
-                onChoose={(i) => void open(i)}
+                onChoose={(i) => void open(list[i])}
                 className={listClass}
               >
                 {(r) => {
@@ -467,11 +381,11 @@ export function FindBillDialog({
                           data-testid="status"
                           className={cn(
                             'rounded-full text-xs leading-[18px] font-semibold',
-                            r.status !== 'finalized' && 'px-2',
+                            tag(r) !== '' && 'px-2',
                             voided ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-warn',
                           )}
                         >
-                          {status(r.status)}
+                          {tag(r)}
                         </span>
                       </span>
                     </div>

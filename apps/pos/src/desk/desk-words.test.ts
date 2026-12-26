@@ -79,7 +79,7 @@ describe('deskWords', () => {
         bill({ kind: 'payout', done: true, here: { ...HERE, cashReceived: null, changeGiven: null } }),
         '2026-12-26T06:00:00.000Z',
       ),
-    ).toEqual(['Paid out on 25 Dec 2026, 5:18 pm by Ali · D01-H000012']);
+    ).toEqual(['Paid out on 25-Dec-2026, 5:18 pm by Ali · D01-H000012']);
   });
 
   it('by another desk: only that it was', () => {

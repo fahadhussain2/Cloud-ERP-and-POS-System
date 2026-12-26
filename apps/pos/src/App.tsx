@@ -474,6 +474,7 @@ export function App({ counter }: { counter: Counter }) {
             staff={staff}
             branchId={device?.branchId ?? null}
             shopName={settings?.name ?? ''}
+            deviceCode={device?.code ?? null}
             timeZone={settings?.timeZone ?? 'Asia/Karachi'}
             offline={connection.state !== 'online'}
             offlineSince={connection.offlineSince}

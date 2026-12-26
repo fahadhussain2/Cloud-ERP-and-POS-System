@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpFromLine, Banknote, ShoppingCart } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Banknote, ReceiptText, ShoppingCart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { ActionButton, BarMessage } from '../counter/BottomBar';
@@ -10,6 +10,7 @@ export function DeskBar({
   message,
   onCollect,
   onCashOut,
+  onFindBill,
   onToday,
   onSell,
 }: {
@@ -18,6 +19,7 @@ export function DeskBar({
   message: CounterMessage | null;
   onCollect: () => void;
   onCashOut: () => void;
+  onFindBill: () => void;
   onToday: () => void;
   onSell: () => void;
 }) {
@@ -44,6 +46,10 @@ export function DeskBar({
             </span>
           )
         }
+      />
+      <ActionButton
+        icon={ReceiptText}
+        action={{ keys: 'Alt+P', label: t('keys.findBill'), run: onFindBill }}
       />
       <ActionButton icon={Banknote} action={{ keys: 'Alt+T', label: t('desk.keys.today'), run: onToday }} />
       {message ? (

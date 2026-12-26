@@ -256,6 +256,7 @@ export function browserCounter(): Counter {
     print: (job) => printBill(job),
     printPickList: (job) => printPickList(job),
     deskState: () => db.deskState(),
+    deskBill: (number) => db.deskBill(number),
     openSession: async (req) => signStored(await db.openSession({ ...req, ...made() })),
     closeSession: async (req) => signStored(await db.closeSession({ ...req, ...made() })),
     confirmHandover: async (req) => signStored(await db.confirmHandover({ ...req, ...made() })),
