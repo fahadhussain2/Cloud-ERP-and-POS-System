@@ -336,9 +336,10 @@ test('a cash sale on the desk itself is handed over by itself', async () => {
   // Today's cash: the five sums add up to what the drawer should hold.
   await till.keyboard.press('Alt+T');
   const today = till.getByRole('dialog', { name: pos.desk.today.title });
+  // The figures are read as it opens: wait for them.
+  await expect(today.locator('dd')).toHaveCount(6);
   const sums = await today.locator('dd').allInnerTexts();
   const rupees = (text: string) => Number(text.replace(/[^\d-]/g, ''));
-  expect(sums).toHaveLength(6);
   expect(sums.slice(0, 5).reduce((n, x) => n + rupees(x), 0)).toBe(rupees(sums[5]!));
   await till.keyboard.press('Escape');
   await expect(today).toHaveCount(0);
@@ -1031,11 +1032,9 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await till.keyboard.press('Alt+M');
   const out = till.getByRole('dialog');
   await out.getByRole('radio', { name: pos.desk.cashOut.kind.fitter_payment }).check();
-  await out
-    .getByLabel(pos.desk.cashOut.target.fitter_payment, { exact: true })
-    .selectOption({
-      label: `Akram (${/F\d+/.exec(fitterOption)![0]}) · can be paid Rs 1,500 · owed Rs 1,500`,
-    });
+  await out.getByLabel(pos.desk.cashOut.target.fitter_payment, { exact: true }).selectOption({
+    label: `Akram (${/F\d+/.exec(fitterOption)![0]}) · can be paid Rs 1,500 · owed Rs 1,500`,
+  });
   await out.getByLabel(pos.desk.cashOut.amount).fill('1500');
   await out.getByRole('button', { name: pos.desk.cashOut.action }).click();
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
