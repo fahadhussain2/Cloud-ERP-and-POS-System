@@ -666,7 +666,8 @@ test("a bill paid by JazzCash: the void asks whether the shop's account received
   // The money had arrived: no void, the return opens on that bill.
   await expect(page.getByRole('dialog', { name: `Return from ${bill}` })).toBeVisible();
   await page.keyboard.press('Escape');
-  expect((await saleOf(bill))?.status).toBe('finalized');
+  // The counter sends the bill by itself: wait for the server to have it.
+  await expect.poll(async () => (await saleOf(bill))?.status).toBe('finalized');
   expect(await sql('SELECT 1 FROM erp.sales_voids WHERE sale_number = $1', [bill])).toEqual([]);
 });
 
