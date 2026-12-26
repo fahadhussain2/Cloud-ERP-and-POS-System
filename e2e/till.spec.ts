@@ -954,7 +954,7 @@ test("a split bill's refund waits at the desk until the bill's cash is collected
   await returnFrom(page, bill, 'FAN BELT MEHRAN', '1');
   const ret = await refundAtDesk(page);
   const refund = waiting(ret);
-  await expect(refund).toContainText('Pay out', { timeout: 10_000 });
+  await expect(refund).toContainText(pos.desk.tag.refund, { timeout: 10_000 });
   await refund.click();
   await scanField().press('Enter');
   await expect(till.getByRole('alert')).toHaveText(pos.handover.original_unpaid);
