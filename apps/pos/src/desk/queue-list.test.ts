@@ -100,6 +100,7 @@ describe('the list of waiting bills', () => {
     const queue = [
       entry('C02-S000412', 'asif', 920000),
       entry('C02-S000413', 'asif', 1660000),
+      entry('C02-S000402', 'asif', 10000),
       entry('C01-S000412-1', 'bilal', 45000),
       entry('C01-S001241', 'bilal', 45000),
     ];
@@ -108,8 +109,11 @@ describe('the list of waiting bills', () => {
     expect(numbers('412')).toEqual(['C02-S000412', 'C01-S000412-1']);
     expect(numbers('1')).toEqual(['C01-S000412-1', 'C01-S001241']);
     expect(numbers('999')).toEqual([]);
-    expect(list({ queue, digits: '41' })).toEqual([]);
-    expect(list({ queue, digits: '2' })[0]!.toReceive).toBeNull();
+    // The middle of a number isn't its end.
+    expect(numbers('124')).toEqual([]);
+    const filtered = list({ queue, digits: '02' });
+    expect(filtered[0]!.toReceive).toBeNull();
+    expect(list({ queue, digits: '2' })[0]).toMatchObject({ bills: { length: 2 }, toReceive: null });
   });
 
   it('leaves out what this desk has done already', () => {

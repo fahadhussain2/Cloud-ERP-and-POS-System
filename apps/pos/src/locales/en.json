@@ -221,7 +221,8 @@
   },
   "dialog": {
     "cancel": "Cancel",
-    "back": "Back"
+    "back": "Back",
+    "close": "Close"
   },
   "price": {
     "label": "Unit price (whole rupees)",
@@ -698,34 +699,15 @@
   "desk": {
     "title": "Cash desk",
     "queue": "Waiting for the cash desk",
-    "empty": "Nothing waiting. New cash bills appear here within seconds.",
     "scan": "Scan a bill",
-    "scanHelp": "Scan the bill’s code, or pick it with ↑ ↓ and press Enter",
-    "offline": "Offline since {{time}} · the queue is not updating · scan each bill",
-    "noSession": "No session open on this desk",
-    "otherSession": "{{name}}’s session is open since {{time}}. Only they take cash; you can still sell (Alt+Q).",
-    "session": "{{number}} · {{name}} · since {{time}}",
-    "float": "Float",
-    "handedIn": "Handed in",
-    "paidOut": "Paid out",
-    "expected": "Expected in the drawer",
+    "offline": "Offline since {{time}}. New bills don’t show here: scan each one.",
+    "noSession": "No session open",
+    "otherSession": "{{name}}’s session is open",
     "unknownSeller": "Unknown salesman",
-    "toCollect": "Bring {{amount}}",
-    "toPayOut": "Pay out {{amount}}",
-    "col": {
-      "counter": "Counter",
-      "bill": "Bill",
-      "time": "Time",
-      "due": "Amount",
-      "received": "Cash received",
-      "change": "Change"
-    },
     "exact": "Exact",
-    "payout": "Pay out {{amount}}",
     "received": "Received {{amount}} for {{number}} · change {{change}}",
     "receivedNoChange": "Received {{amount}} for {{number}}",
     "paid": "Paid out {{amount}} for {{number}}",
-    "correction": "Correction of {{number}}",
     "correctedNoPrint": "The corrected bill {{number}} didn’t print here: print it from the back office.",
     "invalidCode": "That isn’t a bill code: {{text}}",
     "open": {
@@ -739,29 +721,13 @@
       "closed": "Session {{number}} closed",
       "closedVariance": "Session {{number}} closed, variance {{amount}}"
     },
-    "correct": {
-      "title": "Cash received for {{number}}",
-      "help": "Type what the salesman actually brought. The bill stays as printed; your correction is kept on the handover.",
-      "label": "Cash received (whole rupees)",
-      "action": "Confirm handover"
-    },
-    "unknown": {
-      "title": "{{number}} isn’t in the queue yet",
-      "body": "Its counter hasn’t synced, or this desk is offline. Record {{amount}} from the bill? The server matches it when the bill arrives.",
-      "action": "Record {{amount}}",
-      "payoutAction": "Pay out {{amount}}"
-    },
     "keys": {
-      "confirm": "Confirm",
-      "correct": "Correct cash",
-      "select": "Select",
       "open": "Open session",
       "close": "Count and close",
       "collect": "Receive payment",
-      "cashOut": "Cash out"
+      "cashOut": "Cash out",
+      "today": "Today’s cash"
     },
-    "collected": "Collected",
-    "cashOutTotal": "Cash out",
     "note": "Note (optional)",
     "collect": {
       "title": "Receive a customer payment",
@@ -842,28 +808,71 @@
       "left": "Stays in the drawer for the next session (the rest goes to the safe)",
       "action": "Close & print"
     },
-    "fitters": {
-      "title": "Fitters to pay",
-      "help": "Their Labour Charges, paid from the drawer. Waiting: the bill’s cash hasn’t come to the desk yet, so it can’t be paid.",
-      "jobs_one": "{{count}} job",
-      "jobs_other": "{{count}} jobs",
-      "payable": "Can be paid {{amount}}",
-      "waiting": "{{amount}} waiting",
-      "paid": "Paid {{amount}} at {{time}}",
-      "pay": "Pay {{name}}",
-      "owes": "Owes the shop {{amount}}",
-      "paysBack": "{{name}} pays back"
-    },
     "voidCash": {
-      "title": "Cash taken for voided bills",
-      "help": "The counter voided these bills, but this desk had taken their cash. Give it back to whoever handed it over: a manager enters their PIN. A reissued bill is collected from the queue as usual.",
       "voided": "voided",
       "voidedOn": "voided on {{number}}",
-      "giveBack": "Give back {{amount}}",
       "approve": "Cash back for a voided bill",
       "void": "Void",
       "amount": "Cash taken",
-      "done": "{{amount}} given back for {{bill}} ({{number}})"
+      "done": "{{amount}} given back for {{bill}} ({{number}})",
+      "bill": "Bill",
+      "note": "This bill was voided after its cash came in. A manager enters their PIN."
+    },
+    "scanPlaceholder": "Scan a bill, or type its last digits",
+    "offlineNow": "Offline. New bills don’t show here: scan each one.",
+    "noSessionHelp": "Count the cash in the drawer to start.",
+    "otherSessionHelp": "Since {{time}}. Only they take cash; you can still sell (Alt+Q).",
+    "hand": "The bill at hand",
+    "boxToReceive": "To receive {{amount}}",
+    "nothing": "Nothing waiting",
+    "nothingHelp": "New cash bills show here by themselves.",
+    "noneEndsIn": "No waiting bill ends in {{digits}}",
+    "lookInFindBill": "Look in Find bill (Alt+P).",
+    "allIn": "All cash is in",
+    "allInHelp": "The next bill opens here.",
+    "noSuchBill": "No such bill waiting",
+    "noSuchBillHelp": "Or scan the paper bill.",
+    "tag": {
+      "refund": "Refund",
+      "voided": "Voided",
+      "corrected": "Corrected"
+    },
+    "waited": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "word": {
+      "in": "To receive",
+      "payout": "Refund to pay out",
+      "voided": "To give back"
+    },
+    "go": {
+      "in": "Receive cash",
+      "payout": "Pay out cash",
+      "voided": "Give back cash"
+    },
+    "cashReceived": "Cash received",
+    "edit": "Edit",
+    "changeToGive": "Change to give",
+    "shortBy": "Short by",
+    "quickAmounts": "Quick amounts",
+    "corrects": "corrects {{number}}",
+    "fromPaper": "Scanned from the paper",
+    "notListed": "Its counter is offline, so this bill isn’t in the list yet. Check the amount on the paper.",
+    "notListedOffline": "This desk is offline, so this bill isn’t in the list yet. Check the amount on the paper.",
+    "fittersToPay_one": "{{count}} fitter to pay",
+    "fittersToPay_other": "{{count}} fitters to pay",
+    "today": {
+      "title": "Today’s cash",
+      "since": "Session open since {{time}}",
+      "float": "Opening float",
+      "bills": "Cash from bills",
+      "customers": "Customer payments",
+      "refunds": "Refunds",
+      "cashOut": "Cash out",
+      "expected": "Should be in the drawer"
     }
   },
   "handover": {
