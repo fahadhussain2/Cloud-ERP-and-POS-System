@@ -27,6 +27,7 @@ const look = async (page: Page, name: string, of: Page | Locator = page, mask: L
   // Soft, as in pos-look.spec: one run shows every difference.
   const options = {
     maxDiffPixels: 0,
+    threshold: 0.05, // light tints count too, as in pos-look.spec.ts
     animations: 'disabled',
     caret: 'hide',
     mask,
