@@ -19,8 +19,16 @@ const place = async (page: Page) => {
   return dialog(page).boundingBox();
 };
 
+/** The words that end in … because their place is too small. */
+const cut = (page: Page) =>
+  dialog(page).evaluate((box) =>
+    [...box.querySelectorAll('*')]
+      .filter((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth)
+      .map((e) => e.textContent),
+  );
+
 /**
- * Opens a pop-up, goes through what can happen in it, and says when it isn't where it was. `under`: what must stay on
+ * Opens a pop-up, goes through what can happen in it, and says when it isn't where it was, or when words are cut. `under`: what must stay on
  * the screen below it. `before`: the steps back to a pop-up before this one, before the last Esc closes it.
  */
 export const popupStays = async (
@@ -38,6 +46,7 @@ export const popupStays = async (
   for (const [step, run] of Object.entries(steps)) {
     await run();
     expect.soft(await place(page), `${name}: ${step}`).toEqual(first);
+    expect.soft(await cut(page), `${name}: ${step}`).toEqual([]);
   }
   // The screen under it stays whole, and the page itself never scrolls.
   for (const part of under) {
