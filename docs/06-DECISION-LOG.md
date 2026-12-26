@@ -1815,6 +1815,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** it replaces a browser function inside this one worker. A test runs the real library, so a new version that deletes in another way is caught.
 - **Status:** Accepted (owner, in chat, 2026-12-25). [Plan](modules/pos/plans/W2-63-storage-kept.md).
 
+### D-172 Find bill and Void are buttons of the bottom bar (2026-12-25)
+- **Context:** W2-64. D-169 put *Find bill* and *Void* under More, beside *Price tier* and *Counter health*. After trying the new counter, the owner wants both in sight.
+- **Decision:** the bottom bar has six buttons: *More*, *Return*, *Recall*, *Stock position*, *Find bill* and *Void*. More keeps *Price tier* and *Counter health*. *Clear* shows its key and is red, as the one button beside the bill that can't be undone.
+- **Alternatives:** More as it was, with the two actions known only by their keys: a new salesman doesn't find them.
+- **Why:** both are used every day.
+- **Trade-off:** half the room for messages beside the buttons, so the longest nine are worded shorter.
+- **Status:** Accepted (owner, in chat, 2026-12-25); the red of *Clear* is a proposal the owner is asked about. Amends D-169. [Plan](modules/pos/plans/W2-64-counter-buttons.md).
+
 ### D-173 A counter loads a new version by itself, only when nobody is unlocked (2026-12-25)
 - **Context:** W2-65. An open counter never got a new version: the browser looks for one only as a page loads, and `F5` is blocked. And only an open bill held one back (POS spec §8), so once a counter looks regularly, it would load the page again in the middle of a return, a customer payment, a drawer count or a print.
 - **Decision:**

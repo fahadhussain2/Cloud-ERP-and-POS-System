@@ -296,8 +296,14 @@ describe('counter screens', () => {
       open({ staff: () => Promise.resolve([staff({ pinMustChange: true })]) });
       fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
       enterPin('4831');
-      await screen.findByLabelText(en.choosePin.newPin);
-      expect(isUnattended()).toBe(false);
+      // From the moment the screen shows, not a moment later (staging's checks, 26 Dec): waitFor looks at every change
+      // of the page as it happens.
+      let asItShows: boolean | null = null;
+      await waitFor(() => {
+        screen.getByLabelText(en.choosePin.newPin);
+        asItShows ??= isUnattended();
+      });
+      expect(asItShows).toBe(false);
     });
 
     it('not during the start-up checks, nor while the counter is set up: the one-time code works once', async () => {
@@ -1517,8 +1523,6 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const { box } = await start();
       const entries: [string, string][] = [
         [en.keys.tier, en.tier.title],
-        [en.keys.findBill, en.findBill.title],
-        [en.keys.void, en.void.title],
         [en.health.title, en.health.title],
       ];
       for (const [entry, title] of entries) {
@@ -1536,9 +1540,22 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.click(button);
       expect(button.getAttribute('aria-expanded')).toBe('true');
       expect(within(more()!).getByText(en.more.lineKeys)).toBeDefined();
+      // Find bill and Void have their own buttons (W2-64).
+      expect(
+        within(more()!)
+          .getAllByRole('button')
+          .map((b) => b.getAttribute('aria-keyshortcuts')),
+      ).toEqual(['F7', 'Alt+S']);
       fireEvent.click(button);
       expect(more()).toBeNull();
       expect(document.activeElement).toBe(box);
+    });
+
+    it('Clear shows its key, like the buttons beside it', async () => {
+      await start();
+      const group = screen.getByRole('group', { name: en.bill.actions });
+      const clear = within(group).getByRole('button', { name: new RegExp(`^${en.bill.clearAction}`) });
+      expect(within(clear).getByText('Alt+C')).toBeDefined();
     });
 
     it('F1, Esc and typing close More; Esc leaves the search as it was, and its keys still work', async () => {
@@ -1583,11 +1600,20 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         bar()
           .getAllByRole('button')
           .map((b) => plain(b.textContent)),
-      ).toEqual(['More F1', 'Return F3', 'Recall Shift+F8', 'Stock position Alt+I']);
+      ).toEqual([
+        'More F1',
+        'Return F3',
+        'Recall Shift+F8',
+        'Stock position Alt+I',
+        'Find bill Alt+P',
+        'Void Alt+V',
+      ]);
       for (const [entry, title] of [
         [en.keys.return, en.return.title],
         [en.keys.recall, en.recall.title],
         [en.keys.position, en.position.title],
+        [en.keys.findBill, en.findBill.title],
+        [en.keys.void, en.void.title],
       ] as const) {
         const button = bar().getByRole('button', { name: new RegExp(`^${entry}`) });
         // The mouse never takes the keys from the search, so the pop-up gives them back to it.

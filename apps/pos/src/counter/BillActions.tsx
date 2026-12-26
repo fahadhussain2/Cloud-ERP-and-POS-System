@@ -57,9 +57,9 @@ export function BillActions({
         onClick={onClear}
         aria-keyshortcuts="Alt+C"
         title={t('bill.clearHelp')}
-        className="px-3 text-muted-foreground enabled:hover:border-bad enabled:hover:text-bad"
+        className="border-bad-line text-bad enabled:hover:border-bad"
       >
-        {t('bill.clearAction')}
+        {t('bill.clearAction')} <Key className="bg-bad-soft text-bad">Alt+C</Key>
       </Small>
     </div>
   );
