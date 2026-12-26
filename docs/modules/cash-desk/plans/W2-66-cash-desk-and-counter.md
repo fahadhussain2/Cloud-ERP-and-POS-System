@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | cash-desk (its screen and pop-ups) and pos (the counter's colours, a returned item's bin, *Counter health*), with one new function in `packages/domain`. **Not** the back office, `packages/ui`, the API, the database, sync, posting or any printed slip |
-| **Status** | **Accepted** (owner, in chat, 2026-12-26), with the three recommended answers. Being built |
+| **Status** | **Accepted** (owner, in chat, 2026-12-26), with the three recommended answers. All five parts built (2026-12-26); waits for its pull requests and the owner's check on staging |
 | **Refs** | CSH-01…CSH-07, POS-12, POS-17, PLT-09; D-174; amends D-097, D-098, D-111, D-149, D-159 and, for the colours, D-169; keeps D-024, D-053, D-121, D-130, D-131, D-165; cash desk spec §2, §3, §5, §6, §8–§10, §12a; POS spec §7, §11, §14, §16, §19, §21; CLAUDE.md rules 1, 2, 3, 6, 9, 10 |
 | **Depends on** | W2-64 (the bottom bar and *Clear*) and W2-65 (counters update themselves, #386) in `staging` first: they change the same files. Accepting this plan doesn't merge them |
 | **Size** | five parts: A medium, B large, C medium, D large, E medium. About 6 hours of Claude's working time: the six parts of W2-59 took about 7, test and CI runs included. The owner's check on staging sets the calendar |
@@ -98,7 +98,7 @@ One amount on the screen, not a table. **One list** of waiting bills, never spli
   - **D:** each kind of cash out; the note where it is needed; more than the drawer asks once more; never more than a fitter can be paid; a pay back; a bank asked only when the method has several; paying ahead.
   - **E:** the five sums add up to the drawer; no total anywhere during the count; an exact count skips the reason; *Later*; the owner's own drawer (D-130); `Esc` goes back to the count with its numbers.
 - **Database worker** (`desk.test.ts`): the salesman on a voided bill; what this desk did with a bill.
-- **e2e:** `till.spec.ts` goes through the new screens with the same figures, and `pos-popups.spec.ts` measures the desk's pop-ups. At 1366 × 768 and 1366 × 690 nothing is cut and the page never scrolls. `pos-look.spec.ts` gets its first pictures of the desk; the counter's are taken again.
+- **e2e:** `till.spec.ts` goes through the new screens with the same figures, and `pos-popups.spec.ts` measures the desk's pop-ups. At 1366 × 768 and 1366 × 690 nothing is cut and the page never scrolls. The desk gets its first look-pictures (`z-desk-look.spec.ts`: a flow of its own that runs last, so its new desk changes no other flow's device codes or figures); the counter's in `pos-look.spec.ts` are taken again.
 
 Tests of rules that don't change (handover, collections, cash out, variance, posting, sync) keep their expected values. If one must change, the part stops and asks.
 
@@ -126,3 +126,26 @@ Tests of rules that don't change (handover, collections, cash out, variance, pos
 | A typed number takes the wrong bill's cash | The first `Enter` only selects; the amount stands large on the right before the second |
 | Orange already means a refund or a returned item | Refunds also have a tag and a minus; the selected row has the strip |
 | `CounterScreen.tsx` changes in W2-64, W2-65 and here | Part A starts from `staging` after both |
+
+## Different from the plan and the boards
+
+- **Cash to and from the safe** doesn't say *and print* on its button (*Move to the safe*, *Take in*): it prints no slip today, and this plan changes no slip.
+- **The reason of a short or over drawer** isn't chosen beforehand, as the board shows it: it stays something the cashier says. The *Note, if needed* box stays beside it, because *Other* needs one.
+- **Counting again drops the manager's confirmation:** it was for the other count.
+- **The count's rows** are a little lower than drawn, so that all ten fit the 690 px of a browser window.
+- **The payment methods' buttons** are as wide as their words, not all the same: with six of them *Bank transfer* touched its edges.
+- **The top bar** says *Cash desk* under the shop's name, as on the boards; the plan didn't mention it.
+- **The desk's look-pictures** are a flow of their own (`z-desk-look.spec.ts`), not part of `pos-look.spec.ts`.
+
+## Results (2026-12-26)
+
+- Each part's tests were committed before its code and failed first.
+- `pnpm check` on the finished desk: format, lint, types and build clean; 4,274 unit tests passed.
+- `pnpm e2e` on the finished desk (local, Edge, in two groups side by side): counter and till 92 passed, 1 skipped (`pos-look.spec.ts`, whose pictures are CI's); back office 60 passed. The back-office group ran just before the last small change, the *Cash desk* line in the top bar.
+- Part A by itself: counter and till 87 passed, 1 skipped; back office 60 passed.
+- Every pop-up of the desk keeps its size and place at 1366 × 768 and 1366 × 690, whatever is chosen in it, and no words are cut. Compared with the boards, picture by picture.
+- `git diff`: nothing changed in `packages/ui`, `apps/backoffice`, `apps/api`, `packages/db`, `packages/posting` or `packages/contracts`.
+
+**Not done yet:** the owner's day at the desk on staging, the try on the shop's Windows 7 PC with its scanner, and showing it to the cashier. The look-pictures of the desk and the counter are taken from the pull requests' CI runs.
+
+**Seen on the way, not changed:** in the counter's *Return* without a receipt, the line *lowest in 90 days Rs …* under an item is cut in its column.

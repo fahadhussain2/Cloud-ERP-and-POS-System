@@ -731,7 +731,7 @@
       "today": "Today’s cash",
       "view": "View bill"
     },
-    "note": "Note (optional)",
+    "note": "Note",
     "collect": {
       "title": "Receive payment",
       "customer": "Customer",
@@ -779,9 +779,6 @@
       "owesShop": "Owes the shop {{amount}}",
       "nobody": "No fitter to pay now.",
       "amount": "Amount",
-      "note": "Note",
-      "noteOptional": "Note, if needed",
-      "noteHint": "What it was for, and the slip number",
       "action": "Pay out and print",
       "actionAnyway": "Pay out anyway",
       "move": "Move to the safe",
@@ -795,13 +792,11 @@
     },
     "count": {
       "title": "Count the drawer",
-      "help": "Count each note and coin. The expected cash shows after the count.",
-      "done": "Count done",
-      "counted": "Counted: {{amount}}",
-      "countedLabel": "Counted",
-      "exact": "Exact",
+      "next": "Next",
+      "counted": "Counted",
       "short": "Short {{amount}}",
       "over": "Over {{amount}}",
+      "shouldBe": "Counted {{counted}}, should be {{expected}}",
       "reasonLabel": "Why",
       "reason": {
         "change_error": "Wrong change given",
@@ -809,17 +804,22 @@
         "unrecorded_cash_out": "Cash out not recorded",
         "counterfeit_note": "Counterfeit note",
         "unknown": "Not known",
-        "other": "Other (say what in the note)"
+        "other": "Other"
       },
-      "ackLabel": "A manager acknowledges the variance with their PIN",
-      "pin": "{{name}}’s PIN",
-      "later": "Acknowledge later (in the back office)",
-      "ackNeeded": "A manager enters their PIN, or tick Acknowledge later.",
-      "nobody": "No one on this counter can acknowledge it. It will wait for the back office.",
-      "notAcknowledger": "That person can’t acknowledge a variance on this session.",
-      "acknowledgedBy": "Acknowledged by {{name}}",
-      "left": "Stays in the drawer for the next session (the rest goes to the safe)",
-      "action": "Close & print"
+      "who": "Who confirms it?",
+      "nobody": "Nobody here can confirm it.",
+      "later": "Later",
+      "laterHelp": "It waits for the back office.",
+      "again": "Count again",
+      "closeTitle": "Close the session",
+      "saidExact": "Counted {{counted}}, exact",
+      "saidShort": "Counted {{counted}}, short {{amount}}",
+      "saidOver": "Counted {{counted}}, over {{amount}}",
+      "confirmedBy": "confirmed by {{name}}",
+      "toConfirm": "to be confirmed in the back office",
+      "left": "Stays in the drawer",
+      "toSafe": "Goes to the safe",
+      "action": "Close and print"
     },
     "voidCash": {
       "voided": "voided",
@@ -918,7 +918,9 @@
       "cashOut": "Cash out",
       "expected": "Should be in the drawer"
     },
-    "choose": "Choose…"
+    "choose": "Choose…",
+    "noteOptional": "Note, if needed",
+    "noteHint": "What it was for, and the slip number"
   },
   "handover": {
     "nothing_to_collect": "Nothing to collect: this bill was paid without cash.",
@@ -968,7 +970,7 @@
     "not_permitted": "Your role can’t close a session.",
     "invalid_count": "Type whole numbers of notes and coins.",
     "left_invalid": "What stays is whole rupees, from 0 to the count.",
-    "reason_required": "Choose why the drawer is short or over.",
+    "reason_required": "Choose the reason.",
     "note_required": "Say what happened in the note.",
     "note_too_long": "The note is at most 200 characters.",
     "own_variance": "The session’s own cashier can’t acknowledge its variance.",

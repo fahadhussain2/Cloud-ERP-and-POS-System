@@ -262,7 +262,7 @@ export function CashOut({
     <div className="min-w-0">
       <LabelRow
         htmlFor={fields.id('note')}
-        label={t(needsNote(choice) ? 'desk.cashOut.note' : 'desk.cashOut.noteOptional')}
+        label={t(needsNote(choice) ? 'desk.note' : 'desk.noteOptional')}
         note={fields.noteOf('note')}
       />
       <input
@@ -271,7 +271,7 @@ export function CashOut({
         autoComplete="off"
         maxLength={200}
         aria-invalid={fields.noteOf('note') !== null || undefined}
-        placeholder={needsNote(choice) ? t('desk.cashOut.noteHint') : undefined}
+        placeholder={needsNote(choice) ? t('desk.noteHint') : undefined}
         className={cn(boxClass, 'h-[52px]')}
         value={note}
         onChange={(e) => {

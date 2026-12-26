@@ -8,7 +8,7 @@ import type { CheckoutSettings } from '../db/checkout';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { Popup } from '../popup/Popup';
-import { ConfirmDialog, EntryDialog } from './BillDialogs';
+import { ConfirmDialog } from './BillDialogs';
 import { OnAccountDialog, RefundDialog } from './PaymentDialogs';
 
 // W2-61: Enter does what a pop-up's main button says (D-053, POS spec §11). A pop-up without a field used to give the
@@ -104,14 +104,9 @@ describe('where a pop-up starts (W2-61)', () => {
 
   it('a pop-up with a field: on the field, as before', async () => {
     const d = await open(
-      <EntryDialog
-        title="Discount"
-        label="Amount"
-        initial=""
-        actionLabel="Set"
-        onSubmit={() => null}
-        onClose={none}
-      />,
+      <Popup title="Discount" actionLabel="Set" onSubmit={none} onClose={none}>
+        <input aria-label="Amount" />
+      </Popup>,
     );
     expect(document.activeElement).toBe(d.getByLabelText('Amount'));
   });

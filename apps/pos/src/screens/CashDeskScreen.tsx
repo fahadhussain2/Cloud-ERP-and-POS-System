@@ -12,6 +12,7 @@ import type { CounterCustomer } from '../db/customers';
 import type { DeskLookups, DeskState, VoidCashRow } from '../db/desk';
 import { BillAtHand, type AtHand, type CashEdit } from '../desk/BillAtHand';
 import { CashOut } from '../desk/CashOut';
+import { CloseDay } from '../desk/CloseDay';
 import { DeskBar } from '../desk/DeskBar';
 import { DeskBills, readBooks, type BillBooks, type DeskBillsCounter } from '../desk/DeskBills';
 import { MainButton } from '../desk/MainButton';
@@ -26,7 +27,6 @@ import { amountText, readAmount } from '../popup/amount-text';
 import { varianceApprovers, voidCashApprovers } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { ApprovalDialog } from './ApprovalDialog';
-import { CountDialog } from './DeskDialogs';
 
 // The cash desk (W1-10, W2-66, D-174, cash desk spec, CSH-01…CSH-04, PRD W4, W7): the bills that wait on the left, one
 // bill and one amount on the right. The scan box always has the keys. Enter takes the cash as shown; E changes the cash
@@ -598,12 +598,13 @@ export function CashDeskScreen({
         />
       )}
       {dialog?.kind === 'count' && open && (
-        <CountDialog
+        <CloseDay
           denominations={denominations(dialog.currency)}
           expected={open.expected}
+          float={open.openingFloat}
           money={fmt}
           approvers={work.among(varianceApprovers(branchId, open.cashierId))}
-          onAcknowledge={work.acknowledge}
+          onConfirm={work.confirmVariance}
           onCloseSession={work.closeSession}
           onClose={() => setDialog(null)}
         />

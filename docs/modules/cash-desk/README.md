@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Cash desk 1 built in W1-10 (session, live queue, scan handover, refund payout), D-097; cash desk 2 built in W1-11 (collections, cash-out, the counted close, the day reconciliation), D-098; [W1-23](plans/W1-23-void-cash-settlement.md) done and verified on staging (voids and returns by payment, both refund guards, cash for a voided bill given back), D-111; [W2-22](plans/W2-22-variance-approver.md): approvals offer only who may approve, and the owner may acknowledge their own variance, D-130; [W2-66](plans/W2-66-cash-desk-and-counter.md): the desk's new screen, accepted 26 Dec 2026, being built part by part, D-174 |
+| **Status** | Cash desk 1 built in W1-10 (session, live queue, scan handover, refund payout), D-097; cash desk 2 built in W1-11 (collections, cash-out, the counted close, the day reconciliation), D-098; [W1-23](plans/W1-23-void-cash-settlement.md) done and verified on staging (voids and returns by payment, both refund guards, cash for a voided bill given back), D-111; [W2-22](plans/W2-22-variance-approver.md): approvals offer only who may approve, and the owner may acknowledge their own variance, D-130; [W2-66](plans/W2-66-cash-desk-and-counter.md): the desk's new screen, accepted and built 26 Dec 2026, waits for its pull requests and the owner's check on staging, D-174 |
 | **Requirements** | 9 (CSH-01…CSH-09) |
 | **Feature spec** | [spec.md](spec.md) (W1-10, W1-11) |
 
@@ -21,7 +21,7 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 | CSH-03 | Scan handover: scanning a bill's code jumps to it in the queue. | 1 |
 | CSH-04 | Refund payout from the queue, or by scanning (W7). | 1 |
 | CSH-05 | Customer collections with receipt print (W8). | 1 |
-| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note and reference (W9). | 1 |
+| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note (W9). | 1 |
 | CSH-07 | Drawer close by denomination, expected vs counted, variance with a reason and manager acknowledgement (W10.1). | 1 |
 | CSH-08 | Business-day reconciliation report (W10.2): missing handovers (when Required), exceptions, provisional/final status. | 1 |
 | CSH-09 | Handover confirmation Off mode: automatic handovers for all cash bills and refunds, and the drawer close expects every finalized cash bill (W4, W10). | 2 |

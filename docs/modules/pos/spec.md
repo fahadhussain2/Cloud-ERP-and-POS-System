@@ -75,7 +75,7 @@ Every check result is written to `diagnostic_log`.
 
 ## 7. The top bar
 
-Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**; the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
+Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**, and under the name what the PC is: a cash desk says *Cash desk* (W2-66); the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
 - **Connection:** *Online*, or *Offline since HH:MM* (red after 30 minutes). It changes as soon as the browser loses the network; when the network comes back, the counter pulls at once and retries for about 30 seconds until a pull succeeds, then shows *Online*.
 - **Unsynced:** *N pending* (outbox rows), amber while there are any, with the time of the **last sync** beside it; on hover, both in words.
 - **Who is unlocked**, or *Locked*.
