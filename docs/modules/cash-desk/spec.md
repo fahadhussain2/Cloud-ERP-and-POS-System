@@ -14,8 +14,8 @@ A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as 
 **The screen** (W2-66, D-174), in the counter's look (POS spec §7):
 
 - **Left: the bills waiting** (§3), under the scan box (§5).
-- **Right: the bill at hand**: its number, salesman and time, and one amount, *To receive*, *To pay out* or *To give back*. Under the amount, for cash that comes in, the **cash received** (the salesman's figure) and the **change to give**. Then one button, which `Enter` does. The amount stands at the same height for every bill.
-- **Bottom bar:** *Receive payment* `Alt+R` (§8), *Cash out* `Alt+M` with the number of fitters who can be paid now (§9), *Today's cash* `Alt+T` (§2) and *Sell* `Alt+Q`. What the last key came to shows at its right. `Alt+L` locks, at the top.
+- **Right: the bill at hand**: its number, salesman and time, *View bill* `V` (§3a), and one amount, *To receive*, *To pay out* or *To give back*. Under the amount, for cash that comes in, the **cash received** (the salesman's figure) and the **change to give**. Then one button, which `Enter` does. The amount stands at the same height for every bill.
+- **Bottom bar:** *Receive payment* `Alt+R` (§8), *Cash out* `Alt+M` with the number of fitters who can be paid now (§9), *Find bill* `Alt+P` (§3a), *Today's cash* `Alt+T` (§2) and *Sell* `Alt+Q`. What the last key came to shows at its right. `Alt+L` locks, at the top.
 - **Nothing to do** shows as an icon and one line on the right: no session (with *Open session*), another cashier's session (with *Count and close*), no bill waiting, no bill with the typed digits.
 
 ## 2. The session (CSH-01)
@@ -31,6 +31,14 @@ A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as 
 - **A box per salesman** (by name; one the desk has no name for comes last) with *To receive Rs X* on it. In a box the bills to receive come first, then refunds and voided bills whose cash is to be given back (§12a), oldest first; a salesman with only a voided bill has a box too. Each row: the bill number, the time and the amount. A refund, a voided bill and a bill corrected in the back office carry a tag; money that goes out is orange, with a minus. A bill that waits over 15 minutes shows how long, in amber. The rest of a bill (cash received, change, what it corrects) is on the right once it is picked.
 - **Updates within seconds:** the server sends `queue-changed` to the branch's desks after any change to a bill with cash (sync spec §8), and the desk pulls. Target: finalize to visible ≤ 5 s (architecture §4.6); the e2e checks it.
 - **Keys:** `↑ ↓` or a click pick a bill · **Enter** takes (or pays out) the cash as shown · **`E`** changes the cash received, in its place on the right: `Enter` receives, `Esc` puts the salesman's figure back, a short amount is refused there · **the last digits** of a number filter the list, and `Enter` only **picks** the bill; a second `Enter` takes its cash, so a typed number never takes money by itself. The picked bill stays picked by its id while the queue changes. The scan box has the keys when no pop-up is open and no figure is being typed; a scan while the cash box is open goes to the scan box, never into the figure. The list scrolls inside its panel; the page never does (POS-17).
+
+## 3a. The whole bill (W2-66, D-174)
+
+- **`V`** on the picked bill (or *View bill*) opens it as an invoice: the counter's own sheet (POS spec §21), read the same way (this desk's document, else the server's whole bill, else the pulled summary). `← →` go along the waiting bills, and the desk stays with the one shown last. `Esc` goes back. No key there moves cash. A bill whose lines haven't come yet says so.
+- **`Alt+P`** is *Find bill*, as on the counter (POS spec §21), without *Return*. A bill whose cash is still to move is tagged *Waiting*.
+- **Copies:** `P` prints a marked copy, kept for the audit log, by the counter's rule: another counter's bill only online.
+- **At the cash desk**, on the sheet (`deskBill`, from this desk's own documents and the queue): *Received at 5:18 pm by Ayesha Noor · D01-H000012* or *Paid out …*; the cash given and the change; the salesman's figure if the cashier changed it; *Cash not received yet* with what the customer gave; for a voided bill, whether its cash was given back and on which number. Of a bill another desk took, only *Received* or *Paid out*: the desk pulls the others' status, not their figures.
+- **Who:** anyone unlocked, with or without a session, as on the counter (D-158).
 
 ## 4. Confirming: the handover check
 
