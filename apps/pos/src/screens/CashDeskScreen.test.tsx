@@ -677,6 +677,29 @@ describe('the cash desk screen', () => {
     expect(await screen.findByRole('textbox', { name: 'Opening float (whole rupees)' })).toBeTruthy();
   });
 
+  it.each([
+    ['t', SESSION, 'Today’s cash'],
+    ['x', SESSION, /Count/],
+    ['o', null, /Open/],
+  ])(
+    'Alt+%s pressed before the desk has read its session opens once it has (CI caught it)',
+    async (key, session, name) => {
+      const f = fakeDesk({ session });
+      const read = f.counter.deskState;
+      let answer = () => {};
+      const ready = new Promise<void>((resolve) => (answer = resolve));
+      f.counter.deskState = () => ready.then(read);
+      show(f.counter);
+      fireEvent.keyDown(window, { key, altKey: true });
+      // Nothing is known yet: it neither opens nor says that no session is open.
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      answer();
+      expect(await screen.findByRole('dialog', { name })).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
   it('keeps the selected bill in view while ↓ walks down a long queue', async () => {
     const queue = Array.from({ length: 30 }, (_, i) =>
       bill(`C03-S0005${String(i).padStart(2, '0')}`, 'imran', 10000 + i * 100),
