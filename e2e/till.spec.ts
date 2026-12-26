@@ -336,7 +336,7 @@ test('a cash sale on the desk itself is handed over by itself', async () => {
   // Today's cash: the five sums add up to what the drawer should hold.
   await till.keyboard.press('Alt+T');
   const today = till.getByRole('dialog', { name: pos.desk.today.title });
-  // The figures are read as it opens: wait for them.
+  // It opens once the desk has read its session: wait for its figures.
   await expect(today.locator('dd')).toHaveCount(6);
   const sums = await today.locator('dd').allInnerTexts();
   const rupees = (text: string) => Number(text.replace(/[^\d-]/g, ''));
