@@ -1152,7 +1152,7 @@ for (const size of SCREENS)
         'a transfer': () => dialog(till).getByRole('radio', { name: 'Bank transfer' }).click(),
         'no reference': grey(collect.action),
       },
-      { under },
+      { under, whole: true },
     );
     await popupStays(
       till,
@@ -1173,19 +1173,19 @@ for (const size of SCREENS)
         asked: key('Enter'),
         'from it': () => dialog(till).getByRole('radio', { name: cashOut.kind.from_safe }).click(),
       },
-      { under },
+      { under, whole: true },
     );
 
     // The day's end: each of its three pop-ups keeps its own size; Esc goes back to the count, then out of it.
     const { count } = pos.desk;
     const next = () => dialog(till).getByRole('button', { name: count.next }).click();
-    await popupStays(till, 'Today’s cash', key('Alt+T'), {}, { under });
+    await popupStays(till, 'Today’s cash', key('Alt+T'), {}, { under, whole: true });
     await popupStays(
       till,
       'Count the drawer',
       key('Alt+X'),
       { 'all of it': type('5,000 ×', '999999'), 'the next one': key('Enter') },
-      { under },
+      { under, whole: true },
     );
     await popupStays(
       till,
@@ -1208,7 +1208,7 @@ for (const size of SCREENS)
             .click(),
         later: () => dialog(till).getByRole('button', { name: count.later, exact: true }).click(),
       },
-      { under, before: 1 },
+      { under, before: 1, whole: true },
     );
     await popupStays(
       till,
@@ -1224,7 +1224,7 @@ for (const size of SCREENS)
         await expect(dialog(till).getByRole('heading', { name: count.closeTitle })).toBeVisible();
       },
       { 'too much': type(count.left, '999999'), refused: key('Enter') },
-      { under, before: 1 },
+      { under, before: 1, whole: true },
     );
     if (usual) await till.setViewportSize(usual);
   });
