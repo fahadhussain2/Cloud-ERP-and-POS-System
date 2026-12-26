@@ -30,6 +30,7 @@ const dot = <span className="size-2 rounded-full bg-current" aria-hidden />;
 export function TopBar({
   shopName,
   deviceCode,
+  isDesk = false,
   connection,
   outboxCount,
   lastSyncAt,
@@ -42,6 +43,8 @@ export function TopBar({
 }: {
   shopName: string | null;
   deviceCode: string | null;
+  /** A cash desk says so under the shop's name (W2-66). */
+  isDesk?: boolean;
   connection: Connection;
   outboxCount: number;
   lastSyncAt: string | null;
@@ -83,7 +86,9 @@ export function TopBar({
           ) : (
             <span />
           )}
-          <span className="col-span-full text-xs leading-4 text-muted-foreground">{t('app.tagline')}</span>
+          <span className="col-span-full text-xs leading-4 text-muted-foreground">
+            {t(isDesk ? 'desk.title' : 'app.tagline')}
+          </span>
         </div>
         {connection.state === 'online' && (
           <span className={cn(pill, 'online border-ok-line bg-ok-soft font-semibold text-ok')}>

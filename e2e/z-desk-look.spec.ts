@@ -110,7 +110,8 @@ async function screens(page: Page, code: string) {
 
   await page.keyboard.press('Alt+T');
   await expect(top).toContainText(/Rs\s5,000/);
-  await look(page, 'desk-today', top);
+  // When the session was opened changes from run to run.
+  await look(page, 'desk-today', top, [top.getByText(/^Session open since/)]);
   await leave();
 
   await page.keyboard.press('Alt+X');
