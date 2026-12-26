@@ -905,7 +905,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   const lines = () =>
     within(screen.getByRole('grid', { name: en.keys.lines, hidden: true }))
       .getAllByRole('row', { hidden: true })
-      .filter((r) => r.hasAttribute('aria-selected'));
+      .filter((r) => r.hasAttribute('aria-selected') && !r.dataset['testid']?.startsWith('returned-'));
   type Field = 'qty' | 'price' | 'discount';
   /** A line's box (W2-59 part B): its quantity, its price or its discount. */
   const lineBox = (line: number, field: Field) =>
@@ -3751,6 +3751,141 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(f.held).toEqual([]);
       });
 
+      describe('a returned item deleted from the bill (W2-66, D-174)', () => {
+        const returned = () => screen.queryAllByTestId('returned-line');
+        const picked = () =>
+          within(screen.getByRole('grid', { name: en.keys.lines }))
+            .getAllByRole('row')
+            .filter((r) => r.getAttribute('aria-selected') === 'true')
+            .map((r) => r.dataset['testid'] ?? 'item');
+        /** A pad and a hose, paid at the desk, and both marked to come back. */
+        const bothBack = async () => {
+          const f = payCounter();
+          const box = await sold(f.counter);
+          await add(box, 'hose');
+          await payCash(f, 1);
+          f.setDesk({ status: 'received', at: '2026-11-03T09:10:00.000Z', cashierName: 'Ali' });
+          await waitFor(() => expect(document.activeElement).toBe(box));
+          fireEvent.keyDown(window, { key: 'F3' });
+          const find = within(await screen.findByRole('dialog'));
+          fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+          await find.findByRole('option', { name: /C01-S000001/ });
+          enter(find.getByLabelText(en.return.search));
+          const marks = within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+          fireEvent.click(marks.getByRole('button', { name: en.return.everything }));
+          fireEvent.click(marks.getByRole('button', { name: new RegExp(`^${en.return.add}`) }));
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          expect(returned()).toHaveLength(2);
+          expect(total()).toBe('-Rs 4,700');
+          return { f, box };
+        };
+
+        it('Tab reaches it, Del takes it off, and the refund follows', async () => {
+          const { box } = await bothBack();
+          fireEvent.keyDown(box, { key: 'Tab' });
+          await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+          expect(returned()[0]!.getAttribute('aria-selected')).toBe('true');
+          key('ArrowDown');
+          expect(returned()[1]!.getAttribute('aria-selected')).toBe('true');
+          // Its quantity and price are the return's: only Change alters them.
+          key('+');
+          expect(notices().getByRole('alert').textContent).toBe(en.return.rowKeys);
+          key('Delete');
+          expect(returned()).toHaveLength(1);
+          expect(returned()[0]!.textContent).toContain('BRAKE PADS FRONT COROLLA');
+          expect(picked()).toEqual(['returned-line']);
+          expect(total()).toBe('-Rs 4,500');
+          expect(screen.queryByRole('dialog')).toBeNull();
+          // The last one: nothing is left, and the search has the keys.
+          key('Delete');
+          expect(returned()).toHaveLength(0);
+          expect(screen.queryByTestId('return-source')).toBeNull();
+          expect(document.activeElement).toBe(box);
+          expect(total()).toBe('Rs 0');
+        });
+
+        it('Q opens Change without the deleted item', async () => {
+          const { box } = await bothBack();
+          fireEvent.keyDown(box, { key: 'Tab' });
+          await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+          key('Delete');
+          expect(returned()).toHaveLength(1);
+          key('q');
+          const marks = within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
+          const back = (name: string) =>
+            marks.getByLabelText<HTMLInputElement>(`${en.return.qtyBack} · ${name}`).value;
+          expect(back('BRAKE PADS FRONT COROLLA')).toBe('');
+          expect(back('FUEL HOSE')).toBe('1');
+        });
+
+        it('↑ goes from the new items up to the returned ones; the bin on the last one leaves a normal sale', async () => {
+          const { f, box } = await bothBack();
+          await add(box, 'hose');
+          expect(total()).toBe('-Rs 4,500');
+          fireEvent.keyDown(box, { key: 'Tab' });
+          await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+          expect(picked()).toEqual(['item']);
+          key('ArrowUp');
+          expect(returned()[1]!.getAttribute('aria-selected')).toBe('true');
+          key('ArrowDown');
+          expect(picked()).toEqual(['item']);
+          key('Escape');
+
+          for (const name of ['BRAKE PADS FRONT COROLLA', 'FUEL HOSE'])
+            fireEvent.click(
+              within(returned()[0]!).getByRole('button', { name: i18n.t('line.delete', { item: name }) }),
+            );
+          expect(returned()).toHaveLength(0);
+          expect(screen.queryByText(en.bill.newItems)).toBeNull();
+          expect(lines()).toHaveLength(1);
+          expect(total()).toBe('Rs 200');
+          await payCash(f, 2);
+          expect([f.docs[1]!.kind, f.docs[1]!.cashDue]).toEqual(['sale', 20000]);
+        });
+
+        it('without a receipt the approval stays: less comes back, and no new PIN', async () => {
+          const f = payCounter();
+          show(f.counter);
+          const box = await unlockAs(/Asif Khan/, '4831');
+          await waitFor(() => expect(document.activeElement).toBe(box));
+          fireEvent.keyDown(window, { key: 'F3' });
+          const find = within(await screen.findByRole('dialog'));
+          fireEvent.click(find.getByRole('option', { name: new RegExp(en.return.noReceipt) }));
+          const none = within(await screen.findByRole('dialog', { name: en.return.noReceiptTitle }));
+          const priced = async (text: string, name: string, option: RegExp, price: string) => {
+            fireEvent.change(none.getByLabelText(en.return.itemSearch), { target: { value: text } });
+            fireEvent.click(await none.findByRole('option', { name: option }));
+            const label = `${en.return.price} · ${name}`;
+            fireEvent.change(await none.findByLabelText(label), { target: { value: price } });
+            return none.getByLabelText(label);
+          };
+          await priced('brpd', 'BRAKE PADS FRONT COROLLA', /BRAKE PADS/, '4000');
+          enter(await priced('hose', 'FUEL HOSE', /HOSE/, '150'));
+          await approveAs('before_go_live');
+          await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+          expect(total()).toBe('-Rs 4,150');
+
+          fireEvent.click(
+            within(returned()[0]!).getByRole('button', {
+              name: i18n.t('line.delete', { item: 'BRAKE PADS FRONT COROLLA' }),
+            }),
+          );
+          expect(total()).toBe('-Rs 150');
+          expect(screen.queryByRole('dialog')).toBeNull();
+          fireEvent.keyDown(window, { key: 'F9' });
+          const refund = within(await screen.findByRole('dialog', { name: en.refund.title.cash }));
+          fireEvent.submit(refund.getByTestId('refund-total').closest('form')!);
+          await waitFor(() => expect(f.docs).toHaveLength(1));
+          expect(f.docs[0]!.overrides).toEqual([
+            expect.objectContaining({
+              kind: 'no_receipt_return',
+              approvedBy: 'm1',
+              values: { lines: [expect.objectContaining({ lineNo: 1, price: 15000 })] },
+            }),
+          ]);
+        });
+      });
+
       it('F3 on a bill with lines asks to hold it first', async () => {
         const f = payCounter();
         await sold(f.counter);
@@ -3849,22 +3984,78 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     expect(await screen.findByText(i18n.t('status.offlineStrong', { days: 2 }))).toBeDefined();
   });
 
-  it('opens the health page from the status bar: versions, storage, sync times, waiting and refused bills', async () => {
-    const f = fakeCounter({ needsAttention: () => Promise.resolve([REFUSED]) });
+  /** Counter health, opened from the top bar (W2-66: what matters first, then four checks). */
+  const openHealth = async (over: Partial<Counter> = {}) => {
+    const f = fakeCounter(over);
     show(f.counter);
     await screen.findByRole('button', { name: /Asif Khan/ });
     fireEvent.click(screen.getByRole('button', { name: en.status.openHealth }));
-    expect(await screen.findByText(en.health.title)).toBeDefined();
-    for (const text of ['0.7.0', en.health.persisted, 'C01-S000007', en.health.error.bad_schema])
-      expect(screen.getByText(text, { exact: false })).toBeDefined();
-    expect(screen.getByText(en.health.sseOff)).toBeDefined();
+    return { f, health: within(await screen.findByRole('dialog', { name: en.health.title })) };
+  };
+  const check = (health: ReturnType<typeof within>, name: string) => {
+    const row = health.getByText(name).closest('li')!;
+    return { ok: row.dataset['ok'] === 'true', text: plain(row.textContent) };
+  };
+
+  it('Counter health says first what the server refused, then the checks, and the rest is for support', async () => {
+    const { health } = await openHealth({ needsAttention: () => Promise.resolve([REFUSED]) });
+    expect(health.getByRole('status').textContent).toBe(
+      `${i18n.t('health.state.refused', { count: 1 })}${en.health.state.refusedHelp} ${i18n.t('health.state.alsoWaiting', { count: 1 })}`,
+    );
+    expect(health.getByText('C01-S000007')).toBeDefined();
+    expect(health.getByText(en.health.error.bad_schema)).toBeDefined();
+    expect(check(health, en.health.check.internet)).toEqual({
+      ok: true,
+      text: `${en.health.check.internet}${en.health.online}`,
+    });
+    expect(check(health, en.health.check.clock).ok).toBe(true);
+    expect(check(health, en.health.check.storage)).toEqual({
+      ok: true,
+      text: `${en.health.check.storage}${en.health.persisted}`,
+    });
+    const support = plain(health.getByTestId('health-support').textContent);
+    for (const text of ['0.7.0', '41 MB', en.health.sseOff]) expect(support).toContain(text);
+  });
+
+  it('with nothing refused it says how many bills wait, and since when', async () => {
+    const { health } = await openHealth();
+    expect(health.getByRole('status').textContent).toMatch(
+      /^2 bills are waiting on this counterThe oldest since /,
+    );
+    expect(health.queryByRole('button', { name: en.health.tryAgain })).toBeNull();
+  });
+
+  it('with nothing waiting it says that every bill has reached the server', async () => {
+    const { health } = await openHealth({
+      health: () => Promise.resolve({ ...HEALTH, outboxCount: 0, oldestUnsyncedAt: null }),
+    });
+    expect(health.getByRole('status').textContent).toBe(
+      `${en.health.state.allSent}${en.health.state.allSentHelp}`,
+    );
+  });
+
+  it('marks what needs a look: no internet, a wrong clock, storage the browser may clear', async () => {
+    const { health } = await openHealth({
+      ...offlineFor(1),
+      health: () => Promise.resolve({ ...HEALTH, storagePersisted: false, serverOffsetMs: 9 * 60_000 }),
+    });
+    expect(check(health, en.health.check.internet)).toEqual({
+      ok: false,
+      text: `${en.health.check.internet}${en.health.offline}`,
+    });
+    expect(check(health, en.health.check.lastContact).ok).toBe(false);
+    expect(check(health, en.health.check.clock)).toEqual({
+      ok: false,
+      text: `${en.health.check.clock}${i18n.t('health.clockBad', { minutes: 9 })}`,
+    });
+    expect(check(health, en.health.check.storage).ok).toBe(false);
   });
 
   it('Alt+S opens it too, even on the staff list', async () => {
     show(fakeCounter().counter);
     await screen.findByRole('button', { name: /Asif Khan/ });
     fireEvent.keyDown(window, { key: 's', altKey: true });
-    expect(await screen.findByText(en.health.noAttention)).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: en.health.title })).toBeDefined();
   });
 
   // Bug (CI, 2026-11-08): Alt+S read the phase from a ref updated by an effect that runs after the paint, so a key
@@ -3881,51 +4072,74 @@ describe('push, offline warnings and counter health (W1-07)', () => {
     });
     show(fakeCounter().counter);
     await pressed;
-    expect(await screen.findByText(en.health.noAttention)).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: en.health.title })).toBeDefined();
   });
 
+  const WITH_BOSS: Partial<Counter> = {
+    staff: () => Promise.resolve([staff(), boss]),
+    grants: (id) => Promise.resolve(id === 'm1' ? [MANAGER] : []),
+  };
+
   it('Try again needs a manager’s own PIN with admin.devices; a wrong one counts against them', async () => {
-    const f = fakeCounter({
-      staff: () => Promise.resolve([staff(), boss]),
-      grants: (id) => Promise.resolve(id === 'm1' ? [MANAGER] : []),
+    let refused = [REFUSED];
+    const { f, health } = await openHealth({ ...WITH_BOSS, needsAttention: () => Promise.resolve(refused) });
+    fireEvent.click(health.getByRole('button', { name: en.health.tryAgain }));
+    // The manager and the PIN on one screen (W2-66). Only one with admin.devices is offered (W2-22).
+    const again = within(await screen.findByRole('dialog', { name: en.health.tryAgain }));
+    const pin = again.getByLabelText<HTMLInputElement>(en.approval.pin);
+    expect(pin.disabled).toBe(true);
+    fireEvent.click(await again.findByRole('button', { name: /Boss Man/ }));
+    expect(again.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(pin));
+    fireEvent.change(pin, { target: { value: '0000' } });
+    fireEvent.submit(pin.closest('form')!);
+    expect(await again.findByText(i18n.t('approval.wrong', { count: 4, name: 'Boss Man' }))).toBeDefined();
+    expect(await f.counter.getPinState('m1')).toEqual({ failures: 1, locked: false });
+    refused = [];
+    fireEvent.change(pin, { target: { value: '2468' } });
+    fireEvent.submit(pin.closest('form')!);
+    const after = within(await screen.findByRole('dialog', { name: en.health.title }));
+    expect(after.getByText(i18n.t('health.retried', { number: 'C01-S000007' }))).toBeDefined();
+    expect(after.queryByRole('button', { name: en.health.tryAgain })).toBeNull();
+    expect(f.calls).toContain('retry doc-7');
+  });
+
+  it('Esc goes back from the PIN to Counter health, and nothing is sent', async () => {
+    const { f, health } = await openHealth({
+      ...WITH_BOSS,
       needsAttention: () => Promise.resolve([REFUSED]),
     });
-    show(f.counter);
-    await screen.findByRole('button', { name: /Asif Khan/ });
-    fireEvent.click(screen.getByRole('button', { name: en.status.openHealth }));
-    fireEvent.click(await screen.findByRole('button', { name: en.health.tryAgain }));
-    // Only a manager with admin.devices is offered (W2-22), not the salesman.
-    const health = within(screen.getByRole('dialog'));
-    fireEvent.click(await health.findByRole('button', { name: /Boss Man/ }));
-    fireEvent.click(health.getByRole('button', { name: en.health.back }));
-    await health.findByRole('button', { name: /Boss Man/ });
-    expect(health.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
-    fireEvent.click(health.getByRole('button', { name: /Boss Man/ }));
-    fireEvent.change(screen.getByLabelText(en.health.pin), { target: { value: '0000' } });
-    fireEvent.click(screen.getByRole('button', { name: en.health.tryAgain }));
-    expect(await screen.findByText(i18n.t('health.wrong', { count: 4 }))).toBeDefined();
-    expect(await f.counter.getPinState('m1')).toEqual({ failures: 1, locked: false });
-    fireEvent.change(screen.getByLabelText(en.health.pin), { target: { value: '2468' } });
-    fireEvent.click(screen.getByRole('button', { name: en.health.tryAgain }));
-    expect(await screen.findByText(i18n.t('health.retried', { number: 'C01-S000007' }))).toBeDefined();
-    expect(f.calls).toContain('retry doc-7');
+    fireEvent.click(health.getByRole('button', { name: en.health.tryAgain }));
+    const again = within(await screen.findByRole('dialog', { name: en.health.tryAgain }));
+    fireEvent.click(again.getByRole('button', { name: new RegExp(`^${en.dialog.back}`) }));
+    await screen.findByRole('dialog', { name: en.health.title });
+    expect(f.calls.filter((c) => c.startsWith('retry'))).toEqual([]);
   });
 
   // PLT-12, owner answer 6 to W1-20: the log goes to support only after a manager's own PIN.
   it('Send diagnostics needs a manager’s PIN, then sends as them', async () => {
-    const f = fakeCounter({
-      staff: () => Promise.resolve([staff(), boss]),
-      grants: (id) => Promise.resolve(id === 'm1' ? [MANAGER] : []),
-    });
-    show(f.counter);
-    await screen.findByRole('button', { name: /Asif Khan/ });
-    fireEvent.click(screen.getByRole('button', { name: en.status.openHealth }));
-    fireEvent.click(await screen.findByRole('button', { name: en.health.diagnostics.send }));
-    fireEvent.click(await screen.findByRole('button', { name: /Boss Man/ }));
-    fireEvent.change(screen.getByLabelText(en.health.pin), { target: { value: '2468' } });
-    fireEvent.click(screen.getByRole('button', { name: en.health.diagnostics.send }));
-    expect(await screen.findByText(en.health.diagnostics.sent)).toBeDefined();
+    const { f, health } = await openHealth(WITH_BOSS);
+    fireEvent.click(health.getByRole('button', { name: en.health.diagnostics.send }));
+    const send = within(await screen.findByRole('dialog', { name: en.health.diagnostics.title }));
+    fireEvent.click(await send.findByRole('button', { name: /Boss Man/ }));
+    fireEvent.change(send.getByLabelText(en.approval.pin), { target: { value: '2468' } });
+    fireEvent.submit(send.getByLabelText(en.approval.pin).closest('form')!);
+    const after = within(await screen.findByRole('dialog', { name: en.health.title }));
+    expect(after.getByText(en.health.diagnostics.sent)).toBeDefined();
     expect(f.calls).toContain('diagnostics m1');
+  });
+
+  it('diagnostics that could not be sent say why, and the PIN is asked again', async () => {
+    const { health } = await openHealth({
+      ...WITH_BOSS,
+      sendDiagnostics: () => Promise.resolve('offline'),
+    });
+    fireEvent.click(health.getByRole('button', { name: en.health.diagnostics.send }));
+    const send = within(await screen.findByRole('dialog', { name: en.health.diagnostics.title }));
+    fireEvent.click(await send.findByRole('button', { name: /Boss Man/ }));
+    fireEvent.change(send.getByLabelText(en.approval.pin), { target: { value: '2468' } });
+    fireEvent.submit(send.getByLabelText(en.approval.pin).closest('form')!);
+    expect((await send.findByRole('alert')).textContent).toBe(en.health.diagnostics.offline);
   });
 
   it('a revoked counter stops selling and says how many bills it still holds', async () => {

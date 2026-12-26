@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import exchangeCases from '../golden/exchange-totals.json';
 import noReceiptCases from '../golden/no-receipt-price.json';
 import refundTenderCases from '../golden/refund-tender.json';
+import removeCases from '../golden/remove-return-line.json';
 import replaceCases from '../golden/replace-return.json';
 import billCases from '../golden/return-bill.json';
 import documentCases from '../golden/return-document.json';
@@ -20,6 +21,7 @@ import {
   lowestPrice90,
   refundFor,
   removeReturn,
+  removeReturnLine,
   replaceReturn,
   returnable,
   returnedOf,
@@ -33,6 +35,7 @@ import {
   type ReturnApprovalBy,
   type ReturnApprovalKind,
   type ReturnDocument,
+  type ReturnedRow,
   type ReturnLineInput,
   type ReturnReviewOriginal,
   type ReturnSource,
@@ -112,6 +115,10 @@ runGolden(
     approval: ReturnApprovalBy | null;
   }>,
   (i) => replaceReturn(i.bill, i),
+);
+
+runGolden(removeCases as unknown as GoldenFile<{ bill: Bill; row: ReturnedRow }>, (i) =>
+  removeReturnLine(i.bill, i.row),
 );
 
 runGolden(exchangeCases as unknown as GoldenFile<{ bill: Bill; increment: number }>, (i) =>
