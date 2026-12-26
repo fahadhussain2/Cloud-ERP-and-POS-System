@@ -9,7 +9,6 @@ import type { DeskSlip } from '../print/DeskSlipPrint';
 import { printJobFromBillView } from '../print/from-bill-view';
 import type { ApprovalAttempt } from '../screens/ApprovalDialog';
 import type { CashDeskCounter } from '../screens/CashDeskScreen';
-import type { AcknowledgeAttempt, CloseInputUi } from '../screens/DeskDialogs';
 import {
   approversHere,
   checkVarianceApprover,
@@ -18,6 +17,7 @@ import {
 } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import type { CashOutInput } from './CashOut';
+import type { CloseInput, ConfirmVariance } from './CloseDay';
 import type { PaymentInput } from './ReceivePayment';
 
 /**
@@ -210,7 +210,8 @@ export function useDeskWork({
   /** Who an approval offers: the staff its rule lets approve, with their grants on this counter (W2-22). */
   const among = (rule: ApproverRule) => () => approversHere(counter, staff, rule);
 
-  const acknowledge: AcknowledgeAttempt = async (approver, pin) => {
+  /** The PIN of who confirms a short or over drawer: their right to, and their own lock (owner answer 1 to W1-11). */
+  const confirmVariance: ConfirmVariance = async (approver, pin) => {
     const [before, grants] = await Promise.all([
       counter.getPinState(approver.id),
       counter.grants(approver.id),
@@ -287,7 +288,7 @@ export function useDeskWork({
       return { result: r.result, failures: r.approverState.failures };
     };
 
-  const closeSession = async (input: CloseInputUi): Promise<string | null> => {
+  const closeSession = async (input: CloseInput): Promise<string | null> => {
     try {
       const doc = await counter.closeSession({ userId: user.id, ...input });
       await written(
@@ -307,5 +308,5 @@ export function useDeskWork({
     }
   };
 
-  return { record, openSession, receive, recordOut, closeSession, acknowledge, giveBack, among };
+  return { record, openSession, receive, recordOut, closeSession, confirmVariance, giveBack, among };
 }

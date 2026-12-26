@@ -150,13 +150,13 @@ describe('A short or over drawer (W2-66 part E)', () => {
   it('says by how much, asks why and who confirms it with their PIN, then closes', async () => {
     const f = show();
     const d = countShort();
-    expect(screen.getByRole('dialog', { name: 'Short Rs 1,000' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Short Rs\s1,000$/ })).toBeTruthy();
     expect(plain(dialog())).toContain('Counted Rs 4,000, should be Rs 5,000');
     expect(document.activeElement).toBe(reason());
+    const tariq = await d.findByRole('button', { name: /Tariq Mehmood/ });
     fireEvent.keyDown(reason(), { key: 'ArrowDown' });
     type(reason(), 'change_error');
     enter(reason());
-    const tariq = await d.findByRole('button', { name: /Tariq Mehmood/ });
     expect(document.activeElement).toBe(tariq);
     fireEvent.click(tariq);
     type(pinBox(), '1234');
@@ -185,7 +185,7 @@ describe('A short or over drawer (W2-66 part E)', () => {
     type(count('5,000'), '1');
     type(count('50'), '1');
     next();
-    expect(screen.getByRole('dialog', { name: 'Over Rs 50' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Over Rs\s50$/ })).toBeTruthy();
   });
 
   it('nothing goes on without a reason; Other needs a note', async () => {
@@ -228,6 +228,15 @@ describe('A short or over drawer (W2-66 part E)', () => {
     expect(document.activeElement).toBe(pinBox());
   });
 
+  it('Enter before the names are read never lands on Later', () => {
+    show();
+    countShort();
+    type(reason(), 'unknown');
+    enter(reason());
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Later' }));
+    expect(screen.queryByRole('dialog', { name: 'Close the session' })).toBeNull();
+  });
+
   it('with nobody here who may confirm it, Later is chosen already (W2-22)', async () => {
     show({ approvers: [] });
     const d = countShort();
@@ -265,7 +274,7 @@ describe('A short or over drawer (W2-66 part E)', () => {
     expect(f.closed()).toBe(0);
     type(count('1,000'), '3');
     next();
-    expect(screen.getByRole('dialog', { name: 'Short Rs 2,000' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Short Rs\s2,000$/ })).toBeTruthy();
     // The reason stays; who confirmed Rs 1,000 hasn't confirmed Rs 2,000.
     expect(reason().value).toBe('unknown');
     expect(pinBox().disabled).toBe(true);

@@ -726,16 +726,22 @@ test('the drawer is counted blind, short, acknowledged later; the owner acknowle
   await till.keyboard.press('Alt+X');
   const dialog = till.getByRole('dialog');
   // Blind (owner answer 2): the expected cash shows nowhere while counting.
-  await expect(till.getByText(pos.desk.today.expected)).toBeHidden();
-  await dialog.getByRole('textbox', { name: /5,000.*×/ }).fill('1');
-  await dialog.getByRole('button', { name: pos.desk.count.done }).click();
-  await expect(dialog.getByText(/^Short Rs/)).toBeVisible();
-  await dialog.getByLabel(pos.desk.count.reason.unknown).check();
-  // Only who may acknowledge is offered (W2-22): the manager, never the session's cashier.
+  await expect(dialog).toContainText(pos.desk.count.counted);
+  await expect(dialog).not.toContainText(/should be|Short|Over/);
+  // One note of 5,000; Enter walks down the other nine and goes on.
+  await expect(dialog.getByRole('textbox', { name: '5,000 ×' })).toBeFocused();
+  await till.keyboard.type('1');
+  for (let i = 0; i < 10; i++) await till.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: /^Short Rs/ })).toBeVisible();
+  // Only who may confirm it is offered (W2-22): the manager, never the session's cashier.
   await expect(dialog.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
   await expect(dialog.getByRole('button', { name: new RegExp(CASHIER.fullName) })).toHaveCount(0);
-  await dialog.getByLabel(pos.desk.count.later).check();
-  await dialog.getByRole('button', { name: pos.desk.count.action }).click();
+  await dialog.getByLabel(pos.desk.count.reasonLabel).selectOption({ label: pos.desk.count.reason.unknown });
+  await dialog.getByRole('button', { name: pos.desk.count.later, exact: true }).click();
+  await till.keyboard.press('Enter');
+  // The float this session opened with stays (D-174), so all of the one note does.
+  await expect(dialog.getByLabel(pos.desk.count.left)).toHaveValue('5,000');
+  await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Session D01-Z000002 closed, variance/);
   const closed = async () =>
     (
@@ -1116,7 +1122,8 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(page.getByText(/The shop owes Rs\s?0(?![\d,])/)).toBeVisible();
 });
 
-// W2-66 parts D and E (D-174): the desk's pop-ups never change size or place, whatever is chosen in them.
+// W2-66 parts D and E (D-174): the desk's pop-ups never change size or place, whatever is chosen in them. Nothing is
+// written: each is left with Esc.
 for (const size of SCREENS)
   test(`the desk's pop-ups keep their size and place at ${size.width} × ${size.height}`, async () => {
     const usual = till.viewportSize();
@@ -1163,6 +1170,56 @@ for (const size of SCREENS)
         'from it': () => dialog(till).getByRole('radio', { name: cashOut.kind.from_safe }).click(),
       },
       { under },
+    );
+
+    // The day's end: each of its three pop-ups keeps its own size; Esc goes back to the count, then out of it.
+    const { count } = pos.desk;
+    const next = () => dialog(till).getByRole('button', { name: count.next }).click();
+    await popupStays(till, 'Today’s cash', key('Alt+T'), {}, { under });
+    await popupStays(
+      till,
+      'Count the drawer',
+      key('Alt+X'),
+      { 'all of it': type('5,000 ×', '999999'), 'the next one': key('Enter') },
+      { under },
+    );
+    await popupStays(
+      till,
+      'Short',
+      async () => {
+        await key('Alt+X')();
+        await next();
+        await expect(dialog(till).getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
+      },
+      {
+        'no reason': next,
+        other: async () => {
+          await dialog(till).getByLabel(count.reasonLabel).selectOption({ label: count.reason.other });
+        },
+        'no note': next,
+        'with a note': type(pos.desk.note, 'a torn note'),
+        somebody: () =>
+          dialog(till)
+            .getByRole('button', { name: new RegExp(MANAGER.fullName) })
+            .click(),
+        later: () => dialog(till).getByRole('button', { name: count.later, exact: true }).click(),
+      },
+      { under, before: 1 },
+    );
+    await popupStays(
+      till,
+      'Close the session',
+      async () => {
+        await key('Alt+X')();
+        await type('5,000 ×', '1')();
+        await next();
+        await dialog(till).getByLabel(count.reasonLabel).selectOption({ label: count.reason.unknown });
+        await dialog(till).getByRole('button', { name: count.later, exact: true }).click();
+        await next();
+        await expect(dialog(till).getByRole('heading', { name: count.closeTitle })).toBeVisible();
+      },
+      { 'too much': type(count.left, '999999'), refused: key('Enter') },
+      { under, before: 1 },
     );
     if (usual) await till.setViewportSize(usual);
   });

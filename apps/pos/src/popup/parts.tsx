@@ -16,7 +16,7 @@ export const chipClass =
  * One of a few ways as a box, in a group that has the keys itself (`group outline-none`): the ring is on the chosen one.
  */
 export const choiceClass =
-  'inline-flex min-w-0 cursor-pointer items-center rounded-xl border border-box bg-surface text-[15px] font-medium whitespace-nowrap hover:bg-bg aria-checked:border-focus aria-checked:bg-select group-focus-visible:aria-checked:border-field group-focus-visible:aria-checked:shadow-ring';
+  'inline-flex cursor-pointer items-center rounded-xl border border-box bg-surface text-[15px] font-medium whitespace-nowrap hover:bg-bg aria-checked:border-focus aria-checked:bg-select group-focus-visible:aria-checked:border-field group-focus-visible:aria-checked:shadow-ring';
 
 /** A box to type in: the orange ring while it has the keys, a red edge when it is what is wrong. */
 export const boxClass =

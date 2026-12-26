@@ -21,7 +21,7 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 | CSH-03 | Scan handover: scanning a bill's code jumps to it in the queue. | 1 |
 | CSH-04 | Refund payout from the queue, or by scanning (W7). | 1 |
 | CSH-05 | Customer collections with receipt print (W8). | 1 |
-| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note and reference (W9). | 1 |
+| CSH-06 | Cash-out: expense (category), supplier payment (party), bank deposit (bank account), each with a note (W9). | 1 |
 | CSH-07 | Drawer close by denomination, expected vs counted, variance with a reason and manager acknowledgement (W10.1). | 1 |
 | CSH-08 | Business-day reconciliation report (W10.2): missing handovers (when Required), exceptions, provisional/final status. | 1 |
 | CSH-09 | Handover confirmation Off mode: automatic handovers for all cash bills and refunds, and the drawer close expects every finalized cash bill (W4, W10). | 2 |
