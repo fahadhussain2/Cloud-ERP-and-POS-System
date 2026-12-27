@@ -59,6 +59,12 @@ export interface FitterToPay {
   lastPaidAt: string | null;
 }
 
+/** What the shop owes a fitter now: the server's balance, less the payments it doesn't know yet. */
+const owedTo = (input: FittersToPayInput, fitterId: string): number =>
+  input.payments
+    .filter((p) => p.fitterId === fitterId && !p.synced)
+    .reduce((t, p) => t + (p.back === true ? p.amount : 0 - p.amount), input.balances[fitterId] ?? 0);
+
 /**
  * Per fitter with something today or anything owed (an inactive one too, while he is owed), by code: owed, waiting,
  * payable now, jobs and today's payments.
@@ -68,11 +74,8 @@ export function fittersToPay(input: FittersToPayInput): FitterToPay[] {
   for (const f of input.fitters) {
     const labour = input.labour.filter((l) => l.fitterId === f.partyId);
     const paid = input.payments.filter((p) => p.fitterId === f.partyId);
-    const unsynced = paid
-      .filter((p) => !p.synced)
-      .reduce((t, p) => t + (p.back === true ? 0 - p.amount : p.amount), 0);
     const paidOut = paid.filter((p) => p.back !== true);
-    const owed = (input.balances[f.partyId] ?? 0) - unsynced;
+    const owed = owedTo(input, f.partyId);
     if (labour.length === 0 && paid.length === 0 && owed === 0) continue;
     const waiting = labour.filter((l) => l.waiting && l.amount > 0).reduce((t, l) => t + l.amount, 0);
     const last = paidOut.reduce<string | null>((t, p) => (t === null || p.at > t ? p.at : t), null);
@@ -91,4 +94,54 @@ export function fittersToPay(input: FittersToPayInput): FitterToPay[] {
   }
   // Party codes are unique, so no two rows compare equal.
   return rows.sort((a, b) => (a.code < b.code ? -1 : 1));
+}
+
+/** One bill in a fitter's day: a job, what a return took off again, or what a correction changed. */
+export interface FitterDayLine {
+  documentId: string;
+  kind: 'job' | 'refund' | 'correction';
+  /** Below 0 = taken off. */
+  amount: Money;
+  /** Its bill's cash is still to come. */
+  waiting: boolean;
+}
+
+/** What makes up what the shop owes a fitter: lines + from before − paid today + paid back today = owed. */
+export interface FitterDay {
+  /** In the order they came in. */
+  lines: FitterDayLine[];
+  /** What the lines and today's payments don't explain: left from another day; below 0 = they owed the shop. */
+  fromBefore: Money;
+  paidToday: Money;
+  paidBack: Money;
+}
+
+/** One fitter's day at the desk (W2-68, D-176), from the same figures as `fittersToPay`, so the two always agree. */
+export function fitterDay(input: FittersToPayInput, fitterId: string): FitterDay {
+  const lines = new Map<string, FitterDayLine>();
+  for (const l of input.labour) {
+    if (l.fitterId !== fitterId || l.amount === 0) continue;
+    const kind = l.correction === true ? 'correction' : l.amount > 0 ? 'job' : 'refund';
+    // Two charges on one bill are one line; what the same bill takes off is another.
+    const key = `${l.documentId} ${kind} ${l.amount > 0}`;
+    lines.set(key, {
+      documentId: l.documentId,
+      kind,
+      amount: money((lines.get(key)?.amount ?? 0) + l.amount),
+      waiting: l.waiting && l.amount > 0,
+    });
+  }
+  const paid = (back: boolean) =>
+    input.payments
+      .filter((p) => p.fitterId === fitterId && (p.back === true) === back)
+      .reduce((t, p) => t + p.amount, 0);
+  const [paidToday, paidBack] = [paid(false), paid(true)];
+  const all = [...lines.values()];
+  const today = all.reduce((t, l) => t + l.amount, 0);
+  return {
+    lines: all,
+    fromBefore: money(owedTo(input, fitterId) - today + paidToday - paidBack),
+    paidToday: money(paidToday),
+    paidBack: money(paidBack),
+  };
 }

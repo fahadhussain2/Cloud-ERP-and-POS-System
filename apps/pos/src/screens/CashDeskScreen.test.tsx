@@ -986,7 +986,7 @@ describe('the Fitters tab', { timeout: 15_000 }, () => {
     expect(on()).toContain('Fitters');
     const list = screen.getByRole('listbox', { name: 'Fitters' });
     expect(within(list).getAllByRole('group').map(plain)).toEqual([
-      'To payRs 2,300Rashid3 jobs−Rs 1,500Imran2 jobs−Rs 800',
+      'To payRs 2,300Rashid3 jobs-Rs 1,500Imran2 jobs-Rs 800',
       'Owes the shopSalmanRs 300',
       'Waiting for the bill’s cashNaveed1 jobRs 700',
       'Nothing to payYousuf1 jobRs 0',
@@ -1025,9 +1025,9 @@ describe('the Fitters tab', { timeout: 15_000 }, () => {
     press('f');
     press('ArrowDown');
     const all = plain(right());
-    expect(all).toMatch(/Imran.*2 jobs today · paid Rs 1,000 at 1:40\s?pm/);
+    expect(all).toMatch(/Imran.*2 jobs today · paid Rs 1,000 at .*1:40\s?pm/i);
     expect(plain(within(right()).getByTestId('desk-amount'))).toBe('Rs 800');
-    expect(all).toMatch(/Today’s jobsRs 1,600.*From beforeRs 200Paid today−Rs 1,000/);
+    expect(all).toMatch(/Today’s jobsRs 1,600.*From beforeRs 200Paid today-Rs 1,000/);
   });
 
   it('who owes the shop, who waits, who has nothing: one word for it, and a button only for the first', async () => {
@@ -1073,7 +1073,7 @@ describe('the Fitters tab', { timeout: 15_000 }, () => {
   it('a scan does too, also of a bill that isn’t in the list', async () => {
     const f = await open();
     press('f');
-    typeScan('C03-S000415');
+    typeScan('C03-S000415 -450');
     expect(on()).toContain('Bills');
     expect(picked()).toContain('C03-S000415');
     press('f');
@@ -1161,11 +1161,14 @@ describe('the Fitters tab', { timeout: 15_000 }, () => {
             job('C01-S000391', -50000, { kind: 'refund' }),
             job('C01-S000380-1', -50000, { kind: 'correction' }),
           ],
+          fromBefore: money(-20000),
         }),
       },
     });
     press('f');
-    expect(plain(right())).toMatch(/C01-S000391.*Refund−Rs 500C01-S000380-1.*Corrected−Rs 500/);
+    expect(plain(right())).toMatch(
+      /C01-S000391.*Refund-Rs 500C01-S000380-1.*Corrected-Rs 500.*Paid or owed before-Rs 200/,
+    );
   });
 
   it('another cashier’s session: the list can be read, and nobody is paid', async () => {

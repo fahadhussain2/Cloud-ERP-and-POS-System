@@ -1,6 +1,6 @@
 import { denominations, money, parseBillCode, type Money } from '@erp/domain';
 import { formatMoney, Panel, useShortcuts, type MoneyFormat } from '@erp/ui';
-import { Check, FileText, LockOpen, Search, UserRound } from 'lucide-react';
+import { Check, FileText, LockOpen, Search, UserRound, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,10 +15,12 @@ import { CashOut } from '../desk/CashOut';
 import { CloseDay } from '../desk/CloseDay';
 import { DeskBar } from '../desk/DeskBar';
 import { DeskBills, readBooks, type BillBooks, type DeskBillsCounter } from '../desk/DeskBills';
+import { fitterGroups, mostOf } from '../desk/fitter-list';
+import { FitterAtHand } from '../desk/FitterAtHand';
 import { MainButton } from '../desk/MainButton';
 import { OpenSession } from '../desk/OpenSession';
 import { queueList, typedDigits, type WaitingBill } from '../desk/queue-list';
-import { QueuePanel } from '../desk/QueuePanel';
+import { QueuePanel, type DeskTab } from '../desk/QueuePanel';
 import { Quiet } from '../desk/Quiet';
 import { ReceivePayment } from '../desk/ReceivePayment';
 import { TodaysCash } from '../desk/TodaysCash';
@@ -32,7 +34,8 @@ import { ApprovalDialog } from './ApprovalDialog';
 // bill and one amount on the right. The scan box always has the keys. Enter takes the cash as shown; E changes the cash
 // received in its place; a scan or the last digits pick a bill, and digits only ever pick. A scanned bill that isn't in
 // the list yet (its counter hasn't synced, or this desk is offline) shows on the right, and Enter records it from the
-// code (owner answer 2 to W1-10). V shows the whole bill, Alt+P any other. What is written and printed is in `desk/use-desk-work.ts`.
+// code (owner answer 2 to W1-10). V shows the whole bill, Alt+P any other. F has the fitters in the bills' place (W2-68,
+// D-176): one fitter and their amount, which Enter takes to Cash out; B, Esc, a scan or a bill's digits go back. What is written and printed is in `desk/use-desk-work.ts`.
 
 export type CashDeskCounter = Pick<
   Counter,
@@ -63,7 +66,8 @@ type Dialog =
   | { kind: 'findBill'; books: BillBooks }
   | { kind: 'count'; currency: string }
   | { kind: 'collect'; customers: CounterCustomer[]; lookups: DeskLookups }
-  | { kind: 'cashOut'; lookups: DeskLookups }
+  /** `fitterId`: opened by Pay fitter, for them (W2-68). */
+  | { kind: 'cashOut'; lookups: DeskLookups; fitterId?: string }
   /** Giving back the cash taken for a voided bill, after a manager's PIN (W1-23, D-111). */
   | { kind: 'giveBack'; row: Pick<VoidCashRow, 'number' | 'voidNumber' | 'amount'> };
 
@@ -120,6 +124,9 @@ export function CashDeskScreen({
   /** The cash received the cashier typed. It belongs to its bill: another bill starts with its salesman's figure. */
   const [cash, setCash] = useState<(CashEdit & { number: string }) | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [tab, setTab] = useState<DeskTab>('bills');
+  /** The fitter at hand, by id, so a pull never puts another under the Enter. */
+  const [fitterId, setFitterId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const { shown, ok, bad } = useMessages();
   const scan = useRef<HTMLInputElement>(null);
@@ -186,6 +193,10 @@ export function CashDeskScreen({
     setScanned(paper.number);
     setPicked({ id: arrived.id, index: 0 });
   }
+
+  const fitters = fitterGroups(desk?.fitters ?? []).flatMap((g) => g.fitters);
+  const fitter = tab === 'bills' ? null : (fitters.find((f) => f.partyId === fitterId) ?? fitters[0] ?? null);
+  if (fitter !== null && fitter.partyId !== fitterId) setFitterId(fitter.partyId);
 
   const sellerOf = (b: WaitingBill) =>
     boxes.find((x) => x.bills.includes(b))?.sellerName ?? t('desk.unknownSeller');
@@ -260,6 +271,14 @@ export function CashDeskScreen({
     });
   };
 
+  /** Another tab. The fitters start with the first to pay; a figure typed for a bill waits for it, put away. */
+  const goTab = (next: DeskTab) => {
+    if (next === tab) return;
+    setTab(next);
+    setFitterId(null);
+    setCash((c) => c && { ...c, open: false });
+  };
+
   /** Enter: the cash of the bill at hand changes hands. */
   const go = async () => {
     if (atHand === null || !may()) return;
@@ -292,6 +311,7 @@ export function CashDeskScreen({
     } catch {
       return bad(t('desk.invalidCode', { text: raw.trim() }));
     }
+    goTab('bills');
     const i = bills.findIndex((b) => b.number === code.number);
     if (i >= 0) {
       bad(null);
@@ -318,6 +338,7 @@ export function CashDeskScreen({
   const onText = (value: string) => {
     setText(value);
     if (typedDigits(value) === null) return;
+    goTab('bills');
     // The first bill that ends in them is the one shown.
     setPicked({ id: null, index: 0 });
     setPaper(null);
@@ -331,9 +352,40 @@ export function CashDeskScreen({
   };
   const openFindBill = async () => setDialog({ kind: 'findBill', books: await readBooks(counter) });
 
+  const openCashOut = async (forFitter?: string) => {
+    if (!may()) return;
+    const lookups = await counter.deskLookups();
+    setDialog({ kind: 'cashOut', lookups, ...(forFitter === undefined ? {} : { fitterId: forFitter }) });
+  };
+  /** Pay fitter, or Take cash: Cash out opens for them. It pays nothing by itself. */
+  const payFitter = () => {
+    if (fitter !== null && mostOf(fitter) > 0) void openCashOut(fitter.partyId);
+  };
+
+  /** The keys on the Fitters tab, while the scan box is empty. */
+  const onFitterKey = ({ key, repeat }: Pick<KeyboardEvent, 'key' | 'repeat'>): boolean => {
+    if (key === 'Escape') goTab('bills');
+    else if (key === 'Enter') {
+      // Held down since the pop-up that paid the last one: it opens nothing.
+      if (!repeat) payFitter();
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      const at = fitters.findIndex((f) => f.partyId === fitter?.partyId);
+      setFitterId(fitters[at + (key === 'ArrowDown' ? 1 : -1)]?.partyId ?? fitterId);
+    } else return false;
+    return true;
+  };
+
   /** The keys of the scan box. True when the key did its work here. */
-  const onKey = (e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => {
+  const onKey = (e: Pick<KeyboardEvent, 'key' | 'repeat' | 'altKey' | 'ctrlKey' | 'metaKey'>): boolean => {
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
+    if (text === '') {
+      const to = { b: 'bills', f: 'fitters' }[e.key.toLowerCase()] as DeskTab | undefined;
+      if (to !== undefined) {
+        goTab(to);
+        return true;
+      }
+      if (tab === 'fitters') return onFitterKey(e);
+    }
     if (e.key === 'Enter') {
       setText('');
       if (text.trim() === '') void go();
@@ -394,9 +446,6 @@ export function CashDeskScreen({
     if (!may()) return;
     const [customers, lookups] = await Promise.all([counter.customers(), counter.deskLookups()]);
     setDialog({ kind: 'collect', customers, lookups });
-  };
-  const openCashOut = async () => {
-    if (may()) setDialog({ kind: 'cashOut', lookups: await counter.deskLookups() });
   };
   const openToday = () => may() && setDialog({ kind: 'today' });
   /** Whoever may close a session may count it (the worker checks): its cashier may have gone home. */
@@ -471,6 +520,8 @@ export function CashDeskScreen({
           </MainButton>
         </Quiet>
       );
+    if (tab === 'fitters')
+      return <Quiet large icon={Wrench} title={t('desk.fitters.none')} text={t('desk.fitters.noneHand')} />;
     return digits === null ? (
       <Quiet large good icon={Check} title={t('desk.allIn')} text={t('desk.allInHelp')} />
     ) : (
@@ -482,6 +533,19 @@ export function CashDeskScreen({
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,470px)_minmax(0,1fr)] gap-2.5 max-[780px]:grid-cols-1">
         <QueuePanel
+          tab={tab}
+          waiting={all.reduce((n, b) => n + b.bills.length, 0)}
+          toPay={open === null ? 0 : fitters.filter((f) => f.payableNow > 0).length}
+          fitters={fitters}
+          fitterId={fitter?.partyId ?? null}
+          onTab={(next) => {
+            goTab(next);
+            scan.current?.focus();
+          }}
+          onPickFitter={(id) => {
+            setFitterId(id);
+            scan.current?.focus();
+          }}
           boxes={boxes}
           loaded={desk !== null}
           currentId={paper === null ? (current?.id ?? null) : null}
@@ -504,10 +568,20 @@ export function CashDeskScreen({
           }}
         />
         <Panel
-          aria-label={t('desk.hand')}
+          aria-label={t(tab === 'fitters' ? 'desk.fitters.hand' : 'desk.hand')}
           className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[14px]"
         >
-          {desk === null ? null : open === null || !mine || atHand === null ? (
+          {desk === null ? null : open === null || !mine ? (
+            quiet()
+          ) : fitter !== null ? (
+            <FitterAtHand
+              fitter={fitter}
+              day={desk.fitterDays[fitter.partyId]}
+              money={fmt}
+              at={dayAndTime}
+              onGo={payFitter}
+            />
+          ) : tab === 'fitters' || atHand === null ? (
             quiet()
           ) : (
             <BillAtHand
@@ -548,7 +622,6 @@ export function CashDeskScreen({
         </Panel>
       </div>
       <DeskBar
-        fitters={open === null ? 0 : (desk?.fitters ?? []).filter((f) => f.payableNow > 0).length}
         message={shown}
         onCollect={() => ask('collect')}
         onCashOut={() => ask('cashOut')}
@@ -626,9 +699,9 @@ export function CashDeskScreen({
           suppliers={dialog.lookups.suppliers}
           banks={dialog.lookups.banks}
           fitters={desk?.fitters ?? []}
+          startFitterId={dialog.fitterId}
           expected={open.expected}
           money={fmt}
-          time={time}
           onRecord={work.recordOut}
           onClose={() => setDialog(null)}
         />

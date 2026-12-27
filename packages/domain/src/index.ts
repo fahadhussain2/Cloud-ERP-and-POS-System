@@ -368,7 +368,10 @@ export {
   type SessionMovement,
 } from './cash-movement';
 export {
+  fitterDay,
   fittersToPay,
+  type FitterDay,
+  type FitterDayLine,
   type FitterInfo,
   type FitterLabour,
   type FitterPaid,
