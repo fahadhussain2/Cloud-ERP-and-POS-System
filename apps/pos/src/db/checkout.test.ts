@@ -235,10 +235,10 @@ describe('checkout settings', () => {
     });
     const s = checkoutSettings(db)!;
     expect(s.methods.map((m) => m.code)).toEqual(['cash', 'raast']);
+    // JazzCash was deleted, not hidden: it isn't on the counter at all.
     expect(s.known.map((m) => [m.code, m.name])).toEqual([
       ['cash', 'Cash'],
       ['raast', 'Raast'],
-      ['jazzcash', 'JazzCash'],
       ['card', 'Card'],
     ]);
     expect(s.known.at(-1)!.bankOptions).toEqual([{ id: ID('b6'), name: 'Card machine' }]);

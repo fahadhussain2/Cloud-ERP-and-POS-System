@@ -6,10 +6,15 @@ import type { PaymentMethodRow } from '../db/checkout';
 import { keepKeys } from './keep-keys';
 import { Key } from './Key';
 
-// The payment block under the total (POS spec §12, POS-17, W2-59 part B): two rows, always as high, so it never moves.
-// Cash first and largest, then the tenant's other active methods in their order and On account (for a credit customer,
-// POS spec §15); Split payment has the second row. When money goes back (a return, W1-13, POS spec §19) it offers Refund
-// cash at desk, then Credit to account and Refund by transfer; when the net is zero, Finalize even exchange (D-053).
+// The payment block under the total (POS spec §12, POS-17, W2-59 part B, W2-69): one row, so the bill has the room. Cash
+// first and largest, then the methods the shop shows in their order, On account (for a credit customer, POS spec §15)
+// and Split. With all seven methods on, eight buttons would cut their names, so Split payment takes a second row. How
+// many rows there are depends only on the shop's methods, never on the bill, so it never moves. When money goes back (a
+// return, W1-13, POS spec §19) it offers Refund cash at desk, then Credit to account and Refund by transfer; when the
+// net is zero, Finalize even exchange (D-053).
+
+/** As many buttons as keep their whole names in one row on the shop's screens. */
+const MOST_IN_A_ROW = 7;
 
 /** What the block offers: paying, refunding, or an even exchange. */
 export type PadMode = 'pay' | 'refund' | 'even';
@@ -106,10 +111,21 @@ export function PaymentPad({
   const { t } = useTranslation();
   const others = methods.filter((m) => !m.isCash && m.code !== 'on_account');
   const onAccount = methods.find((m) => m.code === 'on_account');
+  // Cash, the others, On account and Split.
+  const oneRow = 1 + others.length + (onAccount ? 1 : 0) + 1 <= MOST_IN_A_ROW;
   const rows = (first: ReactNode, second: ReactNode) => (
     <div role="group" aria-label={t('pay.pad')} className="flex flex-none flex-col gap-1.5 px-3.5 pt-2 pb-3">
-      <div className="flex h-12 gap-1.5">{first}</div>
-      <div className="flex h-12 gap-1.5">{second}</div>
+      {oneRow ? (
+        <div className="flex h-12 gap-1.5">
+          {first}
+          {second}
+        </div>
+      ) : (
+        <>
+          <div className="flex h-12 gap-1.5">{first}</div>
+          <div className="flex h-12 gap-1.5">{second}</div>
+        </>
+      )}
     </div>
   );
   if (mode === 'even')
@@ -117,14 +133,19 @@ export function PaymentPad({
       <Main className="flex-1" disabled={disabled} onClick={onEven}>
         {t('refund.even')}
       </Main>,
-      <p className="m-0 flex flex-1 items-center justify-center text-muted-foreground">
-        {t('printed.nothing')}
-      </p>,
+      !oneRow && (
+        <p className="m-0 flex flex-1 items-center justify-center text-muted-foreground">
+          {t('printed.nothing')}
+        </p>
+      ),
     );
   if (mode === 'refund')
     return rows(
       <Main
-        className="flex-1 bg-foreground shadow-none enabled:hover:bg-foreground/90"
+        className={cn(
+          'bg-foreground shadow-none enabled:hover:bg-foreground/90',
+          oneRow ? 'flex-[1.7]' : 'flex-1',
+        )}
         disabled={disabled}
         onClick={() => onRefund?.('cash')}
       >
@@ -172,11 +193,24 @@ export function PaymentPad({
         </Way>
       )}
     </>,
-    <Way disabled={disabled} aria-keyshortcuts="Shift+F9" onClick={onSplit} className="bg-surface">
-      {t('pay.split')}{' '}
-      <Key aria-hidden className="ms-1">
-        Shift+F9
-      </Key>
-    </Way>,
+    oneRow ? (
+      <Way
+        disabled={disabled}
+        aria-keyshortcuts="Shift+F9"
+        aria-label={t('pay.split')}
+        title={t('pay.splitTitle')}
+        onClick={onSplit}
+        className="bg-surface"
+      >
+        {t('pay.short.split')}
+      </Way>
+    ) : (
+      <Way disabled={disabled} aria-keyshortcuts="Shift+F9" onClick={onSplit} className="bg-surface">
+        {t('pay.split')}{' '}
+        <Key aria-hidden className="ms-1">
+          Shift+F9
+        </Key>
+      </Way>
+    ),
   );
 }

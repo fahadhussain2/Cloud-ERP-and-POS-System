@@ -38,6 +38,7 @@ export { DateBox, DateInput, parseDay, showDay, type DateBoxProps } from './Date
 export { formatDate, formatDateTime, formatTime, ShopDatesProvider, useDates, type ShopDates } from './dates';
 export { notify, Toaster } from './notify';
 export { ScreenGuard } from './ScreenGuard';
+export { Switch } from './Switch';
 export { SearchBox } from './SearchBox';
 export { Select, type SelectOption } from './Select';
 export {

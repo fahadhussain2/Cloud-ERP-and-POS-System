@@ -380,8 +380,10 @@
     "referenceOf": "{{method}}: {{label}}",
     "tooMuch": "{{amount}} too much",
     "short": {
-      "bank_transfer": "Bank"
+      "bank_transfer": "Bank",
+      "split": "Split"
     },
+    "splitTitle": "Split payment (Shift+F9)",
     "toPay": "To pay",
     "stillShort": "Still short",
     "noChange": "no change",

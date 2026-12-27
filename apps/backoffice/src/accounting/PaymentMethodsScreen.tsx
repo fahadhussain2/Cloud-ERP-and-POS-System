@@ -1,6 +1,6 @@
 import type { BankAccountRow, PaymentMethodRow } from '@erp/contracts';
-import { PageHeader, StatusChip } from '@erp/ui';
-import { ArrowUp, Pencil, Save } from 'lucide-react';
+import { cn, PageHeader } from '@erp/ui';
+import { ArrowUp, Lock, Pencil, Save } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import {
   ListLoad,
   loadState,
   notify,
+  Switch,
   Table,
   TableBody,
   TableBox,
@@ -26,12 +27,16 @@ import { accountingRefusal, useAccountingLookups } from './data';
 // Payment methods (W2-23 part B, D-131): the banks each non-cash method takes money into, in the order the cashier sees
 // them. The first is also where a payment that names no bank goes (owner answer 6). Whoever may edit the chart sets
 // them (owner answer 3); a financial-report reader sees them. Cash and on account take no bank.
+//
+// The switch shows or hides a method at the counters (W2-69, D-177), saved at once: it is undone the same way. Cash and
+// on account are always on.
 
 export function PaymentMethodsScreen({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [version, setVersion] = useState(0);
   const lookupsLoad = useAccountingLookups(api, version);
   const [editing, setEditing] = useState<PaymentMethodRow | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
   // Loading (W2-44 part C, D-153): grey rows until the methods and banks are in, dimmed while they load again after a
   // change, and a failure with Try again.
   const methodsLoad = useLoad<PaymentMethodRow[]>(api, '/api/accounting/payment-methods', version);
@@ -39,6 +44,15 @@ export function PaymentMethodsScreen({ api }: { api: Api }) {
   const methods = methodsLoad.data;
   const banks = banksLoad.data ?? [];
   const chart = lookupsLoad.data?.can.chart ?? false;
+  const show = async (m: PaymentMethodRow, active: boolean) => {
+    if (saving !== null) return;
+    setSaving(m.id);
+    const r = await api('PUT', `/api/accounting/payment-methods/${encodeURIComponent(m.id)}`, { active });
+    setSaving(null);
+    if (r.status !== 200) return notify.problem(accountingRefusal(t, r.body));
+    notify.done(t(`accounting.paymentMethods.${active ? 'shown' : 'hidden'}`, { method: m.name }));
+    setVersion((v) => v + 1);
+  };
   return (
     <>
       <PageHeader title={t('accounting.paymentMethods.title')} help={t('accounting.paymentMethods.help')} />
@@ -46,7 +60,7 @@ export function PaymentMethodsScreen({ api }: { api: Api }) {
         <ListLoad
           state={loadState(lookupsLoad, methodsLoad, banksLoad)}
           what={t('accounting.paymentMethods.title')}
-          columns={chart ? 3 : 2}
+          columns={chart ? 4 : 3}
         >
           {methods && (
             <Table aria-label={t('accounting.paymentMethods.title')}>
@@ -54,22 +68,34 @@ export function PaymentMethodsScreen({ api }: { api: Api }) {
                 <TableRow>
                   <TableHead>{t('accounting.paymentMethods.method')}</TableHead>
                   <TableHead>{t('accounting.paymentMethods.banks')}</TableHead>
+                  <TableHead>{t('accounting.paymentMethods.atCounter')}</TableHead>
                   {chart && <TableHead />}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {methods.map((m) => (
                   <TableRow key={m.id}>
-                    <TableCell>
-                      {m.name}{' '}
-                      {!m.active && (
-                        <StatusChip tone="neutral">{t('accounting.accounts.inactive')}</StatusChip>
-                      )}
-                    </TableCell>
+                    <TableCell className={cn(!m.active && 'text-muted-foreground')}>{m.name}</TableCell>
                     <TableCell>
                       {m.takesBanks
                         ? m.banks.map((b, i) => `${i + 1}. ${b.name}`).join(', ') || '—'
                         : t('accounting.paymentMethods.noBanks')}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {m.takesBanks ? (
+                        <Switch
+                          label={`${m.name}: ${t('accounting.paymentMethods.atCounter')}`}
+                          checked={m.active}
+                          busy={saving === m.id}
+                          disabled={!chart}
+                          onCheckedChange={(on) => void show(m, on)}
+                        />
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                          <Lock aria-hidden className="size-3.5" />
+                          {t('accounting.paymentMethods.alwaysOn')}
+                        </span>
+                      )}
                     </TableCell>
                     {chart && (
                       <TableCell className="w-0 whitespace-nowrap text-end">

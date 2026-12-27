@@ -115,3 +115,11 @@ Tests of the money rules, posting and sync keep their expected values; if one mu
 ## Decision
 
 **[D-177](../../../06-DECISION-LOG.md): payment methods are shown or hidden in the back office, and the payment buttons have one row.** Cash and On account are always on. Hiding is only for new payments; what was paid keeps its method. Amends D-012 (which methods there are), D-053 and D-169 (*Split payment* in a row of its own). Refused: deleting Raast and Card, because saved bills point to them.
+
+## Results (27 Dec 2026)
+
+- **On the developer's PC:** format, lint, types and the build clean; 4,387 unit and 838 integration tests pass; the whole `pnpm e2e` in order: 122 passed, 2 skipped (the look-pictures, which only the CI's Linux compares).
+- **Nothing changed** in `packages/domain`, `packages/posting`, `packages/db` or `packages/ui`; no migration, no change to the sync contract.
+- **One row, measured** at 1366 × 768 and 1366 × 690 by `e2e/z-payment-methods.spec.ts`: six buttons with Raast and Card hidden, three on a return; no name cut, no scrolling. The buttons leave an open counter by themselves.
+- **Test sheet:** BO-246 to BO-249 and POS-223 to POS-226.
+- **Left:** the owner's check on staging (Verify 3), and hiding Raast and Card on production after the release (Verify 4).

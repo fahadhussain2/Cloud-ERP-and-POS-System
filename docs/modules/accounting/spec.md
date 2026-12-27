@@ -116,6 +116,8 @@ Three more sources, posted by the back office in the transaction that posts the 
 
 Four more sources, posted by the back office in the transaction that saves or posts the document (a posting that fails, or a date on or before the lock date, refuses it): `customer_receipt`, `expense`, `fund_transfer` (each posted when saved) and `journal_voucher` (a draft, then posted). Their bank accounts and categories reach their accounts through `context.accounts.targets` (`loadContext` takes several); the safe is `CASH_SAFE`. A **reversal** is a `journal_voucher` row naming what it reverses (`reverses_type`, `reverses_id`, unique): `loadJournalVoucher` returns it as a reversal, `postReversal` swaps the original's posting as stored (`loadMoneyPosting`), and the rebuild swaps the original's replayed posting. The pilot wipe removes them and their counters (D-101).
 
+**Payment methods shown or hidden (W2-69, D-177).** *Accounting → Payment methods* has a switch per method, *At the counter* (`PUT /accounting/payment-methods/:id`, `acc.chart.edit`, audited): it sets `is_active`, which the counters obey. *Cash* and *On account* are refused (`always_on`), and so is switching on a method without a bank (`method_needs_bank`), because its payments couldn't be posted. Posting never looks at the flag: a late bill paid by a hidden method posts as usual. The Bills list still filters by a hidden method once a bill was paid by it, and the correction pages offer it only on a document paid by it.
+
 ## 6. Known limits
 
 - **Arrival order** sets the cost of a late offline sale (D-017): recorded and reproducible, not re-costed (re-costing is Phase 2).

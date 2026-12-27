@@ -2694,9 +2694,13 @@
     },
     "paymentMethods": {
       "title": "Payment methods",
-      "help": "The banks each way of paying takes money into, in the order the cashier sees them. The first is where a payment that names no bank goes.",
+      "help": "Which ways of paying the counters show, and the banks each takes money into, in the order the cashier sees them. The first bank is where a payment that names none goes.",
       "method": "Method",
       "banks": "Banks, in order",
+      "atCounter": "At the counter",
+      "alwaysOn": "Always on",
+      "shown": "{{method}} is shown at the counters.",
+      "hidden": "{{method}} is hidden at the counters.",
       "noBanks": "No bank: cash goes to the drawer, on account to the customer",
       "edit": "Change the banks of",
       "dialogTitle": "Banks for {{method}}",
@@ -2762,6 +2766,8 @@
       "no_free_code": "There is no free account code left under Cash and bank (1101–1199).",
       "bank_required": "Tick at least one bank.",
       "no_banks": "Cash and on account take no bank.",
+      "always_on": "Cash and on account are always on.",
+      "method_needs_bank": "Choose its bank first: its payments couldn’t go into the accounts.",
       "bank_inactive": "That bank is no longer in use. Use it again on Bank accounts first."
     },
     "effect": {
