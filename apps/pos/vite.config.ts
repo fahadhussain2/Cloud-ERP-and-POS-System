@@ -35,8 +35,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The bundled fonts (woff2) too, so the counter looks the same offline (W1-03).
-        globPatterns: ['**/*.{js,css,html,wasm,png,woff2}'],
+        // The bundled fonts (woff2) and the lock screen's pictures (webp, W2-67) too, so the counter looks the same
+        // offline (W1-03).
+        globPatterns: ['**/*.{js,css,html,wasm,png,woff2,webp}'],
         // SQLite's .wasm is about 870 kB.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
