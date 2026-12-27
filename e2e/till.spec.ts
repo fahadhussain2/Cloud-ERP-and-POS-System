@@ -495,8 +495,10 @@ test('offline, a cash-out is written and printed at the desk; it reaches the ser
   const before = await prints();
   await till.keyboard.press('Alt+M');
   const dialog = till.getByRole('dialog');
-  await expect(dialog.getByRole('radiogroup')).toBeFocused();
-  await till.keyboard.press('1');
+  // It opens on a shop expense; Enter goes on to what it was.
+  await expect(dialog.getByLabel(pos.desk.cashOut.kindLabel)).toBeFocused();
+  await till.keyboard.press('Enter');
+  await expect(dialog.getByLabel(pos.desk.cashOut.target.expense)).toBeFocused();
   await dialog.getByLabel(pos.desk.cashOut.target.expense).selectOption({ label: 'General expenses' });
   await till.keyboard.type('200');
   await till.keyboard.press('Enter');
@@ -1078,31 +1080,69 @@ test("Labour Charges: the desk pays the fitter once the bill's cash is in; his p
   await expect(notice).toHaveText(/^Bill C\d+-S\d{6} printed/);
   const bill = /C\d+-S\d{6}/.exec((await notice.textContent()) ?? '')![0];
 
-  // On the desk: waiting for the bill's cash, so nothing can be paid yet; the number on Cash out is for who can be paid.
-  const toPay = till.locator('footer').getByRole('img', { name: /fitters? to pay$/ });
+  // On the desk: waiting for the bill's cash, so nothing can be paid yet; the number on Fitters is who can be paid.
+  const fittersTab = till.getByRole('tab', { name: new RegExp(`^${pos.desk.tabs.fitters}`) });
+  const toPay = fittersTab.getByRole('img', { name: /fitters? to pay$/ });
+  const hand = till.getByRole('region', { name: pos.desk.fitters.hand });
   await expect(waiting(bill)).toBeVisible({ timeout: 30_000 });
   await expect(toPay).toHaveCount(0);
+  await scanField().press('f');
+  await till.getByRole('option', { name: /^Akram/ }).click();
+  await expect(hand).toContainText(pos.desk.fitters.notPaidYet);
+  await expect(hand.getByRole('button')).toHaveCount(0);
 
-  await waiting(bill).click();
+  // The bill's digits bring the bills back, with that bill; the first Enter only picks it.
+  await scanField().fill(bill.slice(-6));
+  await scanField().press('Enter');
   await scanField().press('Enter');
   await expect(deskNotice()).toHaveText(new RegExp(`Received Rs\\s?2,400 for ${bill}`));
   await expect(toPay).toHaveText('1', { timeout: 30_000 });
   const before = await prints();
-  await till.keyboard.press('Alt+M');
   const out = till.getByRole('dialog');
-  await expect(out.getByRole('radiogroup')).toBeFocused();
-  await till.keyboard.press('3');
-  const akram = out
-    .getByRole('radiogroup', { name: pos.desk.cashOut.target.fitter_payment })
-    .getByRole('radio', { name: /^Akram/ });
-  await expect(akram).toHaveText(/1 job.*Rs\s?1,500$/);
-  // ↓ picks him and fills in what he can be paid; the first Enter goes to the amount, the second pays it.
+  const amount = out.getByLabel(pos.desk.cashOut.amount, { exact: true });
+  const fitterBox = out.getByLabel(pos.desk.cashOut.target.fitter_payment, { exact: true });
+
+  // From Cash out itself, by keys: ↓ ↓ to Fitter payment, Enter, ↓ to him. Esc: nothing is paid.
+  await till.keyboard.press('Alt+M');
+  await expect(out.getByLabel(pos.desk.cashOut.kindLabel)).toBeFocused();
   await till.keyboard.press('ArrowDown');
-  await expect(out.getByLabel(pos.desk.cashOut.amount, { exact: true })).toHaveValue('1,500');
+  await till.keyboard.press('ArrowDown');
   await till.keyboard.press('Enter');
+  await expect(fitterBox).toBeFocused();
+  await till.keyboard.press('ArrowDown');
+  await expect(fitterBox.locator('option:checked')).toHaveText(/^Akram · Rs\s?1,500$/);
+  await expect(amount).toHaveValue('1,500');
+  await till.keyboard.press('Escape');
+  await expect(out).toHaveCount(0);
+
+  // On the Fitters tab: his amount and the job behind it, whole on both of the shop's screens.
+  await scanField().press('f');
+  await expect(till.getByRole('option', { selected: true })).toHaveText(/^Akram1 job.*1,500$/);
+  await expect(hand.getByTestId('desk-amount')).toHaveText(/^Rs\s?1,500$/);
+  await expect(hand).toContainText(bill);
+  await expect(hand).not.toContainText(pos.desk.fitters.notPaidYet);
+  const usual = till.viewportSize();
+  for (const size of SCREENS) {
+    await till.setViewportSize(size);
+    await expect(hand.getByRole('button', { name: pos.desk.fitters.pay })).toBeInViewport({ ratio: 1 });
+    await expect(till.locator('footer')).toBeInViewport({ ratio: 1 });
+    expect(await till.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(false);
+  }
+  await till.setViewportSize(usual!);
+
+  // Enter opens Cash out filled in and pays nothing; Enter there pays it, and the desk stays on the fitters.
+  await scanField().press('Enter');
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue('1,500');
+  await expect(fitterBox.locator('option:checked')).toHaveText(/^Akram/);
+  expect(await prints()).toBe(before);
   await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Paid out Rs\s?1,500 · D01-M\d{6}/);
   await expect.poll(prints).toBe(before + 1);
+  await expect(hand.getByTestId('desk-amount')).toHaveText(/^Rs\s?0$/);
+  await expect(toPay).toHaveCount(0);
+  await scanField().press('Escape');
+  await expect(hand).toHaveCount(0);
 
   // On the server: what the shop owes him is back to nothing, and nothing was flagged.
   await expect
@@ -1145,6 +1185,9 @@ for (const size of SCREENS)
       dialog(till).getByRole('button', { name: action }).click({ force: true });
 
     const { collect, cashOut } = pos.desk;
+    const forWhat = (kind: string) => async () => {
+      await dialog(till).getByLabel(cashOut.kindLabel, { exact: true }).selectOption(kind);
+    };
     await popupStays(
       till,
       'Receive payment',
@@ -1168,17 +1211,21 @@ for (const size of SCREENS)
       {
         'nothing chosen': grey(cashOut.action),
         'more than the drawer': type(cashOut.amount, '9000000'),
-        'a supplier': () => dialog(till).getByRole('radio', { name: cashOut.kind.supplier_payment }).click(),
+        'what it was': async () => {
+          await dialog(till).getByLabel(cashOut.target.expense, { exact: true }).selectOption({ index: 1 });
+        },
+        'no note': grey(cashOut.action),
+        'a supplier': forWhat('supplier_payment'),
         'one of them': async () => {
           const supplier = dialog(till).getByLabel(cashOut.target.supplier_payment, { exact: true });
           await supplier.selectOption({ index: 1 });
         },
-        fitters: () => dialog(till).getByRole('radio', { name: cashOut.kind.fitter_payment }).click(),
-        'a bank': () => dialog(till).getByRole('radio', { name: cashOut.kind.bank_deposit }).click(),
-        'the safe': () => dialog(till).getByRole('radio', { name: cashOut.kind.to_safe }).click(),
+        fitters: forWhat('fitter_payment'),
+        'a bank': forWhat('bank_deposit'),
+        'the safe': forWhat('to_safe'),
         'too much for it': type(cashOut.amount, '9000000'),
         asked: key('Enter'),
-        'from it': () => dialog(till).getByRole('radio', { name: cashOut.kind.from_safe }).click(),
+        'from it': forWhat('from_safe'),
       },
       { under, whole: true },
     );

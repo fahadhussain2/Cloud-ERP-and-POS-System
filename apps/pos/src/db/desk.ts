@@ -7,7 +7,11 @@ import {
   businessDate,
   DomainError,
   expectedCash,
+  fitterDay,
   fittersToPay,
+  type FitterDay,
+  type FitterDayLine,
+  type FittersToPayInput,
   isMoneyOut,
   money,
   negate,
@@ -84,6 +88,13 @@ export interface DeskState {
   voidCash: VoidCashRow[];
   /** Fitters to pay (W2-39 part C, D-149): each one owed, or with jobs or payments today, by code. */
   fitters: FitterToPay[];
+  /** What makes up each one's amount, by their party id (W2-68, D-176). */
+  fitterDays: Record<string, DeskFitterDay>;
+}
+
+/** A fitter's day with each bill's number and time, oldest first. */
+export interface DeskFitterDay extends Omit<FitterDay, 'lines'> {
+  lines: (FitterDayLine & { number: string; at: string })[];
 }
 
 /** A voided bill whose cash a desk took: it waits in its salesman's box until the cash is given back. */
@@ -326,6 +337,8 @@ export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {
       expected: expectedCash({ ...cash, openingFloat: s.openingFloat }),
     };
   }
+  const figures = fitterInput(db, nowMs);
+  const fitters = figures === null ? [] : fittersToPay(figures.input);
   return {
     session,
     queue: db
@@ -337,7 +350,23 @@ export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {
       ),
     local: localHandovers(db, nowMs),
     voidCash: voidCashRows(db),
-    fitters: fitterFigures(db, nowMs),
+    fitters,
+    fitterDays: Object.fromEntries(
+      fitters.map((f) => [f.partyId, withBills(fitterDay(figures!.input, f.partyId), figures!.bills)]),
+    ),
+  };
+}
+
+/** The bill behind a line of a fitter's day. */
+type Bills = ReadonlyMap<string, { number: string; at: string }>;
+
+function withBills(day: FitterDay, bills: Bills): DeskFitterDay {
+  const order = (l: { number: string; at: string }) => `${l.at} ${l.number}`;
+  return {
+    ...day,
+    lines: day.lines
+      .map((l) => ({ ...l, ...bills.get(l.documentId)! }))
+      .sort((a, b) => (order(a) < order(b) ? -1 : 1)),
   };
 }
 
@@ -351,8 +380,14 @@ export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {
  * is no payment.
  */
 function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
+  const figures = fitterInput(db, nowMs);
+  return figures === null ? [] : fittersToPay(figures.input);
+}
+
+/** What `fittersToPay` and `fitterDay` work from; null while the desk knows no fitter. */
+function fitterInput(db: SqlDb, nowMs: number): { input: FittersToPayInput; bills: Bills } | null {
   const settings = checkoutSettings(db);
-  if (settings === null) return [];
+  if (settings === null) return null;
   const today = businessDate(nowMs, settings.timeZone, settings.cutoffHour);
   const fitters = db
     .selectObjects('SELECT id, code, name, status FROM fitters WHERE deleted_at IS NULL')
@@ -362,7 +397,7 @@ function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
       name: String(r['name']),
       active: r['status'] === 'active',
     }));
-  if (fitters.length === 0) return [];
+  if (fitters.length === 0) return null;
   const balances = Object.fromEntries(
     db
       .selectObjects('SELECT party_id, balance FROM fitter_balances WHERE deleted_at IS NULL')
@@ -370,7 +405,7 @@ function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
   );
   // Each bill with Labour Charges, or a correction of one (W2-50, D-159), with its queue row.
   const docs = db.selectObjects(
-    `SELECT b.id, b.business_date, b.replaces_id, q.number AS queued, q.handover_status, q.status AS queue_status
+    `SELECT b.id, b.number, b.created_at_device, b.business_date, b.replaces_id, q.number AS queued, q.handover_status, q.status AS queue_status
      FROM bills b LEFT JOIN cash_queue q ON q.id = b.id AND q.deleted_at IS NULL
      WHERE b.deleted_at IS NULL AND b.status <> 'voided' AND EXISTS (
        SELECT 1 FROM bill_labour l
@@ -428,7 +463,10 @@ function fitterFigures(db: SqlDb, nowMs: number): FitterToPay[] {
       synced: Number(r['unsynced']) !== 1,
       back: Number(r['back']) === 1,
     }));
-  return fittersToPay({ fitters, balances, labour, payments });
+  const bills = new Map(
+    docs.map((r) => [String(r['id']), { number: String(r['number']), at: String(r['created_at_device']) }]),
+  );
+  return { input: { fitters, balances, labour, payments }, bills };
 }
 
 interface Ready {

@@ -1,19 +1,30 @@
-import { negate } from '@erp/domain';
+import { negate, type FitterToPay } from '@erp/domain';
 import { cn, formatMoney, Input, Panel, type MoneyFormat } from '@erp/ui';
 import { Barcode, ReceiptText, Search } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { keepKeys } from '../counter/keep-keys';
+import { Key } from '../counter/Key';
+import { FitterList } from './FitterList';
 import { Quiet } from './Quiet';
 import { waited, type WaitingBill, type WaitingBox } from './queue-list';
+import { listClass, rowClass, tagClass } from './rows';
 
 // The left of the cash desk (W2-66 part B, D-174, cash desk spec §3): the box a scanner types into, which always has the
 // keys, and under it the bills that wait, a box per salesman. What comes in stands first in a box; what goes out has a
-// word for why, and its amount in orange with a minus.
+// word for why, and its amount in orange with a minus. The tab beside them has the fitters in their place (W2-68, D-176).
 
-const tag = 'rounded-full px-2 text-xs leading-[18px] font-semibold whitespace-nowrap';
+export type DeskTab = 'bills' | 'fitters';
 
 export function QueuePanel({
+  tab,
+  waiting,
+  toPay,
+  fitters,
+  fitterId,
+  onTab,
+  onPickFitter,
   boxes,
   loaded,
   currentId,
@@ -29,6 +40,16 @@ export function QueuePanel({
   onKeyDown,
   onPick,
 }: {
+  tab: DeskTab;
+  /** How many bills wait, whatever the list is filtered by. */
+  waiting: number;
+  /** How many fitters can be paid now. */
+  toPay: number;
+  fitters: readonly FitterToPay[];
+  /** The fitter on the right. */
+  fitterId: string | null;
+  onTab: (tab: DeskTab) => void;
+  onPickFitter: (id: string) => void;
   boxes: readonly WaitingBox[];
   /** False until the desk has been read once. */
   loaded: boolean;
@@ -52,7 +73,8 @@ export function QueuePanel({
   // The selected bill stays in view as the arrows or a scan move it.
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [currentId]);
+  }, [currentId, tab]);
+  const selected = tab === 'bills' ? currentId : fitterId;
 
   const tags = (b: WaitingBill) => {
     const late = b.kind === 'in' ? waited(b.createdAt, now) : null;
@@ -62,23 +84,23 @@ export function QueuePanel({
           (late === null ? (
             time(b.createdAt)
           ) : (
-            <span className={cn(tag, 'bg-warn-key text-warn-ink')} title={time(b.createdAt)}>
+            <span className={cn(tagClass, 'bg-warn-key text-warn-ink')} title={time(b.createdAt)}>
               {t(`desk.waited.${late.unit}`, { count: late.count })}
             </span>
           ))}
         {b.kind === 'voided' && (
-          <span className={cn(tag, 'bg-bad-soft text-bad group-aria-selected:bg-surface')}>
+          <span className={cn(tagClass, 'bg-bad-soft text-bad group-aria-selected:bg-surface')}>
             {t('desk.tag.voided')}
           </span>
         )}
         {/* A bill corrected in the back office (W2-50): only its difference is received or given. */}
         {b.replaces !== null ? (
-          <span className={cn(tag, 'bg-key-strong text-key-ink group-aria-selected:bg-surface')}>
+          <span className={cn(tagClass, 'bg-key-strong text-key-ink group-aria-selected:bg-surface')}>
             {t('desk.tag.corrected')}
           </span>
         ) : (
           b.kind === 'payout' && (
-            <span className={cn(tag, 'bg-back-head text-back group-aria-selected:bg-surface')}>
+            <span className={cn(tagClass, 'bg-back-head text-back group-aria-selected:bg-surface')}>
               {t('desk.tag.refund')}
             </span>
           )
@@ -108,14 +130,37 @@ export function QueuePanel({
           spellCheck={false}
           className="h-12 rounded-[14px] bg-surface ps-11 text-base shadow-none md:text-base"
           placeholder={t('desk.scanPlaceholder')}
-          aria-controls="desk-queue"
-          aria-activedescendant={currentId === null ? undefined : `desk-bill-${currentId}`}
+          aria-controls="desk-list"
+          aria-activedescendant={selected === null ? undefined : `desk-row-${selected}`}
           value={text}
           onChange={(e) => onText(e.target.value.toUpperCase())}
           onKeyDown={onKeyDown}
         />
       </div>
-      {offline && (
+      <div
+        role="tablist"
+        aria-label={t('desk.tabs.label')}
+        className="mx-3.5 mb-3 grid flex-none grid-cols-2 gap-1 rounded-xl bg-key p-1"
+      >
+        <TabButton
+          name={t('desk.tabs.bills')}
+          keys="B"
+          on={tab === 'bills'}
+          count={waiting}
+          countName={t('desk.tabs.waiting', { count: waiting })}
+          onClick={() => onTab('bills')}
+        />
+        <TabButton
+          name={t('desk.tabs.fitters')}
+          keys="F"
+          on={tab === 'fitters'}
+          count={toPay}
+          countName={t('desk.fittersToPay', { count: toPay })}
+          asks
+          onClick={() => onTab('fitters')}
+        />
+      </div>
+      {offline && tab === 'bills' && (
         <p
           role="status"
           className="mx-3.5 mt-0 mb-3 flex-none rounded-[10px] bg-warn-soft px-3.5 py-2 font-medium text-warn-ink"
@@ -125,31 +170,25 @@ export function QueuePanel({
             : t('desk.offline', { time: time(offlineSince.toISOString()) })}
         </p>
       )}
-      {!loaded ? null : boxes.length === 0 ? (
+      {!loaded ? null : tab === 'fitters' ? (
+        <FitterList fitters={fitters} currentId={fitterId} money={money} onPick={onPickFitter} />
+      ) : boxes.length === 0 ? (
         digits === null ? (
           <Quiet icon={ReceiptText} title={t('desk.nothing')} text={t('desk.nothingHelp')} />
         ) : (
           <Quiet icon={Search} title={t('desk.noneEndsIn', { digits })} text={t('desk.lookInFindBill')} />
         )
       ) : (
-        <div
-          ref={list}
-          id="desk-queue"
-          role="listbox"
-          aria-label={t('desk.queue')}
-          className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-1"
-        >
+        <div ref={list} id="desk-list" role="listbox" aria-label={t('desk.queue')} className={listClass.list}>
           {boxes.map((box) => (
             <div
               key={box.sellerId}
               role="group"
               aria-label={box.sellerName ?? t('desk.unknownSeller')}
-              className="mb-2.5 overflow-hidden rounded-xl border border-box"
+              className={listClass.box}
             >
-              <div className="flex h-[34px] items-center justify-between gap-2.5 bg-bg px-3.5 text-[13px] text-key-ink tabular-nums">
-                <strong className="truncate text-sm font-semibold text-ink">
-                  {box.sellerName ?? t('desk.unknownSeller')}
-                </strong>
+              <div className={listClass.head}>
+                <strong className={listClass.name}>{box.sellerName ?? t('desk.unknownSeller')}</strong>
                 {box.toReceive !== null && (
                   <span className="flex-none">
                     {t('desk.boxToReceive', { amount: formatMoney(box.toReceive, money) })}
@@ -159,13 +198,13 @@ export function QueuePanel({
               {box.bills.map((b) => (
                 <div
                   key={b.id}
-                  id={`desk-bill-${b.id}`}
+                  id={`desk-row-${b.id}`}
                   role="option"
                   aria-selected={b.id === currentId}
                   // The keys stay in the scan box.
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onPick(b.id)}
-                  className="group grid h-[42px] scroll-my-11 cursor-pointer grid-cols-[minmax(126px,auto)_minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-3.5 hover:bg-bg aria-selected:strip aria-selected:bg-select"
+                  className={cn(rowClass, 'grid-cols-[minmax(126px,auto)_minmax(0,1fr)_auto]')}
                 >
                   <span className="font-mono text-[14.5px] font-medium whitespace-nowrap">{b.number}</span>
                   {tags(b)}
@@ -184,5 +223,62 @@ export function QueuePanel({
         </div>
       )}
     </Panel>
+  );
+}
+
+/** A tab with its number and its key. The keys stay in the scan box. */
+function TabButton({
+  name,
+  keys,
+  on,
+  count,
+  countName,
+  asks = false,
+  onClick,
+}: {
+  name: string;
+  keys: string;
+  on: boolean;
+  count: number;
+  /** What the number counts, in words. */
+  countName: string;
+  /** Its number asks for something to be done. */
+  asks?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      {...keepKeys}
+      aria-selected={on}
+      aria-controls="desk-list"
+      aria-keyshortcuts={keys}
+      onClick={onClick}
+      className={cn(
+        'flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[9px] text-[15px]',
+        on
+          ? 'bg-surface font-semibold text-ink shadow-[0_1px_3px_rgb(15_23_42/0.16)]'
+          : 'font-medium text-key-ink hover:bg-key-strong',
+      )}
+    >
+      {name}
+      {count > 0 && (
+        <span
+          role="img"
+          aria-label={countName}
+          title={countName}
+          className={cn(
+            'h-5 min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold tabular-nums',
+            asks ? 'bg-warn-key text-warn-ink' : 'bg-box text-key-ink',
+          )}
+        >
+          {count}
+        </span>
+      )}
+      <Key aria-hidden className={cn(!on && 'bg-line')}>
+        {keys}
+      </Key>
+    </button>
   );
 }

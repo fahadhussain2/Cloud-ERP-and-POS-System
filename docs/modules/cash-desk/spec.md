@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted v1 with the [W1-10 plan](plans/W1-10-cash-desk-handover.md) and owner answers 1–4 (2026-11-01), D-097: session, live queue, scan handover, refund payout. v2 with the [W1-11 plan](plans/W1-11-collections-cash-out-close.md) and owner answers 1–5 (2026-11-02), D-098: collections, cash-out and the safe, the counted close, the day reconciliation and the cash variance. v3 with the [W2-66 plan](plans/W2-66-cash-desk-and-counter.md) and owner answers 1–3 (2026-12-26), D-174: the desk's new screen; no rule or document changes. |
-| **Refs** | CSH-01…CSH-08, RPT-02; PRD W4, W7–W10, W15; architecture §4.4–§4.7; data model §6, §12; posting rules §4.5; sync spec §3, §6.2, §8; CLAUDE.md rules 1, 3, 6, 7, 9, 10; D-001, D-024, D-025, D-047, D-049, D-055, D-059, D-097, D-098, D-174 |
+| **Status** | Accepted v1 with the [W1-10 plan](plans/W1-10-cash-desk-handover.md) and owner answers 1–4 (2026-11-01), D-097: session, live queue, scan handover, refund payout. v2 with the [W1-11 plan](plans/W1-11-collections-cash-out-close.md) and owner answers 1–5 (2026-11-02), D-098: collections, cash-out and the safe, the counted close, the day reconciliation and the cash variance. v3 with the [W2-66 plan](plans/W2-66-cash-desk-and-counter.md) and owner answers 1–3 (2026-12-26), D-174: the desk's new screen; no rule or document changes. v4 with the [W2-68 plan](plans/W2-68-fitters-tab.md) (2026-12-27), D-176: the *Fitters* tab and the simpler *Cash out*; again no rule or document changes. |
+| **Refs** | CSH-01…CSH-08, RPT-02; PRD W4, W7–W10, W15; architecture §4.4–§4.7; data model §6, §12; posting rules §4.5; sync spec §3, §6.2, §8; CLAUDE.md rules 1, 3, 6, 7, 9, 10; D-001, D-024, D-025, D-047, D-049, D-055, D-059, D-097, D-098, D-174, D-176 |
 
 The PRD (W4, W7–W10) says what the cash desk does; this spec fixes how it behaves, precisely enough to build and test. The rules are `checkHandover`, `buildHandoverDocument`, `reviewHandover`, `queueGroups`, `expectedCash`, `buildSessionDocument`, `checkCollection`, `checkCashMovement`, `countDrawer`, `checkClose`, `reviewDeskDocument`, `reviewSession` and `reconcileDay` in `packages/domain`; the desk and the server use the same functions (rule 2).
 
@@ -13,9 +13,9 @@ A device of kind `cash_desk` (`D01…`, platform spec §1) runs the same app as 
 
 **The screen** (W2-66, D-174), in the counter's look (POS spec §7):
 
-- **Left: the bills waiting** (§3), under the scan box (§5).
+- **Left:** the scan box (§5), and under it two tabs (W2-68, D-176): **Bills** `B` with the number that wait (§3), and **Fitters** `F` with the number who can be paid now (§9a). The scan box has the keys on both.
 - **Right: the bill at hand**: its number, salesman and time, *View bill* `V` (§3a), and one amount, *To receive*, *To pay out* or *To give back*. Under the amount, for cash that comes in, the **cash received** (the salesman's figure) and the **change to give**. Then one button, which `Enter` does. The amount stands at the same height for every bill.
-- **Bottom bar:** *Receive payment* `Alt+R` (§8), *Cash out* `Alt+M` with the number of fitters who can be paid now (§9), *Find bill* `Alt+P` (§3a), *Today's cash* `Alt+T` (§2) and *Sell* `Alt+Q`. What the last key came to shows at its right. `Alt+L` locks, at the top.
+- **Bottom bar:** *Receive payment* `Alt+R` (§8), *Cash out* `Alt+M` (§9), *Find bill* `Alt+P` (§3a), *Today's cash* `Alt+T` (§2) and *Sell* `Alt+Q`. What the last key came to shows at its right. `Alt+L` locks, at the top.
 - **Nothing to do** shows as an icon and one line on the right: no session (with *Open session*), another cashier's session (with *Count and close*), no bill waiting, no bill with the typed digits.
 
 ## 2. The session (CSH-01)
@@ -84,7 +84,7 @@ Needs `cash.collection.receive` and the open session's cashier. **One screen** (
 
 ## 9. Cash-out and the safe (CSH-06, `Alt+M`)
 
-Needs `cash.movement.create` and the open session's cashier. **One screen** (W2-66, D-174): six choices with the numbers `1` to `6`, then to whom, the amount and the note. `Enter` goes to what is still open, then pays. The pop-up keeps one size whatever is chosen. Each kind names exactly what it needs:
+Needs `cash.movement.create` and the open session's cashier. **Four boxes** (W2-68, D-176): *What for*, a drop-down with the six choices; a second drop-down with who or what (none for the safe); the amount; the note. `↑ ↓` or a first letter chooses in a drop-down, and `Enter` goes to the next box that needs something, then pays. An `Enter` that is still held down pays nothing. The pop-up keeps one size whatever is chosen. Each kind names exactly what it needs:
 
 | Kind | Names | Note |
 |---|---|---|
@@ -95,11 +95,19 @@ Needs `cash.movement.create` and the open session's cashier. **One screen** (W2-
 | `fitter_payback` (W2-50) | a fitter who owes the shop: cash in | optional |
 | `to_safe`, `from_safe` | nothing | optional |
 
-**The fitters** (W2-39, D-149) are a list under *Fitter payment*, not a panel: per fitter today's jobs, what waits for its bill's cash, what was paid today, and what can be paid now. Who can be paid comes first; who has nothing to pay yet is grey. Picking one fills in the amount, and it is never more than can be paid now. A fitter who owes the shop is a row in the same list (*Owes the shop Rs 300*): picking them turns the payment into a pay back (*Take in and print*), never more than they owe. A dot on the choice, and a number on the bar's *Cash out*, say that somebody can be paid.
+**A fitter in the drop-down** says what matters: *Rashid · Rs 1,500*, *Salman · owes Rs 300*, *Naveed · bill not paid yet*. Who can be paid comes first; who has nothing to pay can't be chosen. Choosing one fills in the amount, and it is never more than can be paid now. One who owes the shop turns the payment into a pay back (*Take in and print*), never more than they owe.
 
 Amounts are whole rupees. There is no reference box since W2-66: the slip's number goes in the note (the owner's answer to D-174; the document keeps the field, empty). Money out above the **expected cash** says so while it is typed (*Only Rs 3,200 should be in the drawer*) and asks for a second Enter (*Pay out anyway*); it never refuses: the figure may be what is wrong. The **voucher** prints for the cash-outs and the fitters, with a line for the receiver to sign; cash to and from the safe prints nothing, so its button doesn't say it does (*Move to the safe*, *Take in*). `checkCashMovement`'s problems, as `cashOut.<code>`: `no_session`, `not_session_cashier`, `not_permitted`, `amount_not_positive`, `amount_not_rounded`, `missing_target`, `extra_target`, `note_required`, `note_too_long`, `reference_too_long`, `over_payable`, `over_owed`, `over_drawer`.
 
 **Expected cash** = float + handovers in − payouts + cash collections − expenses − supplier payments − fitter payments + what fitters paid back − bank deposits − to safe + from safe − cash given back for voided bills (§12a).
+
+## 9a. The Fitters tab (W2-39, W2-68, D-149, D-176, `F`)
+
+- **The list**, in groups: *To pay*, *Owes the shop*, *Waiting for the bill's cash*, *Nothing to pay*; within a group by code. A row has the name, today's jobs and the amount. The figures are `fittersToPay`'s.
+- **On the right, the fitter at hand:** what can be paid now, or what they owe, as one amount, and **today's jobs** (`fitterDay`): each bill's number, time and Labour Charges, oldest first. *Bill not paid yet* marks a job whose bill's cash is still to come; *Refund* and *Corrected* (W2-50) mark what is no new job. A job from an earlier day shows only while its bill's cash is still to come.
+- **The box adds up:** jobs + *From before* − *Paid today* + *Paid back today* = what the shop owes them; less what waits, that is the amount. *From before* is what this desk's figures don't explain: left from another day, or, below 0 (*Paid or owed before*), what they owed or what another desk paid them.
+- **Keys**, while the scan box is empty: `↑ ↓` or a click choose · **`Enter`** (*Pay fitter*, or *Take cash*) opens *Cash out* with *Fitter payment*, the fitter and the amount filled in (§9); it pays nothing by itself · `B` or `Esc` go back to the bills. A scan or a bill's digits bring the bills back, with that bill. The chosen fitter stays chosen while the figures change, also after they are paid.
+- **Without a session**, or in another cashier's, the list can be read and nobody can be paid. Offline the tab shows what the desk last pulled, less what it has paid since.
 
 ## 10. The drawer close (CSH-07, `Alt+X`)
 

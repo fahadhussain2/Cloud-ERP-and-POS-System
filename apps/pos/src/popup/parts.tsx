@@ -84,10 +84,10 @@ export function Tile({
   );
 }
 
-/** What is wrong with a field, or a warning about it: one line, in the place kept for it. */
+/** What is wrong with a field, a warning, or a plain fact about it: one line, in the place kept for it. */
 export interface Note {
   text: string;
-  tone?: 'bad' | 'warn';
+  tone?: 'bad' | 'warn' | 'plain';
 }
 
 /** A field's label, with its message at the other end of the line. */
@@ -114,9 +114,14 @@ export function LabelRow({
       </Name>
       {note && (
         <span
-          role={note.tone === 'warn' ? 'status' : 'alert'}
+          role={note.tone === undefined || note.tone === 'bad' ? 'alert' : 'status'}
           title={note.text}
-          className={cn('truncate text-[13px] font-medium', note.tone === 'warn' ? 'text-warn' : 'text-bad')}
+          className={cn(
+            'truncate text-[13px] font-medium',
+            { bad: 'text-bad', warn: 'text-warn', plain: 'text-muted-foreground tabular-nums' }[
+              note.tone ?? 'bad'
+            ],
+          )}
         >
           {note.text}
         </span>
@@ -178,10 +183,12 @@ export function PickSelect({
   onEnter,
   ...props
 }: Omit<ComponentProps<'select'>, 'onChange' | 'value' | 'children'> & {
-  options: readonly { id: string; name: string }[];
+  /** `off`: listed, but it can't be chosen. */
+  options: readonly { id: string; name: string; off?: boolean }[];
   /** '' while nothing is chosen. */
   value: string;
-  placeholder: string;
+  /** Without one, something is always chosen. */
+  placeholder?: string;
   onPick: (id: string, sure: boolean) => void;
   onEnter: () => void;
 }) {
@@ -200,9 +207,9 @@ export function PickSelect({
       }}
       {...props}
     >
-      <option value="">{placeholder}</option>
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => (
-        <option key={o.id} value={o.id} className="text-ink">
+        <option key={o.id} value={o.id} disabled={o.off} className="text-ink disabled:text-off-ink">
           {o.name}
         </option>
       ))}

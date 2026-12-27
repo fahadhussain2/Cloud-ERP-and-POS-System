@@ -198,7 +198,7 @@ POS-03, D-053.
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` or a click recalls · `Del` delete (asks in the row: `Enter` or `Del` deletes, `Esc` keeps) · `Alt+K` print its pick list (W2-28) |
 | **Manager approval** (§10) | `← →` along the names, `Enter` picks · a typed short code picks its person · then the PIN and `Enter` · `Esc` back |
 | **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
-| **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
+| **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `B` the bills · `F` the fitters · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
 
 `F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar.
 

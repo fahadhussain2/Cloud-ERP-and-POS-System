@@ -1,0 +1,680 @@
+{
+  "description": "What makes up one fitter's amount at the desk (W2-68, D-176): today's jobs by bill, what is left from before, what was paid and paid back today. Lines + from before - paid + paid back = what the shop owes them.",
+  "notes": "figures: the same input as fitters-to-pay.json. A refund never waits, as in fittersToPay. Money in paisa.",
+  "cases": [
+    {
+      "name": "three jobs, one still waiting for its bill's cash: Rs 2,950 in all (the mockup's Rashid)",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 295000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-380",
+              "amount": 70000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-284",
+              "amount": 80000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-413",
+              "amount": 145000,
+              "waiting": true
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-380",
+            "kind": "job",
+            "amount": 70000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-284",
+            "kind": "job",
+            "amount": 80000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-413",
+            "kind": "job",
+            "amount": 145000,
+            "waiting": true
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "Rs 500 left from yesterday beside one job of today",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 200000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 150000,
+              "waiting": false
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 150000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 50000,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "a part paid today and synced: the balance has it already",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 80000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 100000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-2",
+              "amount": 80000,
+              "waiting": false
+            }
+          ],
+          "payments": [
+            {
+              "fitterId": "fitter-akram",
+              "amount": 100000,
+              "at": "2026-12-27T08:40:00.000Z",
+              "synced": true
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-2",
+            "kind": "job",
+            "amount": 80000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 100000,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "a part paid today and not synced yet: the same figures",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 180000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 100000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-2",
+              "amount": 80000,
+              "waiting": false
+            }
+          ],
+          "payments": [
+            {
+              "fitterId": "fitter-akram",
+              "amount": 100000,
+              "at": "2026-12-27T08:40:00.000Z",
+              "synced": false
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-2",
+            "kind": "job",
+            "amount": 80000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 100000,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "a refunded job takes its Labour Charges off again",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 50000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 100000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-2",
+              "amount": 50000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "return-1",
+              "amount": -100000,
+              "waiting": false
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-2",
+            "kind": "job",
+            "amount": 50000,
+            "waiting": false
+          },
+          {
+            "documentId": "return-1",
+            "kind": "refund",
+            "amount": -100000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "a bill corrected in the back office brings only its difference, and it waits for its cash",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 250000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 200000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1-1",
+              "amount": 50000,
+              "waiting": true,
+              "correction": true
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 200000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-1-1",
+            "kind": "correction",
+            "amount": 50000,
+            "waiting": true
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "a correction that takes some off",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 150000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 200000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1-1",
+              "amount": -50000,
+              "waiting": false,
+              "correction": true
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 200000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-1-1",
+            "kind": "correction",
+            "amount": -50000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "two Labour Charges lines of one bill are one job",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 150000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 100000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 50000,
+              "waiting": false
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 150000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "an exchange that charges and refunds on one bill shows both",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 20000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 70000,
+              "waiting": true
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": -50000,
+              "waiting": true
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 70000,
+            "waiting": true
+          },
+          {
+            "documentId": "bill-1",
+            "kind": "refund",
+            "amount": -50000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "owes the shop, from before",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": -30000
+          },
+          "labour": [],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [],
+        "fromBefore": -30000,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "owed the shop and paid it back today, not synced yet",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": -30000
+          },
+          "labour": [],
+          "payments": [
+            {
+              "fitterId": "fitter-akram",
+              "amount": 30000,
+              "at": "2026-12-27T08:40:00.000Z",
+              "synced": false,
+              "back": true
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": [],
+        "fromBefore": -30000,
+        "paidToday": 0,
+        "paidBack": 30000
+      }
+    },
+    {
+      "name": "paid in full, then one more job",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 70000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 100000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-2",
+              "amount": 70000,
+              "waiting": false
+            }
+          ],
+          "payments": [
+            {
+              "fitterId": "fitter-akram",
+              "amount": 60000,
+              "at": "2026-12-27T08:40:00.000Z",
+              "synced": true
+            },
+            {
+              "fitterId": "fitter-akram",
+              "amount": 40000,
+              "at": "2026-12-27T09:10:00.000Z",
+              "synced": true
+            }
+          ]
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 100000,
+            "waiting": false
+          },
+          {
+            "documentId": "bill-2",
+            "kind": "job",
+            "amount": 70000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 100000,
+        "paidBack": 0
+      }
+    },
+    {
+      "name": "another fitter's Labour Charges on the same bill are not theirs",
+      "input": {
+        "fitterId": "fitter-akram",
+        "figures": {
+          "fitters": [
+            {
+              "partyId": "fitter-akram",
+              "code": "F01",
+              "name": "Akram",
+              "active": true
+            }
+          ],
+          "balances": {
+            "fitter-akram": 70000
+          },
+          "labour": [
+            {
+              "fitterId": "fitter-akram",
+              "documentId": "bill-1",
+              "amount": 70000,
+              "waiting": false
+            },
+            {
+              "fitterId": "fitter-sajid",
+              "documentId": "bill-1",
+              "amount": 90000,
+              "waiting": false
+            }
+          ],
+          "payments": []
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "documentId": "bill-1",
+            "kind": "job",
+            "amount": 70000,
+            "waiting": false
+          }
+        ],
+        "fromBefore": 0,
+        "paidToday": 0,
+        "paidBack": 0
+      }
+    }
+  ]
+}

@@ -1000,6 +1000,82 @@ describe('Fitters to pay (W2-39 part C, D-149)', () => {
     expect(deskLookups(db).fittersOwing).toEqual([]);
   });
 
+  // W2-68 (D-176): what makes up each fitter's amount, with each bill's number and time.
+  describe('their jobs, by bill', () => {
+    const day = (id: string) => deskState(db, T0).fitterDays[id];
+
+    it('number, time and amount, oldest first, and whether the bill is paid; the rest is from before', () => {
+      applyPull(
+        db,
+        { bills: [bill('C03-S000420', { created_at_device: '2026-11-02T09:05:00.000Z' })] },
+        'cursor-t',
+      );
+      expect(day(AKRAM)).toEqual({
+        lines: [
+          {
+            documentId: billId('C03-S000420'),
+            kind: 'job',
+            amount: 150000,
+            waiting: false,
+            number: 'C03-S000420',
+            at: '2026-11-02T09:05:00.000Z',
+          },
+          {
+            documentId: billId('C03-S000412'),
+            kind: 'job',
+            amount: 200000,
+            waiting: true,
+            number: 'C03-S000412',
+            at: '2026-11-02T10:10:00.000Z',
+          },
+        ],
+        fromBefore: 0,
+        paidToday: 0,
+        paidBack: 0,
+      });
+      // Owed from another day, no job today.
+      expect(day(NADEEM)).toEqual({ lines: [], fromBefore: 50000, paidToday: 0, paidBack: 0 });
+      // Nothing today and nothing owed: not on the desk.
+      expect(day(ID('f8'))).toBeUndefined();
+    });
+
+    it("the bill's cash comes in: its job waits no longer, and its amount can be paid", () => {
+      expect(day(AKRAM)?.lines.map((l) => l.waiting)).toEqual([true, false]);
+      hand();
+      expect(day(AKRAM)?.lines.map((l) => l.waiting)).toEqual([false, false]);
+      expect(deskState(db, T0).fitters[0]).toMatchObject({ payableNow: 350000 });
+    });
+
+    it('a voided bill is no job; a correction shows its difference under its own number', () => {
+      applyPull(
+        db,
+        {
+          bills: [
+            bill('C03-S000420', { status: 'voided' }),
+            bill('C03-S000412', { status: 'replaced' }),
+            bill('C03-S000412-1', {
+              replaces_id: billId('C03-S000412'),
+              created_at_device: '2026-11-02T10:12:00.000Z',
+            }),
+          ],
+          bill_labour: [labour('C03-S000412-1', AKRAM, 170000)],
+          fitter_balances: [balance(AKRAM, 170000)],
+        },
+        'cursor-w',
+      );
+      expect(day(AKRAM)?.lines).toMatchObject([
+        { number: 'C03-S000412', kind: 'job', amount: 200000 },
+        { number: 'C03-S000412-1', kind: 'correction', amount: -30000 },
+      ]);
+      expect(day(AKRAM)?.fromBefore).toBe(0);
+    });
+
+    it('what is paid here shows at once, before the server knows', () => {
+      pay({ amount: money(100000) });
+      expect(day(AKRAM)).toMatchObject({ fromBefore: 0, paidToday: 100000 });
+    });
+  });
+
   it('refuses more than he can be paid now, and a payment without its fitter, writing nothing (answer 1)', () => {
     expect(refused(() => pay({ amount: money(160000) }))).toBe('over_payable');
     expect(refused(() => pay({ fitterId: null }))).toBe('missing_target');
