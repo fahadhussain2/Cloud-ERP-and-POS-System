@@ -198,7 +198,7 @@ export function PaymentPad({
         disabled={disabled}
         aria-keyshortcuts="Shift+F9"
         aria-label={t('pay.split')}
-        title={t('pay.splitTitle')}
+        title={t('pay.splitTip')}
         onClick={onSplit}
         className="bg-surface"
       >

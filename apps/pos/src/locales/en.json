@@ -383,7 +383,7 @@
       "bank_transfer": "Bank",
       "split": "Split"
     },
-    "splitTitle": "Split payment (Shift+F9)",
+    "splitTip": "Split payment (Shift+F9)",
     "toPay": "To pay",
     "stillShort": "Still short",
     "noChange": "no change",
