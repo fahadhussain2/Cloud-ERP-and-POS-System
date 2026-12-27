@@ -41,10 +41,13 @@ export function LockedStep({
   const { t } = useTranslation();
   const asked = useManagerPin(findUnlockers);
   const [busy, setBusy] = useState(false);
+  const back = () => {
+    if (!busy) onBack();
+  };
   useKeys((e) => {
     if (e.defaultPrevented || e.key !== 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
-    onBack();
+    back();
   }, paused);
 
   const submit = async () => {
@@ -74,16 +77,18 @@ export function LockedStep({
         }}
       >
         <ManagerPin state={asked} label={t('unlock.whichManager')} nobody={t('unlock.noManager')} />
-        <button type="submit" className={lockButton} disabled={busy || asked.people?.length === 0}>
-          {busy ? t('unlock.checking') : t('unlock.managerSubmit', { name: user.fullName })}
-          <Key aria-hidden className="bg-[#fff3] text-inherit">
-            Enter
-          </Key>
-        </button>
+        {asked.people?.length !== 0 && (
+          <button type="submit" className={lockButton} disabled={busy}>
+            {busy ? t('unlock.checking') : t('unlock.managerSubmit', { name: user.fullName })}
+            <Key aria-hidden className="bg-[#fff3] text-inherit">
+              Enter
+            </Key>
+          </button>
+        )}
       </form>
       <button
         type="button"
-        onClick={onBack}
+        onClick={back}
         className="mt-2 inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[15px] font-medium text-muted-foreground hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-field"
       >
         <ChevronLeft aria-hidden className="size-[18px] rtl:rotate-180" />

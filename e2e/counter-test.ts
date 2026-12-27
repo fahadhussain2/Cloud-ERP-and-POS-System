@@ -15,6 +15,9 @@ export const test = base.extend<{ page: Page; context: BrowserContext }, { profi
       const dir = await mkdtemp(join(tmpdir(), 'erp-e2e-'));
       const context = await chromium.launchPersistentContext(dir, {
         ...(channel ? { channel } : {}),
+        // The counter is there at once after a PIN: these flows measure where things stand. How it opens has a test of its
+        // own (z-lock-screen.spec, W2-67).
+        reducedMotion: 'reduce',
       });
       // Chrome grants permanent storage to the installed POS (infra/counter-setup.md), which automation cannot do.
       // The flows run as on such a counter; the refusal itself is covered by storage/checks.test.ts and checked on

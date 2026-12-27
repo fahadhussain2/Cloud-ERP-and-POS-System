@@ -177,7 +177,10 @@ test('the cash desk PC is set up; the cashier chooses a PIN, lands on the cash d
   channel,
 }) => {
   deskDir = await mkdtemp(join(tmpdir(), 'erp-e2e-desk-'));
-  desk = await chromium.launchPersistentContext(deskDir, { ...(channel ? { channel } : {}) });
+  desk = await chromium.launchPersistentContext(deskDir, {
+    ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
+  });
   await desk.addInitScript(() => {
     navigator.storage.persisted = () => Promise.resolve(true);
     navigator.storage.persist = () => Promise.resolve(true);

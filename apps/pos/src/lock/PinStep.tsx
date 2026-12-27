@@ -67,11 +67,15 @@ export function PinStep({
     return () => glide.cancel();
   }, []);
 
+  // Not while the PIN is checked: a right one would open the counter over the names.
+  const back = () => {
+    if (!busy) onBack();
+  };
   useKeys((e) => {
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      return onBack();
+      return back();
     }
     // A digit typed after a click beside the box still lands in it.
     if (/^\d$/.test(e.key) && document.activeElement !== box.current) box.current?.focus();
@@ -161,7 +165,7 @@ export function PinStep({
           {said.text}
         </p>
         <div className="mt-1 flex gap-2">
-          <button type="button" className={quiet} onClick={onBack}>
+          <button type="button" className={quiet} onClick={back}>
             {t('unlock.back')}
             <Key aria-hidden className="bg-white">
               Esc

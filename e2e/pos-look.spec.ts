@@ -55,6 +55,7 @@ test("the counter's screens look as before: setup, unlock, the counter, a bill, 
   const dir = await mkdtemp(join(tmpdir(), 'erp-look-'));
   const counter = await chromium.launchPersistentContext(dir, {
     ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
     viewport: SCREEN,
     colorScheme: 'light',
     locale: 'en-US',

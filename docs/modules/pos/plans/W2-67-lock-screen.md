@@ -96,3 +96,25 @@ With the code: POS spec §5 (the steps, the keys, the scan), §6 (how it locks),
 - A background each shop chooses for itself.
 - Zorbix's name on the lock screen.
 - The setup, stop and *This counter was removed* screens.
+
+## Results (2026-12-27)
+
+| Check | Result |
+|---|---|
+| Format, lint, typecheck, build | clean |
+| Unit tests | 4,306 passed. Then `Esc` while a PIN is checked was added, with its test: the 159 tests of `App.test.tsx` passed again |
+| End-to-end, all of it, locally in Edge | 121 passed; the 2 picture comparisons run only on CI's Linux |
+| Screens | nothing covered or cut at 1366 × 768, 1366 × 690, 1280 × 720 and 1920 × 1080, with 8, 13 and 20 people (with 20 the names scroll), and offline for 2 days with its warning |
+| Chromium 109 | the lock screen's flows passed in it on Windows 11. Playwright turns on experimental features there, so CSS too new for the shop is caught by `old-chrome.test.ts`, not by this run |
+
+Different from the plan:
+
+- **A scan is also known by its speed.** The length alone lets a short barcode through: with a short code of two digits, one of 8 leaves six for the PIN. Keys as fast as a scanner's are never tried.
+- **The counter grows from a little smaller** (96 %), not from larger as on the board. A counter larger than its window could be scrolled by the field that takes the keys; a test found it.
+- **What was typed is forgotten after 10 seconds**, or the next person's short code would be added to it.
+- **`Esc` waits while a PIN is checked**, or a right one would open the counter over the names.
+- The blurred picture was made again without the fine blocks it had on the board.
+- **The other end-to-end flows run with animations off:** they measure where things stand to a part of a pixel. The movement has its own test, `e2e/z-lock-screen.spec.ts`.
+- `pos-look.spec.ts` has the names, the PIN and *is locked*. The first PIN is checked for its size and place instead: it would need one more person with a temporary PIN there.
+
+**Still to do by hand:** a real Windows 7 counter, before this goes to production.

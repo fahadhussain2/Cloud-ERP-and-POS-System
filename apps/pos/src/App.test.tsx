@@ -536,6 +536,21 @@ describe('counter screens', () => {
       expect(await screen.findByText(en.unlock.temporaryPin)).toBeDefined();
     });
 
+    it('while a PIN is checked, Esc and Someone else wait for the answer', async () => {
+      let answer: (ok: boolean) => void = () => {};
+      show(team({ verifyPin: () => new Promise((resolve) => (answer = resolve)) }).counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      enterPin('0000');
+      await screen.findByText(en.unlock.checking);
+      press('Escape');
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.unlock.back}`) }));
+      expect(screen.getByRole('heading', { name: 'Asif Khan' })).toBeDefined();
+      answer(false);
+      expect(await screen.findByText(i18n.t('unlock.wrong', { count: 4 }))).toBeDefined();
+      press('Escape');
+      expect(await tile(/Bilal Ahmed/)).toBeDefined();
+    });
+
     it('the number pad types the PIN with the mouse', async () => {
       show(team().counter);
       fireEvent.click(await tile(/Asif Khan/));
