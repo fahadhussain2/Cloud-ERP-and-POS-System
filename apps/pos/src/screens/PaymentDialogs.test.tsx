@@ -47,6 +47,7 @@ const SETTINGS: CheckoutSettings = {
   cutoffHour: 4,
   labourLimit: 1000000 as Money,
   methods: METHODS,
+  known: METHODS,
   printProfile: null,
   receiptHeader: [],
 };

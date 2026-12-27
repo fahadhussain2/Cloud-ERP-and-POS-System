@@ -33,6 +33,7 @@ const SETTINGS: CheckoutSettings = {
       bankOptions: [],
     },
   ],
+  known: [],
   printProfile: null,
   receiptHeader: [],
 };

@@ -743,6 +743,18 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
       at: new Date().toISOString(),
     };
     const { r } = await returned(1, 1, { tender, refundApproval: approval });
+    // Raast hidden since (W2-69, D-177): the page still offers the method this refund used, and not the others hidden.
+    await q("UPDATE erp.payment_methods SET is_active = false WHERE code IN ('raast', 'card')");
+    try {
+      const view = await httpGet(`/api/sales/bills/${r.number}/correction`, cookies['fahad']!);
+      const codes = view
+        .json<{ lookups: { methods: { code: string }[] } }>()
+        .lookups.methods.map((m) => m.code);
+      expect(codes).toContain('raast');
+      expect(codes).not.toContain('card');
+    } finally {
+      await q("UPDATE erp.payment_methods SET is_active = true WHERE code IN ('raast', 'card')");
+    }
     const missing = await correct(r.id, request());
     expect(missing.json()).toEqual({ error: 'answer_missing' });
     const res = await correct(
