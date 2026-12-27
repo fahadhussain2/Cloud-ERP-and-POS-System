@@ -270,13 +270,15 @@ function TabButton({
           title={countName}
           className={cn(
             'h-5 min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold tabular-nums',
-            asks ? 'bg-warn-key text-warn-ink' : 'bg-key-strong text-key-ink',
+            asks ? 'bg-warn-key text-warn-ink' : 'bg-box text-key-ink',
           )}
         >
           {count}
         </span>
       )}
-      <Key aria-hidden>{keys}</Key>
+      <Key aria-hidden className={cn(!on && 'bg-line')}>
+        {keys}
+      </Key>
     </button>
   );
 }
