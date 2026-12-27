@@ -1868,3 +1868,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the steps stay the same (name, PIN, `Enter`), and every rule of the PIN stays as it was.
 - **Trade-off:** the disc suits an auto parts shop; another trade needs a picture of its own later. Profile pictures are a feature of their own.
 - **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-169 for the lock screen. [Plan](modules/pos/plans/W2-67-lock-screen.md).
+
+### D-176 Fitters are a tab at the cash desk, and Cash out chooses by drop-downs (2026-12-27)
+- **Context:** W2-68. Since D-174 the fitters are inside *Cash out*: the cashier opens a pop-up to see who can be paid, and it doesn't show which bill a fitter still waits for. With six buttons and a row for every fitter, the owner finds the pop-up too busy.
+- **Decision:**
+  - Under the scan box are two tabs, *Bills* `B` and *Fitters* `F`, each with its number. The number on *Cash out* goes. A scan or a bill's digits bring the bills back.
+  - A fitter shows on the right with one amount and today's jobs by bill. *Pay fitter* opens *Cash out* filled in; nothing is paid before the `Enter` there.
+  - *Cash out* has two drop-downs, what for and who or what, beside the amount and the note. The six buttons, their number keys and the fitters' rows go.
+  - No rule of money changes: `fittersToPay`, `checkCashMovement` and the voucher stay.
+  - It is merged to `staging` when it is done (owner, 27 Dec), not from 11 January as proposed. The next release carries it.
+- **Alternatives:** *Fitter payment* taken out of *Cash out* once the tab exists: refused by the owner, both ways stay; a key to change the amount on the tab: the box in *Cash out* does it.
+- **Why:** who can be paid, and for which bill, is looked at while a fitter stands at the desk; that needs a place of its own, not a pop-up.
+- **Trade-off:** two tabs again, after D-174 refused three as too busy; refunds and voided bills stay in the bills' list. The desk changes again days before the opening.
+- **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-149 and D-174. [Plan](modules/cash-desk/plans/W2-68-fitters-tab.md).
