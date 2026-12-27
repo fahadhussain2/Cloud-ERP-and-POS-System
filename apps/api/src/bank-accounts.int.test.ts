@@ -392,3 +392,68 @@ describe('payment methods and their banks (W2-23)', () => {
     expect(r.statusCode).toBe(404);
   });
 });
+
+// Shown or hidden at the counters (W2-69, D-177): the method's own active flag, which the counters already obey.
+describe('payment methods shown or hidden (W2-69)', () => {
+  const byCode = async (code: string) =>
+    (await send('GET', '/api/accounting/payment-methods', 'alia'))
+      .json<PaymentMethodRow[]>()
+      .find((m) => m.code === code)!;
+  const set = async (code: string, body: unknown, who = 'alia') =>
+    send('PUT', `/api/accounting/payment-methods/${(await byCode(code)).id}`, who, body);
+
+  it('hides a method and shows it again, keeping its banks, audited', async () => {
+    const before = await byCode('raast');
+    expect(before.active).toBe(true);
+    const off = await set('raast', { active: false });
+    expect(off.statusCode, off.body).toBe(200);
+    expect(await byCode('raast')).toEqual({ ...before, active: false });
+    const audit = await sql<{ n: number }>(
+      `SELECT count(*)::int AS n FROM erp.audit_log
+       WHERE entity = 'payment_methods' AND action = 'update' AND entity_id = $1`,
+      [before.id],
+    );
+    expect(audit[0]!.n).toBeGreaterThanOrEqual(1);
+    // Its banks can still be changed while it is hidden.
+    const banks = await send('PUT', `/api/accounting/payment-methods/${before.id}/banks`, 'alia', {
+      banks: before.banks.map((b) => b.id),
+    });
+    expect(banks.statusCode, banks.body).toBe(200);
+    expect((await set('raast', { active: true })).statusCode).toBe(200);
+    expect(await byCode('raast')).toEqual(before);
+  });
+
+  it('refuses to hide Cash and On account', async () => {
+    for (const code of ['cash', 'on_account']) {
+      const r = await set(code, { active: false });
+      expect([r.statusCode, r.json()]).toEqual([409, { error: 'always_on' }]);
+      expect((await byCode(code)).active).toBe(true);
+    }
+  });
+
+  it('refuses to show a method that has no bank: its payments couldn’t be posted', async () => {
+    expect((await set('card', { active: false })).statusCode).toBe(200);
+    await sql("UPDATE erp.payment_methods SET bank_account_id = NULL WHERE code = 'card'");
+    try {
+      const r = await set('card', { active: true });
+      expect([r.statusCode, r.json()]).toEqual([409, { error: 'method_needs_bank' }]);
+      expect((await byCode('card')).active).toBe(false);
+    } finally {
+      await sql("UPDATE erp.payment_methods SET bank_account_id = $1 WHERE code = 'card'", [bank['card']]);
+    }
+    expect((await set('card', { active: true })).statusCode).toBe(200);
+  });
+
+  it('refuses another body, an unknown method, no chart permission, and another shop', async () => {
+    expect((await set('raast', { active: 'no' })).statusCode).toBe(400);
+    expect((await set('raast', { active: false, name: 'X' })).statusCode).toBe(400);
+    const none = '019a8000-0000-7000-8000-000000000000';
+    for (const id of [none, 'nothing'])
+      expect(
+        (await send('PUT', `/api/accounting/payment-methods/${id}`, 'alia', { active: false })).statusCode,
+      ).toBe(404);
+    expect((await set('raast', { active: false }, 'maria')).statusCode).toBe(403);
+    expect((await set('raast', { active: false }, 'otto')).statusCode).toBe(404);
+    expect((await byCode('raast')).active).toBe(true);
+  });
+});

@@ -278,12 +278,20 @@ export async function problemsOf(c: Client, bill: StoredBill, now: Date, permitt
     windowDays: bill.kind === 'sale' ? shop.days : shop.return_days,
   };
 }
-/** The correction page's choices: the default tier, the methods with their banks, the fitters (and any on the bill). */
-export async function lookupsOf(c: Client, billFitters: readonly string[]): Promise<CorrectionLookups> {
+/**
+ * The correction page's choices: the default tier, the methods with their banks (a hidden one only when the document
+ * was paid by it, W2-69), the fitters (and any on the bill).
+ */
+export async function lookupsOf(
+  c: Client,
+  billFitters: readonly string[],
+  paidBy: readonly PaymentMethodCode[],
+): Promise<CorrectionLookups> {
   const methods = (
     await c.query<{ id: string; code: PaymentMethodCode; name: string; requires_reference: boolean }>(
       `SELECT id, code, name, requires_reference FROM erp.payment_methods
-       WHERE is_active AND deleted_at IS NULL ORDER BY sort, code`,
+       WHERE (is_active OR code = ANY($1::text[])) AND deleted_at IS NULL ORDER BY sort, code`,
+      [paidBy],
     )
   ).rows;
   const banks = (

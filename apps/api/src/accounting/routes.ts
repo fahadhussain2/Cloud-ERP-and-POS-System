@@ -13,6 +13,7 @@ import {
   UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
   UpdatePaymentMethodBanksRequest,
+  UpdatePaymentMethodRequest,
   VoucherDraft,
   type AccountBalanceRow,
   type AccountingDocumentType,
@@ -1351,6 +1352,34 @@ export function registerAccounting(scope: FastifyInstance, { pool, now, requireA
       }));
     }),
   );
+
+  // Shown or hidden at the counters (W2-69, D-177). Only new payments: a late bill paid by a hidden method is still
+  // accepted (rule 7), and what was paid keeps its method.
+  scope.put('/accounting/payment-methods/:id', { preHandler: chart }, async (req, reply) => {
+    const parsed = UpdatePaymentMethodRequest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    const { active } = parsed.data;
+    const id = (req.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' });
+    return run(req, reply, async (c) => {
+      const method = (
+        await c.query<{ code: string; bank_account_id: string | null }>(
+          'SELECT code, bank_account_id FROM erp.payment_methods WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (!method) throw new Refusal(404, { error: 'not_found' });
+      if (method.code === 'cash' || method.code === 'on_account')
+        throw new Refusal(409, { error: 'always_on' });
+      // Without a bank its payments couldn't be posted.
+      if (active && method.bank_account_id === null) throw new Refusal(409, { error: 'method_needs_bank' });
+      await c.query(
+        'UPDATE erp.payment_methods SET is_active = $2 WHERE id = $1 AND is_active IS DISTINCT FROM $2',
+        [id, active],
+      );
+      return { updated: true };
+    });
+  });
 
   scope.put('/accounting/payment-methods/:id/banks', { preHandler: chart }, async (req, reply) => {
     const parsed = UpdatePaymentMethodBanksRequest.safeParse(req.body);

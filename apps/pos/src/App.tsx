@@ -145,7 +145,7 @@ export function App({ counter }: { counter: Counter }) {
     const r = await counter.pull(() => void refresh());
     noteOutcome(r);
     await refresh();
-    // The cash desk reads its queue again after every pull (W1-10).
+    // The cash desk reads its queue again after every pull (W1-10), the counter its payment methods (W2-69).
     setSyncTick((n) => n + 1);
     return r.ok;
   }, [counter, refresh, noteOutcome]);
@@ -525,6 +525,7 @@ export function App({ counter }: { counter: Counter }) {
             shopName={settings?.name ?? ''}
             deviceCode={device?.code ?? null}
             offline={connection.state !== 'online'}
+            syncTick={syncTick}
             onLock={() => setPhase({ name: 'locked' })}
             onOpenHealth={() => void openHealth()}
             onSaved={() => {

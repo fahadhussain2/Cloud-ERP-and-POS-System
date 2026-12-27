@@ -85,6 +85,7 @@ import type { Counter } from '../counter';
 import { BillActions } from '../counter/BillActions';
 import type { Lit } from '../counter/BillLines';
 import { BottomBar, type BarAction } from '../counter/BottomBar';
+import { methodNameIn } from '../counter/method-name';
 import { PaymentPad, type PadMode } from '../counter/PaymentPad';
 import { printedBill, type PrintedBill } from '../counter/printed-bill';
 import { SearchPanel } from '../counter/SearchPanel';
@@ -250,6 +251,7 @@ export function CounterScreen({
   shopName,
   deviceCode = null,
   offline,
+  syncTick,
   onLock,
   onOpenHealth,
   onSaved,
@@ -267,6 +269,8 @@ export function CounterScreen({
   deviceCode?: string | null;
   /** What the status bar shows: while offline, the offline daily cap applies (POS spec §15). */
   offline: boolean;
+  /** Goes up after every pull: a payment method hidden or shown since changes the pay buttons (W2-69). */
+  syncTick: number;
   onLock: () => void;
   /** Counter health (`Alt+S`, POS spec §14), from More. */
   onOpenHealth: () => void;
@@ -368,7 +372,11 @@ export function CounterScreen({
           ? 'even'
           : 'pay';
 
+  // Read again after each pull (W2-69), but never under an open pop-up: what is typed in a split payment stays, and
+  // finalizing checks the methods again anyway.
+  const popupOpen = dialog !== null;
   useEffect(() => {
+    if (popupOpen) return;
     let stop = false;
     void counter.checkout().then((s) => {
       if (!stop) setSettings(s);
@@ -376,7 +384,7 @@ export function CounterScreen({
     return () => {
       stop = true;
     };
-  }, [counter]);
+  }, [counter, syncTick, popupOpen]);
 
   // The seller's discount limit, from their roles in this branch (PRD §4).
   useEffect(() => {
@@ -751,14 +759,15 @@ export function CounterScreen({
     if (!s || s.methods.length === 0) return setMessage(t('pay.notReady'));
     // A limit lowered since a charge went on: it waits for an approval (W2-39); take it off and add it again.
     if (pendingLabour(ob.bill, s.labourLimit).length > 0) return setMessage(t('labour.approveFirst'));
+    if (typeof kind === 'string') {
+      setMessage(null);
+      return setDialog({ kind });
+    }
+    // Hidden in the back office since the button was drawn (W2-69): it goes, and says why.
+    const method = s.methods.find((x) => x.code === kind.code);
+    if (!method) return setMessage(t('tender.unknown_method'));
     setMessage(null);
-    setDialog(
-      kind === 'cash'
-        ? { kind: 'cash' }
-        : kind === 'split'
-          ? { kind: 'split' }
-          : { kind: 'method', method: kind },
-    );
+    setDialog({ kind: 'method', method });
   };
 
   /** F9 on a return: refund cash at the desk, or finalize an even exchange (POS-17). */
@@ -778,7 +787,7 @@ export function CounterScreen({
   /** A refund to account needs a customer with an account (PRD W7); the customer list only has such customers. */
   const refundAccountBlocked = customerRow ? null : t('refund.needsCustomer');
 
-  const methodName = (code: string) => settings?.methods.find((x) => x.code === code)?.name ?? code;
+  const methodName = (code: string) => methodNameIn(settings, code);
   const tenantZone = () => settings?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nameOf = (id: string) =>
     staff.find((u) => u.id === id)?.fullName ?? (id === user.id ? user.fullName : id);

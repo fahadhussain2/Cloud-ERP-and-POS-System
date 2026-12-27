@@ -975,3 +975,62 @@ describe('the correction page’s facts and the bill discount (W2-53, D-163)', (
     }
   });
 });
+
+// W2-69 (D-177): hiding a method is for new payments only.
+describe('a payment method hidden in the back office (W2-69)', () => {
+  const hidden = async (codes: string[], work: () => Promise<void>) => {
+    await q('UPDATE erp.payment_methods SET is_active = false WHERE code = ANY($1)', [codes]);
+    try {
+      await work();
+    } finally {
+      await q('UPDATE erp.payment_methods SET is_active = true WHERE code = ANY($1)', [codes]);
+    }
+  };
+  const choices = async (id: string) =>
+    (await httpGet(`/api/sales/bills/${id}/correction`, cookies['fahad']!))
+      .json<SaleCorrectionView>()
+      .lookups.methods.map((m) => m.code);
+
+  const kinds = async (id: string) =>
+    (
+      await q<{ kind: string }>('SELECT kind FROM erp.exceptions WHERE document_id = $1 ORDER BY kind', [id])
+    ).map((x) => x.kind);
+
+  it('a counter’s late bill paid by it is accepted and posted, with no exception of its own', async () => {
+    const s = sale(1, [{ method: 'raast', amount: 120000 }]);
+    await hidden(['raast'], async () => {
+      expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+    });
+    // Only what this shop's stock brings (no cost, below zero): nothing about how it was paid.
+    const stock = ['negative_stock', 'no_cost'];
+    expect((await kinds(s.id)).filter((k) => !stock.includes(k))).toEqual([]);
+    expect((await journalOf('sale', s.id)).map((l) => l.code)).toContain(await raastAccount());
+  });
+
+  it('Correct a bill offers it only on a bill paid by it', async () => {
+    const byRaast = sale(1, [{ method: 'raast', amount: 120000 }]);
+    const byCash = sale(1);
+    expect((await push(counter, [byRaast, byCash])).results.map((r) => r.status)).toEqual([
+      'accepted',
+      'accepted',
+    ]);
+    await hidden(['raast', 'card'], async () => {
+      const paid = await choices(byRaast.id);
+      expect(paid).toContain('raast');
+      expect(paid).not.toContain('card');
+      expect(await choices(byCash.id)).not.toContain('raast');
+    });
+  });
+
+  it('the Bills list still filters by it once a bill was paid by it, and not by one never used', async () => {
+    await hidden(['raast', 'card'], async () => {
+      const res = await httpGet('/api/sales/bills?method=raast', cookies['fahad']!);
+      expect(res.statusCode, res.body).toBe(200);
+      const list = res.json<{ methods: { code: string }[]; rows: unknown[] }>();
+      expect(list.rows.length).toBeGreaterThan(0);
+      const codes = list.methods.map((m) => m.code);
+      expect(codes).toContain('raast');
+      expect(codes).not.toContain('card');
+    });
+  });
+});

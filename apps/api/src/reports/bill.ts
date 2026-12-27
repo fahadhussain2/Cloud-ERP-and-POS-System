@@ -633,7 +633,11 @@ async function billsOf(c: Client, q: Query, s: Shop) {
   }));
   const methods = (
     await c.query<{ code: string; name: string }>(
-      'SELECT code, name FROM erp.payment_methods WHERE is_active ORDER BY sort, code',
+      // A hidden one too when a bill was paid by it (W2-69, D-177).
+      `SELECT code, name FROM erp.payment_methods m
+       WHERE m.is_active OR EXISTS (SELECT 1 FROM erp.sales_payments sp JOIN erp.sales_documents d ON d.id = sp.document_id
+         WHERE sp.method_id = m.id AND sp.deleted_at IS NULL AND d.kind = 'sale')
+       ORDER BY sort, code`,
     )
   ).rows;
   return { p, all, methods };

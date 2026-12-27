@@ -145,6 +145,10 @@ export const UpdatePaymentMethodBanksRequest = z.strictObject({
 });
 export type UpdatePaymentMethodBanksRequest = z.infer<typeof UpdatePaymentMethodBanksRequest>;
 
+/** Whether the counters offer a method (W2-69, D-177). Cash and on account are always on. */
+export const UpdatePaymentMethodRequest = z.strictObject({ active: z.boolean() });
+export type UpdatePaymentMethodRequest = z.infer<typeof UpdatePaymentMethodRequest>;
+
 /** A row of the Payment methods page (W2-23): every method in its order; cash and on account take no bank. */
 export interface PaymentMethodRow {
   id: string;

@@ -180,3 +180,67 @@ describe('the Payment methods page says so after a save (W2-26, D-138)', () => {
     expect(el.closest('[data-toaster] [role="status"]')).not.toBeNull();
   });
 });
+
+// W2-69 (D-177): a switch for each method the counters may offer; Cash and On account are always on.
+describe('which methods the counters show (W2-69, D-177)', () => {
+  const HIDDEN = METHODS.map((m) => (m.code === 'raast' ? { ...m, active: false } : m));
+  const switchOf = (name: string) =>
+    screen.findByRole<HTMLButtonElement>('switch', { name: `${name}: ${p.atCounter}` });
+
+  it('has a switch for each method, and none for Cash and On account', async () => {
+    show(fakeApi(true, { 'GET /api/accounting/payment-methods': { status: 200, body: HIDDEN } }).api);
+    expect((await switchOf('Bank transfer')).getAttribute('aria-checked')).toBe('true');
+    expect((await switchOf('Raast')).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
+    const table = screen.getByRole('table', { name: p.title });
+    for (const name of [/^Cash/, /^On account/])
+      expect(within(within(table).getByRole('row', { name })).getByText(p.alwaysOn)).toBeTruthy();
+  });
+
+  it('hides a method at once and says so', async () => {
+    const { api, calls } = fakeApi(true);
+    show(api);
+    fireEvent.click(await switchOf('Raast'));
+    expect(await screen.findByText('Raast is hidden at the counters.')).toBeTruthy();
+    expect(calls.find((c) => c.method === 'PUT')).toEqual({
+      method: 'PUT',
+      path: '/api/accounting/payment-methods/pm-raast',
+      body: { active: false },
+    });
+    // The page reads the list again.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path === '/api/accounting/payment-methods')).toHaveLength(2),
+    );
+  });
+
+  it('shows one again', async () => {
+    const { api, calls } = fakeApi(true, {
+      'GET /api/accounting/payment-methods': { status: 200, body: HIDDEN },
+    });
+    show(api);
+    fireEvent.click(await switchOf('Raast'));
+    expect(await screen.findByText('Raast is shown at the counters.')).toBeTruthy();
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ active: true });
+  });
+
+  it('says why the server refused, and stays as it was', async () => {
+    show(
+      fakeApi(true, {
+        'GET /api/accounting/payment-methods': { status: 200, body: HIDDEN },
+        'PUT /api/accounting/payment-methods/pm-raast': { status: 409, body: { error: 'method_needs_bank' } },
+      }).api,
+    );
+    fireEvent.click(await switchOf('Raast'));
+    expect(await screen.findByText(en.accounting.errors.method_needs_bank)).toBeTruthy();
+    expect((await switchOf('Raast')).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('can’t be pressed without the chart permission', async () => {
+    const { api, calls } = fakeApi(false);
+    show(api);
+    const raast = await switchOf('Raast');
+    expect(raast.disabled).toBe(true);
+    fireEvent.click(raast);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+});

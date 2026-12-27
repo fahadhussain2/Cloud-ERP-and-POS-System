@@ -183,6 +183,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           lookups: await lookupsOf(
             c,
             bill.labour.map((l) => l.fitterId),
+            bill.payments.map((p) => p.method),
           ),
           can: {
             correct: true,

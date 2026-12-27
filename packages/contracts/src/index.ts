@@ -382,6 +382,7 @@ export {
   UpdateBankAccountRequest,
   UpdateExpenseCategoryRequest,
   UpdatePaymentMethodBanksRequest,
+  UpdatePaymentMethodRequest,
   VoucherDraft,
   type AccountBalanceRow,
   type AccountingDocumentRow,
