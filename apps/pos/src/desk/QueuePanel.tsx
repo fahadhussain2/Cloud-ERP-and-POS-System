@@ -15,8 +15,6 @@ import { listClass, rowClass, tagClass } from './rows';
 // keys, and under it the bills that wait, a box per salesman. What comes in stands first in a box; what goes out has a
 // word for why, and its amount in orange with a minus. The tab beside them has the fitters in their place (W2-68, D-176).
 
-const tag = tagClass;
-
 export type DeskTab = 'bills' | 'fitters';
 
 export function QueuePanel({
@@ -86,23 +84,23 @@ export function QueuePanel({
           (late === null ? (
             time(b.createdAt)
           ) : (
-            <span className={cn(tag, 'bg-warn-key text-warn-ink')} title={time(b.createdAt)}>
+            <span className={cn(tagClass, 'bg-warn-key text-warn-ink')} title={time(b.createdAt)}>
               {t(`desk.waited.${late.unit}`, { count: late.count })}
             </span>
           ))}
         {b.kind === 'voided' && (
-          <span className={cn(tag, 'bg-bad-soft text-bad group-aria-selected:bg-surface')}>
+          <span className={cn(tagClass, 'bg-bad-soft text-bad group-aria-selected:bg-surface')}>
             {t('desk.tag.voided')}
           </span>
         )}
         {/* A bill corrected in the back office (W2-50): only its difference is received or given. */}
         {b.replaces !== null ? (
-          <span className={cn(tag, 'bg-key-strong text-key-ink group-aria-selected:bg-surface')}>
+          <span className={cn(tagClass, 'bg-key-strong text-key-ink group-aria-selected:bg-surface')}>
             {t('desk.tag.corrected')}
           </span>
         ) : (
           b.kind === 'payout' && (
-            <span className={cn(tag, 'bg-back-head text-back group-aria-selected:bg-surface')}>
+            <span className={cn(tagClass, 'bg-back-head text-back group-aria-selected:bg-surface')}>
               {t('desk.tag.refund')}
             </span>
           )
