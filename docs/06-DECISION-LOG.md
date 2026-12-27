@@ -1854,3 +1854,17 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the desk's work is one bill at a time; everything else is looked at now and then.
 - **Trade-off:** voided bills and fitters have no panel of their own any more, so a tag and a number on *Cash out* have to be enough.
 - **Status:** Accepted (owner, in chat, 2026-12-26). Amends D-097, D-098, D-111, D-149 and D-169. [Plan](modules/cash-desk/plans/W2-66-cash-desk-and-counter.md).
+
+### D-175 The lock screen gets the shop's own look, and the counter opens out of it (2026-12-27)
+- **Context:** W2-67. The staff see the lock screen all day, and it still looked as before the new counter (D-169). A manager went through three screens to unlock someone.
+- **Decision:**
+  - A white background with a brake disc, the time and date, and the staff as square tiles with initials, five in a row.
+  - Choosing a name blurs the background, and the counter opens out of the same blur. The blur is a picture of its own: a live one is too slow for the shop's PCs.
+  - Whoever used the counter last is chosen. Typing works anywhere, so the short-code box goes, and so does the line that every bill is recorded under the person who unlocked.
+  - A locked person is shown as locked at once, and a manager unlocks them on one card.
+  - What a scanner types there is never tried as a PIN.
+  - It is merged to `staging` when it is done (owner, 27 Dec), not from 11 January as proposed. The next release carries it.
+- **Alternatives:** the dark version, wallpapers that follow the time of day, avatars, a plain white background: all drawn, and passed over by the owner.
+- **Why:** the steps stay the same (name, PIN, `Enter`), and every rule of the PIN stays as it was.
+- **Trade-off:** the disc suits an auto parts shop; another trade needs a picture of its own later. Profile pictures are a feature of their own.
+- **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-169 for the lock screen. [Plan](modules/pos/plans/W2-67-lock-screen.md).

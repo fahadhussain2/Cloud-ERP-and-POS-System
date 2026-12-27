@@ -93,7 +93,21 @@ async function screens(page: Page, browser: Browser) {
   await expect(page.locator('.status-bar .online')).toBeVisible();
   await look(page, 'unlock');
 
+  // W2-67: one person and their PIN, and the manager's card after 5 wrong ones.
   await page.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
+  await expect(page.getByText(pos.unlock.yourPin)).toBeVisible();
+  await look(page, 'unlock-pin');
+  for (let left = 4; left >= 0; left--) {
+    await page.getByLabel(pos.unlock.pin).fill('0000');
+    await page.getByRole('button', { name: pos.unlock.submit }).click();
+    await expect(page.getByRole('alert')).toContainText(left > 0 ? `${left} tr` : pos.unlock.locked);
+  }
+  await expect(page.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeFocused();
+  await look(page, 'unlock-locked');
+  await page.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
+  await page.getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.unlock.managerDone.replace('{{name}}', SALESMAN.fullName))).toBeVisible();
   await page.getByLabel(pos.unlock.pin).fill(OWN_PIN);
   await page.getByRole('button', { name: pos.unlock.submit }).click();
   const box = page.getByRole('combobox');

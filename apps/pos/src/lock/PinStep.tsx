@@ -113,7 +113,7 @@ export function PinStep({
   const wrong = said.tone === 'bad' && pin === '';
   return (
     <form
-      className="relative flex w-[360px] flex-col items-center"
+      className="relative mt-3 flex w-[360px] flex-col items-center"
       onSubmit={(e) => {
         e.preventDefault();
         void submit(false);

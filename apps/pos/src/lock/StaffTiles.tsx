@@ -115,7 +115,7 @@ export function StaffTiles({
               aria-current={u.id === chosen ? 'true' : undefined}
               onClick={() => pick(u)}
               className={cn(
-                'group flex h-[108px] w-[118px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-[20px] border-[1.5px] border-transparent px-1 outline-none hover:bg-[#f4f6f8] focus-visible:border-field aria-current:border-field aria-current:bg-white aria-current:shadow-[0_6px_18px_rgb(40_56_72_/_0.1)] min-[1700px]:h-[138px] min-[1700px]:w-[154px] min-[1700px]:gap-3',
+                'group flex h-[108px] scroll-my-2 w-[118px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-[20px] border-[1.5px] border-transparent px-1 outline-none hover:bg-[#f4f6f8] focus-visible:border-field aria-current:border-field aria-current:bg-white aria-current:shadow-[0_6px_18px_rgb(40_56_72_/_0.1)] min-[1700px]:h-[138px] min-[1700px]:w-[154px] min-[1700px]:gap-3',
                 !isBright(u) && 'opacity-25',
               )}
             >

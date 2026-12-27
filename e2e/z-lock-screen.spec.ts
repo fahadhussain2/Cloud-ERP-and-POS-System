@@ -37,25 +37,27 @@ const NAMES = [
   'Imran Ali',
   'Kashif Raza',
   'Usman Ghani',
+  'Bashir Ahmad',
+  'Shahid Mirza',
 ];
 
 let counter: BrowserContext;
 let dir: string;
-let code: string;
 /** How many people the counter gets from the server. */
 let people = 8;
 
-test.beforeAll(async ({ browser, channel }) => {
-  const office = await (await browser.newContext()).newPage();
-  await signInAsOwner(office);
-  await menu(office, bo.nav.counters);
-  await office.getByRole('button', { name: bo.counters.create }).click();
-  code = (await office.getByRole('status').locator('strong').textContent()) ?? '';
-  await office.context().close();
+const freshProfile = async () => {
+  if (dir) await rm(dir, { recursive: true, force: true });
   dir = await mkdtemp(join(tmpdir(), 'erp-lock-'));
-});
+};
+test.beforeAll(freshProfile);
+const close = async () => {
+  // An answer still on its way when the window closes is no fault.
+  await counter.unrouteAll({ behavior: 'ignoreErrors' });
+  await counter.close();
+};
 test.afterEach(async () => {
-  await counter?.close();
+  if (counter) await close();
 });
 test.afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -78,13 +80,15 @@ async function open(channel: string | undefined, calm = false): Promise<Page> {
     const users = body.changes?.users;
     const model = users?.find((u) => u['full_name'] === SALESMAN.fullName);
     if (users && model) {
-      const real = users.filter((u) => u['pin_verifier'] !== null).length;
+      const real = users.filter((u) => u['pin_verifier'] !== null && u['status'] === 'active').length;
       NAMES.slice(0, Math.max(0, people - real)).forEach((name, i) =>
         users.push({
           ...model,
           id: `ffffffff-0000-7000-8000-${String(i).padStart(12, '0')}`,
           full_name: name,
           short_code: null,
+          // The first of them came with a temporary PIN: the salesman's own, like everything else.
+          pin_must_change: i === 0,
         }),
       );
     }
@@ -92,6 +96,14 @@ async function open(channel: string | undefined, calm = false): Promise<Page> {
   });
   const page = await counter.newPage();
   await page.goto(POS);
+  const setup = page.getByRole('heading', { name: pos.setup.title });
+  await expect(setup.or(tiles(page).first())).toBeVisible();
+  if (await setup.isVisible()) {
+    await page.getByLabel(pos.setup.shopCode).fill(SHOP);
+    await page.getByLabel(pos.setup.code).fill(await newCode(channel));
+    await page.getByRole('button', { name: pos.setup.submit }).click();
+  }
+  await expect(tiles(page)).toHaveCount(people);
   return page;
 }
 
@@ -130,10 +142,6 @@ test('the lock screen fits the shop’s screens with 8, 13 and 20 people, and ev
 }) => {
   test.setTimeout(120_000);
   let page = await open(channel);
-  await page.getByLabel(pos.setup.shopCode).fill(SHOP);
-  await page.getByLabel(pos.setup.code).fill(code);
-  await page.getByRole('button', { name: pos.setup.submit }).click();
-  await expect(tiles(page)).toHaveCount(8);
 
   const all = ['.status-bar', '[data-slot="clock"]', '[data-person]'];
   for (const size of SIZES) {
@@ -176,18 +184,28 @@ test('the lock screen fits the shop’s screens with 8, 13 and 20 people, and ev
   await page.keyboard.press('Enter');
   await expect(page.getByText(pos.unlock.managerDone.replace('{{name}}', SALESMAN.fullName))).toBeVisible();
 
+  // The first PIN, with everything it can say.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: NAMES[0]! }).click();
+  await expect(page.getByText(pos.unlock.temporaryPin)).toBeVisible();
+  await page.getByLabel(pos.unlock.pin, { exact: true }).fill(OWN_PIN);
+  await page.keyboard.press('Enter');
+  await page.getByLabel(pos.choosePin.newPin, { exact: true }).fill('7306');
+  await expect(page.locator('.lock-card li[data-kept="true"]')).toHaveCount(3);
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(pos.choosePin.repeat)).toBeFocused();
+  await page.keyboard.type('7307');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(pos.choosePin.mismatch);
+  await still(page);
+  await fits(page, 'the first PIN', ['.status-bar', '.lock-card']);
+
   // More people on their way from the server: the counter gets everything again.
-  for (const count of [13, 20]) {
-    await counter.close();
+  for (const count of [20, 13]) {
+    await close();
     people = count;
-    await rm(dir, { recursive: true, force: true });
-    dir = await mkdtemp(join(tmpdir(), 'erp-lock-'));
-    code = await newCode(channel);
+    await freshProfile();
     page = await open(channel);
-    await page.getByLabel(pos.setup.shopCode).fill(SHOP);
-    await page.getByLabel(pos.setup.code).fill(code);
-    await page.getByRole('button', { name: pos.setup.submit }).click();
-    await expect(tiles(page)).toHaveCount(count);
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await still(page);
@@ -197,11 +215,12 @@ test('the lock screen fits the shop’s screens with 8, 13 and 20 people, and ev
         count > 15 ? all.slice(0, 2) : all,
       );
     }
+    if (count <= 15) continue;
+    // The names scroll, and typing brings the last one into sight.
+    await page.setViewportSize(SIZES[1]!);
+    await page.keyboard.type('zee');
+    await expect(page.getByRole('button', { name: 'Zeeshan Haider' })).toBeInViewport({ ratio: 1 });
   }
-  // With 20 the names scroll, and typing or the arrows bring the last one into sight.
-  await page.setViewportSize(SIZES[1]!);
-  await page.keyboard.type('zee');
-  await expect(page.getByRole('button', { name: 'Zeeshan Haider' })).toBeInViewport({ ratio: 1 });
 });
 
 async function newCode(channel: string | undefined) {
@@ -246,7 +265,7 @@ test('the counter opens out of the blur, takes keys from the start, and locks at
   await expect(page.locator('[data-person][aria-current="true"]')).toContainText(SALESMAN.fullName);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: SALESMAN.fullName })).toBeVisible();
-  await counter.close();
+  await close();
 
   // Without animations in Windows: nothing lies over the counter at all.
   page = await open(channel, true);
@@ -257,12 +276,15 @@ test('the counter opens out of the blur, takes keys from the start, and locks at
   await expect(page.locator('[data-slot="opening"]')).toHaveCount(0);
 });
 
-test('offline after a reload, both pictures of the background are there', async ({ channel }) => {
+test('offline for 2 days, both pictures of the background are there and the warning covers nothing', async ({
+  channel,
+}) => {
   const page = await open(channel);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await counter.setOffline(true);
+  await page.clock.setFixedTime(Date.now() + 50 * 3_600_000);
   await page.reload();
   await expect(salesman(page)).toBeVisible();
   await expect
@@ -274,5 +296,8 @@ test('offline after a reload, both pictures of the background are there', async 
         ),
     )
     .toEqual([true, true]);
+  await expect(page.locator('.offline-warning')).toBeVisible();
+  await page.setViewportSize(SIZES[1]!);
+  await fits(page, 'offline for 2 days', ['.status-bar', '[data-slot="clock"]', '[data-person]']);
   await counter.setOffline(false);
 });
