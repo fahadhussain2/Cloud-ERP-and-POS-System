@@ -212,6 +212,12 @@ const enterPin = (pin: string) => {
   fireEvent.click(screen.getByRole('button', { name: en.unlock.submit }));
 };
 
+/** Keys pressed one after another, wherever the cursor is. */
+const typeKeys = (text: string) => {
+  for (const key of text) fireEvent.keyDown(document.activeElement ?? document.body, { key });
+};
+const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
 afterEach(cleanup);
 
 describe('counter screens', () => {
@@ -339,6 +345,7 @@ describe('counter screens', () => {
     };
     const boss = staff({ id: 'm1', fullName: 'Boss Man', shortCode: '99', pinVerifier: '2468' });
     const zara = staff({ id: 's2', fullName: 'Zara Seller', shortCode: '33', pinVerifier: '1357' });
+    const managerSubmit = new RegExp(`^${i18n.t('unlock.managerSubmit', { name: 'Asif Khan' })}`);
     const lockAsif = async () => {
       fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
       for (let i = 0; i < 4; i++) {
@@ -357,12 +364,14 @@ describe('counter screens', () => {
       show(f.counter);
       await lockAsif();
       expect(f.calls).toContain('pinEvent locked u1 -');
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerUnlock }));
-      expect(await screen.findByText(i18n.t('unlock.managerFor', { name: 'Asif Khan' }))).toBeDefined();
-      expect(screen.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+      // One card (W2-67): who is locked, who may unlock them, and the PIN.
+      expect(
+        screen.getByRole('heading', { name: i18n.t('unlock.lockedTitle', { name: 'Asif Khan' }) }),
+      ).toBeDefined();
+      expect(screen.queryByRole('button', { name: /^Asif Khan/ })).toBeNull();
       fireEvent.click(await screen.findByRole('button', { name: /Boss Man/ }));
-      fireEvent.change(screen.getByLabelText(en.unlock.managerPin), { target: { value: '2468' } });
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerSubmit }));
+      fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '2468' } });
+      fireEvent.click(screen.getByRole('button', { name: managerSubmit }));
       expect(await screen.findByText(i18n.t('unlock.managerDone', { name: 'Asif Khan' }))).toBeDefined();
       expect(f.calls).toContain('pinEvent unlocked u1 m1');
       enterPin('4831');
@@ -376,7 +385,6 @@ describe('counter screens', () => {
       });
       show(f.counter);
       await lockAsif();
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerUnlock }));
       expect(await screen.findByText(en.unlock.noManager)).toBeDefined();
       expect(screen.queryByRole('button', { name: /Zara Seller/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /Boss Man/ })).toBeNull();
@@ -390,11 +398,10 @@ describe('counter screens', () => {
       });
       show(f.counter);
       await lockAsif();
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerUnlock }));
       fireEvent.click(await screen.findByRole('button', { name: /Boss Man/ }));
-      fireEvent.change(screen.getByLabelText(en.unlock.managerPin), { target: { value: '0000' } });
-      fireEvent.click(screen.getByRole('button', { name: en.unlock.managerSubmit }));
-      expect(await screen.findByText(i18n.t('unlock.wrong', { count: 4 }))).toBeDefined();
+      fireEvent.change(screen.getByLabelText(en.approval.pin), { target: { value: '0000' } });
+      fireEvent.click(screen.getByRole('button', { name: managerSubmit }));
+      expect(await screen.findByText(i18n.t('approval.wrong', { count: 4, name: 'Boss Man' }))).toBeDefined();
       expect(await f.counter.getPinState('m1')).toEqual({ failures: 1, locked: false });
     });
   });
@@ -418,10 +425,184 @@ describe('counter screens', () => {
     expect(screen.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
   });
 
+  // W2-67 (D-175, POS spec §5): the lock screen's names as tiles, its keys, and how the counter opens.
+  describe('the lock screen', () => {
+    const TEAM = [
+      staff(),
+      staff({ id: 'u2', fullName: 'Bilal Ahmed', shortCode: '14', pinVerifier: '1470' }),
+      staff({ id: 'u3', fullName: 'Kashif Raza', shortCode: '23', pinVerifier: '2580' }),
+    ];
+    const team = (over: Partial<Counter> = {}) =>
+      fakeCounter({ staff: () => Promise.resolve(TEAM), ...over });
+    const tile = (name: RegExp) => screen.findByRole('button', { name });
+    const chosen = () =>
+      screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true');
+
+    it('nobody is chosen at the start; the arrows choose, Enter asks for the PIN, Esc goes back', async () => {
+      show(team().counter);
+      await tile(/Asif Khan/);
+      expect(chosen()).toEqual([]);
+      press('Enter');
+      expect(screen.queryByLabelText(en.unlock.pin)).toBeNull();
+      press('ArrowRight');
+      press('ArrowRight');
+      expect(chosen()[0]?.textContent).toContain('Bilal Ahmed');
+      press('Enter');
+      expect(await screen.findByRole('heading', { name: 'Bilal Ahmed' })).toBeDefined();
+      expect(document.activeElement).toBe(screen.getByLabelText(en.unlock.pin));
+      press('Escape');
+      await tile(/Asif Khan/);
+      expect(chosen()[0]?.textContent).toContain('Bilal Ahmed');
+    });
+
+    it('the last person to use the counter is chosen when it locks', async () => {
+      show(team().counter);
+      fireEvent.click(await tile(/Kashif Raza/));
+      enterPin('2580');
+      await screen.findByRole('combobox');
+      fireEvent.click(screen.getByRole('button', { name: en.status.lock }));
+      await tile(/Kashif Raza/);
+      expect(chosen()[0]?.textContent).toContain('Kashif Raza');
+      press('Enter');
+      expect(await screen.findByRole('heading', { name: 'Kashif Raza' })).toBeDefined();
+    });
+
+    it('typing part of a name chooses its first person; nobody with it says so, and Enter starts again', async () => {
+      show(team().counter);
+      await tile(/Asif Khan/);
+      typeKeys('bil');
+      expect(chosen()[0]?.textContent).toContain('Bilal Ahmed');
+      typeKeys('x');
+      expect(await screen.findByText(en.unlock.noMatch)).toBeDefined();
+      expect(chosen()).toEqual([]);
+      press('Enter');
+      expect(screen.queryByText(en.unlock.noMatch)).toBeNull();
+      expect(screen.queryByLabelText(en.unlock.pin)).toBeNull();
+    });
+
+    it('a scanned barcode uses up nobody’s try', async () => {
+      const f = team();
+      const verify = vi.spyOn(f.counter, 'verifyPin');
+      show(f.counter);
+      await tile(/Asif Khan/);
+      // Its first two digits are Asif's short code; the rest goes to the PIN.
+      typeKeys('12');
+      fireEvent.change(await screen.findByLabelText(en.unlock.pin), { target: { value: '45678901234' } });
+      fireEvent.click(screen.getByRole('button', { name: en.unlock.submit }));
+      expect(await screen.findByText(en.unlock.digits)).toBeDefined();
+      expect(screen.getByLabelText<HTMLInputElement>(en.unlock.pin).value).toBe('');
+      expect(verify).not.toHaveBeenCalled();
+      expect(await f.counter.getPinState('u1')).toEqual({ failures: 0, locked: false });
+    });
+
+    it('a locked person is shown as locked at once', async () => {
+      const f = team();
+      await f.counter.setPinState('u2', { failures: 5, locked: true });
+      show(f.counter);
+      fireEvent.click(await tile(/Bilal Ahmed/));
+      expect(
+        await screen.findByRole('heading', { name: i18n.t('unlock.lockedTitle', { name: 'Bilal Ahmed' }) }),
+      ).toBeDefined();
+      expect(await screen.findByText(en.unlock.noManager)).toBeDefined();
+      press('Escape');
+      expect(await tile(/Asif Khan/)).toBeDefined();
+    });
+
+    it('says that a bill is waiting, or that the PIN came from a manager', async () => {
+      const waiting: OpenBill = {
+        version: 1,
+        bill: {
+          version: 1,
+          sellerId: 'u2',
+          tierId: 't-retail',
+          lines: [{ id: 'l1' }] as unknown as OpenBill['bill']['lines'],
+          billDiscount: 0 as Money,
+          billApproval: null,
+        },
+        items: {},
+      };
+      const f = team({
+        staff: () => Promise.resolve([TEAM[0]!, TEAM[1]!, { ...TEAM[2]!, pinMustChange: true }]),
+        openBill: (id) => Promise.resolve(id === 'u2' ? waiting : null),
+      });
+      show(f.counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      expect(await screen.findByText(en.unlock.yourPin)).toBeDefined();
+      press('Escape');
+      fireEvent.click(await tile(/Bilal Ahmed/));
+      expect(await screen.findByText(en.unlock.billWaiting)).toBeDefined();
+      press('Escape');
+      fireEvent.click(await tile(/Kashif Raza/));
+      expect(await screen.findByText(en.unlock.temporaryPin)).toBeDefined();
+    });
+
+    it('the number pad types the PIN with the mouse', async () => {
+      show(team().counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      expect(screen.queryByRole('button', { name: '4' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: en.unlock.numberPad }));
+      for (const n of ['4', '8', '3', '7']) fireEvent.click(screen.getByRole('button', { name: n }));
+      fireEvent.click(screen.getByRole('button', { name: en.unlock.padDelete }));
+      fireEvent.click(screen.getByRole('button', { name: '1' }));
+      fireEvent.click(screen.getByRole('button', { name: en.unlock.submit }));
+      expect(await screen.findByRole('combobox')).toBeDefined();
+    });
+
+    it('nothing of the counter is on the page before the right PIN', async () => {
+      const bill = vi.fn(() => Promise.resolve(null));
+      show(team({ openBill: bill }).counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      await screen.findByText(en.unlock.yourPin);
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(screen.queryByText(en.bill.empty)).toBeNull();
+      expect(document.querySelector('[data-slot="opening"]')).toBeNull();
+    });
+
+    it('the counter has the keys while it opens, and what lies over it goes within about a second', async () => {
+      show(team().counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      enterPin('4831');
+      const box = await screen.findByRole('combobox');
+      const over = document.querySelector('[data-slot="opening"]');
+      expect(over).not.toBeNull();
+      expect(over!.getAttribute('aria-hidden')).toBe('true');
+      expect(over!.className).toContain('pointer-events-none');
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      // No animation ever ends here: jsdom has none.
+      await waitFor(() => expect(document.querySelector('[data-slot="opening"]')).toBeNull(), {
+        timeout: 1500,
+      });
+    });
+
+    it('locking while it still opens leaves only the lock screen', async () => {
+      show(team().counter);
+      fireEvent.click(await tile(/Asif Khan/));
+      enterPin('4831');
+      await screen.findByRole('combobox');
+      fireEvent.click(screen.getByRole('button', { name: en.status.lock }));
+      await tile(/Asif Khan/);
+      expect(document.querySelector('[data-slot="opening"]')).toBeNull();
+      expect(screen.queryByRole('combobox')).toBeNull();
+    });
+
+    it('Counter health over it takes the keys', async () => {
+      show(team().counter);
+      await tile(/Asif Khan/);
+      fireEvent.keyDown(document.body, { key: 's', altKey: true });
+      await screen.findByRole('dialog');
+      typeKeys('12');
+      press('ArrowRight');
+      expect(screen.queryByLabelText(en.unlock.pin)).toBeNull();
+      expect(document.querySelector('[aria-current="true"]')).toBeNull();
+    });
+  });
+
   it('typing the short code picks the person', async () => {
     const { counter } = fakeCounter();
     show(counter);
-    fireEvent.change(await screen.findByLabelText(en.unlock.shortCode), { target: { value: '12' } });
+    await screen.findByRole('button', { name: /Asif Khan/ });
+    // Anywhere on the screen, without a box for it (W2-67).
+    typeKeys('12');
     expect(await screen.findByLabelText(en.unlock.pin)).toBeDefined();
   });
 
@@ -480,8 +661,7 @@ describe('counter screens', () => {
     expect(bar.getByText(en.app.tagline)).toBeDefined();
     expect(await bar.findByText(i18n.t('status.pending', { count: 0 }))).toBeDefined();
     expect(bar.getByText(/^10:30\s(AM|am)$/)).toBeDefined();
-    // Nobody is selling yet: no lock.
-    expect(bar.getByText(en.status.locked)).toBeDefined();
+    // Nobody is selling yet: no lock, and no word about it (W2-67).
     expect(bar.queryByRole('button', { name: en.status.lock })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
     enterPin('4831');
