@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { useTranslation } from 'react-i18next';
 
 import { initials } from '../counter/TopBar';
-import { useApprovers } from '../screens/ApproverPicker';
+import { useApprovers } from '../screens/use-approvers';
 import type { ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
 import { boxClass, LabelRow } from './parts';

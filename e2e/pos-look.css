@@ -15,6 +15,10 @@
   overflow: hidden !important;
   white-space: nowrap !important;
 }
+/* The lock screen's clock and date (W2-67): in the middle of a line of their own, so nothing stands beside them. */
+[data-slot='clock'] {
+  visibility: hidden !important;
+}
 /* The time in a row of a pop-up's list (a held bill's, W2-59 part D), and the days in Find bill (part F). */
 [data-slot='time'] {
   visibility: hidden !important;

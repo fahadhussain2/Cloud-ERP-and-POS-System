@@ -57,19 +57,22 @@ Every check result is written to `diagnostic_log`.
 
 ## 5. Unlock
 
-- **Screen:** the list of active staff (names from the pulled `users`), picked by click or arrow keys; typing a short code jumps to that person. Then the PIN (4–6 digits, shown as dots).
+- **Screen** (W2-67, D-175): the shop's time and date, and the active staff (names from the pulled `users`) as tiles with their initials, five in a row. Whoever used the counter last is chosen; after the page loads, nobody. Picked by click, or by the arrows and `Enter`. **Typing works anywhere:** a short code picks its person at once (one that another code goes on from waits for `Enter`), and the first letters of a name leave only the matching tiles bright. What was typed is forgotten after 10 seconds.
+- **Then the PIN** (4–6 digits, shown as dots), with one line: *Enter your PIN*, *Your open bill is waiting* or *Enter the PIN your manager gave you*. `Esc` goes back to the names; *Number pad* is for the mouse.
+- **A scan at the lock screen uses up no try:** what isn't 4 to 6 digits, or was typed as fast as a scanner types, is cleared and never checked.
+- **The movement:** the background blurs once somebody is chosen, and the counter comes forward out of the blur in under a second. It has the keys from the start; what lies over it takes no click. Nothing of the counter is on the page before the right PIN. With Windows' animations off, nothing moves.
 - **Check:** locally, in the worker, against the user's PBKDF2 verifier (W0-10, `verifyPin`). The UI stays responsive.
 - **Lockout:** 5 wrong PINs in a row lock that user **on this counter** (`pin_state`, survives reloads). A right PIN resets the count.
-- **Manager unlock (W1-04), offline:** after a lock, the person's PIN screen offers *Manager unlock*. A manager picks their own name (or types their short code) and enters **their own** PIN. The counter checks it against their verifier and that they hold **`admin.devices`** for this counter's branch (the people who give temporary PINs, D-089). Wrong manager PINs count towards the manager's own lock; a right PIN from someone without the permission, or with a temporary PIN not yet replaced, is refused. The locked person then unlocks with their own PIN. Each lock and manager unlock is kept in `pin_events` for the server's audit log (pushed with W1-07).
+- **Manager unlock (W1-04), offline:** a locked person is shown as locked as soon as they are chosen, on a card with the managers who may unlock them (W2-67). A manager picks their own name (or types their short code) and enters **their own** PIN. The counter checks it against their verifier and that they hold **`admin.devices`** for this counter's branch (the people who give temporary PINs, D-089). Wrong manager PINs count towards the manager's own lock; a right PIN from someone without the permission, or with a temporary PIN not yet replaced, is refused. The locked person then unlocks with their own PIN. Each lock and manager unlock is kept in `pin_events` for the server's audit log (pushed with W1-07).
 - **Remote unlock:** a new temporary PIN from the back office clears the person's lock on every counter at its next pull (owner answer 3 to W1-04).
 - **Removed while selling:** if a pull brings the unlocked person back disabled, deleted or without a PIN, the counter locks at once.
 - **Disabled or deleted users** aren't listed and can't unlock.
-- **Temporary PIN** (`pin_must_change`): the person enters it, then must choose their own PIN (twice). This needs the internet (sync spec §5). Offline, the counter says *Connect to set your PIN* and doesn't unlock.
+- **Temporary PIN** (`pin_must_change`): the person enters it, then must choose their own PIN (twice). This needs the internet (sync spec §5). The rules are ticked while typing. Offline, the counter says that saving needs the internet and doesn't unlock.
 - **Who's selling:** the unlocked user is shown in the status bar and recorded on every document (from W1-05).
 
 ## 6. Auto-lock
 
-- After **3 minutes** without a key press or click, the counter locks and returns to the staff list (owner answer, W1-02). An open bill isn't lost: it's kept for the same user (§10).
+- After **3 minutes** without a key press or click, the counter locks and returns to the staff list (owner answer, W1-02). The counter is gone at once; the lock screen fades in (W2-67). An open bill isn't lost: it's kept for the same user (§10).
 - At the tenant's **closing time** (Delux 20:00, PLT-01), idle counters lock; a counter in the middle of a bill locks right after it.
 - **Not** after each bill.
 
@@ -78,7 +81,7 @@ Every check result is written to `diagnostic_log`.
 Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**, and under the name what the PC is: a cash desk says *Cash desk* (W2-66); the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
 - **Connection:** *Online*, or *Offline since HH:MM* (red after 30 minutes). It changes as soon as the browser loses the network; when the network comes back, the counter pulls at once and retries for about 30 seconds until a pull succeeds, then shows *Online*.
 - **Unsynced:** *N pending* (outbox rows), amber while there are any, with the time of the **last sync** beside it; on hover, both in words.
-- **Who is unlocked**, or *Locked*.
+- **Who is unlocked.** On the lock screen nobody is named and the bar has no line under it (W2-67); the connection, the unsynced bills and every warning stay.
 - **Needs attention** (W1-07): *N bills need attention* (red) while the server has refused bills (§14).
 - The sync figures are a button that opens the counter's health (§14), like `Alt+S`.
 - **Offline warnings** (SYN-06, owner answer 1 to W1-07), counted from the **last contact**, the last successful push or pull (`sync_state.last_contact_at`, so a reload doesn't reset it): after the tenant's `offline_warning_hours` (8) a banner under the bar, *This counter has not reached the server for 9 hours. Bills are safe here and will sync when the internet is back*; after `offline_strong_warning_hours` (48) in red, *…for 2 days. Bills are safe here, but tell the manager now.* Checked every minute. **Selling is never blocked.** Nothing shows before a counter's first contact.
@@ -183,6 +186,7 @@ POS-03, D-053.
 
 | Where | Keys |
 |---|---|
+| **Lock screen** (§5, W2-67) | `← → ↑ ↓` along the tiles · `Enter` pick, then unlock · a short code or the first letters of a name, typed anywhere · `Esc` back · `Alt+S` counter health |
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
 | **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search. The arrows go up into the returned items too, where `Del` deletes one and `Q` opens *Change* on it (W2-66, §19) |
 | **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |

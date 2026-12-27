@@ -53,6 +53,7 @@ test("the cash desk's screens look as before: no session, the desk, its pop-ups,
   const dir = await mkdtemp(join(tmpdir(), 'erp-desk-look-'));
   const desk = await chromium.launchPersistentContext(dir, {
     ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
     viewport: { width: 1366, height: 768 },
     colorScheme: 'light',
     locale: 'en-US',

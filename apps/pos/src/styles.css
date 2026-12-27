@@ -94,6 +94,100 @@ tr[data-lit='a'] > td {
 tr[data-lit='b'] > td {
   animation: lit-b 1.2s ease-out;
 }
+/* The lock screen and how the counter opens (W2-67, D-175). Only opacity and transform move, and the blur is a picture of
+   its own, never a filter: the shop's old PCs draw nothing again. */
+.lock-picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  object-fit: cover;
+  object-position: bottom;
+  transition: transform 0.7s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.lock-blurred {
+  opacity: 0;
+  transition:
+    opacity 0.55s ease,
+    transform 0.7s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.lock[data-asked='true'] .lock-picture {
+  transform: scale(1.06);
+}
+.lock[data-asked='true'] .lock-blurred {
+  opacity: 1;
+}
+@keyframes lock-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lock-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes lock-clear {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lock-grow {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1.3);
+  }
+}
+/* From a little smaller, never larger: a counter wider than its window could be scrolled by a field that takes the keys. */
+@keyframes come-forward {
+  from {
+    transform: scale(0.96);
+  }
+}
+.lock {
+  animation: lock-fade 0.5s ease backwards;
+}
+.lock-in {
+  animation: lock-fade 0.35s ease backwards;
+}
+.lock-late {
+  animation: lock-rise 0.4s 0.16s ease backwards;
+}
+.lock-card {
+  animation: lock-rise 0.35s ease backwards;
+}
+.lock-over .lock-picture {
+  transform: scale(1.06);
+}
+.lock-over[data-stage='clearing'] {
+  animation: lock-clear 0.8s cubic-bezier(0.4, 0, 0.3, 1) both;
+}
+.lock-over[data-stage='clearing'] .lock-picture {
+  animation: lock-grow 0.8s cubic-bezier(0.4, 0, 0.3, 1) both;
+}
+.comes-forward {
+  animation: come-forward 0.8s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lock,
+  .lock-in,
+  .lock-late,
+  .lock-card,
+  .comes-forward {
+    animation: none;
+  }
+  .lock-picture,
+  .lock-blurred {
+    transition: none;
+  }
+}
 [data-slot='input']:focus-visible {
   border-color: var(--field);
   --tw-ring-color: var(--field-ring);

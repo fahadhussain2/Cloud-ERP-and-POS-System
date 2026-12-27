@@ -7,16 +7,16 @@ import { Frame } from './counter/Frame';
 import { TopBar, type Connection } from './counter/TopBar';
 import type { QuarantinedRow } from './db/outbox';
 import type { DeviceInfo } from './db/repo';
+import { LockScreen } from './lock/LockScreen';
+import { useOpening } from './lock/Opening';
 import { setUnattended } from './pwa/unattended';
 import { CardScreen } from './screens/Card';
 import { CashDeskScreen } from './screens/CashDeskScreen';
-import { ChoosePinScreen } from './screens/ChoosePinScreen';
 import { CounterScreen } from './screens/CounterScreen';
 import { HealthDialog, type RetryAttempt, type SendAttempt } from './screens/HealthDialog';
 import { RevokedScreen } from './screens/RevokedScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { StopScreen } from './screens/StopScreen';
-import { UnlockScreen } from './screens/UnlockScreen';
 import type { StorageProblem } from './storage/checks';
 import { DEFAULT_THRESHOLDS, offlineLevel } from './sync/offline';
 import type { PullResult } from './sync/pull';
@@ -59,6 +59,11 @@ export function App({ counter }: { counter: Counter }) {
   const [phase, setPhase] = useState<Phase>({ name: 'checking' });
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [staff, setStaff] = useState<StaffUser[]>([]);
+  // Everybody this counter knows, people who left too: each one's colour on the lock screen (W2-67).
+  const [everyone, setEveryone] = useState<StaffUser[]>([]);
+  // Who used this counter last, chosen on the lock screen; nobody after the page loaded.
+  const [lastUserId, setLastUserId] = useState<string | null>(null);
+  const { stage: opening, open: startOpening, stop: stopOpening } = useOpening();
   const [settings, setSettings] = useState<Settings>(null);
   const [connection, setConnection] = useState<Connection>({ state: null, offlineSince: null });
   const [status, setStatus] = useState<CounterStatus>({
@@ -101,6 +106,7 @@ export function App({ counter }: { counter: Counter }) {
   const refresh = useCallback(async () => {
     const [s, st, set] = await Promise.all([counter.staff(), counter.status(), counter.settings()]);
     setStaff(unlockableStaff(s));
+    setEveryone(s);
     setStatus(st);
     setSettings(set);
     // A pull can deactivate the person selling, or take their PIN away: lock at once (W1-04 plan).
@@ -245,6 +251,10 @@ export function App({ counter }: { counter: Counter }) {
   // Auto-lock after 3 minutes without a key press, and at closing time (POS spec §6, owner answer 1).
   const lastActivity = useRef(new Date());
   const unlocked = phase.name === 'unlocked';
+  // Locked while it still opens: the lock screen has nothing over it.
+  useLayoutEffect(() => {
+    if (!unlocked) stopOpening();
+  }, [unlocked, stopOpening]);
   useEffect(() => {
     if (!unlocked) return;
     lastActivity.current = new Date();
@@ -286,6 +296,13 @@ export function App({ counter }: { counter: Counter }) {
       await counter.recordPinEvent({ kind: 'locked', userId, byUserId: null, at: new Date().toISOString() });
   };
 
+  /** The counter opens out of the lock screen's blur (W2-67). */
+  const startSelling = (user: StaffUser) => {
+    setLastUserId(user.id);
+    setPhase({ name: 'unlocked', user });
+    startOpening();
+  };
+
   const unlock = async (user: StaffUser, pin: string) => {
     const pinState = await counter.getPinState(user.id);
     const r = await tryUnlock({ user, pin, pinState, verify: (v, p) => counter.verifyPin(v, p) });
@@ -293,7 +310,7 @@ export function App({ counter }: { counter: Counter }) {
     await recordLock(user.id, pinState, r.pinState);
     await counter.log(`unlock.${r.result}`, { userId: user.id });
     if (r.result === 'ok') {
-      setPhase({ name: 'unlocked', user });
+      startSelling(user);
       void sync();
     }
     if (r.result === 'must_change') setPhase({ name: 'choose_pin', user, temporaryPin: pin });
@@ -336,7 +353,7 @@ export function App({ counter }: { counter: Counter }) {
     if (r !== 'ok') return r;
     // The new verifier comes back with the next pull; until then this person is unlocked with the PIN just checked.
     await sync();
-    setPhase({ name: 'unlocked', user });
+    startSelling(user);
     return r;
   };
 
@@ -444,21 +461,27 @@ export function App({ counter }: { counter: Counter }) {
       screen = <SetupScreen onEnroll={enroll} />;
       break;
     case 'locked':
+    case 'choose_pin':
       screen = (
-        <UnlockScreen
+        <LockScreen
           staff={staff}
-          deviceCode={device?.code ?? null}
+          everyone={everyone}
+          lastUserId={lastUserId}
+          timeZone={settings?.timeZone}
+          paused={health !== null}
+          choosing={
+            phase.name === 'choose_pin'
+              ? { user: phase.user, onChoose: (p) => choosePin(phase.user, phase.temporaryPin, p) }
+              : null
+          }
+          pinState={(id) => counter.getPinState(id)}
+          openBill={(id) => counter.openBill(id)}
           onUnlock={unlock}
           onManagerUnlock={unlockByManager}
           findUnlockers={(locked) =>
             approversAmong(staff, (id) => counter.grants(id), unlockers(device?.branchId ?? null, locked.id))
           }
         />
-      );
-      break;
-    case 'choose_pin':
-      screen = (
-        <ChoosePinScreen user={phase.user} onChoose={(p) => choosePin(phase.user, phase.temporaryPin, p)} />
       );
       break;
     case 'unlocked':
@@ -519,11 +542,13 @@ export function App({ counter }: { counter: Counter }) {
 
   return (
     <Frame
+      opening={unlocked ? opening : null}
       top={
         <TopBar
           shopName={settings?.name ?? null}
           deviceCode={device?.code ?? null}
           isDesk={isDesk}
+          quiet={phase.name === 'locked' || phase.name === 'choose_pin'}
           connection={connection}
           outboxCount={status.outboxCount}
           lastSyncAt={status.lastSyncAt}

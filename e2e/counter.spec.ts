@@ -238,7 +238,7 @@ test('5 wrong PINs lock the salesman on this counter, and the lock survives a re
 
   await page.reload();
   await page.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
-  await enterPin(page, OWN_PIN);
+  // Said at once, before any PIN (W2-67).
   await expect(page.getByRole('alert')).toHaveText(pos.unlock.locked);
 });
 
@@ -253,16 +253,17 @@ test('offline, a manager unlocks the locked salesman with their own PIN, then th
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
-  await enterPin(page, OWN_PIN);
+  // Said at once, before any PIN (W2-67).
   await expect(page.getByRole('alert')).toHaveText(pos.unlock.locked);
 
-  await page.getByRole('button', { name: pos.unlock.managerUnlock }).click();
   // Only who may unlock is offered (W2-22): the manager, not a salesman.
   await expect(page.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeVisible();
   await expect(page.getByRole('button', { name: new RegExp(NEWCOMER.fullName) })).toHaveCount(0);
   await page.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
-  await page.getByLabel(pos.unlock.managerPin).fill(MANAGER.pin);
-  await page.getByRole('button', { name: pos.unlock.managerSubmit }).click();
+  await page.getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
+  await page
+    .getByRole('button', { name: pos.unlock.managerSubmit.replace('{{name}}', SALESMAN.fullName) })
+    .click();
   await expect(page.getByText(pos.unlock.managerDone.replace('{{name}}', SALESMAN.fullName))).toBeVisible();
   await enterPin(page, OWN_PIN);
   await expect(page.getByRole('combobox')).toBeVisible();

@@ -31,6 +31,7 @@ export function TopBar({
   shopName,
   deviceCode,
   isDesk = false,
+  quiet = false,
   connection,
   outboxCount,
   lastSyncAt,
@@ -45,6 +46,8 @@ export function TopBar({
   deviceCode: string | null;
   /** A cash desk says so under the shop's name (W2-66). */
   isDesk?: boolean;
+  /** On the lock screen (W2-67): its background shows through, and nobody is named. The warnings stay. */
+  quiet?: boolean;
   connection: Connection;
   outboxCount: number;
   lastSyncAt: string | null;
@@ -66,7 +69,12 @@ export function TopBar({
   const name = shopName ?? t('app.title');
 
   return (
-    <header className="status-bar border-b border-line bg-surface">
+    <header
+      className={cn(
+        'status-bar border-b',
+        quiet ? 'relative z-10 border-transparent' : 'border-line bg-surface',
+      )}
+    >
       <div className="flex h-[53px] items-center gap-3 px-4">
         <span
           aria-hidden
@@ -143,16 +151,20 @@ export function TopBar({
             )}
           </span>
         </button>
-        <span className="h-6 w-px bg-line" aria-hidden />
-        <span className={cn(pill, 'user h-9 border-line bg-surface-2 ps-1 font-semibold')}>
-          <span
-            aria-hidden
-            className="grid size-7 place-items-center rounded-full bg-ink text-[12.5px] text-white"
-          >
-            {userName ? initials(userName).slice(0, 1) : <Lock className="size-3.5" />}
-          </span>
-          <span>{userName ?? t('status.locked')}</span>
-        </span>
+        {!quiet && (
+          <>
+            <span className="h-6 w-px bg-line" aria-hidden />
+            <span className={cn(pill, 'user h-9 border-line bg-surface-2 ps-1 font-semibold')}>
+              <span
+                aria-hidden
+                className="grid size-7 place-items-center rounded-full bg-ink text-[12.5px] text-white"
+              >
+                {userName ? initials(userName).slice(0, 1) : <Lock className="size-3.5" />}
+              </span>
+              <span>{userName ?? t('status.locked')}</span>
+            </span>
+          </>
+        )}
         {onLock && (
           <button
             type="button"
