@@ -273,6 +273,11 @@ describe('split payment (W2-23, W2-59 part C)', () => {
     };
   };
 
+  it('is called Split payment; its key belongs on the button only (W2-69)', () => {
+    open();
+    expect(screen.getByRole('dialog', { name: 'Split payment' })).toBeTruthy();
+  });
+
   it('starts with cash for the whole bill; only the methods in use have a row', () => {
     const p = open();
     expect(
