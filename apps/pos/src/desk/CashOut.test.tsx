@@ -7,8 +7,8 @@ import { money, type FitterToPay } from '@erp/domain';
 import { i18n } from '../i18n';
 import { CashOut, type CashOutInput } from './CashOut';
 
-// Cash out on one screen (W2-66 part D, D-174, CSH-06): what for, to whom, how much, the note. The fitters are a list in
-// it, with what each can be paid now. The rules are checkCashMovement's.
+// Cash out (W2-66 part D, W2-68, D-174, D-176, CSH-06): what for and to whom in two drop-downs, how much, the note. The
+// rules are checkCashMovement's.
 
 const fitter = (partyId: string, name: string, over: Partial<FitterToPay> = {}): FitterToPay => ({
   partyId,
@@ -38,15 +38,21 @@ const FITTERS = [
     lastPaidAt: '2026-12-26T08:40:00.000Z',
   }),
   fitter('f4', 'Yousuf', { owed: money(-30000) }),
+  fitter('f5', 'Akram', { jobs: 1, paidToday: money(50000), lastPaidAt: '2026-12-26T08:40:00.000Z' }),
 ];
 
 function show({
   answer = () => null,
   fitters = FITTERS,
-}: { answer?: (input: CashOutInput) => string | null; fitters?: FitterToPay[] } = {}) {
+  startFitterId,
+}: {
+  answer?: (input: CashOutInput) => string | null;
+  fitters?: FitterToPay[];
+  startFitterId?: string;
+} = {}) {
   const recorded: CashOutInput[] = [];
   let closed = 0;
-  render(
+  const popup = (now: FitterToPay[]) => (
     <I18nextProvider i18n={i18n}>
       <CashOut
         categories={[
@@ -58,30 +64,45 @@ function show({
           { partyId: 's2', code: 'S002', name: 'Orient Spares', balance: money(0) },
         ]}
         banks={[{ id: 'b1', name: 'HBL', kind: 'bank', isActive: true }]}
-        fitters={fitters}
+        fitters={now}
+        startFitterId={startFitterId}
         expected={money(500000)}
         money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
-        time={() => '1:40 pm'}
         onRecord={(input) => {
           recorded.push(input);
           return Promise.resolve(answer(input));
         }}
         onClose={() => closed++}
       />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
-  return { recorded, closed: () => closed };
+  const { rerender } = render(popup(fitters));
+  return {
+    recorded,
+    closed: () => closed,
+    /** A pull while the pop-up is open. */
+    pulled: (now: FitterToPay[]) => rerender(popup(now)),
+  };
 }
 
 const plain = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replaceAll(String.fromCharCode(160), ' ');
 const dialog = () => screen.getByRole('dialog', { name: 'Cash out' });
-const kinds = () => screen.getByRole('radiogroup', { name: 'What is the cash for?' });
-const kind = (name: RegExp) => within(kinds()).getByRole('radio', { name });
-const chosenKind = () => plain(within(kinds()).getByRole('radio', { checked: true }));
 const target = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name });
-const fitters = () => screen.getByRole('radiogroup', { name: 'Fitter' });
-const row = (name: RegExp) => within(fitters()).getByRole<HTMLButtonElement>('radio', { name });
+const kinds = () => target('What for');
+/** What an open or closed drop-down offers, without its placeholder. */
+const offered = (el: HTMLSelectElement) =>
+  [...el.options].filter((o) => o.value !== '').map((o) => `${plain(o)}${o.disabled ? ' (off)' : ''}`);
+const shown = (el: HTMLSelectElement) => plain(el.selectedOptions[0]);
+/** The keys walk through a closed drop-down: one change each. */
+const byKeys = (el: HTMLSelectElement, value: string) => {
+  fireEvent.keyDown(el, { key: 'ArrowDown' });
+  type(el, value);
+};
+const byMouse = (el: HTMLSelectElement, value: string) => {
+  fireEvent.pointerDown(el);
+  type(el, value);
+};
 const amount = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
 const note = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Note/ });
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -100,15 +121,29 @@ const NOTHING = {
 
 afterEach(() => cleanup());
 
-describe('Cash out (W2-66 part D)', () => {
-  it('an expense by keys alone: 1, what it was, the amount, the note', async () => {
-    const f = show();
+describe('Cash out', () => {
+  it('opens on what it is for, a shop expense, with the six choices', () => {
+    show();
     expect(document.activeElement).toBe(kinds());
-    expect(chosenKind()).toContain('Shop expense');
-    fireEvent.keyDown(kinds(), { key: '1' });
+    expect(shown(kinds())).toBe('Shop expense');
+    expect(offered(kinds())).toEqual([
+      'Shop expense',
+      'Supplier payment',
+      'Fitter payment',
+      'Bank deposit',
+      'To the safe',
+      'From the safe',
+    ]);
+    // No buttons and no rows any more (W2-68).
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('an expense by keys alone: what it was, the amount, the note', async () => {
+    const f = show();
+    enter(kinds());
     expect(document.activeElement).toBe(target('Expense category'));
-    fireEvent.keyDown(target('Expense category'), { key: 'ArrowDown' });
-    type(target('Expense category'), 'e1');
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
+    byKeys(target('Expense category'), 'e1');
     enter(target('Expense category'));
     expect(document.activeElement).toBe(amount());
     type(amount(), '200');
@@ -124,14 +159,29 @@ describe('Cash out (W2-66 part D)', () => {
     );
   });
 
+  it('the keys only walk through the choices; the mouse picks one for sure and goes on to what it needs', () => {
+    show();
+    byKeys(kinds(), 'supplier_payment');
+    expect(document.activeElement).toBe(kinds());
+    byKeys(kinds(), 'fitter_payment');
+    enter(kinds());
+    expect(document.activeElement).toBe(target('Fitter'));
+    byMouse(kinds(), 'bank_deposit');
+    expect(document.activeElement).toBe(target('Bank account'));
+    byMouse(target('Bank account'), 'b1');
+    expect(document.activeElement).toBe(amount());
+    byMouse(kinds(), 'to_safe');
+    expect(document.activeElement).toBe(amount());
+  });
+
   it('an expense, a supplier and a bank deposit need a note; the button says so when pressed', () => {
     const f = show();
-    for (const [key, name, id] of [
-      ['1', 'Expense category', 'e2'],
-      ['2', 'Supplier', 's1'],
-      ['4', 'Bank account', 'b1'],
+    for (const [kind, name, id] of [
+      ['expense', 'Expense category', 'e2'],
+      ['supplier_payment', 'Supplier', 's1'],
+      ['bank_deposit', 'Bank account', 'b1'],
     ] as const) {
-      fireEvent.keyDown(kinds(), { key });
+      byMouse(kinds(), kind);
       type(target(name), id);
       type(amount(), '100');
       const go = screen.getByRole('button', { name: 'Pay out and print' });
@@ -146,7 +196,7 @@ describe('Cash out (W2-66 part D)', () => {
 
   it('a supplier shows with what the shop owes them', async () => {
     const f = show();
-    fireEvent.click(kind(/Supplier payment/));
+    byMouse(kinds(), 'supplier_payment');
     type(target('Supplier'), 's1');
     expect(plain(dialog())).toContain('The shop owes Rs 12,000');
     type(target('Supplier'), 's2');
@@ -169,27 +219,15 @@ describe('Cash out (W2-66 part D)', () => {
 
   it('the safe needs only an amount, and its button never says it prints: no slip does', async () => {
     const f = show();
-    fireEvent.keyDown(kinds(), { key: '5' });
-    expect(document.activeElement).toBe(amount());
+    byMouse(kinds(), 'to_safe');
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Move to the safe' })).toBeTruthy();
-    fireEvent.keyDown(kinds(), { key: '6' });
+    byMouse(kinds(), 'from_safe');
     type(amount(), '9000');
     // More than is in the drawer is no question when the cash comes in.
     expect(plain(dialog())).not.toContain('should be in the drawer');
     fireEvent.click(screen.getByRole('button', { name: 'Take in' }));
     await waitFor(() => expect(f.recorded).toEqual([{ ...NOTHING, kind: 'from_safe', amount: 900000 }]));
-  });
-
-  it('the arrows go over the six choices, three in a row', () => {
-    show();
-    fireEvent.keyDown(kinds(), { key: 'ArrowRight' });
-    expect(chosenKind()).toContain('Supplier payment');
-    fireEvent.keyDown(kinds(), { key: 'ArrowDown' });
-    expect(chosenKind()).toContain('To the safe');
-    fireEvent.keyDown(kinds(), { key: 'ArrowUp' });
-    fireEvent.keyDown(kinds(), { key: 'ArrowLeft' });
-    expect(chosenKind()).toContain('Shop expense');
-    expect(document.activeElement).toBe(kinds());
   });
 
   it('more than the drawer should hold: says so, asks once more, then pays', async () => {
@@ -214,37 +252,34 @@ describe('Cash out (W2-66 part D)', () => {
 
   it('to the safe above the drawer: Move anyway', async () => {
     show({ answer: () => 'cashOut.over_drawer' });
-    fireEvent.keyDown(kinds(), { key: '5' });
+    byMouse(kinds(), 'to_safe');
     type(amount(), '6000');
     enter(amount());
     expect(await screen.findByRole('button', { name: 'Move anyway' })).toBeTruthy();
   });
 
   describe('fitters', () => {
-    it('lists who can be paid first, with jobs, what waits and what was paid today; nothing payable is off', () => {
+    it('offers who can be paid first, each with what matters; who has nothing to pay is off', () => {
       show();
-      expect(within(kinds()).getByLabelText('2 fitters to pay')).toBeTruthy();
-      fireEvent.keyDown(kinds(), { key: '3' });
-      expect(document.activeElement).toBe(fitters());
-      expect(within(fitters()).getAllByRole('radio').map(plain)).toEqual([
-        'Rashid3 jobsRs 1,450 more once the bill is paidRs 1,500',
-        'Imran2 jobsPaid Rs 1,000 at 1:40 pmRs 800',
-        'YousufOwes the shop Rs 300',
-        'Naveed1 jobRs 700 once the bill is paidRs 0',
+      byMouse(kinds(), 'fitter_payment');
+      expect(offered(target('Fitter'))).toEqual([
+        'Rashid · Rs 1,500',
+        'Imran · Rs 800',
+        'Yousuf · owes Rs 300',
+        'Naveed · bill not paid yet (off)',
+        'Akram · nothing to pay (off)',
       ]);
-      expect(row(/Naveed/).disabled).toBe(true);
     });
 
-    it('↓ and Enter pick a fitter and fill in what they can be paid; Enter pays it', async () => {
+    it('choosing one by keys fills in what they can be paid; Enter goes to the amount, and Enter there pays', async () => {
       const f = show();
-      fireEvent.keyDown(kinds(), { key: '3' });
-      fireEvent.keyDown(fitters(), { key: 'ArrowDown' });
+      byKeys(kinds(), 'fitter_payment');
+      enter(kinds());
+      byKeys(target('Fitter'), 'f2');
       expect(amount().value).toBe('1,500');
-      fireEvent.keyDown(fitters(), { key: 'ArrowDown' });
-      expect(row(/Imran/).getAttribute('aria-checked')).toBe('true');
+      byKeys(target('Fitter'), 'f3');
       expect(amount().value).toBe('800');
-      expect(f.recorded).toEqual([]);
-      enter(fitters());
+      enter(target('Fitter'));
       expect(document.activeElement).toBe(amount());
       expect(f.recorded).toEqual([]);
       enter(amount());
@@ -255,8 +290,8 @@ describe('Cash out (W2-66 part D)', () => {
 
     it('never pays a fitter more than can be paid now, and says how much that is', () => {
       const f = show();
-      fireEvent.click(kind(/Fitter payment/));
-      fireEvent.click(row(/Rashid/));
+      byMouse(kinds(), 'fitter_payment');
+      byMouse(target('Fitter'), 'f2');
       expect(document.activeElement).toBe(amount());
       type(amount(), '2000');
       expect(plain(dialog())).toContain('Rashid can be paid Rs 1,500 at most.');
@@ -268,8 +303,8 @@ describe('Cash out (W2-66 part D)', () => {
 
     it('a fitter who owes the shop pays back: the cash comes in, never more than they owe', async () => {
       const f = show();
-      fireEvent.click(kind(/Fitter payment/));
-      fireEvent.click(row(/Yousuf/));
+      byMouse(kinds(), 'fitter_payment');
+      byMouse(target('Fitter'), 'f4');
       expect(amount().value).toBe('300');
       expect(screen.getByRole('button', { name: 'Take in and print' })).toBeTruthy();
       type(amount(), '400');
@@ -283,30 +318,89 @@ describe('Cash out (W2-66 part D)', () => {
       );
     });
 
-    it('nobody to pay: one line instead of the list, and no dot', () => {
+    it('nobody to pay: the box says so', () => {
       show({ fitters: [] });
-      expect(screen.queryByLabelText(/to pay$/)).toBeNull();
-      fireEvent.keyDown(kinds(), { key: '3' });
-      expect(within(dialog()).getByText('No fitter to pay now.')).toBeTruthy();
+      byMouse(kinds(), 'fitter_payment');
+      expect(offered(target('Fitter'))).toEqual([]);
+      expect(shown(target('Fitter'))).toBe('No fitter to pay');
     });
 
     it('a fitter’s amount never stays for another kind, nor another kind’s for a fitter', () => {
       show();
-      fireEvent.click(kind(/Fitter payment/));
-      fireEvent.click(row(/Rashid/));
-      fireEvent.click(kind(/Shop expense/));
+      byMouse(kinds(), 'fitter_payment');
+      byMouse(target('Fitter'), 'f2');
+      byMouse(kinds(), 'expense');
       expect(amount().value).toBe('');
       type(amount(), '250');
-      fireEvent.click(kind(/Supplier payment/));
+      byMouse(kinds(), 'supplier_payment');
       expect(amount().value).toBe('250');
-      fireEvent.click(kind(/Fitter payment/));
+      byMouse(kinds(), 'fitter_payment');
+      expect(amount().value).toBe('');
+    });
+
+    it('one who can no longer be paid while the pop-up is open is not paid', () => {
+      const f = show();
+      byMouse(kinds(), 'fitter_payment');
+      byMouse(target('Fitter'), 'f2');
+      f.pulled([fitter('f2', 'Rashid')]);
+      enter(amount());
+      expect(f.recorded).toEqual([]);
+      expect(within(dialog()).getByRole('alert')).toBeTruthy();
+    });
+  });
+
+  // W2-68 (D-176): Pay fitter on the Fitters tab opens it.
+  describe('opened for a fitter', () => {
+    it('is filled in, with the keys in the amount; Enter pays it', async () => {
+      const f = show({ startFitterId: 'f2' });
+      expect(shown(kinds())).toBe('Fitter payment');
+      expect(shown(target('Fitter'))).toBe('Rashid · Rs 1,500');
+      expect(amount().value).toBe('1,500');
+      expect(document.activeElement).toBe(amount());
+      expect(f.recorded).toEqual([]);
+      enter(amount());
+      await waitFor(() =>
+        expect(f.recorded).toEqual([{ ...NOTHING, kind: 'fitter_payment', fitterId: 'f2', amount: 150000 }]),
+      );
+    });
+
+    it('the Enter that opened it, still held down, pays nothing', async () => {
+      const f = show({ startFitterId: 'f2' });
+      const held = (el: HTMLElement) => fireEvent.keyDown(el, { key: 'Enter', repeat: true });
+      // The browser submits a form only when the key press wasn't taken.
+      expect(held(amount())).toBe(false);
+      kinds().focus();
+      held(kinds());
+      expect(document.activeElement).toBe(kinds());
+      expect(f.recorded).toEqual([]);
+      amount().focus();
+      enter(amount());
+      await waitFor(() => expect(f.recorded).toHaveLength(1));
+    });
+
+    it('for one who owes the shop, takes the cash in; and another fitter can be chosen in it', async () => {
+      const f = show({ startFitterId: 'f4' });
+      expect(amount().value).toBe('300');
+      expect(screen.getByRole('button', { name: 'Take in and print' })).toBeTruthy();
+      byMouse(target('Fitter'), 'f3');
+      expect(amount().value).toBe('800');
+      enter(amount());
+      await waitFor(() =>
+        expect(f.recorded).toEqual([{ ...NOTHING, kind: 'fitter_payment', fitterId: 'f3', amount: 80000 }]),
+      );
+    });
+
+    it('for one who can’t be paid any more, asks for a fitter', () => {
+      show({ startFitterId: 'f1' });
+      expect(shown(kinds())).toBe('Fitter payment');
+      expect(target('Fitter').value).toBe('');
       expect(amount().value).toBe('');
     });
   });
 
   it('another refusal shows beside the button, and nothing typed is lost', async () => {
     show({ answer: () => 'cashOut.not_permitted' });
-    fireEvent.keyDown(kinds(), { key: '5' });
+    byMouse(kinds(), 'to_safe');
     type(amount(), '100');
     enter(amount());
     expect(await within(dialog()).findByText('Your role can’t pay cash out of the drawer.')).toBeTruthy();
