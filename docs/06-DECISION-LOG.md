@@ -1881,3 +1881,16 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** who can be paid, and for which bill, is looked at while a fitter stands at the desk; that needs a place of its own, not a pop-up.
 - **Trade-off:** two tabs again, after D-174 refused three as too busy; refunds and voided bills stay in the bills' list. The desk changes again days before the opening.
 - **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-149 and D-174. [Plan](modules/cash-desk/plans/W2-68-fitters-tab.md).
+
+### D-177 Payment methods are shown or hidden in the back office, and the payment buttons have one row (2026-12-27)
+- **Context:** W2-69. The payment buttons take two rows under the bill, and the shop doesn't use *Raast* and *Card* as buttons of their own. The owner wants the room for the bill, and asked whether to remove the two methods or to be able to hide them.
+- **Decision:**
+  - *Accounting → Payment methods* has a switch for each method, *At the counter*. *Cash* and *On account* are always on; the server refuses to hide them too.
+  - Hiding is only for new payments. What was paid keeps its method, its name and its bank, in reprints, corrections, the bills list and the reports.
+  - A bill from a counter that hadn't heard of the change yet is accepted and posted as usual (rule 7).
+  - A method without a bank can't be switched on: its payments couldn't be posted.
+  - The payment buttons have one row, with *Split* at its end. Only when all seven methods are on does *Split payment* keep a row of its own.
+- **Alternatives:** deleting Raast and Card, refused because saved bills point to them and a shop may get a card machine later; a switch on the counter itself, refused because it takes room and any salesman could hide a method by mistake.
+- **Why:** the active flag was there and the counters already obeyed it; only the switch was missing.
+- **Trade-off:** a customer who pays by Raast is recorded as a bank transfer, so the reports no longer show Raast apart.
+- **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-012, D-053 and D-169. [Plan](modules/pos/plans/W2-69-payment-methods-shown.md).
