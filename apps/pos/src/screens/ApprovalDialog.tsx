@@ -1,14 +1,13 @@
-import { OVERRIDE_REASONS, PIN_MAX_FAILURES } from '@erp/domain';
+import { OVERRIDE_REASONS } from '@erp/domain';
 import { cn } from '@erp/ui';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { initials } from '../counter/TopBar';
+import { ManagerPin, useManagerPin } from '../popup/ManagerPin';
 import { boxClass, LabelRow } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import type { Approver, ApproverResult } from '../unlock/approve';
 import type { StaffUser } from '../unlock/unlock';
-import { useApprovers } from './ApproverPicker';
 
 // A manager's approval (POS spec §10, §15, §18, §19, PLT-07; W2-59 part D, D-169): one step for whatever asks, over the
 // pop-up that asked. What is asked, the reason, who approves and their own PIN are on the screen together, and nothing
@@ -43,12 +42,6 @@ export interface ApprovalAsk {
 
 const TOTAL_TONES = { plain: '', back: 'text-back', bad: 'text-bad' };
 
-/** Who a typed short code names: the longest code the typing ends with. */
-const byShortCode = (people: readonly Approver[], typed: string): Approver | undefined =>
-  people
-    .filter((u) => u.shortCode !== null && u.shortCode !== '' && typed.endsWith(u.shortCode.toLowerCase()))
-    .sort((a, b) => b.shortCode!.length - a.shortCode!.length)[0];
-
 /**
  * The PIN is checked by `onApprove`; a refusal says why and stays open. Nobody is picked beforehand, since a wrong PIN
  * counts towards that person's lock: a click, the arrows and Enter, or their short code picks them. A price takes the
@@ -71,95 +64,28 @@ export function ApprovalDialog<R extends string>({
 }) {
   const { t } = useTranslation();
   const uid = useId();
-  const people = useApprovers(findApprovers);
-  /** Locked by a wrong PIN here, since the list was read. */
-  const [lockedNow, setLockedNow] = useState<readonly string[]>([]);
-  const [who, setWho] = useState<Approver | null>(null);
-  const [pin, setPin] = useState('');
+  const asked = useManagerPin(findApprovers);
+  const { who, pin, setProblem } = asked;
   const [reason, setReason] = useState<R>(reasons[0] ?? ('' as R));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const names = useRef<HTMLDivElement>(null);
-  const pinBox = useRef<HTMLInputElement>(null);
   const noteBox = useRef<HTMLInputElement>(null);
-  const typed = useRef('');
 
-  const isLocked = (u: Approver) => u.locked || lockedNow.includes(u.id);
   const noteMissing = reason === 'other' && note.trim() === '';
-  const ready = who !== null && pin.length >= 4 && !noteMissing;
-
-  const pick = (u: Approver) => {
-    typed.current = '';
-    if (isLocked(u)) return setProblem(t('approval.locked', { name: u.fullName }));
-    setWho(u);
-    setPin('');
-    setProblem(null);
-    pinBox.current?.focus();
-  };
-  const toNames = () =>
-    (names.current?.querySelector<HTMLElement>('button:enabled') ?? names.current)?.focus();
-
-  // The names have the keys until one is picked, then the PIN: it opens for typing only once there is a name. A code
-  // typed before the names were read picks its person as they come.
-  const pickNow = useRef(pick);
-  useEffect(() => {
-    pickNow.current = pick;
-  });
-  useEffect(() => {
-    if (who !== null) return pinBox.current?.focus();
-    const named = byShortCode(people ?? [], typed.current);
-    if (named) pickNow.current(named);
-    else toNames();
-  }, [who, people]);
-
-  const onNamesKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    const by =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown'
-        ? 1
-        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-          ? -1
-          : 0;
-    if (by !== 0) {
-      e.preventDefault();
-      const all = [...(names.current?.querySelectorAll<HTMLElement>('button:enabled') ?? [])];
-      const at = all.indexOf(document.activeElement as HTMLElement);
-      all[at === -1 ? 0 : (at + by + all.length) % all.length]?.focus();
-      return;
-    }
-    if (e.key.length !== 1 || e.key === ' ') return;
-    typed.current = (typed.current + e.key.toLowerCase()).slice(-12);
-    const named = byShortCode(people ?? [], typed.current);
-    if (!named) return;
-    e.preventDefault();
-    pick(named);
-  };
+  const ready = asked.ready && !noteMissing;
 
   const submit = async () => {
     if (busy) return;
-    if (who === null) return toNames();
+    if (who === null) return void asked.toMissing();
     if (noteMissing) {
       setProblem(t('approval.noteRequired'));
       return noteBox.current?.focus();
     }
-    if (pin.length < 4) return pinBox.current?.focus();
+    if (asked.toMissing()) return;
     setBusy(true);
     const r = await onApprove(who, pin, reason, reason === 'other' ? note.trim() : null);
     setBusy(false);
-    setPin('');
-    if (r.result === 'approved') return;
-    if (r.result === 'approver_locked') {
-      setLockedNow((ids) => [...ids, who.id]);
-      setWho(null);
-      return setProblem(t('approval.locked', { name: who.fullName }));
-    }
-    setProblem(
-      r.result === 'wrong'
-        ? t('approval.wrong', { count: PIN_MAX_FAILURES - r.failures, name: who.fullName })
-        : t('approval.notAllowed'),
-    );
-    pinBox.current?.focus();
+    asked.answer(r);
   };
 
   return (
@@ -269,76 +195,7 @@ export function ApprovalDialog<R extends string>({
           </div>
         </div>
       )}
-      <div>
-        <LabelRow id={`${uid}-who`} label={t('approval.who')} />
-        <div
-          ref={names}
-          data-autofocus=""
-          role="group"
-          aria-labelledby={`${uid}-who`}
-          tabIndex={-1}
-          onKeyDown={onNamesKey}
-          className="grid min-h-[52px] grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2 outline-none"
-        >
-          {people?.length === 0 && (
-            <p role="alert" className="m-0 self-center font-medium text-bad">
-              {t('approval.nobody')}
-            </p>
-          )}
-          {people?.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              aria-pressed={u.id === who?.id}
-              disabled={isLocked(u)}
-              onClick={() => pick(u)}
-              className="group flex h-[52px] min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-box bg-surface px-3 text-[15px] font-medium hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field disabled:cursor-default disabled:opacity-50 aria-pressed:border-focus aria-pressed:bg-select aria-pressed:font-semibold"
-            >
-              <span
-                aria-hidden
-                className="grid size-8 flex-none place-items-center rounded-full bg-key-strong text-[12px] font-semibold text-key-ink group-aria-pressed:bg-focus group-aria-pressed:text-white"
-              >
-                {initials(u.fullName)}
-              </span>
-              <span className="truncate" title={u.fullName}>
-                {u.fullName}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div>
-        <LabelRow htmlFor={`${uid}-pin`} label={t('approval.pin')} />
-        <div className="flex items-center gap-3.5">
-          <input
-            ref={pinBox}
-            id={`${uid}-pin`}
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={6}
-            disabled={who === null}
-            aria-describedby={`${uid}-said`}
-            className={cn(boxClass, 'h-11 w-[200px] flex-none text-[22px] tracking-[0.3em] disabled:bg-bg')}
-            value={pin}
-            onChange={(e) => {
-              setPin(e.target.value.replace(/\D/g, ''));
-              setProblem(null);
-            }}
-          />
-          <span
-            id={`${uid}-said`}
-            role={problem === null ? 'status' : 'alert'}
-            className={cn(
-              'line-clamp-2 text-sm leading-[1.3]',
-              problem === null ? 'text-muted-foreground' : 'font-semibold text-bad',
-            )}
-          >
-            {problem ??
-              (who === null ? t('approval.pickFirst') : t('approval.ownPin', { name: who.fullName }))}
-          </span>
-        </div>
-      </div>
+      <ManagerPin state={asked} />
     </Popup>
   );
 }

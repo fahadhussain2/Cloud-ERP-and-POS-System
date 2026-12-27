@@ -1,11 +1,11 @@
 import { labourNeedsApproval, type Money } from '@erp/domain';
-import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
-import { useId, useRef, useState } from 'react';
+import { formatMoney, type MoneyFormat } from '@erp/ui';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { CounterFitter } from '../db/labour';
 import { readAmount } from '../popup/amount-text';
-import { boxClass, LabelRow, MoneyBox } from '../popup/parts';
+import { LabelRow, MoneyBox, PickSelect } from '../popup/parts';
 import { Popup } from '../popup/Popup';
 import { goTo } from './paying';
 
@@ -38,8 +38,6 @@ export function LabourDialog({
   const [chosen, setChosen] = useState('');
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState<{ field: 'fitter' | 'charge'; key: string } | null>(null);
-  /** The keys walk through the closed list, a change at a time; the mouse picks one. */
-  const byKeys = useRef(false);
   const typed = readAmount(text, money.minorUnits);
   const amount = typed.kind === 'ok' && typed.value > 0 ? typed.value : null;
   const above = amount !== null && labourNeedsApproval(amount, limit);
@@ -75,32 +73,20 @@ export function LabourDialog({
               label={t('labour.fitter')}
               note={wrong?.field === 'fitter' ? { text: t(wrong.key) } : null}
             />
-            <select
+            <PickSelect
               id={ids.fitter}
-              className={cn(boxClass, 'h-12', chosen === '' && 'text-muted-foreground')}
-              value={chosen}
+              className="h-12"
               aria-invalid={wrong?.field === 'fitter' || undefined}
-              onChange={(e) => {
-                setChosen(e.target.value);
+              placeholder={t('labour.choose')}
+              options={fitters.map((f) => ({ id: f.id, name: `${f.name} · ${f.code}` }))}
+              value={chosen}
+              onPick={(id, sure) => {
+                setChosen(id);
                 setWrong(null);
-                if (e.target.value !== '' && !byKeys.current) goTo(ids.charge);
+                if (id !== '' && sure) goTo(ids.charge);
               }}
-              onPointerDown={() => (byKeys.current = false)}
-              onKeyDown={(e) => {
-                byKeys.current = true;
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                if (chosen !== '' && text.trim() === '') goTo(ids.charge);
-                else submit();
-              }}
-            >
-              <option value="">{t('labour.choose')}</option>
-              {fitters.map((f) => (
-                <option key={f.id} value={f.id} className="text-ink">
-                  {f.name} · {f.code}
-                </option>
-              ))}
-            </select>
+              onEnter={() => (chosen !== '' && text.trim() === '' ? goTo(ids.charge) : submit())}
+            />
           </div>
           <div>
             <LabelRow

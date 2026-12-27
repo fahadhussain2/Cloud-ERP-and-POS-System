@@ -86,13 +86,41 @@ export interface DeskState {
   fitters: FitterToPay[];
 }
 
-/** A voided bill whose cash a desk took: what the section "Cash taken for voided bills" lists. */
+/** A voided bill whose cash a desk took: it waits in its salesman's box until the cash is given back. */
 export interface VoidCashRow {
+  id: string;
+  sellerId: string;
   number: string;
   voidNumber: string | null;
   /** The cash taken: this desk's handover's figure, else the bill's cash due. */
   amount: Money;
   createdAt: string;
+}
+
+/**
+ * What became of a bill's cash at the desk (W2-66 part C, spec §3a). Its own handover whole; of a bill another desk took,
+ * only that it was (the desk pulls the others' status, not their figures).
+ */
+export interface DeskBill {
+  kind: 'in' | 'payout';
+  /** This desk's handover; null: nobody's yet, or another desk's. */
+  here: {
+    number: string;
+    at: string;
+    cashierId: string;
+    cashReceived: Money | null;
+    changeGiven: Money | null;
+    /** The salesman's figure, when the cashier changed it. */
+    correctedFrom: Money | null;
+  } | null;
+  /** Received or paid out, by this desk or another. */
+  done: boolean;
+  voided: boolean;
+  /** The cash of a voided bill given back: when and by whom only when this desk did it. */
+  back: { number: string; at: string | null; cashierId: string | null } | null;
+  /** The salesman's figures. */
+  cashReceived: Money | null;
+  changeDue: Money | null;
 }
 
 const amount = (v: unknown): Money | null => (v === null || v === undefined ? null : money(Number(v)));
@@ -212,7 +240,8 @@ const handedInHere = (db: SqlDb, billNumber: string): Money | null => {
 function voidCashRows(db: SqlDb): VoidCashRow[] {
   return db
     .selectObjects(
-      `SELECT number, created_at_device, cash_due, handover_status, status, void_number, cash_given_back_number, id
+      `SELECT id, number, salesperson_user_id, created_at_device, cash_due, handover_status, status, void_number,
+         cash_given_back_number
        FROM cash_queue WHERE cash_due > 0 AND deleted_at IS NULL ORDER BY created_at_device, number`,
     )
     .flatMap((r) => {
@@ -223,6 +252,8 @@ function voidCashRows(db: SqlDb): VoidCashRow[] {
       if (here === null && r['handover_status'] !== 'received') return [];
       return [
         {
+          id: String(r['id']),
+          sellerId: String(r['salesperson_user_id']),
           number,
           voidNumber: typeof r['void_number'] === 'string' ? r['void_number'] : null,
           amount: here ?? money(Number(r['cash_due'])),
@@ -230,6 +261,51 @@ function voidCashRows(db: SqlDb): VoidCashRow[] {
         },
       ];
     });
+}
+
+/** One bill at the desk, by its number; null when it never had cash to move here, as far as this desk knows. */
+export function deskBill(db: SqlDb, billNumber: string): DeskBill | null {
+  const own = (family: 'H' | 'M', more = '') =>
+    db.selectObjects(
+      `SELECT number, created_at, payload FROM local_documents
+       WHERE family = ? AND json_extract(payload, '$.billNumber') = ? ${more} ORDER BY created_at LIMIT 1`,
+      [family, billNumber],
+    )[0];
+  const [q] = db.selectObjects(
+    `SELECT id, cash_due, cash_received, change_due, handover_status, status, cash_given_back_number
+     FROM cash_queue WHERE number = ? AND deleted_at IS NULL`,
+    [billNumber],
+  );
+  const h = own('H');
+  if (q === undefined && h === undefined) return null;
+  const doc = h === undefined ? null : (JSON.parse(String(h['payload'])) as CashHandoverDocument);
+  const m = own('M', "AND json_extract(payload, '$.kind') = 'void_cash'");
+  const elsewhere = q?.['cash_given_back_number'];
+  return {
+    kind: doc?.kind ?? (Number(q!['cash_due']) < 0 ? 'payout' : 'in'),
+    here: doc && {
+      number: doc.number,
+      at: doc.createdAt,
+      cashierId: doc.cashierId,
+      cashReceived: doc.cashReceived,
+      changeGiven: doc.changeGiven,
+      correctedFrom: doc.correctedFrom,
+    },
+    done: doc !== null || (q !== undefined && q['handover_status'] !== 'pending'),
+    voided: q !== undefined && (q['status'] === 'voided' || voidedHere(db, String(q['id']))),
+    back:
+      m !== undefined
+        ? {
+            number: String(m['number']),
+            at: String(m['created_at']),
+            cashierId: (JSON.parse(String(m['payload'])) as CashMovementDocument).cashierId,
+          }
+        : typeof elsewhere === 'string'
+          ? { number: elsewhere, at: null, cashierId: null }
+          : null,
+    cashReceived: amount(q?.['cash_received']),
+    changeDue: amount(q?.['change_due']),
+  };
 }
 
 export function deskState(db: SqlDb, nowMs = Date.now()): DeskState {

@@ -40,7 +40,7 @@ Checked at every start, before unlock. Each failure shows a full-screen stop wit
 | Check | Stop message (i18n key) |
 |---|---|
 | `navigator.storage.persist()` granted | storage not permanent: Chrome may clear it |
-| OPFS and the SQLite worker start | storage unavailable: also for a second window, since one window at a time can hold the database. Closing the other one and *Check again* finds everything there (W2-63) |
+| OPFS and the SQLite worker start | storage unavailable: also for a second window, since one window at a time can hold the database. The worker first tries for 10 seconds, so a page that loads again while the old one still lets go of the files doesn't stop (W2-65). Closing the other window and *Check again* finds everything there (W2-63) |
 | `PRAGMA quick_check` = `ok` | local database damaged |
 | `schema_version` known and migrations applied | app update needed / database too new |
 | the outbox table readable | unsynced bills can't be read: don't clear this PC, call the manager |
@@ -57,28 +57,31 @@ Every check result is written to `diagnostic_log`.
 
 ## 5. Unlock
 
-- **Screen:** the list of active staff (names from the pulled `users`), picked by click or arrow keys; typing a short code jumps to that person. Then the PIN (4–6 digits, shown as dots).
+- **Screen** (W2-67, D-175): the shop's time and date, and the active staff (names from the pulled `users`) as tiles with their initials, five in a row. Whoever used the counter last is chosen; after the page loads, nobody. Picked by click, or by the arrows and `Enter`. **Typing works anywhere:** a short code picks its person at once (one that another code goes on from waits for `Enter`), and the first letters of a name leave only the matching tiles bright. What was typed is forgotten after 10 seconds.
+- **Then the PIN** (4–6 digits, shown as dots), with one line: *Enter your PIN*, *Your open bill is waiting* or *Enter the PIN your manager gave you*. `Esc` goes back to the names; *Number pad* is for the mouse.
+- **A scan at the lock screen uses up no try:** what isn't 4 to 6 digits, or was typed as fast as a scanner types, is cleared and never checked.
+- **The movement:** the background blurs once somebody is chosen, and the counter comes forward out of the blur in under a second. It has the keys from the start; what lies over it takes no click. Nothing of the counter is on the page before the right PIN. With Windows' animations off, nothing moves.
 - **Check:** locally, in the worker, against the user's PBKDF2 verifier (W0-10, `verifyPin`). The UI stays responsive.
 - **Lockout:** 5 wrong PINs in a row lock that user **on this counter** (`pin_state`, survives reloads). A right PIN resets the count.
-- **Manager unlock (W1-04), offline:** after a lock, the person's PIN screen offers *Manager unlock*. A manager picks their own name (or types their short code) and enters **their own** PIN. The counter checks it against their verifier and that they hold **`admin.devices`** for this counter's branch (the people who give temporary PINs, D-089). Wrong manager PINs count towards the manager's own lock; a right PIN from someone without the permission, or with a temporary PIN not yet replaced, is refused. The locked person then unlocks with their own PIN. Each lock and manager unlock is kept in `pin_events` for the server's audit log (pushed with W1-07).
+- **Manager unlock (W1-04), offline:** a locked person is shown as locked as soon as they are chosen, on a card with the managers who may unlock them (W2-67). A manager picks their own name (or types their short code) and enters **their own** PIN. The counter checks it against their verifier and that they hold **`admin.devices`** for this counter's branch (the people who give temporary PINs, D-089). Wrong manager PINs count towards the manager's own lock; a right PIN from someone without the permission, or with a temporary PIN not yet replaced, is refused. The locked person then unlocks with their own PIN. Each lock and manager unlock is kept in `pin_events` for the server's audit log (pushed with W1-07).
 - **Remote unlock:** a new temporary PIN from the back office clears the person's lock on every counter at its next pull (owner answer 3 to W1-04).
 - **Removed while selling:** if a pull brings the unlocked person back disabled, deleted or without a PIN, the counter locks at once.
 - **Disabled or deleted users** aren't listed and can't unlock.
-- **Temporary PIN** (`pin_must_change`): the person enters it, then must choose their own PIN (twice). This needs the internet (sync spec §5). Offline, the counter says *Connect to set your PIN* and doesn't unlock.
+- **Temporary PIN** (`pin_must_change`): the person enters it, then must choose their own PIN (twice). This needs the internet (sync spec §5). The rules are ticked while typing. Offline, the counter says that saving needs the internet and doesn't unlock.
 - **Who's selling:** the unlocked user is shown in the status bar and recorded on every document (from W1-05).
 
 ## 6. Auto-lock
 
-- After **3 minutes** without a key press or click, the counter locks and returns to the staff list (owner answer, W1-02). An open bill isn't lost: it's kept for the same user (§10).
+- After **3 minutes** without a key press or click, the counter locks and returns to the staff list (owner answer, W1-02). The counter is gone at once; the lock screen fades in (W2-67). An open bill isn't lost: it's kept for the same user (§10).
 - At the tenant's **closing time** (Delux 20:00, PLT-01), idle counters lock; a counter in the middle of a bill locks right after it.
 - **Not** after each bill.
 
 ## 7. The top bar
 
-Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**; the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
+Always visible along the **top** of every screen, edge to edge (W1-03 owner answer 1; its look W2-59, D-169); the bottom bar is §11. It starts with the shop's initials and name and the **counter code**, and under the name what the PC is: a cash desk says *Cash desk* (W2-66); the *Lock* button (`Alt+L`) at its end shows while someone is unlocked.
 - **Connection:** *Online*, or *Offline since HH:MM* (red after 30 minutes). It changes as soon as the browser loses the network; when the network comes back, the counter pulls at once and retries for about 30 seconds until a pull succeeds, then shows *Online*.
 - **Unsynced:** *N pending* (outbox rows), amber while there are any, with the time of the **last sync** beside it; on hover, both in words.
-- **Who is unlocked**, or *Locked*.
+- **Who is unlocked.** On the lock screen nobody is named and the bar has no line under it (W2-67); the connection, the unsynced bills and every warning stay.
 - **Needs attention** (W1-07): *N bills need attention* (red) while the server has refused bills (§14).
 - The sync figures are a button that opens the counter's health (§14), like `Alt+S`.
 - **Offline warnings** (SYN-06, owner answer 1 to W1-07), counted from the **last contact**, the last successful push or pull (`sync_state.last_contact_at`, so a reload doesn't reset it): after the tenant's `offline_warning_hours` (8) a banner under the bar, *This counter has not reached the server for 9 hours. Bills are safe here and will sync when the internet is back*; after `offline_strong_warning_hours` (48) in red, *…for 2 days. Bills are safe here, but tell the manager now.* Checked every minute. **Selling is never blocked.** Nothing shows before a counter's first contact.
@@ -87,7 +90,11 @@ Always visible along the **top** of every screen, edge to edge (W1-03 owner answ
 ## 8. App updates
 
 - The service worker caches the app shell, so the POS starts offline.
-- A new version downloads in the background and **activates only when no bill is open** (at lock, or after finalize), never mid-bill. The server accepts pushes from the previous version (architecture §4.2).
+- **The counter looks for a new version by itself** (W2-65): every hour, when the connection comes back and when it locks (at most every 5 minutes). The browser looks only as a page loads, and a counter's page stays open for days. A look that fails shows nothing.
+- **A new version loads only when nobody is unlocked** (D-173): on the staff list, a stop screen or *This counter was removed*, with Counter health closed, and 30 seconds after the last key or click. A page nobody has touched yet doesn't wait, so a counter opened in the morning gets it at once. Never during the setup: its one-time code works once.
+- So a bill, a return, a payment, a drawer count or a print is never interrupted, and the auto-lock (§6) gives every counter its turn each day. A second window waits for its own turn.
+- The counter's log says when it loaded a new version, and from which (`app.new_version`).
+- The server accepts pushes from the previous version (architecture §4.2).
 
 ## 9. Search (W1-03)
 
@@ -162,7 +169,9 @@ Small buttons under the lines, *% Discount* `D`, *+ Labour* `Alt+B`, *Hold* `F8`
 
 POS-03, D-053.
 
-**The bottom bar** (W2-59, D-169) has four buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, and *Stock position* `Alt+I`. **More** opens over them, moving nothing: *Price tier*, *Find bill*, *Void* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
+**The bottom bar** (W2-59, D-169; W2-64, D-172) has six buttons, each with its key: *More* `F1`, *Return* `F3`, *Recall* `Shift+F8` with how many bills are held, *Stock position* `Alt+I`, *Find bill* `Alt+P` and *Void* `Alt+V`. **More** opens over them, moving nothing: *Price tier* and *Counter health*, and the keys of the bill lines. `Esc` closes it and does nothing else; any other key closes it and does its own work, so a scan still arrives; so does a click elsewhere. Every other key works without being shown. A button pressed with the mouse never takes the keys from the search or the bill lines.
+
+**What is selected is orange** (W2-66, D-174): a pale fill in every list and pop-up, with a strip at its start on a found item and a bill line. The back office keeps its blue.
 
 **Pop-ups** (W2-59 part C, `apps/pos/src/popup/`) share one frame: a title, what it is about in large figures, its fields, and one bar with *Cancel (Esc)* and a main button named after its action, which does what `Enter` does (D-053).
 
@@ -177,8 +186,9 @@ POS-03, D-053.
 
 | Where | Keys |
 |---|---|
+| **Lock screen** (§5, W2-67) | `← → ↑ ↓` along the tiles · `Enter` pick, then unlock · a short code or the first letters of a name, typed anywhere · `Esc` back · `Alt+S` counter health |
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
-| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search |
+| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search. The arrows go up into the returned items too, where `Del` deletes one and `Q` opens *Change* on it (W2-66, §19) |
 | **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |
 | **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |
@@ -283,23 +293,23 @@ POS-09, POS-10, POS-16, architecture §4.5 and §8, D-048, D-055.
 
 ## 14. Device health and needs attention (W1-07)
 
-PLT-09, architecture §11.3, owner answer 4 to W1-07. `HealthDialog` over any screen, opened by clicking the status bar's sync figures or with `Alt+S`, from the staff list, the counter and the revoked screen. **Anyone may look**, offline too; nothing needs a PIN except *Try again*.
+PLT-09, architecture §11.3, owner answer 4 to W1-07; its look W2-66, D-174. `HealthDialog` over any screen, opened by clicking the status bar's sync figures or with `Alt+S`, from the staff list, the counter and the revoked screen. **Anyone may look**, offline too; only *Try again* and *Send diagnostics* need a PIN. It is read fresh each time it opens, and `Enter` or `Esc` closes it.
 
-**What it shows**, read fresh each time it opens:
+**First, whether every bill has reached the server**, in one line with its colour:
 
-| Line | From |
+| State | Says |
 |---|---|
-| App version, database version | the build (`VITE_ERP_VERSION`), local schema (§2) |
-| Storage | permanent or not, used of quota (`navigator.storage`) |
-| Live updates | the SSE nudge on, or off and checking every minute (sync spec §8) |
-| Last download, last upload, last reached the server | `last_pull_at`, `last_push_at`, `last_contact_at` |
-| Clock difference with the server | from the last push's `serverTime`; over 5 minutes: *set this PC's clock* |
-| Bills waiting to sync, oldest waiting since | the outbox, refused bills included |
-| PIN and reprint records waiting | `pin_events` and `reprints` not yet pushed |
+| Nothing waiting (green) | *All bills have reached the server. Nothing is waiting on this counter.* |
+| Bills waiting (amber) | *2 bills are waiting on this counter. The oldest since 5:40 pm*, and that they go by themselves once the internet is back |
+| The server refused a bill (red) | *The server refused 1 bill. They are safe on this counter. A manager can send them again.* and how many more are waiting |
 
-**Needs attention:** the bills the server refused (sync spec §6.2), with their number and the reason in words (`health.error.<code>`). They stay on this counter (rule 9) and are never sent again by themselves.
+**The refused bills** (sync spec §6.2) stand under it, each with its number, the reason in words (`health.error.<code>`) and *Try again*. They stay on this counter (rule 9) and are never sent again by themselves.
 
-**Try again** (a manager): pick the manager, their own PIN, checked offline like an approval (`checkManager`: `admin.devices` for this branch; a wrong PIN counts towards the manager's own lock, §10). The bill goes back to the queue and is pushed at once; *Bill … will be sent again* shows. Use it once the cause is fixed (the [needs-attention runbook](../../runbooks/bill-needs-attention.md)).
+**Then four checks**, each with a tick or an amber sign: *Internet* · *Last reached the server* (`last_contact_at`) · *This PC's clock* (from the last push's `serverTime`; over 5 minutes: *set it*) · *Storage* (permanent or not).
+
+***For support***, small at the bottom: the app and database versions, storage used, the last download and upload, live updates on or off (sync spec §8), and the PIN and reprint records waiting.
+
+**Try again** and **Send diagnostics** ask for the manager and their own PIN on one screen, checked offline like an approval (`checkManager`: `admin.devices` for this branch; a wrong PIN counts towards the manager's own lock, §10). *Back* `Esc` returns to the figures. A bill sent again goes back to the queue and is pushed at once; *Bill … will be sent again* shows. Use it once the cause is fixed (the [needs-attention runbook](../../runbooks/bill-needs-attention.md)). The diagnostics are the counter's recent log and these figures (PLT-12); a failed send says why and asks for the PIN again.
 
 The same figures reach the server with every push and show on the back office's **Counters** list for every counter (sync spec §6.2): last seen, waiting (amber after 10 minutes, red after 4 hours), refused, app version, clock (red over 5 minutes), storage, missing bills.
 
@@ -401,6 +411,8 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 
 **On the bill panel** the returned lines come first, in orange, under *Returned from C03-S000412* (or *Returned without a receipt*), then the sold lines under *New items* (an exchange: add them from search as on any bill, with every price rule; a bill discount is on them only). The totals show *Returned −Rs X*; a negative total is orange. **Change** beside the bill's number, or `F3` again, opens the marks as they were (W2-59 part E): *Save* puts the changed return in place of the old one and keeps the new items (`replaceReturn`, the same checks), *Cancel* changes nothing, and what needs an approval asks for it again. `Alt+C` clears the whole bill.
 
+**Deleting one returned item** (W2-66, `removeReturnLine`): the bin at its end, or `Del` on it. The refund follows; the last one takes the whole return off, and the new items stay as a normal sale. It asks for no new PIN, since less comes back at the prices the manager saw; only the approval of a refunded Labour Charge goes when no Labour Charge comes back any more.
+
 **Settling** (§12, POS-17, D-053): the total is sold − bill discount − refunds, cash-rounded. Above 0 the pad pays as usual. **Below 0** the pad offers **Refund cash at desk** (`F9`: the desk pays it out from its queue or by a scan, cash desk spec §6), **Credit to account** (only with a customer with an account; the counter doesn't count it against the customer's unsynced credit, §15), and **Refund by transfer** (a bank or wallet method with its reference, then the PIN of someone with `pos.override.approve`, override `refund_transfer`, owner answer 1). **At 0**: *Finish even exchange* (`F9`), with no payment. One refund method per document; refund popups show the amount in orange.
 
 **Finalize** is §12's one local transaction; the worker checks the returned lines again in it, so two returns of one line on this counter can't both pass (*That's more than can still come back of that line*). On a desk with an open session, a cash refund is paid out to it at once (cash desk spec §7). The document is **`SaleDocumentV2`** (sync spec §6.1); a plain sale stays V1.
@@ -427,7 +439,7 @@ D-157, POS-02, POS-03, owner answers of 12 Dec 2026; the look of [W2-59](plans/W
 
 ## 21. Find bill (W2-49)
 
-D-158, POS-10, POS-12, PLT-12, [plan](plans/W2-49-find-bill.md), the owner's answers of 15 Dec 2026; the look of [W2-59](plans/W2-59-counter-redesign.md) part F (D-169). `FindBillDialog`, opened with **`Alt+P`** from the search or the bill lines (it replaced the reprint list, §13); the cash desk's selling screen has it too. The frame is Stock position's (§20). **Anyone unlocked** may use it, without a PIN.
+D-158, POS-10, POS-12, PLT-12, [plan](plans/W2-49-find-bill.md), the owner's answers of 15 Dec 2026; the look of [W2-59](plans/W2-59-counter-redesign.md) part F (D-169). `FindBillDialog`, opened with **`Alt+P`** from the search or the bill lines (it replaced the reprint list, §13); the cash desk's selling screen has it too, and the Cash desk screen itself without *Return* and with what the desk did with the bill (W2-66, cash desk spec §3a). The frame is Stock position's (§20). **Anyone unlocked** may use it, without a PIN.
 
 - **The list** reads what the counter has, offline too: the branch's pulled bills of the last 90 days (SYN-01) and this counter's own `local_documents`, its unsynced ones included; a local document wins over the pulled row of the same id. With nothing typed it shows **today's bills of every counter**, newest first (*Today · 11 bills*); one search box (`F2`) takes a bill number or its end, a scanned bill code (D-146), a date, a phone, or a customer's name or code (*3 bills found*). At most 200 rows.
 - **Columns:** Bill no. (its prefix is the counter; this counter's marked *This*) · Date and time · Customer (the name, or *Walk-in*; the code and the phone's last four digits under it) · Items · Paid by (the method, or *Split*) · Total · the status (*Part returned*, *Returned*, *Voided*; a voided row is grey, its total struck through). The bar says *Synced 4:20 pm · a counter that's offline shows its bills once it syncs*.

@@ -16,7 +16,7 @@ export default defineConfig({
     react(),
     // Styles: Tailwind on the prototype's tokens (D-066, @erp/ui/theme.css).
     tailwindcss(),
-    // The app shell works offline (POS spec §8). 'prompt': a new version waits until no bill is open (pwa/update.ts).
+    // The app shell works offline (POS spec §8). 'prompt': a new version waits until nobody is unlocked (pwa/update.ts).
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -35,8 +35,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The bundled fonts (woff2) too, so the counter looks the same offline (W1-03).
-        globPatterns: ['**/*.{js,css,html,wasm,png,woff2}'],
+        // The bundled fonts (woff2) and the lock screen's pictures (webp, W2-67) too, so the counter looks the same
+        // offline (W1-03).
+        globPatterns: ['**/*.{js,css,html,wasm,png,woff2,webp}'],
         // SQLite's .wasm is about 870 kB.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',

@@ -147,7 +147,10 @@ test('a cash desk collects the difference, tagged Correction, and prints the cor
   expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
   deskDir = await mkdtemp(join(tmpdir(), 'erp-e2e-desk-'));
-  desk = await chromium.launchPersistentContext(deskDir, { ...(channel ? { channel } : {}) });
+  desk = await chromium.launchPersistentContext(deskDir, {
+    ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
+  });
   await desk.addInitScript(() => {
     navigator.storage.persisted = () => Promise.resolve(true);
     navigator.storage.persist = () => Promise.resolve(true);
@@ -168,11 +171,12 @@ test('a cash desk collects the difference, tagged Correction, and prints the cor
   await till.getByRole('dialog').getByRole('button', { name: pos.desk.open.action }).click();
 
   const queue = till.getByRole('region', { name: pos.desk.queue });
-  const row = queue.getByRole('row', { name: new RegExp(next) });
-  await expect(row).toContainText(`Correction of ${old}`);
+  const row = queue.getByRole('option', { name: new RegExp(next) });
+  await expect(row).toContainText(pos.desk.tag.corrected);
   const prints = () => till.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0);
   const before = await prints();
   await row.click();
+  await expect(till.getByRole('region', { name: pos.desk.hand })).toContainText(`corrects ${old}`);
   await till.getByRole('textbox', { name: pos.desk.scan }).press('Enter');
   const notice = till
     .getByRole('status')

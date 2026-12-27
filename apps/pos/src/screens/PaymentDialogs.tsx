@@ -367,13 +367,13 @@ export function OnAccountDialog({
         {limit !== null && (
           <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-key-strong">
             <Part share={before / length} className="bg-head-ink" />
-            <Part share={within / length} className="bg-focus" />
+            <Part share={within / length} className="bg-bar" />
             <Part share={c.overLimitBy / length} className="bg-bad" />
           </div>
         )}
         <div className="flex flex-wrap gap-x-5 text-[13px] text-muted-foreground">
           {legend('bg-head-ink', `${t('credit.balanceNow', { amount: m(figures.balance) })} ${asOf}`)}
-          {legend('bg-focus', t('credit.thisBill'))}
+          {legend('bg-bar', t('credit.thisBill'))}
         </div>
         {figures.unsynced > 0 && (
           <div className={line} data-testid="credit-unsynced">

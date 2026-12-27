@@ -1,5 +1,15 @@
 import { cn } from '@erp/ui';
-import { Check, History, Menu, Package, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  History,
+  Menu,
+  Package,
+  ReceiptText,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,15 +27,18 @@ export interface BarAction {
   run: () => void;
 }
 
-const BarButton = ({
+/** An action's button in the bar, on the counter and on the cash desk. */
+export const ActionButton = ({
   icon: Icon,
   action,
   badge,
+  className,
   ...props
 }: {
   icon: LucideIcon;
   action: BarAction;
   badge?: ReactNode;
+  className?: string;
   'aria-expanded'?: boolean;
   'data-more'?: string;
 }) => (
@@ -34,7 +47,10 @@ const BarButton = ({
     {...keepKeys}
     onClick={action.run}
     aria-keyshortcuts={action.keys}
-    className="inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface ps-3 pe-3.5 font-medium whitespace-nowrap hover:border-muted-foreground aria-expanded:border-focus aria-expanded:bg-select"
+    className={cn(
+      'inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-2.5 font-medium whitespace-nowrap hover:border-muted-foreground aria-expanded:border-focus aria-expanded:bg-select',
+      className,
+    )}
     {...props}
   >
     <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} aria-hidden />
@@ -51,6 +67,8 @@ export function BottomBar({
   onRecall,
   held,
   onPosition,
+  onFindBill,
+  onVoid,
   message,
 }: {
   more: readonly BarAction[];
@@ -62,6 +80,8 @@ export function BottomBar({
   /** How many bills this person has held here (POS spec §17). */
   held: number;
   onPosition: () => void;
+  onFindBill: () => void;
+  onVoid: () => void;
   message: CounterMessage | null;
 }) {
   const { t } = useTranslation();
@@ -69,14 +89,14 @@ export function BottomBar({
     <div className="relative">
       {moreOpen && <MorePanel actions={more} onClose={() => onMore(false)} />}
       <footer aria-label={t('keys.actions')} className="flex min-h-10 items-center gap-2">
-        <BarButton
+        <ActionButton
           icon={Menu}
           action={{ keys: 'F1', label: t('keys.more'), run: () => onMore(!moreOpen) }}
           aria-expanded={moreOpen}
           data-more=""
         />
-        <BarButton icon={Undo2} action={{ keys: 'F3', label: t('keys.return'), run: onReturn }} />
-        <BarButton
+        <ActionButton icon={Undo2} action={{ keys: 'F3', label: t('keys.return'), run: onReturn }} />
+        <ActionButton
           icon={History}
           action={{ keys: 'Shift+F8', label: t('keys.recall'), run: onRecall }}
           badge={
@@ -87,22 +107,27 @@ export function BottomBar({
             )
           }
         />
-        <BarButton icon={Package} action={{ keys: 'Alt+I', label: t('keys.position'), run: onPosition }} />
-        {message && <Message message={message} />}
+        <ActionButton icon={Package} action={{ keys: 'Alt+I', label: t('keys.position'), run: onPosition }} />
+        <ActionButton
+          icon={ReceiptText}
+          action={{ keys: 'Alt+P', label: t('keys.findBill'), run: onFindBill }}
+        />
+        <ActionButton icon={Ban} action={{ keys: 'Alt+V', label: t('keys.void'), run: onVoid }} />
+        {message && <BarMessage message={message} />}
       </footer>
     </div>
   );
 }
 
 /** Beside the buttons, above any pop-up: it covers nothing and moves nothing. */
-function Message({ message }: { message: CounterMessage }) {
+export function BarMessage({ message }: { message: CounterMessage }) {
   const bad = message.tone === 'bad';
   const Icon = bad ? TriangleAlert : Check;
   return (
     <div
       role={bad ? 'alert' : 'status'}
       className={cn(
-        'relative z-[60] ms-auto flex h-10 max-w-[660px] min-w-0 animate-in items-center gap-2.5 rounded-[10px] ps-3 pe-4 leading-tight font-medium text-white duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
+        'relative z-[60] ms-auto flex h-10 max-w-[660px] min-w-0 animate-in items-center gap-2 rounded-[10px] px-3 text-[13px] leading-tight font-medium text-white duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
         bad ? 'bg-bad' : 'bg-ok',
       )}
     >

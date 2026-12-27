@@ -75,6 +75,7 @@ export function Popup({
   aside,
   summary,
   bar,
+  lead,
   width = 512,
   onEscape,
   onSubmit,
@@ -92,6 +93,8 @@ export function Popup({
   aside?: ReactNode;
   /** Beside the main button: what it would do now, or why it can't. */
   summary?: ReactNode;
+  /** At the start of the bar in place of the way back, on a pop-up whose main button closes it, as `Esc` does. */
+  lead?: ReactNode;
   /** In place of the main button: the answers of a question that has more than one. */
   bar?: ReactNode;
   /** In px. The pop-up is this wide whatever it holds. */
@@ -150,11 +153,13 @@ export function Popup({
           </div>
           {children}
           <div data-slot="dialog-footer" className="flex items-center gap-2.5">
-            <DialogClose asChild>
-              <BarButton aria-keyshortcuts="Escape" keys="Esc" className="me-auto">
-                {cancelLabel ?? t('dialog.cancel')}
-              </BarButton>
-            </DialogClose>
+            {lead ?? (
+              <DialogClose asChild>
+                <BarButton aria-keyshortcuts="Escape" keys="Esc" className="me-auto">
+                  {cancelLabel ?? t('dialog.cancel')}
+                </BarButton>
+              </DialogClose>
+            )}
             {summary && <div className="me-2.5 min-w-0">{summary}</div>}
             {bar ?? (
               <BarButton

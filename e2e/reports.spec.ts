@@ -44,8 +44,8 @@ test('a manager sends the counter’s diagnostics after their PIN', async ({ pag
   await page.keyboard.press('Alt+S');
   await page.getByRole('button', { name: pos.health.diagnostics.send }).click();
   await page.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
-  await page.getByLabel(pos.health.pin).fill(MANAGER.pin);
-  await page.getByRole('button', { name: pos.health.diagnostics.send }).click();
+  await page.getByLabel(pos.approval.pin).fill(MANAGER.pin);
+  await page.getByRole('button', { name: pos.health.diagnostics.go, exact: true }).click();
   await expect(page.getByText(pos.health.diagnostics.sent)).toBeVisible();
   await expect
     .poll(async () => (await sql('SELECT 1 FROM erp.device_diagnostics')).length)

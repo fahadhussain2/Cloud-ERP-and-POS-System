@@ -1,5 +1,5 @@
 import { DomainError, negate, parseDiscount, money as toMoney, type Money } from '@erp/domain';
-import { cn, formatMoney, TextField, type MoneyFormat } from '@erp/ui';
+import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,74 +11,6 @@ import { goTo } from './paying';
 
 // The counter's bill dialogs (POS spec §10–§11). Each ends with the D-053 bar: Cancel (Esc) and a main button named
 // after its action, which does exactly what Enter does.
-
-/** Label/value pairs above a field: the item, list price, floor… */
-export function Facts({ facts }: { facts: readonly (readonly [string, ReactNode])[] }) {
-  if (facts.length === 0) return null;
-  return (
-    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1 text-[13.5px]">
-      {facts.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="m-0 font-semibold tabular-nums">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** One typed value (quantity, price, discount): `onSubmit` returns the i18n key of what is wrong, or null. */
-export function EntryDialog({
-  title,
-  description,
-  label,
-  facts = [],
-  initial,
-  actionLabel,
-  onSubmit,
-  onClose,
-}: {
-  title: string;
-  description?: string | undefined;
-  label: string;
-  facts?: readonly (readonly [string, ReactNode])[];
-  initial: string;
-  actionLabel: string;
-  onSubmit: (text: string) => string | null;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [text, setText] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Popup
-      title={title}
-      description={description}
-      actionLabel={actionLabel}
-      onClose={onClose}
-      onSubmit={() => {
-        const problem = onSubmit(text);
-        if (problem) setError(t(problem));
-      }}
-    >
-      <Facts facts={facts} />
-      <TextField
-        label={label}
-        inputMode="decimal"
-        autoComplete="off"
-        autoFocus
-        onFocus={(e) => e.target.select()}
-        className="font-mono"
-        value={text}
-        error={error}
-        onChange={(e) => {
-          setText(e.target.value);
-          setError(null);
-        }}
-      />
-    </Popup>
-  );
-}
 
 /** The price tiers (`F7`, W2-59 part C): one click or its number picks one at once; ↑ ↓ move, Enter uses the chosen. */
 export function TierDialog({

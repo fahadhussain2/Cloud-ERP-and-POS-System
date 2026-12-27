@@ -126,6 +126,7 @@ export function ReturnDialog({
   customerName,
   initialBillId,
   marked,
+  startAt,
   beforeOpen,
   onChoose,
   onClose,
@@ -142,6 +143,8 @@ export function ReturnDialog({
   initialBillId?: string;
   /** The return already on the bill, opened again as it was marked (*Change*, W2-59). */
   marked?: BillReturn;
+  /** With `marked`: the row to start on, by the original's line, or its own id without a receipt (`Q`, W2-66). */
+  startAt?: string | undefined;
   /**
    * Guard 1 (W1-23): asked before a bill's lines open; false when the bill isn't returned here (it is voided
    * instead, and the counter has taken over).
@@ -197,7 +200,7 @@ export function ReturnDialog({
     body.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selected]);
   /** A field that has just come (a note, an item's quantity) and should have the keys: its id, until it is there. */
-  const focusOn = useRef<string | null>(null);
+  const focusOn = useRef<string | null>(startAt === undefined ? null : `${uid}-qty-${startAt}`);
   useEffect(() => {
     const el = focusOn.current === null ? null : document.getElementById(focusOn.current);
     if (el === null) return;

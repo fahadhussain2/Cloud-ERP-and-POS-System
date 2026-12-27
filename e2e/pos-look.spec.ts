@@ -38,6 +38,8 @@ const look = async (page: Page, name: string) => {
   // fails the test (a key bar change took one CI run per picture, W2-49, 15 Dec).
   await expect.soft(page).toHaveScreenshot(`${name}.png`, {
     maxDiffPixels: 0,
+    // Strict on colours too: at the usual 0.2 a light blue row that became light orange passed as the same (W2-66).
+    threshold: 0.05,
     animations: 'disabled',
     caret: 'hide',
     stylePath: join(import.meta.dirname, 'pos-look.css'),
@@ -53,6 +55,7 @@ test("the counter's screens look as before: setup, unlock, the counter, a bill, 
   const dir = await mkdtemp(join(tmpdir(), 'erp-look-'));
   const counter = await chromium.launchPersistentContext(dir, {
     ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
     viewport: SCREEN,
     colorScheme: 'light',
     locale: 'en-US',
@@ -91,7 +94,21 @@ async function screens(page: Page, browser: Browser) {
   await expect(page.locator('.status-bar .online')).toBeVisible();
   await look(page, 'unlock');
 
+  // W2-67: one person and their PIN, and the manager's card after 5 wrong ones.
   await page.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
+  await expect(page.getByText(pos.unlock.yourPin)).toBeVisible();
+  await look(page, 'unlock-pin');
+  for (let left = 4; left >= 0; left--) {
+    await page.getByLabel(pos.unlock.pin).fill('0000');
+    await page.getByRole('button', { name: pos.unlock.submit }).click();
+    await expect(page.getByRole('alert')).toContainText(left > 0 ? `${left} tr` : pos.unlock.locked);
+  }
+  await expect(page.getByRole('button', { name: new RegExp(MANAGER.fullName) })).toBeFocused();
+  await look(page, 'unlock-locked');
+  await page.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
+  await page.getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.unlock.managerDone.replace('{{name}}', SALESMAN.fullName))).toBeVisible();
   await page.getByLabel(pos.unlock.pin).fill(OWN_PIN);
   await page.getByRole('button', { name: pos.unlock.submit }).click();
   const box = page.getByRole('combobox');
@@ -230,7 +247,8 @@ async function screens(page: Page, browser: Browser) {
     page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
   ).toBeVisible();
   await box.press('Enter');
-  await expect(lines).toHaveCount(1);
+  // The returned item is a line one can stand on too, to delete it (W2-66).
+  await expect(lines).toHaveCount(2);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   await look(page, 'counter-return');
   await clear();

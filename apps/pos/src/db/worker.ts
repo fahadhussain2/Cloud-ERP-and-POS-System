@@ -123,6 +123,7 @@ const ops = {
   },
   /** The cash desk (W1-10, W1-11): its session, the pulled queue, its documents; each write is one transaction. */
   deskState: () => desk.deskState(open()),
+  deskBill: (number: string) => desk.deskBill(open(), number),
   openSession: (req: desk.DeskRequest & { openingFloat: Money }) => desk.openSession(open(), req),
   closeSession: (req: desk.CloseRequest) => desk.closeSession(open(), req),
   confirmHandover: (req: desk.HandoverRequest) => desk.confirmHandover(open(), req),

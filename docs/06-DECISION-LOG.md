@@ -1814,3 +1814,57 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** old Chrome then behaves as today's does, which kept the setup in every test.
 - **Trade-off:** it replaces a browser function inside this one worker. A test runs the real library, so a new version that deletes in another way is caught.
 - **Status:** Accepted (owner, in chat, 2026-12-25). [Plan](modules/pos/plans/W2-63-storage-kept.md).
+
+### D-172 Find bill and Void are buttons of the bottom bar (2026-12-25)
+- **Context:** W2-64. D-169 put *Find bill* and *Void* under More, beside *Price tier* and *Counter health*. After trying the new counter, the owner wants both in sight.
+- **Decision:** the bottom bar has six buttons: *More*, *Return*, *Recall*, *Stock position*, *Find bill* and *Void*. More keeps *Price tier* and *Counter health*. *Clear* shows its key and is red, as the one button beside the bill that can't be undone.
+- **Alternatives:** More as it was, with the two actions known only by their keys: a new salesman doesn't find them.
+- **Why:** both are used every day.
+- **Trade-off:** half the room for messages beside the buttons, so the longest nine are worded shorter.
+- **Status:** Accepted (owner, in chat, 2026-12-25); the red of *Clear* is a proposal the owner is asked about. Amends D-169. [Plan](modules/pos/plans/W2-64-counter-buttons.md).
+
+### D-173 A counter loads a new version by itself, only when nobody is unlocked (2026-12-25)
+- **Context:** W2-65. An open counter never got a new version: the browser looks for one only as a page loads, and `F5` is blocked. And only an open bill held one back (POS spec §8), so once a counter looks regularly, it would load the page again in the middle of a return, a customer payment, a drawer count or a print.
+- **Decision:**
+  - The counter looks every hour, when the connection comes back and when it locks.
+  - The new version loads only when nobody is unlocked, half a minute after the last key or click. Not during the setup.
+  - The page that loads again waits up to 10 seconds for the old one to let go of the database's files, before it says that the database can't be opened.
+- **Alternatives:**
+  - leaving it: each fix needs every POS window closed and opened by hand, unless the shop closes them every night;
+  - keeping *no open bill* and adding each pop-up to it: one forgotten is a payment or a count lost;
+  - the library's own way of starting again (`forceReinitIfPreviouslyFailed`): it failed 8 of 8 times;
+  - the server telling the counters: an hour is soon enough, as releases go out after 20:00.
+- **Why:** a counter locks after 3 minutes without use and at closing time, so its turn comes every day, and nobody can be in the middle of something on the staff list.
+- **Trade-off:** a counter in use without a break stays on the old version until it locks; the server accepts the previous one. Going back to an older release reaches the open counters too: if the newer one changed the counter's own database, they stop until a repaired release is out (runbooks).
+- **Status:** Accepted (owner, in chat, 2026-12-25). Amends D-089. [Plan](modules/pos/plans/W2-65-counter-updates.md).
+
+### D-174 The cash desk gets one list and one amount; what is selected is orange (2026-12-26)
+- **Context:** W2-66. The new counter (D-169) left the cash desk in its old look, which the owner finds too busy. On the counter the selection is blue, a returned item can't be taken off the bill, and *Counter health* is a list of technical lines.
+- **Decision:**
+  - The desk shows one list of waiting bills, a box per salesman, with refunds and voided bills in it, and the selected bill's one amount beside it. Its figures move to *Today's cash*, its fitters to *Cash out*, and the complete bill can be viewed.
+  - *Cash out* and *Receive payment* are one screen each. The optional *Reference* (cash out) and *Note* (customer payment) go; the slip's number goes in the note.
+  - At the close, what stays in the drawer starts as the float the session opened with (it was everything counted, D-098).
+  - What is selected is orange on the POS only. The back office keeps its blue.
+  - A returned item can be deleted from the open bill, and an approval given for the return stays: less comes back, at the prices the manager saw.
+  - It goes live with the opening if the owner's check on staging is finished by 29 Dec, else after the first full week of January. The small counter part can go out before. This is an exception to the PRD's freeze (bug fixes only from 19 Dec), as D-170 was.
+- **Alternatives:**
+  - *receive* and *pay out* as two lists: refused by the owner, one person's bills would be in two places;
+  - tabs for bills, fitters and voided bills: drawn first, still too busy;
+  - a new approval after each delete: a manager called for a smaller refund.
+- **Why:** the desk's work is one bill at a time; everything else is looked at now and then.
+- **Trade-off:** voided bills and fitters have no panel of their own any more, so a tag and a number on *Cash out* have to be enough.
+- **Status:** Accepted (owner, in chat, 2026-12-26). Amends D-097, D-098, D-111, D-149 and D-169. [Plan](modules/cash-desk/plans/W2-66-cash-desk-and-counter.md).
+
+### D-175 The lock screen gets the shop's own look, and the counter opens out of it (2026-12-27)
+- **Context:** W2-67. The staff see the lock screen all day, and it still looked as before the new counter (D-169). A manager went through three screens to unlock someone.
+- **Decision:**
+  - A white background with a brake disc, the time and date, and the staff as square tiles with initials, five in a row.
+  - Choosing a name blurs the background, and the counter opens out of the same blur. The blur is a picture of its own: a live one is too slow for the shop's PCs.
+  - Whoever used the counter last is chosen. Typing works anywhere, so the short-code box goes, and so does the line that every bill is recorded under the person who unlocked.
+  - A locked person is shown as locked at once, and a manager unlocks them on one card.
+  - What a scanner types there is never tried as a PIN.
+  - It is merged to `staging` when it is done (owner, 27 Dec), not from 11 January as proposed. The next release carries it.
+- **Alternatives:** the dark version, wallpapers that follow the time of day, avatars, a plain white background: all drawn, and passed over by the owner.
+- **Why:** the steps stay the same (name, PIN, `Enter`), and every rule of the PIN stays as it was.
+- **Trade-off:** the disc suits an auto parts shop; another trade needs a picture of its own later. Profile pictures are a feature of their own.
+- **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-169 for the lock screen. [Plan](modules/pos/plans/W2-67-lock-screen.md).

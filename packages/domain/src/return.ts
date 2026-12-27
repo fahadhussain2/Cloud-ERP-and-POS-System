@@ -370,6 +370,30 @@ function returnOf(bill: Bill, input: ReturnInput): BillReturn {
 /** Takes the returned lines off the bill again. */
 export const removeReturn = (bill: Bill): Bill => ({ ...bill, returns: null });
 
+/** One row of what comes back: an item by its line's id, or refunded Labour Charges by the original bill's line. */
+export type ReturnedRow = { kind: 'item'; id: string } | { kind: 'labour'; originalLineNo: number };
+
+/**
+ * Takes one row of what comes back off the bill (POS spec §19, W2-66, D-174); the last one takes the return with it, and
+ * the new items stay as a sale. An approval stays: less comes back, at the prices the approver saw. Only its Labour
+ * Charges part goes once none come back.
+ */
+export function removeReturnLine(bill: Bill, row: ReturnedRow): Bill {
+  const ret = bill.returns ?? null;
+  const labourBack = ret?.labour ?? [];
+  const lines = (ret?.lines ?? []).filter((l) => row.kind !== 'item' || l.id !== row.id);
+  const labour = labourBack.filter((l) => row.kind !== 'labour' || l.originalLineNo !== row.originalLineNo);
+  if (ret === null || lines.length + labour.length === ret.lines.length + labourBack.length)
+    throw new DomainError('unknown_line', 'that does not come back on this bill');
+  if (lines.length + labour.length === 0) return removeReturn(bill);
+  const kinds = (ret.approval?.kinds ?? []).filter((k) => k !== 'labour_refund' || labour.length > 0);
+  const approval = ret.approval === null || kinds.length === 0 ? null : { ...ret.approval, kinds };
+  return {
+    ...bill,
+    returns: { source: ret.source, lines, approval, ...(labour.length > 0 ? { labour } : {}) },
+  };
+}
+
 /** A returned line's refund per unit, as its document carries it (also a corrected return's, W2-54). */
 export const perUnit = (refund: Money, q: Qty): Money =>
   toSafeNumber(divRound(BigInt(refund) * BigInt(QTY_SCALE), BigInt(q))) as Money;

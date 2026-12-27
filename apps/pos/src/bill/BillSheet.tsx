@@ -28,12 +28,15 @@ export function BillSheet({
   money,
   timeZone,
   syncedAt,
+  desk = null,
 }: {
   sheet: BillSheetModel;
   money: MoneyFormat;
   timeZone: string;
   /** The last sync: the balance is as of then. */
   syncedAt: string | null;
+  /** At the cash desk (W2-66 part C): what became of the bill's cash, a line each. */
+  desk?: string[] | null;
 }) {
   const { t } = useTranslation();
   const m = (minor: number) => formatMoney(minor, money);
@@ -231,6 +234,16 @@ export function BillSheet({
 
       <section className="flex items-start justify-between gap-8 px-4 pt-3.5">
         <div className="flex min-w-0 flex-col gap-0.5">
+          {desk !== null && desk.length > 0 && (
+            <section aria-label={t('findBill.sheet.atDesk')} className="mb-3 flex flex-col gap-0.5">
+              <p className={cn('m-0', small)}>{t('findBill.sheet.atDesk')}</p>
+              {desk.map((line) => (
+                <p key={line} className="m-0">
+                  {line}
+                </p>
+              ))}
+            </section>
+          )}
           <p className={cn('m-0', small)}>{t('findBill.sheet.since')}</p>
           {sheet.returns.length === 0 ? (
             <p className="m-0">{t('findBill.sheet.noReturns')}</p>

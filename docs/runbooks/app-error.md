@@ -17,5 +17,5 @@
 ## Fix
 
 - A bug: write a failing test first (CLAUDE.md working rules), fix it, release.
-- A release made it worse: `ssh admin@204.168.217.64 sudo erp-deploy rollback prod`.
+- A release made it worse: `ssh admin@204.168.217.64 sudo erp-deploy rollback prod`. If the bad release changed the counter's own database (`apps/pos/src/db/migrate.ts`), going back stops every counter that already took it (*made by a newer version of the POS*), within about an hour: repair it with a new release instead (D-173). A stopped counter loads that one by itself.
 - An outside cause (database down, disk full): see [site-down.md](site-down.md) and [disk-full.md](disk-full.md).

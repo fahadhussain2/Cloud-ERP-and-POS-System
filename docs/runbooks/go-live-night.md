@@ -18,6 +18,7 @@
 
 - [ ] The release with the recall fix (W2-60) is on production.
 - [ ] **The release with the new counter** (W2-59, D-170) and the fixes W2-61, W2-62 and W2-63 (a counter never deletes its own database) is on production, some days before the 31st. Before it, every counter shows nothing waiting (Settings → Counters). After it, open each counter once: it still has its setup, and it shows the new screen.
+- [ ] **The release where counters get new versions by themselves** (W2-65) is on production, if it is released before the opening. Close and open the POS window once more on every counter: the version before it doesn't look for a new one. Counter health (`Alt+S`) then shows the new version.
 - [ ] **The new counter tried on a shop PC** (Windows 7, Chrome 109): the page fits the screen, and typing and scanning keep up.
 - [ ] **The staff have seen the new counter** and sold, returned and held a bill on it.
 - [ ] One restore drill since the real data went in, logged in [restore drills](../modules/devops/restore-drills.md). At most one per UTC day, so not on the 31st.

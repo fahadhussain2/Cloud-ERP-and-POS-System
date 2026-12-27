@@ -313,7 +313,7 @@ test('a bill the server refuses waits under Needs attention; a manager’s Try a
   await health.getByRole('button', { name: pos.health.tryAgain }).click();
   const retry = page.getByRole('dialog', { name: pos.health.tryAgain });
   await retry.getByRole('button', { name: new RegExp(MANAGER.fullName) }).click();
-  await retry.getByLabel(pos.health.pin).fill(MANAGER.pin);
+  await retry.getByLabel(pos.approval.pin).fill(MANAGER.pin);
   await retry.getByRole('button', { name: pos.health.tryAgain }).click();
   await expect(page.getByText(`Bill ${number} will be sent again.`)).toBeVisible();
   await page.keyboard.press('Escape');
