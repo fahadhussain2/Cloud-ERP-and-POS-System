@@ -551,6 +551,26 @@ describe('counter screens', () => {
       expect(await tile(/Bilal Ahmed/)).toBeDefined();
     });
 
+    it('a check that breaks off does not keep the person on Checking', async () => {
+      // The error itself still reaches the page's error log: here it is taken from Vitest, which would fail the run.
+      const listeners = process.listeners('unhandledRejection');
+      process.removeAllListeners('unhandledRejection');
+      const broke = vi.fn();
+      process.on('unhandledRejection', broke);
+      try {
+        show(team({ verifyPin: () => Promise.reject(new Error('the database is gone')) }).counter);
+        fireEvent.click(await tile(/Asif Khan/));
+        enterPin('0000');
+        await waitFor(() => expect(broke).toHaveBeenCalled());
+        expect(await screen.findByText(en.unlock.yourPin)).toBeDefined();
+        press('Escape');
+        expect(await tile(/Bilal Ahmed/)).toBeDefined();
+      } finally {
+        process.off('unhandledRejection', broke);
+        for (const l of listeners) process.on('unhandledRejection', l);
+      }
+    });
+
     it('the number pad types the PIN with the mouse', async () => {
       show(team().counter);
       fireEvent.click(await tile(/Asif Khan/));

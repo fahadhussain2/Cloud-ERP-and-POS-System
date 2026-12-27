@@ -91,8 +91,12 @@ export function PinStep({
     if (scanned || !isPinText(pin)) return setNotPin(true);
     setNotPin(false);
     setBusy(true);
-    await onSubmit(pin);
-    setBusy(false);
+    // Also when the check itself breaks off, or nobody could leave this step.
+    try {
+      await onSubmit(pin);
+    } finally {
+      setBusy(false);
+    }
   };
   const onBoxKey = (e: BoxKeyEvent) => {
     if (e.key !== 'Enter') {

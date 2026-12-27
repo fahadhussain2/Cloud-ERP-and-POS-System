@@ -53,8 +53,7 @@ export function LockedStep({
   const submit = async () => {
     if (busy || asked.toMissing()) return;
     setBusy(true);
-    const r = await onManagerUnlock(asked.who!, asked.pin);
-    setBusy(false);
+    const r = await onManagerUnlock(asked.who!, asked.pin).finally(() => setBusy(false));
     if (asked.answer({ result: ANSWERS[r.result], failures: r.managerState.failures })) onFreed();
   };
 

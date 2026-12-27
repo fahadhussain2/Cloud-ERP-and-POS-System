@@ -51,8 +51,7 @@ export function ChoosePinStep({
     if (repeat === '') return again.current?.focus();
     if (newPin !== repeat) return setMessage(t('choosePin.mismatch'));
     setBusy(true);
-    const r = await onChoose(newPin);
-    setBusy(false);
+    const r = await onChoose(newPin).finally(() => setBusy(false));
     if (r === 'pin_locked') setMessage(t('unlock.locked'));
     else if (r !== 'ok') setMessage(t(`choosePin.${r}`));
   };
