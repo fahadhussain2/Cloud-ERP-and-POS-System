@@ -198,7 +198,7 @@ POS-03, D-053.
 | **Recall list** (`Shift+F8`, §17) | `↑ ↓` select · `Enter` or a click recalls · `Del` delete (asks in the row: `Enter` or `Del` deletes, `Esc` keeps) · `Alt+K` print its pick list (W2-28) |
 | **Manager approval** (§10) | `← →` along the names, `Enter` picks · a typed short code picks its person · then the PIN and `Enter` · `Esc` back |
 | **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
-| **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
+| **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `B` the bills · `F` the fitters · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
 
 `F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar.
 
@@ -208,7 +208,9 @@ POS-06, POS-13, POS-15, POS-17, PRD W1 and W3, D-047, D-053. The rules are in `p
 
 **Total and rounding** (POS-15, owner answer 4): the bill's total is `roundCash(lines − bill discount, tenant.cash_rounding_increment)`, half away from zero, **for every bill whatever the tender**. The difference is the document's `rounding`. The bill panel shows a *Rounding* row only when it isn't zero; with whole-rupee prices that happens only with fractional quantities (1.5 m × Rs 333 = Rs 499.50 → Rs 500, rounding +0.50). Every payment amount is a multiple of the increment.
 
-**The payment pad** sits under the total and never moves (POS-17), in two rows that are always as high (W2-59): *Cash `F9`* (large, accent colour), one button per other active payment method in its `sort` order (*Bank* for Bank transfer, *Raast*, *JazzCash*, *Easypaisa*, *Card*) and *On account*; then *Split payment `Shift+F9`*. Only methods the tenant has active are shown.
+**The payment pad** sits under the total and never moves (POS-17), in **one row** (W2-69, D-177): *Cash `F9`* (large, accent colour), one button per other active payment method in its `sort` order (*Bank* for Bank transfer, *Raast*, *JazzCash*, *Easypaisa*, *Card*), *On account* and *Split* (`Shift+F9`; its whole name and key are in its tooltip). With all seven methods on, *Split payment `Shift+F9`* has a second row, because eight buttons would cut the names. How many rows there are depends on the shop's methods, never on the bill: a return and an even exchange have as many.
+
+**Shown or hidden** (W2-69, D-177): the back office's Payment methods page switches a method on and off; *Cash* and *On account* are always on. The counter reads its methods again after every pull, except under an open pop-up; a button pressed just as its method goes opens nothing and says *That payment method isn't active on this counter*. A bill paid by a method hidden since keeps the method's name and bank everywhere (`known` in `checkoutSettings`), and a counter that hadn't heard yet sells with it as before: the server accepts it.
 
 - All buttons are disabled while the bill is empty.
 - **A bill with returned lines** (§19): below 0 the pad offers *Refund cash at desk* (`F9`), *Credit to account* and *Refund by transfer*; at 0, *Finalize even exchange* (`F9`).

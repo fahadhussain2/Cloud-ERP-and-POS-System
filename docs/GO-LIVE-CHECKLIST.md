@@ -32,6 +32,7 @@ Open items that must be settled before, or soon after, go-live. Each line names 
 - [ ] **Staff roles for stock** (W1-18): the storekeeper has the Purchaser role (drafts transfers); only the owner and the manager post transfers and adjustments.
 - [ ] **Who keeps the books** (W1-19, D-108): if Delux has an accountant, they get their own login with the Accountant role; otherwise the owner keeps the books. The manager has no accounting.
 - [ ] **Expense categories and bank charges** (W1-19): the accountant checks Accounting → Expense categories against the legacy expense heads, and adds a *Bank charges* category (on its own expense account) for card settlement and bank fees.
+- [ ] **Hide Raast and Card on production** (W2-69, D-177): after its release, the owner switches them off in Accounting → Payment methods, and tells the staff that a Raast payment is taken as *Bank*. Until then the counters keep two rows of payment buttons.
 - [ ] **The first lock** (W1-19): after go-live the books are locked up to 31 Dec 2026 (the go-live mark); Accounting → Periods shows it, and the first month to lock is January 2027, once it is checked.
 
 ## After go-live

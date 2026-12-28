@@ -8,6 +8,7 @@ import {
   money,
   qty,
   type AnySaleDocument,
+  type FitterToPay,
   type CashHandoverDocument,
   type CashMovementDocument,
   type CashSessionDocument,
@@ -17,7 +18,7 @@ import {
 } from '@erp/domain';
 
 import type { CounterCustomer } from '../db/customers';
-import type { DeskBill, DeskLookups, DeskState, HandoverRequest } from '../db/desk';
+import type { DeskBill, DeskFitterDay, DeskLookups, DeskState, HandoverRequest } from '../db/desk';
 import type { FindBillDetail, FindBillRow } from '../db/find-bill';
 import { i18n } from '../i18n';
 import type { StaffUser } from '../unlock/unlock';
@@ -188,6 +189,8 @@ function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
   const calls: Omit<HandoverRequest, 'id' | 'createdAtMs' | 'clientVersion'>[] = [];
   const sessions: string[] = [];
   const deskCalls: string[] = [];
+  /** The next pull brings this. */
+  const change = (next: Partial<DeskState>) => (desk = { ...desk, ...next });
   const prints: string[] = [];
   /** The server's whole bills, by number (W2-50: a corrected bill prints from it). */
   const views: Record<string, CounterBillView> = {};
@@ -201,6 +204,7 @@ function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
     local: [],
     voidCash: [],
     fitters: [],
+    fitterDays: {},
     ...state,
   };
   const counter: CashDeskCounter = {
@@ -365,7 +369,7 @@ function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
       } as CashHandoverDocument);
     },
   };
-  return { counter, calls, sessions, views, copies, desk: () => deskCalls, printed: () => prints };
+  return { counter, calls, sessions, views, copies, change, desk: () => deskCalls, printed: () => prints };
 }
 
 const deskWith = (
@@ -873,26 +877,319 @@ describe('the cash desk screen', () => {
     fireEvent.keyDown(document.body, { key: 'C' });
     expect(document.activeElement).toBe(scanField());
   });
+});
 
-  it('the number on Cash out is the fitters who can be paid now', async () => {
-    const fitter = (partyId: string, payableNow: number, owed = payableNow) => ({
-      partyId,
-      code: partyId,
-      name: partyId,
-      owed: money(owed),
-      waiting: money(0),
-      payableNow: money(payableNow),
-      jobs: 1,
-      paidToday: money(0),
-      lastPaidAt: null,
-    });
-    const f = fakeDesk({ fitters: [fitter('f1', 150000), fitter('f2', 80000), fitter('f3', 0, 70000)] });
-    const { unmount } = show(f.counter);
-    expect(await screen.findByLabelText('2 fitters to pay')).toBeTruthy();
-    unmount();
-    show(fakeDesk({ fitters: [fitter('f3', 0, 70000)] }).counter);
+// W2-68 (D-176): the fitters in the bills' place, on a tab of their own.
+describe('the Fitters tab', { timeout: 15_000 }, () => {
+  const fitter = (partyId: string, name: string, over: Partial<FitterToPay> = {}): FitterToPay => ({
+    partyId,
+    code: partyId.toUpperCase(),
+    name,
+    owed: money(0),
+    waiting: money(0),
+    payableNow: money(0),
+    jobs: 0,
+    paidToday: money(0),
+    lastPaidAt: null,
+    ...over,
+  });
+  const job = (number: string, amount: number, over: Partial<DeskFitterDay['lines'][number]> = {}) => ({
+    documentId: `id-${number}`,
+    kind: 'job' as const,
+    amount: money(amount),
+    waiting: false,
+    number,
+    at: '2026-11-02T05:48:00.000Z',
+    ...over,
+  });
+  const day = (over: Partial<DeskFitterDay> = {}): DeskFitterDay => ({
+    lines: [],
+    fromBefore: money(0),
+    paidToday: money(0),
+    paidBack: money(0),
+    ...over,
+  });
+  // The mockup's day.
+  const FITTERS: Pick<DeskState, 'fitters' | 'fitterDays'> = {
+    fitters: [
+      fitter('f1', 'Naveed', { owed: money(70000), waiting: money(70000), jobs: 1 }),
+      fitter('f2', 'Rashid', {
+        owed: money(295000),
+        waiting: money(145000),
+        payableNow: money(150000),
+        jobs: 3,
+      }),
+      fitter('f3', 'Imran', {
+        owed: money(80000),
+        payableNow: money(80000),
+        jobs: 2,
+        paidToday: money(100000),
+        lastPaidAt: '2026-11-02T08:40:00.000Z',
+      }),
+      fitter('f4', 'Salman', { owed: money(-30000) }),
+      fitter('f5', 'Yousuf', { jobs: 1, paidToday: money(50000), lastPaidAt: '2026-11-02T08:50:00.000Z' }),
+    ],
+    fitterDays: {
+      f1: day({ lines: [job('C01-S000388', 70000, { waiting: true })] }),
+      f2: day({
+        lines: [
+          job('C01-S000380', 70000),
+          job('C03-S000284', 80000),
+          job('C02-S000413', 145000, { waiting: true }),
+        ],
+      }),
+      f3: day({
+        lines: [job('C02-S000403', 100000), job('C03-S000288', 60000)],
+        fromBefore: money(20000),
+        paidToday: money(100000),
+      }),
+      f4: day({ fromBefore: money(-30000) }),
+      f5: day({ lines: [job('C02-S000401', 50000)], paidToday: money(50000) }),
+    },
+  };
+  const tab = (name: 'Bills' | 'Fitters') => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+  const on = () => plain(screen.getByRole('tab', { selected: true }));
+  const right = () => screen.getByRole('region', { name: 'The fitter at hand' });
+  const open = async (state: Partial<DeskState> = {}, over: { user?: StaffUser } = {}) => {
+    const f = fakeDesk({ ...FITTERS, ...state });
+    const view = render(deskWith(f.counter, over));
+    await screen.findByRole('tab', { name: /^Fitters/ });
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeNull());
+    return {
+      ...f,
+      pull: (next: Partial<DeskState>) => {
+        f.change(next);
+        view.rerender(deskWith(f.counter, { ...over, syncTick: 1 }));
+      },
+    };
+  };
+  const popup = async () => within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
+  const amount = (d: Awaited<ReturnType<typeof popup>>) =>
+    d.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
+
+  it('two tabs, each with its number: the bills that wait, the fitters who can be paid; none on Cash out', async () => {
+    await open();
+    expect(on()).toMatch(/^Bills2B$/);
+    expect(plain(tab('Fitters'))).toBe('Fitters2F');
+    expect(screen.getByLabelText('2 fitters to pay')).toBeTruthy();
+    expect(plain(screen.getByRole('button', { name: /^Cash out/ }))).toBe('Cash out Alt+M');
+  });
+
+  it('no number where there is nobody to pay', async () => {
+    await open({ fitters: [FITTERS.fitters[0]!] });
+    expect(plain(tab('Fitters'))).toBe('FittersF');
+  });
+
+  it('F brings the fitters in their groups, B, Esc and a click the bills; the scan box keeps the keys', async () => {
+    await open();
+    press('f');
+    expect(on()).toContain('Fitters');
+    const list = screen.getByRole('listbox', { name: 'Fitters' });
+    expect(within(list).getAllByRole('group').map(plain)).toEqual([
+      'To payRs 2,300Rashid3 jobs-Rs 1,500Imran2 jobs-Rs 800',
+      'Owes the shopSalmanRs 300',
+      'Waiting for the bill’s cashNaveed1 jobRs 700',
+      'Nothing to payYousuf1 jobRs 0',
+    ]);
+    press('b');
+    expect(on()).toContain('Bills');
+    expect(picked()).toContain('C03-S000412');
+    fireEvent.click(tab('Fitters'));
+    expect(on()).toContain('Fitters');
+    press('Escape');
+    expect(on()).toContain('Bills');
+    fireEvent.click(tab('Fitters'));
+    fireEvent.click(tab('Bills'));
+    expect(on()).toContain('Bills');
+    expect(document.activeElement).toBe(scanField());
+  });
+
+  it('shows one amount and the jobs behind it, with the one whose bill isn’t paid yet', async () => {
+    await open();
+    press('F');
+    expect(picked()).toContain('Rashid');
+    expect(within(right()).getByRole('heading', { name: 'Rashid' })).toBeTruthy();
+    expect(plain(within(right()).getByTestId('desk-amount'))).toBe('Rs 1,500');
+    const all = plain(right());
+    expect(all).toContain('3 jobs today');
+    expect(all).toContain('To pay out');
+    expect(all).toMatch(/Today’s jobsRs 2,950C01-S000380.*Rs 700C03-S000284.*Rs 800C02-S000413/);
+    expect(all).toMatch(/C02-S000413.*Bill not paid yetRs 1,450/);
+    expect(all).toContain('Rs 1,450 more can be paid once the bill’s cash is in.');
+    expect(all).not.toContain('From before');
+    expect(all).not.toContain('Paid today');
+  });
+
+  it('what is left from before and what was paid close the gap between the jobs and the amount', async () => {
+    await open();
+    press('f');
+    press('ArrowDown');
+    const all = plain(right());
+    expect(all).toMatch(/Imran.*2 jobs today · paid Rs 1,000 at .*1:40\s?pm/i);
+    expect(plain(within(right()).getByTestId('desk-amount'))).toBe('Rs 800');
+    expect(all).toMatch(/Today’s jobsRs 1,600.*From beforeRs 200Paid today-Rs 1,000/);
+  });
+
+  it('who owes the shop, who waits, who has nothing: one word for it, and a button only for the first', async () => {
+    const f = await open();
+    press('f');
+    press('ArrowDown');
+    press('ArrowDown');
+    expect(plain(right())).toContain('Owes the shopRs 300');
+    expect(within(right()).getByRole('button', { name: /^Take cash/ })).toBeTruthy();
+    press('ArrowDown');
+    expect(plain(right())).toMatch(/Naveed.*To pay out nowRs 0/);
+    expect(plain(right())).toContain('Rs 700 can be paid once the bill’s cash is in.');
+    expect(within(right()).queryByRole('button')).toBeNull();
+    press('ArrowDown');
+    expect(plain(right())).toMatch(/Yousuf.*To pay out nowRs 0/);
+    press('Enter');
+    press('ArrowDown');
+    expect(picked()).toContain('Yousuf');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(f.desk()).toEqual([]);
+  });
+
+  it('nobody to pay: one line on each side', async () => {
+    const f = fakeDesk({ fitters: [] });
+    show(f.counter);
     await listed('C03-S000412');
-    expect(screen.queryByLabelText(/to pay$/)).toBeNull();
+    press('f');
+    expect(screen.getAllByText('No fitter to pay')).toHaveLength(2);
+    press('Enter');
+    expect(f.calls).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a bill’s digits bring the bills back, with that bill', async () => {
+    const f = await open();
+    press('f');
+    fireEvent.change(scanField(), { target: { value: '415' } });
+    expect(on()).toContain('Bills');
+    expect(picked()).toContain('C03-S000415');
+    expect(f.calls).toEqual([]);
+  });
+
+  it('a scan does too, also of a bill that isn’t in the list', async () => {
+    const f = await open();
+    press('f');
+    typeScan('C03-S000415 -450');
+    expect(on()).toContain('Bills');
+    expect(picked()).toContain('C03-S000415');
+    press('f');
+    typeScan('C04-S000077 1250');
+    expect(on()).toContain('Bills');
+    expect(plain(hand())).toContain('C04-S000077');
+    expect(f.calls).toEqual([]);
+  });
+
+  it('Enter pays nothing by itself: it opens Cash out filled in, and Enter there pays', async () => {
+    const f = await open();
+    press('f');
+    press('Enter');
+    const d = await popup();
+    expect(f.desk()).toEqual([]);
+    expect(d.getByRole<HTMLSelectElement>('combobox', { name: 'What for' }).value).toBe('fitter_payment');
+    expect(d.getByRole<HTMLSelectElement>('combobox', { name: 'Fitter' }).value).toBe('f2');
+    expect(amount(d).value).toBe('1,500');
+    fireEvent.submit(amount(d).closest('form')!);
+    await screen.findByText(/Paid out Rs\s?1,500/);
+    expect(f.desk()).toEqual(['out fitter_payment 150000 unconfirmed to f2']);
+    // The desk stays on the fitters.
+    expect(on()).toContain('Fitters');
+    expect(document.activeElement).toBe(scanField());
+  });
+
+  it('Enter held down opens it once and nothing more', async () => {
+    const f = await open();
+    press('f');
+    fireEvent.keyDown(scanField(), { key: 'Enter', repeat: true });
+    await Promise.resolve();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(f.desk()).toEqual([]);
+  });
+
+  it('its button does the same; Esc comes back to the same fitter with nothing paid', async () => {
+    const f = await open();
+    press('f');
+    press('ArrowDown');
+    fireEvent.click(within(right()).getByRole('button', { name: /^Pay fitter/ }));
+    const d = await popup();
+    expect(amount(d).value).toBe('800');
+    fireEvent.keyDown(amount(d), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(on()).toContain('Fitters');
+    expect(picked()).toContain('Imran');
+    expect(f.desk()).toEqual([]);
+  });
+
+  it('Take cash takes back what a fitter owes the shop', async () => {
+    const f = await open();
+    press('f');
+    fireEvent.click(screen.getByRole('option', { name: /Salman/ }));
+    press('Enter');
+    const d = await popup();
+    expect(d.getByRole('button', { name: /Take in and print/ })).toBeTruthy();
+    fireEvent.submit(amount(d).closest('form')!);
+    await screen.findByText(/Took in Rs\s?300/);
+    expect(f.desk()).toEqual(['out fitter_payback 30000 unconfirmed to f4']);
+  });
+
+  it('stays on the fitter the cashier chose when a pull moves them to another group', async () => {
+    const f = await open();
+    press('f');
+    press('ArrowDown');
+    expect(picked()).toContain('Imran');
+    f.pull({
+      fitters: [
+        ...FITTERS.fitters.filter((x) => x.partyId !== 'f3'),
+        fitter('f3', 'Imran', { jobs: 2, paidToday: money(180000), lastPaidAt: '2026-11-02T10:20:00.000Z' }),
+      ],
+    });
+    await waitFor(() => expect(screen.getByLabelText('1 fitter to pay')).toBeTruthy());
+    expect(picked()).toContain('Imran');
+    expect(plain(within(right()).getByTestId('desk-amount'))).toBe('Rs 0');
+  });
+
+  it('a refund and a corrected bill say so beside their amount', async () => {
+    await open({
+      fitterDays: {
+        ...FITTERS.fitterDays,
+        f2: day({
+          lines: [
+            job('C01-S000380', 250000),
+            job('C01-S000391', -50000, { kind: 'refund' }),
+            job('C01-S000380-1', -50000, { kind: 'correction' }),
+          ],
+          fromBefore: money(-20000),
+        }),
+      },
+    });
+    press('f');
+    expect(plain(right())).toMatch(
+      /C01-S000391.*Refund-Rs 500C01-S000380-1.*Corrected-Rs 500.*Paid or owed before-Rs 200/,
+    );
+  });
+
+  it('another cashier’s session: the list can be read, and nobody is paid', async () => {
+    const f = await open({}, { user: IMRAN });
+    press('f');
+    expect(screen.getByRole('option', { name: /Rashid/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Pay fitter/ })).toBeNull();
+    press('Enter');
+    await screen.findByText(/^Only the cashier of the open session/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(f.desk()).toEqual([]);
+  });
+
+  it('a figure being typed for a bill is put away while the fitters show, and is there again after', async () => {
+    await open();
+    press('e');
+    fireEvent.change(cashBox(), { target: { value: '4500' } });
+    fireEvent.click(tab('Fitters'));
+    expect(document.activeElement).toBe(scanField());
+    press('b');
+    expect(plain(hand())).toMatch(/Cash receivedRs 4,500/);
   });
 });
 
@@ -1046,6 +1343,8 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
   };
   const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
   const enter = (el: HTMLElement) => fireEvent.submit(el.closest('form')!);
+  const forWhat = (d: Awaited<ReturnType<typeof openPopup>>, kind: string) =>
+    type(d.getByRole('combobox', { name: 'What for' }), kind);
 
   it('receives a payment from a customer found by name, and prints the receipt', async () => {
     const f = fakeDesk();
@@ -1103,12 +1402,12 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     show(f.counter);
     await listed('C03-S000412');
     let d = await openPopup('m');
-    fireEvent.click(d.getByRole('radio', { name: /To the safe/ }));
+    forWhat(d, 'to_safe');
     type(d.getByRole('textbox', { name: 'Amount' }), '2000');
     enter(d.getByRole('textbox', { name: 'Amount' }));
     await screen.findByText(/Moved Rs\s?2,000 to the safe · D01-M000001/);
     d = await openPopup('m');
-    fireEvent.click(d.getByRole('radio', { name: /From the safe/ }));
+    forWhat(d, 'from_safe');
     type(d.getByRole('textbox', { name: 'Amount' }), '700');
     enter(d.getByRole('textbox', { name: 'Amount' }));
     await screen.findByText(/Took in Rs\s?700 from the safe · D01-M000001/);
@@ -1116,7 +1415,7 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     expect(f.printed()).toEqual([]);
   });
 
-  it('pays a fitter from the desk’s own list, and takes back what one owes the shop', async () => {
+  it('pays a fitter from Cash out itself too, and takes back what one owes the shop', async () => {
     const fitter = (partyId: string, name: string, owed: number) => ({
       partyId,
       code: partyId.toUpperCase(),
@@ -1132,13 +1431,13 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     show(f.counter);
     await listed('C03-S000412');
     let d = await openPopup('m');
-    fireEvent.click(d.getByRole('radio', { name: /Fitter payment/ }));
-    fireEvent.click(d.getByRole('radio', { name: /Akram/ }));
+    forWhat(d, 'fitter_payment');
+    type(d.getByRole('combobox', { name: 'Fitter' }), 'f1');
     enter(d.getByRole('textbox', { name: 'Amount' }));
     await screen.findByText(/Paid out Rs\s?1,500/);
     d = await openPopup('m');
-    fireEvent.click(d.getByRole('radio', { name: /Fitter payment/ }));
-    fireEvent.click(d.getByRole('radio', { name: /Rafiq/ }));
+    forWhat(d, 'fitter_payment');
+    type(d.getByRole('combobox', { name: 'Fitter' }), 'f2');
     enter(d.getByRole('textbox', { name: 'Amount' }));
     await screen.findByText(/Took in Rs\s?1,000 from Rafiq/);
     expect(f.desk()).toEqual([

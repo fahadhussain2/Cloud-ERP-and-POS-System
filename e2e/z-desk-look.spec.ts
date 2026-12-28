@@ -88,9 +88,11 @@ async function screens(page: Page, code: string) {
   await page.getByRole('button', { name: pos.unlock.submit }).click();
 
   const bills = page.getByRole('region', { name: desk.queue }).getByRole('listbox');
+  // How many bills other flows left waiting.
+  const left = page.getByRole('tab', { name: new RegExp(`^${desk.tabs.bills}`) }).getByRole('img');
   await expect(page.getByText(desk.noSession)).toBeVisible();
   await expect(page.locator('.status-bar .online')).toBeVisible();
-  await look(page, 'desk-no-session', page, [bills]);
+  await look(page, 'desk-no-session', page, [bills, left]);
 
   await page.keyboard.press('Alt+O');
   await field(desk.open.label).fill('5000');
@@ -106,8 +108,8 @@ async function screens(page: Page, code: string) {
   await page.keyboard.press('Alt+M');
   await expect(top).toBeVisible();
   await look(page, 'desk-cash-out', top);
-  await page.keyboard.press('1');
-  await look(page, 'desk-cash-out-expense', top);
+  await top.getByLabel(desk.cashOut.kindLabel).selectOption('to_safe');
+  await look(page, 'desk-cash-out-safe', top);
   await leave();
 
   await page.keyboard.press('Alt+T');

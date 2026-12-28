@@ -182,7 +182,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     customers: () => Promise.resolve([]),
     recentCustomers: () => Promise.resolve([]),
     creditFigures: () => Promise.reject(new Error('no customer')),
-    deskState: () => Promise.resolve({ session: null, queue: [], local: [], voidCash: [], fitters: [] }),
+    deskState: () =>
+      Promise.resolve({ session: null, queue: [], local: [], voidCash: [], fitters: [], fitterDays: {} }),
     deskBill: () => Promise.resolve(null),
     openSession: () => Promise.reject(new Error('not a cash desk')),
     closeSession: () => Promise.reject(new Error('not a cash desk')),
@@ -2258,6 +2259,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       cutoffHour: 4,
       labourLimit: 1000000 as Money,
       methods: METHODS,
+      known: METHODS,
       printProfile: null,
       receiptHeader: [],
     };
@@ -2788,7 +2790,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(document.activeElement).toBe(search);
       });
 
-      it('the methods stand in one row, Bank transfer by its short name, and Split payment under them', async () => {
+      it('the methods stand in one row, Bank transfer by its short name, and Split after them (W2-69)', async () => {
         const bank = {
           ...METHODS[1]!,
           id: 'pm2',
@@ -2805,7 +2807,63 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           pad()
             .getAllByRole('button')
             .map((b) => plain(b.textContent)),
-        ).toEqual(['Cash F9', 'Bank', 'Raast', 'JazzCash', 'On account', 'Split payment Shift+F9']);
+        ).toEqual(['Cash F9', 'Bank', 'Raast', 'JazzCash', 'On account', 'Split']);
+      });
+    });
+
+    // W2-69 (D-177): the owner hides Raast in the back office while the counter is open.
+    describe('a payment method hidden in the back office', () => {
+      const pad = () => within(screen.getByRole('group', { name: en.pay.pad }));
+      const HIDDEN: CheckoutSettings = { ...SETTINGS, methods: METHODS.filter((m) => m.code !== 'raast') };
+      const hiding = () => {
+        let now = SETTINGS;
+        let nudge = () => {};
+        const f = payCounter({
+          checkout: () => Promise.resolve(now),
+          listen: ({ onChanges }) => {
+            nudge = onChanges;
+            return () => undefined;
+          },
+        });
+        return { f, hide: () => void (now = HIDDEN), nudge: () => nudge() };
+      };
+
+      it('leaves the payment buttons with the next sync, without a sale', async () => {
+        const { f, hide, nudge } = hiding();
+        await sold(f.counter);
+        await pad().findByRole('button', { name: 'Raast' });
+        hide();
+        act(() => nudge());
+        await waitFor(() => expect(pad().queryByRole('button', { name: 'Raast' })).toBeNull());
+        expect(pad().getByRole('button', { name: 'JazzCash' })).toBeDefined();
+        expect(lines()).toHaveLength(1);
+      });
+
+      it('pressed before that, opens nothing and says why; the bill stays', async () => {
+        const { f, hide } = hiding();
+        await sold(f.counter);
+        const raast = await pad().findByRole('button', { name: 'Raast' });
+        hide();
+        fireEvent.click(raast);
+        await waitFor(() => expect(notices().getByRole('alert').textContent).toBe(en.tender.unknown_method));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(pad().queryByRole('button', { name: 'Raast' })).toBeNull();
+        expect(lines()).toHaveLength(1);
+      });
+
+      it('changes nothing in a split payment that is open', async () => {
+        const { f, hide, nudge } = hiding();
+        await sold(f.counter);
+        fireEvent.keyDown(window, { key: 'F9', shiftKey: true });
+        const d = within(await screen.findByRole('dialog'));
+        fireEvent.click(d.getByRole('button', { name: 'Raast' }));
+        fireEvent.change(d.getByLabelText('Raast amount'), { target: { value: '1000' } });
+        hide();
+        act(() => nudge());
+        await act(() => Promise.resolve());
+        expect(d.getByLabelText<HTMLInputElement>('Raast amount').value).toBe('1,000');
+        await escape();
+        await waitFor(() => expect(pad().queryByRole('button', { name: 'Raast' })).toBeNull());
       });
     });
 

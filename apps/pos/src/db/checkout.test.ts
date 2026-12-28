@@ -219,6 +219,31 @@ describe('checkout settings', () => {
     ]);
   });
 
+  it('know every method by its name and banks, the hidden ones too, for bills paid before (W2-69, D-177)', () => {
+    ready();
+    pull({
+      payment_method_banks: [
+        row({
+          id: ID('l6'),
+          payment_method_id: ID('m6'),
+          bank_account_id: ID('b6'),
+          bank_name: 'Card machine',
+          sort: 1,
+          is_active: true,
+        }),
+      ],
+    });
+    const s = checkoutSettings(db)!;
+    expect(s.methods.map((m) => m.code)).toEqual(['cash', 'raast']);
+    // JazzCash was deleted, not hidden: it isn't on the counter at all.
+    expect(s.known.map((m) => [m.code, m.name])).toEqual([
+      ['cash', 'Cash'],
+      ['raast', 'Raast'],
+      ['card', 'Card'],
+    ]);
+    expect(s.known.at(-1)!.bankOptions).toEqual([{ id: ID('b6'), name: 'Card machine' }]);
+  });
+
   it('give each method its active banks in the owner’s order, by name only (W2-23, D-131)', () => {
     ready();
     const link = (id: string, bank: string, name: string, sort: number, active = true) =>

@@ -69,10 +69,10 @@ export function billPrinter({
         items,
         fitters,
         sellerName: nameOf(document.sellerId),
-        methodNames: Object.fromEntries((using?.methods ?? []).map((x) => [x.code, x.name])),
+        methodNames: Object.fromEntries((using?.known ?? []).map((x) => [x.code, x.name])),
         // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
         bankNames: Object.fromEntries(
-          (using?.methods ?? [])
+          (using?.known ?? [])
             .filter((x) => x.bankOptions.length > 1)
             .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
         ),

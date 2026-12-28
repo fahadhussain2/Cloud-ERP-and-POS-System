@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { BillReading, BillRef } from '../bill/bill-view';
 import type { Counter } from '../counter';
+import { methodNameIn } from '../counter/method-name';
 import type { CheckoutSettings } from '../db/checkout';
 import type { CounterCustomer } from '../db/customers';
 import { billPrinter } from '../print/bill-printer';
@@ -112,7 +113,7 @@ export function DeskBills({
       policy: settings?.printProfile?.policyText ?? null,
     },
     names: {
-      method: (code) => settings?.methods.find((x) => x.code === code)?.name ?? code,
+      method: (code) => methodNameIn(settings, code),
       person: nameOf,
       fitter: (id) => books.fitters[id] ?? null,
     },

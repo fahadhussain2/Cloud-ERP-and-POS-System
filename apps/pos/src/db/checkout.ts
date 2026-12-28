@@ -56,7 +56,10 @@ export interface CheckoutSettings {
   increment: Money;
   timeZone: string;
   cutoffHour: number;
+  /** What the counter offers now. */
   methods: PaymentMethodRow[];
+  /** Every method, the hidden ones too (W2-69, D-177): the names and banks of bills paid before. Never offered. */
+  known: PaymentMethodRow[];
   printProfile: PrintProfile | null;
   /** Every header line printed under the shop name, in order: the branch's, then the profile's (W1-25). */
   receiptHeader: string[];
@@ -115,12 +118,13 @@ export function checkoutSettings(db: SqlDb): CheckoutSettings | null {
   const data = text(db.selectValue('SELECT data FROM tenant WHERE deleted_at IS NULL LIMIT 1'));
   if (data === null) return null;
   const t = JSON.parse(data) as Record<string, unknown>;
-  const methods = db
+  const all = db
     .selectObjects(
-      `SELECT id, code, name, is_cash, requires_reference, sort FROM payment_methods
-       WHERE is_active = 1 AND deleted_at IS NULL ORDER BY sort, code`,
+      `SELECT id, code, name, is_cash, requires_reference, sort, is_active = 1 AND deleted_at IS NULL AS offered
+       FROM payment_methods ORDER BY sort, code`,
     )
     .map((r) => ({
+      offered: Number(r['offered']) === 1,
       id: String(r['id']),
       code: String(r['code']) as PaymentMethodCode,
       name: String(r['name']),
@@ -132,18 +136,19 @@ export function checkoutSettings(db: SqlDb): CheckoutSettings | null {
     `SELECT payment_method_id, bank_account_id, bank_name FROM payment_method_banks
      WHERE is_active = 1 AND deleted_at IS NULL ORDER BY sort, bank_name`,
   );
-  const withBanks = methods.map((m) => {
+  const withBanks = all.map(({ offered, ...m }) => {
     const bankOptions = links
       .filter((l) => String(l['payment_method_id']) === m.id)
       .map((l) => ({ id: String(l['bank_account_id']), name: String(l['bank_name']) }));
-    return { ...m, banks: bankOptions.map((b) => b.id), bankOptions };
+    return { offered, method: { ...m, banks: bankOptions.map((b) => b.id), bankOptions } };
   });
   const profile = printProfile(db);
   return {
     increment: money(String(t['cash_rounding_increment'])),
     timeZone: String(t['timezone']),
     cutoffHour: Number(t['day_cutoff_hour']),
-    methods: withBanks,
+    methods: withBanks.filter((x) => x.offered).map((x) => x.method),
+    known: withBanks.map((x) => x.method),
     printProfile: profile,
     receiptHeader: receiptHeader(db, profile?.headerLines ?? []),
     labourLimit: money(limitText(t['labour_approval_limit'])),

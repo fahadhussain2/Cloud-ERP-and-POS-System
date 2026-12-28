@@ -326,6 +326,7 @@ export async function returnCorrectionView(
     lookups: await lookupsOf(
       c,
       [...ret.labour, ...refunds].map((l) => l.fitterId),
+      ret.payments.map((p) => p.method),
     ),
     can: { correct: true, giveBackByTransfer: ctx.allowed('sales.bill.correct_transfer') },
     windowDays,

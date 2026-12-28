@@ -380,8 +380,10 @@
     "referenceOf": "{{method}}: {{label}}",
     "tooMuch": "{{amount}} too much",
     "short": {
-      "bank_transfer": "Bank"
+      "bank_transfer": "Bank",
+      "split": "Split"
     },
+    "splitTip": "Split payment (Shift+F9)",
     "toPay": "To pay",
     "stillShort": "Still short",
     "noChange": "no change",
@@ -758,7 +760,7 @@
     },
     "cashOut": {
       "title": "Cash out",
-      "kindLabel": "What is the cash for?",
+      "kindLabel": "What for",
       "kind": {
         "expense": "Shop expense",
         "supplier_payment": "Supplier payment",
@@ -777,14 +779,9 @@
       },
       "owed": "The shop owes {{amount}}",
       "owedNothing": "The shop owes nothing",
-      "toPay": "To pay",
-      "jobs_one": "{{count}} job",
-      "jobs_other": "{{count}} jobs",
-      "waitingMore": "{{amount}} more once the bill is paid",
-      "waiting": "{{amount}} once the bill is paid",
-      "paid": "Paid {{amount}} at {{time}}",
-      "owesShop": "Owes the shop {{amount}}",
-      "nobody": "No fitter to pay now.",
+      "owes": "owes {{amount}}",
+      "notPaidYet": "bill not paid yet",
+      "nothingToPay": "nothing to pay",
       "amount": "Amount",
       "action": "Pay out and print",
       "actionAnyway": "Pay out anyway",
@@ -882,6 +879,47 @@
     "fromPaper": "Scanned from the paper",
     "notListed": "Its counter is offline, so this bill isn’t in the list yet. Check the amount on the paper.",
     "notListedOffline": "This desk is offline, so this bill isn’t in the list yet. Check the amount on the paper.",
+    "tabs": {
+      "label": "Bills or fitters",
+      "bills": "Bills",
+      "fitters": "Fitters",
+      "waiting_one": "{{count}} bill waiting",
+      "waiting_other": "{{count}} bills waiting"
+    },
+    "fitters": {
+      "hand": "The fitter at hand",
+      "none": "No fitter to pay",
+      "noneHelp": "Fitters with a job today show here.",
+      "noneHand": "Their pay shows here once a bill’s cash is in.",
+      "group": {
+        "toPay": "To pay",
+        "owes": "Owes the shop",
+        "waiting": "Waiting for the bill’s cash",
+        "nothing": "Nothing to pay"
+      },
+      "word": {
+        "toPay": "To pay out",
+        "owes": "Owes the shop",
+        "waiting": "To pay out now",
+        "nothing": "To pay out now"
+      },
+      "jobs_one": "{{count}} job",
+      "jobs_other": "{{count}} jobs",
+      "jobsToday_one": "{{count}} job today",
+      "jobsToday_other": "{{count}} jobs today",
+      "noJob": "No job today",
+      "paidAt": "paid {{amount}} at {{time}}",
+      "todaysJobs": "Today’s jobs",
+      "notPaidYet": "Bill not paid yet",
+      "fromBefore": "From before",
+      "fromBeforeOff": "Paid or owed before",
+      "paidToday": "Paid today",
+      "paidBack": "Paid back today",
+      "later": "{{amount}} can be paid once the bill’s cash is in.",
+      "laterMore": "{{amount}} more can be paid once the bill’s cash is in.",
+      "pay": "Pay fitter",
+      "take": "Take cash"
+    },
     "fittersToPay_one": "{{count}} fitter to pay",
     "fittersToPay_other": "{{count}} fitters to pay",
     "view": {
