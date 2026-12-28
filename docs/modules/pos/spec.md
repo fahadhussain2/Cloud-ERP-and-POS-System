@@ -84,6 +84,7 @@ Always visible along the **top** of every screen, edge to edge (W1-03 owner answ
 - **Who is unlocked.** On the lock screen nobody is named and the bar has no line under it (W2-67); the connection, the unsynced bills and every warning stay.
 - **Needs attention** (W1-07): *N bills need attention* (red) while the server has refused bills (§14).
 - The sync figures are a button that opens the counter's health (§14), like `Alt+S`.
+- **Light or dark** (W2-70, D-178): a switch with a sun and a moon, there while someone is unlocked; the lit one is on. A press changes the whole screen at once and leaves the keys where they are. Each counter keeps its own, Light at first, after a lock, a restart, a new version and offline. The lock screen, the setup and what is printed are always light.
 - **Offline warnings** (SYN-06, owner answer 1 to W1-07), counted from the **last contact**, the last successful push or pull (`sync_state.last_contact_at`, so a reload doesn't reset it): after the tenant's `offline_warning_hours` (8) a banner under the bar, *This counter has not reached the server for 9 hours. Bills are safe here and will sync when the internet is back*; after `offline_strong_warning_hours` (48) in red, *…for 2 days. Bills are safe here, but tell the manager now.* Checked every minute. **Selling is never blocked.** Nothing shows before a counter's first contact.
 - All text through i18n keys, laid out with CSS logical properties (rule 10).
 
@@ -200,7 +201,7 @@ POS-03, D-053.
 | **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
 | **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `B` the bills · `F` the fitters · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
 
-`F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar.
+`F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar. **The light and dark switch (§7) has no key**, the one exception to *a key for everything* (POS-03; owner, D-178).
 
 ## 12. Payment and finalize (W1-06)
 
