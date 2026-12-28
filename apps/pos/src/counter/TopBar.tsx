@@ -78,7 +78,7 @@ export function TopBar({
       <div className="flex h-[53px] items-center gap-3 px-4">
         <span
           aria-hidden
-          className="grid size-[38px] flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#dd6428,var(--accent)_60%)] text-base font-bold text-white"
+          className="grid size-[38px] flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#dd6428,#c24e1a_60%)] text-base font-bold text-white"
         >
           {initials(name)}
         </span>
@@ -157,7 +157,7 @@ export function TopBar({
             <span className={cn(pill, 'user h-9 border-line bg-surface-2 ps-1 font-semibold')}>
               <span
                 aria-hidden
-                className="grid size-7 place-items-center rounded-full bg-ink text-[12.5px] text-white"
+                className="grid size-7 place-items-center rounded-full bg-ink text-[12.5px] text-surface"
               >
                 {userName ? initials(userName).slice(0, 1) : <Lock className="size-3.5" />}
               </span>
