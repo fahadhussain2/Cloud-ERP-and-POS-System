@@ -1,8 +1,10 @@
 import { cn } from '@erp/ui';
-import { Lock, RefreshCw } from 'lucide-react';
+import { Lock, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { OfflineLevel } from '../sync/offline';
+import type { Theme } from '../theme';
+import { keepKeys } from './keep-keys';
 
 export interface Connection {
   /** null until the first pull or push has answered. */
@@ -25,7 +27,7 @@ const dot = <span className="size-2 rounded-full bg-current" aria-hidden />;
 
 /**
  * Always on screen, edge to edge along the top (POS spec §7, POS-14, W2-59): the shop and this counter, the real state
- * of the connection and of the unsynced bills, who is selling, and the lock.
+ * of the connection and of the unsynced bills, light or dark, who is selling, and the lock.
  */
 export function TopBar({
   shopName,
@@ -40,6 +42,8 @@ export function TopBar({
   attention,
   offline,
   onOpenHealth,
+  theme,
+  onTheme,
   onLock,
 }: {
   shopName: string | null;
@@ -58,6 +62,9 @@ export function TopBar({
   /** The offline warning (SYN-06): its level and the hours since the last contact. Selling is never blocked. */
   offline: { level: OfflineLevel; hours: number };
   onOpenHealth: () => void;
+  /** The theme on screen, and what a press on its switch asks for; null while nobody is selling (W2-70). */
+  theme: Theme;
+  onTheme: ((theme: Theme) => void) | null;
   /** null while nobody is selling. */
   onLock: (() => void) | null;
 }) {
@@ -151,6 +158,7 @@ export function TopBar({
             )}
           </span>
         </button>
+        {onTheme && <ThemeSwitch theme={theme} onTheme={onTheme} />}
         {!quiet && (
           <>
             <span className="h-6 w-px bg-line" aria-hidden />
@@ -192,5 +200,35 @@ export function TopBar({
         </p>
       )}
     </header>
+  );
+}
+
+/**
+ * Light or dark, for this counter (W2-70, D-178): a sun and a moon, the lit one is on, and one press changes to the
+ * other. For the mouse only (the owner's answer), so the keys stay where they are.
+ */
+function ThemeSwitch({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
+  const { t } = useTranslation();
+  const dark = theme === 'dark';
+  const half = 'grid h-7 w-8 place-items-center rounded-full';
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      aria-label={t('status.darkTheme')}
+      title={t('status.themeHelp')}
+      data-slot="theme"
+      {...keepKeys}
+      onClick={() => onTheme(dark ? 'light' : 'dark')}
+      className="flex h-9 flex-none cursor-pointer items-center gap-0.5 rounded-full border border-line bg-surface-2 p-[3px] text-muted-foreground hover:border-muted-foreground"
+    >
+      <span className={cn(half, !dark && 'bg-surface text-primary')}>
+        <Sun className="size-[17px]" aria-hidden />
+      </span>
+      <span className={cn(half, dark && 'bg-box text-ink')}>
+        <Moon className="size-4" aria-hidden />
+      </span>
+    </button>
   );
 }

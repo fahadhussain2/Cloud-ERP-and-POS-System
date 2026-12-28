@@ -68,7 +68,9 @@ const measure = (page: Page) =>
       const size = parseFloat(style.fontSize);
       const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
       if (ratio < (large ? 3 : 4.5))
-        weak.add(`${ratio.toFixed(2)} "${text.slice(0, 40)}" rgb(${behind.slice(0, 3).map(Math.round)})`);
+        weak.add(
+          `${ratio.toFixed(2)} "${text.slice(0, 40)}" rgb(${behind.slice(0, 3).map(Math.round).join(' ')})`,
+        );
     };
 
     const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
