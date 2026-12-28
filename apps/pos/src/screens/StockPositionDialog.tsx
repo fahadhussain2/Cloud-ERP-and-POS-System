@@ -19,17 +19,18 @@ import { SearchBox } from '../popup/parts';
 import type { SearchOptions, SearchResult, Vehicle } from '../search/search-index';
 
 // Stock position (`Alt+I`, W2-48, D-157, POS spec §20; the look of W2-59 part F, D-169): the counter's search in a big
-// table, as the legacy screen the salesmen used to bargain from. Item (code, part number) · Brand (origin) · Category
-// (size, unit) · Fits · Rack · Stock (the Shop only, owner answer 3) · Sale price (the default tier's, answer 4: the
-// worker's search without a tier) · Cost price (the last purchase price, answer 5), hidden until C in the table (answer
-// 7) and again after 10 seconds. Every role may see it (answer 6); a role the permission is taken from sees no column.
+// table, as the legacy screen the salesmen used to bargain from. Item (code, part number) · Stock (the Shop only, owner
+// answer 3) · Cost price (the last purchase price, answer 5), hidden until C in the table (answer 7) and again after 10
+// seconds · Sale price (the default tier's, answer 4: the worker's search without a tier) · Rack · Brand (origin) ·
+// Category (size, unit) · Fits. Every role may see the cost; a role the permission is taken from sees no column (answer
+// 6). The order is the owner's of 29 Dec 2026: what is read most stands beside the item.
 // Every vehicle of the selected item stands in one line under the table. Information only: nothing here changes a
 // price, the floor or an approval.
 
 /** How long the cost price stays shown after C. */
 const SHOWN_MS = 10_000;
-const COLUMNS = 'gap-3.5 grid-cols-[minmax(0,1fr)_126px_120px_232px_56px_56px_88px_84px]';
-const COLUMNS_NO_COST = 'gap-3.5 grid-cols-[minmax(0,1fr)_126px_120px_232px_56px_56px_88px]';
+const COLUMNS = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_84px_88px_56px_126px_120px_232px]';
+const COLUMNS_NO_COST = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_88px_56px_126px_120px_232px]';
 
 /** Two lines of one cell: what it is, and what belongs to it, each cut with … */
 const Two = ({ testId, first, children }: { testId: string; first: string | null; children?: ReactNode }) => (
@@ -205,21 +206,21 @@ export function StockPositionDialog({
         >
           <div role="row" className={cn(headClass, columns)}>
             <span role="columnheader">{t('position.item')}</span>
-            <span role="columnheader">{t('position.brand')}</span>
-            <span role="columnheader">{t('position.category')}</span>
-            <span role="columnheader">{t('position.fits')}</span>
-            <span role="columnheader">{t('position.rack')}</span>
             <span role="columnheader" className="text-end">
               {t('position.stock')}
-            </span>
-            <span role="columnheader" className="text-end">
-              {t('position.sale')}
             </span>
             {mayViewCost && (
               <span role="columnheader" className="text-end">
                 {t('position.cost')}
               </span>
             )}
+            <span role="columnheader" className="text-end">
+              {t('position.sale')}
+            </span>
+            <span role="columnheader">{t('position.rack')}</span>
+            <span role="columnheader">{t('position.brand')}</span>
+            <span role="columnheader">{t('position.category')}</span>
+            <span role="columnheader">{t('position.fits')}</span>
           </div>
           {query === '' ? (
             <Blank>{t('search.hint')}</Blank>
@@ -260,6 +261,42 @@ export function StockPositionDialog({
                         )}
                       </small>
                     </span>
+                    <b
+                      data-testid="in-hand"
+                      className={cn(
+                        numbers,
+                        'text-[17px] font-semibold',
+                        (!shop || shop.qty === 0) && 'text-muted-foreground',
+                        shop && shop.qty < 0 && 'text-bad',
+                      )}
+                    >
+                      {shop ? formatQty(shop.qty, money.locale) : '—'}
+                    </b>
+                    {mayViewCost && (
+                      <span
+                        data-testid="cost"
+                        aria-label={
+                          !cost
+                            ? t('position.never')
+                            : shown
+                              ? formatMoney(cost.cost, money)
+                              : t('position.hidden')
+                        }
+                        className={cn(numbers, cost && shown ? 'font-semibold' : 'text-muted-foreground')}
+                      >
+                        {!cost ? '—' : shown ? formatMoney(cost.cost, money) : '•••'}
+                      </span>
+                    )}
+                    <b data-testid="sale" className={cn(numbers, 'font-semibold')}>
+                      {r.price === null ? (
+                        <span className="font-normal text-muted-foreground">{t('search.noPrice')}</span>
+                      ) : (
+                        formatMoney(r.price, money)
+                      )}
+                    </b>
+                    <span data-testid="rack" className="truncate font-mono text-[13.5px] font-medium">
+                      {r.bin ?? ''}
+                    </span>
                     <Two testId="brand" first={r.brand}>
                       {r.origin && <span data-testid="origin">{r.origin}</span>}
                     </Two>
@@ -280,42 +317,6 @@ export function StockPositionDialog({
                         </b>
                       )}
                     </span>
-                    <span data-testid="rack" className="truncate font-mono text-[13.5px] font-medium">
-                      {r.bin ?? ''}
-                    </span>
-                    <b
-                      data-testid="in-hand"
-                      className={cn(
-                        numbers,
-                        'text-[17px] font-semibold',
-                        (!shop || shop.qty === 0) && 'text-muted-foreground',
-                        shop && shop.qty < 0 && 'text-bad',
-                      )}
-                    >
-                      {shop ? formatQty(shop.qty, money.locale) : '—'}
-                    </b>
-                    <b data-testid="sale" className={cn(numbers, 'font-semibold')}>
-                      {r.price === null ? (
-                        <span className="font-normal text-muted-foreground">{t('search.noPrice')}</span>
-                      ) : (
-                        formatMoney(r.price, money)
-                      )}
-                    </b>
-                    {mayViewCost && (
-                      <span
-                        data-testid="cost"
-                        aria-label={
-                          !cost
-                            ? t('position.never')
-                            : shown
-                              ? formatMoney(cost.cost, money)
-                              : t('position.hidden')
-                        }
-                        className={cn(numbers, cost && shown ? 'font-semibold' : 'text-muted-foreground')}
-                      >
-                        {!cost ? '—' : shown ? formatMoney(cost.cost, money) : '•••'}
-                      </span>
-                    )}
                   </div>
                 );
               }}

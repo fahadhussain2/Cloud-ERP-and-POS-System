@@ -11,7 +11,7 @@ import type { SearchOptions, SearchResult, StockQty } from '../search/search-ind
 import { StockPositionDialog } from './StockPositionDialog';
 
 // Stock position (`Alt+I`, W2-48, D-157; the look of W2-59 part F, D-169): the counter's search in a big table: Item
-// (code, part number) · Brand (origin) · Category (size, unit) · Fits · Rack · Stock · Sale price · Cost price, and every
+// (code, part number) · Stock · Cost price · Sale price · Rack · Brand (origin) · Category (size, unit) · Fits, and every
 // vehicle of the selected item in a line under it. Stock in hand is the Shop only; the sale price is the default tier's (the worker's search without
 // a tier); the cost price is the last purchase price, hidden until C in the table, again after 10 seconds.
 
@@ -122,13 +122,13 @@ describe('StockPositionDialog', () => {
     open();
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       en.position.item,
+      en.position.stock,
+      en.position.cost,
+      en.position.sale,
+      en.position.rack,
       en.position.brand,
       en.position.category,
       en.position.fits,
-      en.position.rack,
-      en.position.stock,
-      en.position.sale,
-      en.position.cost,
     ]);
     const [pads, , plainPart] = await screen.findAllByRole('option');
     expect(cell(pads!, 'name').textContent).toBe('BRAKE PADS FRONT COROLLA');
@@ -143,6 +143,28 @@ describe('StockPositionDialog', () => {
     // Nothing known: empty, never "null", and no lone dot.
     for (const id of ['brand', 'category', 'rack', 'fits']) expect(cell(plainPart!, id).textContent).toBe('');
     for (const id of ['part', 'origin', 'size']) expect(within(plainPart!).queryByTestId(id)).toBeNull();
+  });
+
+  it('has the cells of a row in the order of the headings, with and without the cost price', async () => {
+    const CELLS = ['name', 'in-hand', 'cost', 'sale', 'rack', 'brand', 'category', 'fits'];
+    const inOrder = (row: HTMLElement) =>
+      [...row.querySelectorAll<HTMLElement>('[data-testid]')]
+        .map((e) => e.dataset['testid']!)
+        .filter((id) => CELLS.includes(id));
+    open();
+    expect(inOrder((await screen.findAllByRole('option'))[0]!)).toEqual(CELLS);
+    cleanup();
+    open({ mayViewCost: false });
+    expect(inOrder((await screen.findAllByRole('option'))[0]!)).toEqual(CELLS.filter((id) => id !== 'cost'));
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      en.position.item,
+      en.position.stock,
+      en.position.sale,
+      en.position.rack,
+      en.position.brand,
+      en.position.category,
+      en.position.fits,
+    ]);
   });
 
   it('shows the first vehicle and +N; the line under the table lists every vehicle of the selected item', async () => {
