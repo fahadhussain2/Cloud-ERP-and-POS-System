@@ -17,7 +17,7 @@ import { CASHIER, POS_PORT, SHOP } from './fixtures';
 // It writes one session, opened with Rs 5,000; the count is left with Esc.
 //
 // The pictures are CI's Linux Chromium's; fonts render differently elsewhere, so other platforms walk through the
-// screens without taking any. Each screen is also measured in dark (W2-70, D-178), as in pos-look.spec.
+// screens and compare none. Each screen is also measured in dark (W2-70, D-178), as in pos-look.spec.
 
 const IN_DARK = ['desk-no-session', 'desk-count-short'];
 let measured: string[] = [];
@@ -30,7 +30,11 @@ const look = async (page: Page, name: string, of: Page | Locator = page, mask: L
 };
 
 const compare = async (name: string, of: Page | Locator, mask: Locator[]) => {
-  if (process.platform !== 'linux') return;
+  if (process.platform !== 'linux') {
+    // To look at, not to compare.
+    await of.screenshot({ path: join(import.meta.dirname, 'test-results', `${name}.png`) });
+    return;
+  }
   // Soft, as in pos-look.spec: one run shows every difference.
   const options = {
     maxDiffPixels: 0,

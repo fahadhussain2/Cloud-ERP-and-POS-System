@@ -258,7 +258,7 @@ export function ReceivePayment({
             id={fields.id('amount')}
             money={fmt}
             placeholder="0"
-            className="h-[52px] text-[22px] placeholder:text-faint"
+            className="h-[52px] text-[22px] placeholder:text-faint dark:placeholder:text-off-ink"
             aria-invalid={fields.noteOf('amount') !== null || undefined}
             value={amountText}
             onText={(value) => {

@@ -20,7 +20,7 @@ import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 //
 // After counter.spec (the salesman's own PIN, the customers). It sets up a counter of its own in a fresh profile, so
 // the shared counter the other flows build on is untouched, and it finishes no bill. The pictures are Linux Chromium's
-// (CI's); fonts render differently elsewhere, so other platforms walk through the screens without taking any. A new
+// (CI's); fonts render differently elsewhere, so other platforms walk through the screens and compare none. A new
 // baseline is only ever taken from staging, in a PR of its own (plan, Risks).
 //
 // Each screen is also measured in dark (W2-70, D-178), and a few have a picture of it too.
@@ -43,7 +43,11 @@ const look = async (page: Page, name: string) => {
 };
 
 const compare = async (page: Page, name: string) => {
-  if (process.platform !== 'linux') return;
+  if (process.platform !== 'linux') {
+    // To look at, not to compare.
+    await page.screenshot({ path: join(import.meta.dirname, 'test-results', `${name}.png`) });
+    return;
+  }
   // Soft: every picture is compared and, when different, written, so one run shows them all; any difference still
   // fails the test (a key bar change took one CI run per picture, W2-49, 15 Dec).
   await expect.soft(page).toHaveScreenshot(`${name}.png`, {
