@@ -1163,7 +1163,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a per-counter theme set by a manager in the back office (the plan); set on the counter by whoever is signed in; each person's own theme on the counter.
 - **Why:** the owner sees no value in dark on the shop floor; Light suits it, and the work is better spent elsewhere before go-live.
 - **Trade-off:** none today. The POS already draws with the shared tokens, so a switcher can be added later without a redesign.
-- **Status:** Accepted (owner, 2026-11-23). Amends D-067 and PLT-13 (the POS part). W2-08 is dropped: [its plan](modules/platform/plans/W2-08-theme-per-counter.md) is kept as a record.
+- **Status:** Replaced by D-178 (2026-12-29). Accepted (owner, 2026-11-23). Amends D-067 and PLT-13 (the POS part). W2-08 is dropped: [its plan](modules/platform/plans/W2-08-theme-per-counter.md) is kept as a record.
 
 ### D-123 The pilot wipe removes every counter, as a soft delete (2026-11-24)
 - **Context:** on staging the owner revoked the cash desk while it still had documents waiting, ran the wipe, and re-enabled the desk; it pushed its old pilot documents into the wiped books. The wipe revoked only active counters, and Re-enable can't tell a wipe's revocation from a mistake.
@@ -1894,3 +1894,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the active flag was there and the counters already obeyed it; only the switch was missing.
 - **Trade-off:** a customer who pays by Raast is recorded as a bank transfer, so the reports no longer show Raast apart.
 - **Status:** Accepted (owner, in chat, 2026-12-27). Amends D-012, D-053 and D-169. [Plan](modules/pos/plans/W2-69-payment-methods-shown.md).
+
+### D-178 The POS gets a light and dark switch in its top bar, kept per counter (2026-12-29)
+- **Context:** W2-70. D-121 kept the POS light. The owner now wants to choose, and reviewed a mockup of the counter in dark on 29 December.
+- **Decision:**
+  - A switch with a sun and a moon in the top bar, on the counter and the cash desk. Any person may press it.
+  - Each counter remembers its own theme, in its browser: not synced, no new column. It starts in **Light**.
+  - The lock screen, the setup and stop screens and everything printed stay light.
+  - No *System* choice, and no shortcut key.
+- **Alternatives:** a manager's setting in the back office (W2-08), refused because it needs a new column and sync for one press; a theme per person, refused because the light in the shop belongs to the place; `Alt+N`, refused by the owner.
+- **Why:** it changes only how one screen looks, and one press puts it back.
+- **Trade-off:** the lock screen is bright after a dark counter; a dark one needs pictures of its own. The switch is the one thing on the counter without a key (POS-03).
+- **Status:** Accepted (owner, in chat, 2026-12-29). Replaces D-121; amends D-067, PLT-13 and POS-03. [Plan](modules/platform/plans/W2-70-pos-dark-theme.md).
