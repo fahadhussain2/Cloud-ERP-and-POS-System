@@ -8,6 +8,7 @@ import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
+import { readableInDark } from './dark';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
 // W2-12 plan, "Keeping the POS exactly as it is": the counter's look, pixel for pixel. The back office's restyle
@@ -19,21 +20,34 @@ import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 //
 // After counter.spec (the salesman's own PIN, the customers). It sets up a counter of its own in a fresh profile, so
 // the shared counter the other flows build on is untouched, and it finishes no bill. The pictures are Linux Chromium's
-// (CI's); fonts render differently elsewhere, so other platforms skip it. A new baseline is only ever taken from
-// staging, in a PR of its own (plan, Risks).
+// (CI's); fonts render differently elsewhere, so other platforms walk through the screens and compare none. A new
+// baseline is only ever taken from staging, in a PR of its own (plan, Risks).
+//
+// Each screen is also measured in dark (W2-70, D-178), and a few have a picture of it too.
 
 const POS = `http://localhost:${POS_PORT}`;
 const SCREEN = { width: 1366, height: 768 };
 
-test.skip(
-  process.platform !== 'linux',
-  "The baseline is CI's Linux Chromium; fonts differ on other platforms.",
-);
+/** The screens with a picture in dark: between them they have every colour of the counter's own. */
+const IN_DARK = ['counter-bargained', 'counter-return', 'cash-popup', 'approval-popup', 'stock-position'];
+/** The screens measured in dark: all but the setup and the lock screen, which are always light. */
+let measured: string[] = [];
 
 const look = async (page: Page, name: string) => {
   // The mouse rests on the top corner, over nothing that reacts to it: a button under a resting pointer may or may not
   // show its hover by the time the picture is taken (CI, 2026-11-27: Rs 7,000 in the Cash popup).
   await page.mouse.move(1, 1);
+  await compare(page, name);
+  const dark = IN_DARK.includes(name) ? () => compare(page, `${name}-dark`) : undefined;
+  if (await readableInDark(page, name, dark)) measured.push(name);
+};
+
+const compare = async (page: Page, name: string) => {
+  if (process.platform !== 'linux') {
+    // To look at, not to compare.
+    await page.screenshot({ path: join(import.meta.dirname, 'test-results', `${name}.png`) });
+    return;
+  }
   // Soft: every picture is compared and, when different, written, so one run shows them all; any difference still
   // fails the test (a key bar change took one CI run per picture, W2-49, 15 Dec).
   await expect.soft(page).toHaveScreenshot(`${name}.png`, {
@@ -51,7 +65,8 @@ test("the counter's screens look as before: setup, unlock, the counter, a bill, 
   browser,
   channel,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
+  measured = [];
   const dir = await mkdtemp(join(tmpdir(), 'erp-look-'));
   const counter = await chromium.launchPersistentContext(dir, {
     ...(channel ? { channel } : {}),
@@ -231,6 +246,8 @@ async function screens(page: Page, browser: Browser) {
   }
   await page.keyboard.type('1.5');
   await expect(top.getByRole('status')).toHaveText(pos.return.whole);
+  // Not with *Bill held* one time and without it the next: that message goes by itself after 4 seconds.
+  await expect(page.getByText(/^Bill held/)).toHaveCount(0);
   await look(page, 'return-popup');
   await page.keyboard.press('Escape');
   await expect(async () => {
@@ -273,6 +290,12 @@ async function screens(page: Page, browser: Browser) {
   // Nothing is bought yet in this run: no item has a cost price to hide.
   await expect(top.getByTestId('cost').first()).toHaveText('—');
   await look(page, 'stock-position');
+  // Sorted by a column (D-179): the arrow and the label, in light and measured in dark.
+  await top.getByRole('columnheader', { name: pos.position.sale }).getByRole('button').click();
+  await expect(top.getByTestId('sorted-by')).toHaveText(pos.position.sorts.saleUp);
+  await expect(top.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await look(page, 'stock-position-sorted');
   await page.keyboard.press('Escape');
   await expect(top).toHaveCount(0);
+  expect(measured).toHaveLength(15);
 }

@@ -5,6 +5,7 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 
 import type { OpenBill } from '../bill/open-bill';
 import { SearchIndex, type SearchOptions } from '../search/search-index';
+import type { Sort } from '../search/sort';
 import * as checkout from './checkout';
 import * as customers from './customers';
 import * as desk from './desk';
@@ -14,6 +15,7 @@ import * as findBill from './find-bill';
 import * as returns from './returns';
 import { costPricesFor } from './cost-prices';
 import { stockFor } from './stock';
+import { stockPosition } from './stock-position';
 import * as voids from './void';
 import { currentVersion, migrate } from './migrate';
 import * as outbox from './outbox';
@@ -81,9 +83,11 @@ const ops = {
     );
     return results.map((r) => ({ ...r, stock: stock.get(r.id) ?? [] }));
   },
-  /** The bill (POS spec §10): what a line takes from the catalog, the tiers, and each person's open bill. */
+  /** The Stock position's rows, sorted by a column (D-179). */
+  stockPosition: (text: string, sort: Sort | null) => stockPosition(open(), index, text, sort),
   /** The Stock position's cost prices (W2-48), for the results it shows. */
   costPrices: (itemIds: string[]) => costPricesFor(open(), itemIds),
+  /** The bill (POS spec §10): what a line takes from the catalog, the tiers, and each person's open bill. */
   tiers: () => index.tiers(),
   billItem: (itemId: string, tierId: string | null) => index.billItem(itemId, tierId),
   tierPrices: (itemIds: string[], tierId: string) => index.tierPrices(itemIds, tierId),

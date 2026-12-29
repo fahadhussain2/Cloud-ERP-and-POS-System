@@ -676,7 +676,7 @@ export function ReturnDialog({
             >
               <span
                 aria-hidden
-                className="grid size-[38px] place-items-center rounded-full bg-key-strong text-key-ink group-aria-selected:bg-focus group-aria-selected:text-white"
+                className="grid size-[38px] place-items-center rounded-full bg-key-strong text-key-ink group-aria-selected:bg-focus group-aria-selected:text-primary-foreground"
               >
                 <ReceiptText className="size-5" />
               </span>
@@ -907,7 +907,7 @@ export function ReturnDialog({
         onClick={() => !stop && r.set({ ...r.mark, qty: stepBack(r.back, by, r.left) })}
         className={cn(
           'grid cursor-pointer place-items-center bg-soft',
-          stop ? 'cursor-default text-faint' : 'hover:bg-primary hover:text-white',
+          stop ? 'cursor-default text-faint' : 'hover:bg-primary hover:text-primary-foreground',
         )}
       >
         {icon}

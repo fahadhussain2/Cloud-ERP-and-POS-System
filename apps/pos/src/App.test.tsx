@@ -142,6 +142,11 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     prune: () => Promise.resolve(0),
     log: () => Promise.resolve(),
     search: () => Promise.resolve([]),
+    // The Stock position's own operation (D-179): here what the search finds.
+    stockPosition: async (text) => {
+      const items = await counter.search(text);
+      return { items, total: items.length };
+    },
     costPrices: () => Promise.resolve({}),
     catalog: () => Promise.resolve({ items: 0, ready: true }),
     grants: () => Promise.resolve([]),
@@ -706,6 +711,65 @@ describe('counter screens', () => {
     expect(bar.getByText('A')).toBeDefined();
     fireEvent.click(bar.getByRole('button', { name: en.status.lock }));
     expect(await screen.findByText(en.unlock.title)).toBeDefined();
+  });
+
+  // W2-70 (D-178, PLT-13): each counter keeps its own theme; the lock screen's pictures are drawn on white.
+  describe('light and dark', () => {
+    const shown = () => document.documentElement.getAttribute('data-theme');
+    const unlock = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Asif Khan/ }));
+      enterPin('4831');
+      return screen.findByRole('switch', { name: en.status.darkTheme });
+    };
+    const lock = async () => {
+      fireEvent.keyDown(window, { key: 'l', altKey: true });
+      await screen.findByText(en.unlock.title);
+    };
+    afterEach(() => localStorage.clear());
+
+    it('starts light; the switch turns the counter dark at once, and it stays so for the next person', async () => {
+      show(fakeCounter().counter);
+      const theSwitch = await unlock();
+      expect(shown()).toBe('light');
+      fireEvent.click(theSwitch);
+      expect(shown()).toBe('dark');
+      expect(theSwitch.getAttribute('aria-checked')).toBe('true');
+      await lock();
+      await unlock();
+      expect(shown()).toBe('dark');
+      cleanup();
+      show(fakeCounter().counter);
+      fireEvent.click(await unlock());
+      expect(shown()).toBe('light');
+    });
+
+    it('the lock screen is light on a dark counter, and has no switch', async () => {
+      localStorage.setItem('erp.pos.theme', 'dark');
+      show(fakeCounter().counter);
+      await screen.findByText(en.unlock.title);
+      expect(shown()).toBe('light');
+      expect(screen.queryByRole('switch')).toBeNull();
+      await unlock();
+      expect(shown()).toBe('dark');
+      await lock();
+      expect(shown()).toBe('light');
+    });
+
+    it('a counter the server stops goes light with its screen', async () => {
+      localStorage.setItem('erp.pos.theme', 'dark');
+      let revoked = false;
+      show(
+        fakeCounter({
+          pull: () => Promise.resolve(revoked ? { ok: false, reason: 'revoked' } : { ok: true, rows: 0 }),
+        }).counter,
+      );
+      await unlock();
+      expect(shown()).toBe('dark');
+      revoked = true;
+      fireEvent(window, new Event('online'));
+      await screen.findByText(en.revoked.title);
+      expect(shown()).toBe('light');
+    });
   });
 
   // Bug (owner, 2026-10-26): switching Wi-Fi off or on showed only after the next pull (up to 60 s) or an unlock.

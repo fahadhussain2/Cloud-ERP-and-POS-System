@@ -40,7 +40,8 @@ import type { EnrollResult } from './device/session';
 import type { DeskPrintJob } from './print/DeskSlipPrint';
 import type { PickListJob } from './print/PickListPrint';
 import type { PrintJob } from './print/print-job';
-import type { BillItem, SearchOptions, SearchResult, Tier } from './search/search-index';
+import type { BillItem, Position, SearchOptions, SearchResult, Tier } from './search/search-index';
+import type { Sort } from './search/sort';
 import type { CheckResult } from './storage/checks';
 import type { DeskCheck } from './sync/bills';
 import type { PinChangeResult } from './sync/pin';
@@ -106,6 +107,8 @@ export interface Counter {
   sendDiagnostics(sentByUserId: string): Promise<DiagnosticsResult>;
   /** Omni-search over the local catalog (POS spec §9). */
   search(text: string, opts?: SearchOptions): Promise<SearchResult[]>;
+  /** The same search for the Stock position, at the default tier's price: sorted by a column, or the best match (D-179). */
+  stockPosition(text: string, sort: Sort | null): Promise<Position>;
   /** The cost prices (last purchase price and date) of these items, for the Stock position (W2-48, D-157). */
   costPrices(itemIds: string[]): Promise<Record<string, CostPrice>>;
   /** How much of the catalog is on this counter, and whether its first load has finished. */

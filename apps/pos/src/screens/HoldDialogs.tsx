@@ -281,11 +281,11 @@ export function RecallDialog({
                 <button
                   type="button"
                   tabIndex={-1}
-                  className="inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] bg-bad px-3.5 text-[15px] font-semibold text-white"
+                  className="inline-flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] bg-bad px-3.5 text-[15px] font-semibold text-bad-ink"
                   onClick={remove}
                 >
                   {t('recall.clear')}
-                  <kbd aria-hidden className="rounded bg-[#fff3] px-1.5 font-mono text-[11.5px]">
+                  <kbd aria-hidden className="rounded bg-key-lift px-1.5 font-mono text-[11.5px]">
                     Enter
                   </kbd>
                 </button>

@@ -8,8 +8,12 @@
 @source './';
 @source '../../../packages/ui/src';
 
+/* The kit's own dark styles follow the counter's switch (W2-70), not the PC's Windows setting. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* The counter's own look (W2-59, D-169: the owner's mockups): a lighter page, thin lines, pale table heads, and an orange
-   ring on the field that has the keys. These override the shared theme here only; the back office keeps its own. */
+   ring on the field that has the keys. These override the shared theme here only; the back office keeps its own. Each
+   has its dark value in the next rule (W2-70, D-178). Written out: the shop's Chrome 109 has no color-mix(). */
 :root {
   --bg: #f6f8fa;
   --line: #e2e8f0;
@@ -20,45 +24,121 @@
   --focus: #c24e1a;
   --select: #fef1e8;
   --field: #e0662c;
-  /* Written out: the shop's Chrome 109 has no color-mix(). */
   --field-ring: rgb(224 102 44 / 0.16);
   --lit: #fbeccb;
   --accent-h: #a94214;
+  /* A key's flat label, and the darker one inside the search; on a coloured button, a shade darker or lighter than it. */
+  --key: #eef2f6;
+  --key-strong: #e8edf4;
+  --key-ink: #475569;
+  --key-dim: #0003;
+  --key-lift: #fff3;
+  /* The counter's code beside the shop's name. */
+  --tag: #fdf1ea;
+  --tag-line: #f0c9b3;
+  --tag-ink: #a94214;
+  --ok-line: #b4dec7;
+  --warn-line: #e6c96a;
+  --warn-ink: #6f4c00;
+  --warn-key: #f5dc8c;
+  --bad-line: #efc3bd;
+  /* Words on solid green and solid amber, as --bad-ink on red. */
+  --ok-ink: #ffffff;
+  --warn-solid-ink: #ffffff;
+  /* Icons and dots that only decorate. */
+  --faint: #a9b4be;
+  /* The bill's part of the credit bar: dark, since orange beside the red *over* reads as one (W2-66). */
+  --bar: #334155;
+  /* Money that goes back to the customer. */
+  --back: #b45309;
+  /* The rows it goes back for, the head of those rows, and a row marked in the return pop-up. */
+  --back-soft: #fff7ed;
+  --back-head: #ffedd9;
+  --back-ink: #92400e;
+  --back-line: #f0cfa8;
+  --marked: #fff9f5;
+  /* A box or a payment button: its edge, its quiet fill, and its words while it is off. */
+  --box: #d5dde7;
+  --soft: #f8fafc;
+  --off-ink: #7b8793;
+}
+/* On screen only, as the shared theme's (D-120): paper always takes the light values. */
+@media screen {
+  :root[data-theme='dark'] {
+    --bg: #0e141a;
+    --line: #2b3743;
+    --hair: #232e38;
+    --head: #1a232c;
+    --head-ink: #8d9ba8;
+    --focus: #f07440;
+    --select: #2e2019;
+    --field: #f07440;
+    --field-ring: rgb(240 116 64 / 0.22);
+    --lit: #3f3210;
+    --accent-h: #f58a5e;
+    --key: #26323d;
+    --key-strong: #283541;
+    --key-ink: #a9b6c2;
+    --key-dim: #0000001a;
+    --key-lift: #fff3;
+    --tag: #3a2116;
+    --tag-line: #6b3a22;
+    --tag-ink: #f79a70;
+    --ok-line: #1f5a3c;
+    --warn-line: #6b5518;
+    --warn-ink: #f0cc6a;
+    --warn-key: #4d3d10;
+    --bad-line: #6b2b26;
+    --ok-ink: #0b1a12;
+    --warn-solid-ink: #1b0f08;
+    --faint: #5d6b78;
+    --bar: #8fa1b3;
+    --back: #f0a050;
+    --back-soft: #2a1f12;
+    --back-head: #3a2915;
+    --back-ink: #f5b877;
+    --back-line: #6b4a22;
+    --marked: #231c18;
+    --box: #384754;
+    --soft: #1c2630;
+    --off-ink: #7f8d9a;
+  }
+  /* The kit fills its fields in dark through color-mix(). */
+  :root[data-theme='dark'] [data-slot='input'] {
+    background-color: var(--surface);
+  }
 }
 @theme inline {
   --color-hair: var(--hair);
   --color-head: var(--head);
   --color-head-ink: var(--head-ink);
   --color-field: var(--field);
-  /* A key's flat label, and the darker one inside the search. */
-  --color-key: #eef2f6;
-  --color-key-strong: #e8edf4;
-  --color-key-ink: #475569;
-  /* The counter's code beside the shop's name. */
-  --color-tag: #fdf1ea;
-  --color-tag-line: #f0c9b3;
-  --color-tag-ink: #a94214;
-  --color-ok-line: #b4dec7;
-  --color-warn-line: #e6c96a;
-  --color-warn-ink: #6f4c00;
-  --color-warn-key: #f5dc8c;
-  --color-bad-line: #efc3bd;
-  /* Icons and dots that only decorate. */
-  --color-faint: #a9b4be;
-  /* The bill's part of the credit bar: dark, since orange beside the red *over* reads as one (W2-66). */
-  --color-bar: #334155;
-  /* Money that goes back to the customer. */
-  --color-back: #b45309;
-  /* The rows it goes back for, the head of those rows, and a row marked in the return pop-up. */
-  --color-back-soft: #fff7ed;
-  --color-back-head: #ffedd9;
-  --color-back-ink: #92400e;
-  --color-back-line: #f0cfa8;
-  --color-marked: #fff9f5;
-  /* A box or a payment button: its edge, its quiet fill, and its words while it is off. */
-  --color-box: #d5dde7;
-  --color-soft: #f8fafc;
-  --color-off-ink: #7b8793;
+  --color-key: var(--key);
+  --color-key-strong: var(--key-strong);
+  --color-key-ink: var(--key-ink);
+  --color-key-dim: var(--key-dim);
+  --color-key-lift: var(--key-lift);
+  --color-tag: var(--tag);
+  --color-tag-line: var(--tag-line);
+  --color-tag-ink: var(--tag-ink);
+  --color-ok-line: var(--ok-line);
+  --color-warn-line: var(--warn-line);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-key: var(--warn-key);
+  --color-bad-line: var(--bad-line);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-solid-ink: var(--warn-solid-ink);
+  --color-faint: var(--faint);
+  --color-bar: var(--bar);
+  --color-back: var(--back);
+  --color-back-soft: var(--back-soft);
+  --color-back-head: var(--back-head);
+  --color-back-ink: var(--back-ink);
+  --color-back-line: var(--back-line);
+  --color-marked: var(--marked);
+  --color-box: var(--box);
+  --color-soft: var(--soft);
+  --color-off-ink: var(--off-ink);
   --color-primary-strong: var(--accent-h);
   /* The field that has the keys. */
   --shadow-ring: 0 0 0 3px var(--field-ring);

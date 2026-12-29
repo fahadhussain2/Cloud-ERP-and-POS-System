@@ -1,8 +1,10 @@
 import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
+import { ArrowDown, ArrowUp, ChevronsUpDown, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatQty } from '../bill/bill-state';
+import { Key } from '../counter/Key';
 import type { CostPrice } from '../db/cost-prices';
 import {
   Blank,
@@ -16,20 +18,37 @@ import {
   tableClass,
 } from '../popup/FullPopup';
 import { SearchBox } from '../popup/parts';
-import type { SearchOptions, SearchResult, Vehicle } from '../search/search-index';
+import type { Position, SearchResult, Vehicle } from '../search/search-index';
+import { SORT_COLUMNS, type Sort, type SortBy } from '../search/sort';
 
 // Stock position (`Alt+I`, W2-48, D-157, POS spec §20; the look of W2-59 part F, D-169): the counter's search in a big
-// table, as the legacy screen the salesmen used to bargain from. Item (code, part number) · Brand (origin) · Category
-// (size, unit) · Fits · Rack · Stock (the Shop only, owner answer 3) · Sale price (the default tier's, answer 4: the
-// worker's search without a tier) · Cost price (the last purchase price, answer 5), hidden until C in the table (answer
-// 7) and again after 10 seconds. Every role may see it (answer 6); a role the permission is taken from sees no column.
+// table, as the legacy screen the salesmen used to bargain from. Item (code, part number) · Stock (the Shop only, owner
+// answer 3) · Cost price (the last purchase price, answer 5), hidden until C in the table (answer 7) and again after 10
+// seconds · Sale price (the default tier's, answer 4: the worker's search without a tier) · Rack · Brand (origin) ·
+// Category (size, unit) · Fits. Every role may see the cost; a role the permission is taken from sees no column (answer
+// 6). The order is the owner's of 29 Dec 2026: what is read most stands beside the item.
 // Every vehicle of the selected item stands in one line under the table. Information only: nothing here changes a
 // price, the floor or an approval.
+// A press on a heading sorts by it (D-179), over everything found; so do ← → and S in the table. A new text goes back
+// to the best match, because Enter adds the first row.
 
 /** How long the cost price stays shown after C. */
 const SHOWN_MS = 10_000;
-const COLUMNS = 'gap-3.5 grid-cols-[minmax(0,1fr)_126px_120px_232px_56px_56px_88px_84px]';
-const COLUMNS_NO_COST = 'gap-3.5 grid-cols-[minmax(0,1fr)_126px_120px_232px_56px_56px_88px]';
+const COLUMNS = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_84px_88px_56px_126px_120px_232px]';
+const COLUMNS_NO_COST = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_88px_56px_126px_120px_232px]';
+
+/** One search. It is over (`live` false) when the text or the order changes, or the screen closes. */
+interface Request {
+  live: boolean;
+  /** Enter was pressed before the answer. */
+  entered: boolean;
+  /** The row it selects; null when it finds nothing, or is over. */
+  row: Promise<SearchResult | null>;
+}
+
+/** Which way a first press sorts: the most stock first, the lowest price, A to Z. */
+const FIRST_UP = (by: SortBy) => by !== 'stock';
+const NUMBERS: ReadonlySet<SortBy> = new Set(['stock', 'cost', 'sale']);
 
 /** Two lines of one cell: what it is, and what belongs to it, each cut with … */
 const Two = ({ testId, first, children }: { testId: string; first: string | null; children?: ReactNode }) => (
@@ -42,7 +61,7 @@ const Two = ({ testId, first, children }: { testId: string; first: string | null
 );
 
 export function StockPositionDialog({
-  search,
+  position,
   costPrices,
   initialText,
   initialItemId,
@@ -51,7 +70,8 @@ export function StockPositionDialog({
   onAdd,
   onClose,
 }: {
-  search: (text: string, opts?: SearchOptions) => Promise<SearchResult[]>;
+  /** The counter's search at the default tier's price (owner answer 4: always Retail), sorted by a column. */
+  position: (text: string, sort: Sort | null) => Promise<Position>;
   costPrices: (itemIds: string[]) => Promise<Record<string, CostPrice>>;
   /** The counter's search text (or a bill line's item code) the screen opens with. */
   initialText: string;
@@ -66,31 +86,39 @@ export function StockPositionDialog({
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(initialText);
-  const [results, setResults] = useState<SearchResult[] | null>(null);
+  /** null: the best match first. */
+  const [sort, setSort] = useState<Sort | null>(null);
+  /** What was found last, and by which search. */
+  const [results, setResults] = useState<(Position & { request: Request }) | null>(null);
   const [costs, setCosts] = useState<Record<string, CostPrice>>({});
   const [selected, setSelected] = useState(0);
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
-  const latest = useRef(0);
+  const latest = useRef<Request | null>(null);
   /** The counter's item is looked for in the first answer only; after that a new search starts at the top. */
   const first = useRef(initialItemId);
 
   useEffect(() => {
-    const request = ++latest.current;
+    const request: Request = { live: true, entered: false, row: Promise.resolve(null) };
+    latest.current = request;
     const query = text.trim();
-    void (async () => {
-      // No tier: the default tier's price (owner answer 4: always Retail).
-      const found = query === '' ? [] : await search(query);
+    request.row = (async () => {
+      const sorted = query === '' ? { items: [], total: 0 } : await position(query, sort);
+      const found = sorted.items;
       const prices = mayViewCost && found.length > 0 ? await costPrices(found.map((r) => r.id)) : {};
-      if (request !== latest.current) return;
-      setResults(found);
+      if (!request.live) return null;
+      setResults({ ...sorted, request });
       setCosts(prices);
       const at = first.current === null ? -1 : found.findIndex((r) => r.id === first.current);
       first.current = null;
       setSelected(Math.max(at, 0));
+      return found[Math.max(at, 0)] ?? null;
     })();
-  }, [text, search, costPrices, mayViewCost]);
+    return () => {
+      request.live = false;
+    };
+  }, [text, sort, position, costPrices, mayViewCost]);
 
   // Shown for 10 seconds at most; C again, or closing the screen, hides it sooner.
   useEffect(() => {
@@ -99,10 +127,22 @@ export function StockPositionDialog({
     return () => clearTimeout(timer);
   }, [shown]);
 
-  const list = results ?? [];
-  const add = (i = selected) => {
+  const list = results?.items ?? [];
+  const add = (i: number) => {
     const r = list[i];
     if (r) onAdd(r.id);
+  };
+  /**
+   * Enter and the main button: the selected row. A scanner types a code and Enter faster than the search answers; the
+   * rows on screen are then the old text's, so it waits for the answer and adds what that selects, once.
+   */
+  const addSelected = async () => {
+    const request = latest.current;
+    if (!request || request.entered) return;
+    if (results?.request === request) return add(selected);
+    request.entered = true;
+    const r = await request.row;
+    if (r && request.live) onAdd(r.id);
   };
   const toSearch = () => {
     box.current?.focus();
@@ -116,6 +156,23 @@ export function StockPositionDialog({
     toTable();
   };
 
+  /** The cost price can be sorted only while it is shown. */
+  const canSort = (by: SortBy) => list.length > 0 && (by !== 'cost' || (mayViewCost && shown));
+  /** A press on a heading: sorted, then reversed, then the best match again. */
+  const afterPress = (by: SortBy): Sort | null =>
+    sort?.by !== by ? { by, up: FIRST_UP(by) } : sort.up === FIRST_UP(by) ? { by, up: !FIRST_UP(by) } : null;
+  const sortTo = (next: Sort | null) => {
+    setSort(next);
+    toTable();
+  };
+  /** ← →: round through the best match and the columns, from wherever the table is sorted now. */
+  const sortBeside = (step: 1 | -1) => {
+    const ways = [null, ...SORT_COLUMNS.filter((by) => canSort(by) || by === sort?.by)];
+    const by = ways[(ways.indexOf(sort?.by ?? null) + step + ways.length) % ways.length] ?? null;
+    setSort(by && { by, up: FIRST_UP(by) });
+  };
+  const say = ({ by, up }: Sort) => t(`position.sorts.${by}${up ? 'Up' : 'Down'}`);
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'F2') {
@@ -124,13 +181,25 @@ export function StockPositionDialog({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      return add();
+      return void addSelected();
     }
     const inTable = e.target === table.current;
     if (inTable && (e.key === 'c' || e.key === 'C')) {
       e.preventDefault();
       if (mayViewCost) setShown((s) => !s);
       return;
+    }
+    if (inTable && list.length > 0) {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : null;
+      if (step !== null) {
+        e.preventDefault();
+        return sortBeside(step);
+      }
+      if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        if (sort) setSort({ ...sort, up: !sort.up });
+        return;
+      }
     }
     const next = moveSelection(selected, e.key, list.length);
     if (next === null) return;
@@ -164,7 +233,29 @@ export function StockPositionDialog({
       title={t('position.title')}
       head={
         <FullSearch
-          count={query !== '' && results !== null ? t('position.found', { count: list.length }) : null}
+          sorted={
+            sort && (
+              <span className="flex h-9 items-center rounded-full border border-tag-line bg-tag ps-3.5 text-[13.5px] font-medium whitespace-nowrap text-tag-ink">
+                <span data-testid="sorted-by">{say(sort)}</span>
+                <button
+                  type="button"
+                  aria-label={t('position.bestMatch')}
+                  title={t('position.bestMatch')}
+                  onClick={() => sortTo(null)}
+                  className="grid size-9 cursor-pointer place-items-center rounded-full"
+                >
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              </span>
+            )
+          }
+          count={
+            query === '' || results === null
+              ? null
+              : results.total > list.length
+                ? t('position.foundOf', { shown: list.length, count: results.total })
+                : t('position.found', { count: list.length })
+          }
         >
           <SearchBox
             ref={box}
@@ -176,11 +267,25 @@ export function StockPositionDialog({
             aria-controls="position-results"
             aria-activedescendant={list.length > 0 ? `position-results-${selected}` : undefined}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setSort(null);
+            }}
           />
         </FullSearch>
       }
       way={{ label: t('position.close'), run: onClose }}
+      message={
+        list.length > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <Key>←</Key>
+            <Key>→</Key>
+            <span className="me-3">{t('position.sortBy')}</span>
+            <Key>S</Key>
+            <span>{t('position.reverse')}</span>
+          </span>
+        )
+      }
       actions={
         <>
           {mayViewCost && (
@@ -188,7 +293,7 @@ export function StockPositionDialog({
               {shown ? t('position.hideCost') : t('position.showCost')}
             </FullButton>
           )}
-          <FullButton main keys="Enter" off={!current} onClick={() => add()}>
+          <FullButton main keys="Enter" off={!current} onClick={() => void addSelected()}>
             {t('position.add')}
           </FullButton>
         </>
@@ -200,26 +305,59 @@ export function StockPositionDialog({
         <div
           ref={table}
           tabIndex={-1}
-          aria-keyshortcuts={mayViewCost ? 'ArrowUp ArrowDown Enter C F2' : 'ArrowUp ArrowDown Enter F2'}
+          aria-keyshortcuts={`ArrowUp ArrowDown ArrowLeft ArrowRight S Enter${mayViewCost ? ' C' : ''} F2`}
           className={scrollClass}
         >
-          <div role="row" className={cn(headClass, columns)}>
-            <span role="columnheader">{t('position.item')}</span>
-            <span role="columnheader">{t('position.brand')}</span>
-            <span role="columnheader">{t('position.category')}</span>
-            <span role="columnheader">{t('position.fits')}</span>
-            <span role="columnheader">{t('position.rack')}</span>
-            <span role="columnheader" className="text-end">
-              {t('position.stock')}
-            </span>
-            <span role="columnheader" className="text-end">
-              {t('position.sale')}
-            </span>
-            {mayViewCost && (
-              <span role="columnheader" className="text-end">
-                {t('position.cost')}
-              </span>
-            )}
+          <div role="row" className={cn(headClass, columns, 'text-muted-foreground')}>
+            {SORT_COLUMNS.filter((by) => by !== 'cost' || mayViewCost).map((by) => {
+              const on = sort?.by === by ? sort : null;
+              const Mark = !on ? ChevronsUpDown : on.up ? ArrowUp : ArrowDown;
+              const next = afterPress(by);
+              const heading = (
+                <>
+                  {t(`position.${by}`)}
+                  {(on || canSort(by)) && (
+                    <Mark
+                      aria-hidden
+                      className={cn('size-3 flex-none', on ? 'text-focus' : 'text-faint')}
+                      strokeWidth={on ? 3 : 2.5}
+                    />
+                  )}
+                </>
+              );
+              // The mark of a number stands before its name, so the name ends where the numbers do.
+              const look = cn(
+                'flex items-center gap-1 uppercase',
+                NUMBERS.has(by) && 'flex-row-reverse',
+                on && 'text-ink',
+              );
+              return (
+                <span
+                  key={by}
+                  role="columnheader"
+                  aria-sort={!on ? 'none' : on.up ? 'ascending' : 'descending'}
+                  className={cn('flex min-w-0', NUMBERS.has(by) && 'justify-end')}
+                >
+                  {canSort(by) ? (
+                    <button
+                      type="button"
+                      // The keys for it are ← → and S, in the table.
+                      tabIndex={-1}
+                      title={next ? say(next) : t('position.bestMatch')}
+                      onClick={() => sortTo(next)}
+                      className={cn(
+                        look,
+                        '-mx-1.5 h-7 cursor-pointer rounded-md px-1.5 tracking-[inherit] hover:bg-key hover:text-ink',
+                      )}
+                    >
+                      {heading}
+                    </button>
+                  ) : (
+                    <span className={look}>{heading}</span>
+                  )}
+                </span>
+              );
+            })}
           </div>
           {query === '' ? (
             <Blank>{t('search.hint')}</Blank>
@@ -260,6 +398,42 @@ export function StockPositionDialog({
                         )}
                       </small>
                     </span>
+                    <b
+                      data-testid="in-hand"
+                      className={cn(
+                        numbers,
+                        'text-[17px] font-semibold',
+                        (!shop || shop.qty === 0) && 'text-muted-foreground',
+                        shop && shop.qty < 0 && 'text-bad',
+                      )}
+                    >
+                      {shop ? formatQty(shop.qty, money.locale) : '—'}
+                    </b>
+                    {mayViewCost && (
+                      <span
+                        data-testid="cost"
+                        aria-label={
+                          !cost
+                            ? t('position.never')
+                            : shown
+                              ? formatMoney(cost.cost, money)
+                              : t('position.hidden')
+                        }
+                        className={cn(numbers, cost && shown ? 'font-semibold' : 'text-muted-foreground')}
+                      >
+                        {!cost ? '—' : shown ? formatMoney(cost.cost, money) : '•••'}
+                      </span>
+                    )}
+                    <b data-testid="sale" className={cn(numbers, 'font-semibold')}>
+                      {r.price === null ? (
+                        <span className="font-normal text-muted-foreground">{t('search.noPrice')}</span>
+                      ) : (
+                        formatMoney(r.price, money)
+                      )}
+                    </b>
+                    <span data-testid="rack" className="truncate font-mono text-[13.5px] font-medium">
+                      {r.bin ?? ''}
+                    </span>
                     <Two testId="brand" first={r.brand}>
                       {r.origin && <span data-testid="origin">{r.origin}</span>}
                     </Two>
@@ -280,42 +454,6 @@ export function StockPositionDialog({
                         </b>
                       )}
                     </span>
-                    <span data-testid="rack" className="truncate font-mono text-[13.5px] font-medium">
-                      {r.bin ?? ''}
-                    </span>
-                    <b
-                      data-testid="in-hand"
-                      className={cn(
-                        numbers,
-                        'text-[17px] font-semibold',
-                        (!shop || shop.qty === 0) && 'text-muted-foreground',
-                        shop && shop.qty < 0 && 'text-bad',
-                      )}
-                    >
-                      {shop ? formatQty(shop.qty, money.locale) : '—'}
-                    </b>
-                    <b data-testid="sale" className={cn(numbers, 'font-semibold')}>
-                      {r.price === null ? (
-                        <span className="font-normal text-muted-foreground">{t('search.noPrice')}</span>
-                      ) : (
-                        formatMoney(r.price, money)
-                      )}
-                    </b>
-                    {mayViewCost && (
-                      <span
-                        data-testid="cost"
-                        aria-label={
-                          !cost
-                            ? t('position.never')
-                            : shown
-                              ? formatMoney(cost.cost, money)
-                              : t('position.hidden')
-                        }
-                        className={cn(numbers, cost && shown ? 'font-semibold' : 'text-muted-foreground')}
-                      >
-                        {!cost ? '—' : shown ? formatMoney(cost.cost, money) : '•••'}
-                      </span>
-                    )}
                   </div>
                 );
               }}

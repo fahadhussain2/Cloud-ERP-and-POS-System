@@ -21,6 +21,7 @@ import type { StorageProblem } from './storage/checks';
 import { DEFAULT_THRESHOLDS, offlineLevel } from './sync/offline';
 import type { PullResult } from './sync/pull';
 import { createPushScheduler, type PushOutcome, type PushScheduler } from './sync/push';
+import { keepTheme, readTheme, showTheme, type Theme } from './theme';
 import { approversAmong, checkManager, pinManagers, unlockers } from './unlock/approve';
 import {
   autoLockDue,
@@ -84,6 +85,7 @@ export function App({ counter }: { counter: Counter }) {
   const [syncTick, setSyncTick] = useState(0);
   // On a cash desk (W1-10): the Cash desk screen, or selling (Alt+Q switches, D-001: the desk also sells).
   const [deskView, setDeskView] = useState(false);
+  const [theme, setTheme] = useState<Theme>(readTheme);
 
   // Who is selling, for the pull below and Alt+S (a callback can't read the current phase). Set as the screen is
   // committed, before a key can reach it: an effect after the paint missed an Alt+S pressed as the list appeared (CI
@@ -102,6 +104,15 @@ export function App({ counter }: { counter: Counter }) {
     setUnattended(unattended);
     return () => setUnattended(false);
   }, [unattended]);
+
+  // This counter's theme (W2-70, D-178), only while someone is unlocked: the lock screen's pictures are drawn on white.
+  // With the screen, not after it, so nothing shows in the other theme for a moment.
+  const shownTheme = phase.name === 'unlocked' ? theme : 'light';
+  useLayoutEffect(() => showTheme(shownTheme), [shownTheme]);
+  const chooseTheme = (to: Theme) => {
+    keepTheme(to);
+    setTheme(to);
+  };
 
   const refresh = useCallback(async () => {
     const [s, st, set] = await Promise.all([counter.staff(), counter.status(), counter.settings()]);
@@ -558,6 +569,8 @@ export function App({ counter }: { counter: Counter }) {
           attention={status.attention}
           offline={offline}
           onOpenHealth={() => void openHealth()}
+          theme={shownTheme}
+          onTheme={phase.name === 'unlocked' ? chooseTheme : null}
           onLock={phase.name === 'unlocked' ? () => setPhase({ name: 'locked' }) : null}
         />
       }

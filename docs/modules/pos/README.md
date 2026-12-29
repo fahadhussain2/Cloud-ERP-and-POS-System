@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, parts A (the frame) and B (the bill) merged into the branch `w2-59-counter`, part C (the pop-ups for selling) in review; released after the first full week of January; one row of payment buttons, and methods shown or hidden in the back office, with W2-69 (D-177, [plan](plans/W2-69-payment-methods-shown.md)): in review |
+| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, parts A (the frame) and B (the bill) merged into the branch `w2-59-counter`, part C (the pop-ups for selling) in review; released after the first full week of January; one row of payment buttons, and methods shown or hidden in the back office, with W2-69 (D-177, [plan](plans/W2-69-payment-methods-shown.md)): in review; light and dark, with a switch in the top bar, with W2-70 (D-178, [plan](../platform/plans/W2-70-pos-dark-theme.md)): in review |
 | **Requirements** | 17 (POS-01…POS-17) |
 | **Feature spec needed** | Yes: checkout screen and keyboard map; local DB and storage guardrails |
 
@@ -81,6 +81,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The catalog datasets and their column lists (shared by API and counter) | `CATALOG_COLUMNS` in `packages/contracts/src/sync.ts` |
 | Local catalog tables (schema 2), applying pages, loading the catalog | `apps/pos/src/db/migrate.ts`, `db/repo.ts` (`applyPull`, `loadCatalog`) |
 | The search index: four match ranks, patched per page, warmed after loads | `apps/pos/src/search/search-index.ts`, golden cases in `search/cases.json` |
+| The Stock position's table: the same search, sorted by a column over everything found (D-179) | `apps/pos/src/db/stock-position.ts`; what a column compares, `position()` in `search/search-index.ts`, `search/sort.ts` |
 | One part-number normalizer for importer and counter | `normalizeIdentifier` in `packages/domain` |
 | The counter screen: what each key does, and its pop-ups | `apps/pos/src/screens/CounterScreen.tsx` |
 | The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |
@@ -90,7 +91,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | A manager's approval, one for whatever asks (W2-59 part D) | `apps/pos/src/screens/ApprovalDialog.tsx`; who may approve and their PIN in `apps/pos/src/unlock/approve.ts` |
 | Return and exchange (W1-13; one step back at a time and *Change*, W2-59 part E) | `apps/pos/src/screens/ReturnDialog.tsx`, what is typed in `apps/pos/src/popup/return-marks.ts`; the rule `replaceReturn` in `packages/domain/src/return.ts` |
 | What pays a bill: cash, a method, split, on account, a refund | `apps/pos/src/screens/PaymentDialogs.tsx`, `SplitDialog.tsx`, `paying.ts` |
-| The counter's own colours, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css` |
+| The counter's own colours, light and dark, over the shared theme (the back office keeps its own) | `apps/pos/src/styles.css`; which theme is on, `apps/pos/src/theme.ts` (W2-70) |
 
 **Look and feel:** every screen is built from `packages/ui` ([README](../../../packages/ui/README.md)): shadcn/ui on Radix and Tailwind with the Tijara POS tokens (D-066).
 

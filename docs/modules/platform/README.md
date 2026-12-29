@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138); a person's details and roles saved with one Save with W2-41 (D-151, [plan](../purchasing/plans/W2-41-documents-and-staff-save.md)); loading states (grey placeholders, old rows dimmed while updating, a failed load with Try again) with W2-44 (D-153, [plan](plans/W2-44-loading-states.md)): done; back-office sessions last 48 h unused and 7 days at most, and an ended session returns to sign-in (D-155); the table view (a tinted heading row, lines to the edges, CSV and Print as icons at the end of the filter row, a white page) with W2-45 (D-156, [plan](plans/W2-45-table-view.md)): done (#326, #327); the owner's staging fixes (the heading corners, Customers, Fitters, Suppliers and Items laid out as Bills, page numbers on Items, no menu line) with W2-46 ([plan](plans/W2-46-table-view-fixes.md)): done (#328); the loading bar on four lists, Items' page numbers on the right, the reports' filter fields in line and party pickers' own empty text with W2-47 ([plan](plans/W2-47-busy-bar-lists.md)): in review |
+| **Status** | In progress: W0-07, W0-09, W0-10, W0-11 done; counter side of PLT-03/PLT-04 built with W1-02; staff and user admin (PLT-04, PLT-05 assign) built with W1-04 (in review); the back-office frame redesigned with W1-28 (D-114); back-office documents on the shop's business date with W2-05 (D-117); the back office's light and dark themes with W2-07 (D-120, PLT-13); the back office's own controls with W2-12 to W2-15 (D-127), every screen moved; a message after every save and one menu group open at a time with W2-26 (D-138); a person's details and roles saved with one Save with W2-41 (D-151, [plan](../purchasing/plans/W2-41-documents-and-staff-save.md)); loading states (grey placeholders, old rows dimmed while updating, a failed load with Try again) with W2-44 (D-153, [plan](plans/W2-44-loading-states.md)): done; back-office sessions last 48 h unused and 7 days at most, and an ended session returns to sign-in (D-155); the table view (a tinted heading row, lines to the edges, CSV and Print as icons at the end of the filter row, a white page) with W2-45 (D-156, [plan](plans/W2-45-table-view.md)): done (#326, #327); the owner's staging fixes (the heading corners, Customers, Fitters, Suppliers and Items laid out as Bills, page numbers on Items, no menu line) with W2-46 ([plan](plans/W2-46-table-view-fixes.md)): done (#328); the loading bar on four lists, Items' page numbers on the right, the reports' filter fields in line and party pickers' own empty text with W2-47 ([plan](plans/W2-47-busy-bar-lists.md)): in review; light and dark on the POS with W2-70 (D-178, [plan](plans/W2-70-pos-dark-theme.md)): in review |
 | **Requirements** | 13 (PLT-01…PLT-13) |
 | **Feature spec needed** | Yes: device enrollment + PIN security |
 
@@ -95,13 +95,24 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 - **Report screens** start on it: `GET /api/shop/today` (any signed-in user) and `useShopToday` (`apps/backoffice/src/shopDay.ts`).
 - **On post**, `dateRefusal` (`apps/api/src/lock.ts`) refuses a purchasing or stock document dated after it (`date_in_future`) or on or before the lock date (`date_locked`, D-108); accounting documents check the same with `checkDocumentDate`.
 
-## Light and dark themes (W2-07, D-120)
+## Light and dark themes (W2-07, D-120; the POS W2-70, D-178)
+
+**The back office:**
 
 - **The switcher** is in the account menu at the foot of the side menu: System · Light · Dark, icons only. A press applies at once and saves for the person (`PUT /api/users/me/settings`); `/api/auth/me` returns `theme`.
 - **Kept** in `erp.user_settings` (tenant RLS, not synced, not audited); no row = System.
 - **On screen** `apps/backoffice/src/theme.ts` sets `data-theme` on `<html>`, follows the computer while System is chosen and keeps a browser copy (`erp.backoffice.theme`) that `index.html` reads before the first paint.
 - **Paper** always uses the light colours: the dark values in `packages/ui/src/theme.css` apply under `@media screen` only.
-- **New screens** use the tokens only; `colours.test.ts` fails on a fixed white, black or hex colour in a class name.
+
+**The POS:**
+
+- **The switch** (sun and moon) is in the top bar, `ThemeSwitch` in `apps/pos/src/counter/TopBar.tsx`: Light or Dark, no System, no key.
+- **Kept** per counter in the browser (`erp.pos.theme`, `apps/pos/src/theme.ts`): never synced, not in the local database.
+- **On screen** `App.tsx` sets `data-theme` on `<html>` only while someone is unlocked. Every other screen is light, so `index.html` needs nothing before the first paint.
+- **Its own colours** are in `apps/pos/src/styles.css`, each with a light and a dark value, written out for Chrome 109. The shared dark values would turn what is selected blue.
+- **`dark:`** in the shared controls follows the switch there, not Windows (`@custom-variant dark`).
+
+**Both:** new screens use the tokens only. `colours.test.ts` in each app fails on a fixed white, black or hex colour in a class name, and on the POS on a colour without a dark value. `e2e/dark.ts` measures every word on the screens that the POS look tests visit.
 
 ## The back office's own controls (W2-12, D-127)
 

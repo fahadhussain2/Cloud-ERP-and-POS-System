@@ -84,6 +84,7 @@ Always visible along the **top** of every screen, edge to edge (W1-03 owner answ
 - **Who is unlocked.** On the lock screen nobody is named and the bar has no line under it (W2-67); the connection, the unsynced bills and every warning stay.
 - **Needs attention** (W1-07): *N bills need attention* (red) while the server has refused bills (§14).
 - The sync figures are a button that opens the counter's health (§14), like `Alt+S`.
+- **Light or dark** (W2-70, D-178): a switch with a sun and a moon, there while someone is unlocked; the lit one is on. A press changes the whole screen at once and leaves the keys where they are. Each counter keeps its own, Light at first, after a lock, a restart, a new version and offline. The lock screen, the setup and what is printed are always light.
 - **Offline warnings** (SYN-06, owner answer 1 to W1-07), counted from the **last contact**, the last successful push or pull (`sync_state.last_contact_at`, so a reload doesn't reset it): after the tenant's `offline_warning_hours` (8) a banner under the bar, *This counter has not reached the server for 9 hours. Bills are safe here and will sync when the internet is back*; after `offline_strong_warning_hours` (48) in red, *…for 2 days. Bills are safe here, but tell the manager now.* Checked every minute. **Selling is never blocked.** Nothing shows before a counter's first contact.
 - All text through i18n keys, laid out with CSS logical properties (rule 10).
 
@@ -200,7 +201,7 @@ POS-03, D-053.
 | **Stock position** (`Alt+I`, §20) | `↑ ↓` select (and into the table) · `C` show or hide the cost price, in the table only · `Enter` add to the bill · `F2` back to its search box · `Esc` close |
 | **Cash desk** (W1-10, W1-11, cash desk spec) | `Enter` confirm · `E` correct the cash received · `↑ ↓` select · `B` the bills · `F` the fitters · `Alt+O` open the session · `Alt+R` receive a customer's payment · `Alt+M` cash out · `Alt+X` count and close · `Alt+Q` to selling and back · `Alt+L` lock |
 
-`F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar.
+`F1`, `F3`, `F5`, `F7` and `F9` never reach the browser on the counter (no help page, find bar, reload or caret browsing mid-bill). `F6` and `Alt+D` are not used: Chrome keeps them for the address bar. **The light and dark switch (§7) has no key**, the one exception to *a key for everything* (POS-03; owner, D-178).
 
 ## 12. Payment and finalize (W1-06)
 
@@ -431,12 +432,13 @@ D-157, POS-02, POS-03, owner answers of 12 Dec 2026; the look of [W2-59](plans/W
 
 - **The frame** (`popup/FullPopup.tsx`, shared with Find bill): the window less a 16 px margin, and never another size; only the table scrolls. On top the title, the search (`F2`) and the count; under it one bar: *Close* `Esc`, *Show cost* `C`, *Add to bill* `Enter`. A button that can't do anything now looks off.
 - **It opens on** the counter's search text (without a `2*` quantity) with the selected result highlighted, or, from the bill lines, on the selected line's item code.
-- **The same search as the counter** (§9), at most 50 results, but every price is the **default tier's** (Retail), whatever the bill's tier (answer 4).
-- **The table:** Item (the name; its code and first OEM number under it) · Brand (the origin) · Category (the size and the unit) · Fits (the first vehicle, and **+N** for the others) · Rack · **Stock** (the Shop only, §9's number with this counter's unsynced bills; 0 grey, below zero red) · **Sale price** · **Cost price**. Long text is cut with … on one line.
+- **The same search as the counter** (§9), at most 50 rows, but every price is the **default tier's** (Retail), whatever the bill's tier (answer 4). With more found the count says *50 of 312 items*.
+- **The table**, in the owner's order of 29 Dec 2026 ([plan](plans/stock-position-column-order.md)): Item (the name; its code and first OEM number under it) · **Stock** (the Shop only, §9's number with this counter's unsynced bills; 0 grey, below zero red) · **Cost price** · **Sale price** · Rack · Brand (the origin) · Category (the size and the unit) · Fits (the first vehicle, and **+N** for the others). Long text is cut with … on one line.
+- **Sorting** (D-179, [plan](plans/stock-position-sort.md)): a press on a heading sorts by it, the next reverses, the third goes back to the best match; in the table `← →` go through the columns and `S` reverses. Stock starts with the most, a price with the lowest, the rest A to Z; an item without the value is last both ways. **Everything found is sorted, then cut to 50** (`stockPosition` in the worker). A label beside the count names the order, and its × ends it. The first row is selected. A new search text goes back to the best match. The cost price can be sorted only while it is shown; when it hides, the order stays.
 - **Fits**, a line under the table, names every vehicle of the selected item, or *No vehicle listed*.
 - **The cost price** is the item's **last purchase price** (`item_cost_prices`, sync spec §3), not the average. It shows `•••` until **`C`** in the table (after `↑ ↓`; in the search box `C` is a letter) or the button; both show the whole column for **10 seconds**, and again or closing hides it sooner. For an item not bought since 1 July 2026 it is the legacy system's cost price, until its next receipt (W2-56, D-167). An item with no known cost price shows **—**.
 - **Who sees it:** everyone holding `pos.cost.view`, which every role template has (answer 6); without it there is no Cost price column and no button, and `C` does nothing. The back office's `cost.view` (average, profit, stock value) is separate.
-- **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; `F2` returns to its search box; `Esc` closes.
+- **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; pressed before the search has answered (a scan), it waits and adds what the new text finds, never the row still on screen ([plan](plans/stock-position-enter.md)); `F2` returns to its search box; `Esc` closes.
 - **Offline** it all works from the counter's own copy. Information only: nothing here changes a price, the floor or an approval.
 
 ## 21. Find bill (W2-49)

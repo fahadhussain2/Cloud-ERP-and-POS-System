@@ -246,7 +246,7 @@ export function MoneyBox({
       </span>
       <AmountInput
         locale={money.locale}
-        className="h-14 text-2xl placeholder:text-faint"
+        className="h-14 text-2xl placeholder:text-faint dark:placeholder:text-off-ink"
         style={{ paddingInlineStart: 24 + 11 * sign.length }}
         {...props}
       />

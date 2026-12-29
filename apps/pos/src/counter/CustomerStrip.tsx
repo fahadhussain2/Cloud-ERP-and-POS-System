@@ -79,7 +79,9 @@ export function CustomerStrip({
         aria-hidden
         className={cn(
           'grid size-10 flex-none place-items-center rounded-full border text-[15px] font-semibold',
-          customer ? 'border-focus bg-focus text-white' : 'border-line bg-surface-2 text-muted-foreground',
+          customer
+            ? 'border-focus bg-focus text-primary-foreground'
+            : 'border-line bg-surface-2 text-muted-foreground',
         )}
       >
         {customer ? initials(customer.name) : <User className="size-5" />}

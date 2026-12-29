@@ -23,13 +23,24 @@ export const Blank = ({ children }: { children: ReactNode }) => (
   <div className="grid gap-1 px-6 pt-[120px] text-center text-muted-foreground">{children}</div>
 );
 
-/** The search box, its key, and how many were found. */
-export const FullSearch = ({ children, count }: { children: ReactNode; count: string | null }) => (
+/** The search box, its key, how many were found and, before that, how they are sorted. */
+export const FullSearch = ({
+  children,
+  sorted,
+  count,
+}: {
+  children: ReactNode;
+  sorted?: ReactNode;
+  count: string | null;
+}) => (
   <>
     <div className="max-w-[640px] flex-1">{children}</div>
-    <span role="status" className="ms-auto text-[15px] whitespace-nowrap text-muted-foreground">
-      {count}
-    </span>
+    <div className="ms-auto flex flex-none items-center gap-4">
+      {sorted}
+      <span role="status" className="text-[15px] whitespace-nowrap text-muted-foreground">
+        {count}
+      </span>
+    </div>
   </>
 );
 

@@ -62,7 +62,7 @@ const Main = ({ className, children, ...props }: ComponentProps<'button'>) => (
     {...keepKeys}
     className={cn(
       base,
-      'group border-transparent bg-primary px-3.5 text-lg font-bold text-white shadow-[0_2px_5px_rgb(194_78_26/0.25)] enabled:hover:bg-primary-strong disabled:cursor-default disabled:bg-key-strong disabled:text-muted-foreground disabled:shadow-none',
+      'group border-transparent bg-primary px-3.5 text-lg font-bold text-primary-foreground shadow-[0_2px_5px_rgb(194_78_26/0.25)] enabled:hover:bg-primary-strong disabled:cursor-default disabled:bg-key-strong disabled:text-muted-foreground disabled:shadow-none',
       className,
     )}
     {...props}
@@ -70,7 +70,7 @@ const Main = ({ className, children, ...props }: ComponentProps<'button'>) => (
     {children}{' '}
     <Key
       aria-hidden
-      className="bg-[#0003] text-white group-disabled:bg-key group-disabled:text-muted-foreground"
+      className="bg-key-dim text-inherit group-disabled:bg-key group-disabled:text-muted-foreground"
     >
       F9
     </Key>
@@ -143,7 +143,7 @@ export function PaymentPad({
     return rows(
       <Main
         className={cn(
-          'bg-foreground shadow-none enabled:hover:bg-foreground/90',
+          'bg-foreground text-surface shadow-none enabled:hover:bg-foreground/90',
           oneRow ? 'flex-[1.7]' : 'flex-1',
         )}
         disabled={disabled}
