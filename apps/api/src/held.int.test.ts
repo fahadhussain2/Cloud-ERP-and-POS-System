@@ -4,6 +4,8 @@ import {
   signCanonical,
   TenantSpec,
   uuidv7,
+  type HeldBillListView,
+  type HeldBillView,
   type OpenHeldResponse,
   type PullResponse,
   type PushDocument,
@@ -634,5 +636,264 @@ describe('the pilot wipe', () => {
     expect(removed).toMatchObject({ held_bills: 1, held_bill_steps: 1 });
     expect(await count(pilot)).toEqual([{ bills: 0, steps: 0 }]);
     expect(await rowOf(mine.id)).toMatchObject({ status: 'held' });
+  });
+});
+
+describe('in the back office (W2-71 part C)', () => {
+  type HoldBody = Extract<HeldStepBody, { kind: 'held' }>;
+  const NAME = () => `Job ${uuidv7().slice(-6)}`;
+  let manager: string;
+  let seller: string;
+  const signIn = async (username: string) =>
+    (await httpPost('/api/auth/login', { tenantCode: shop.code, username, password: PASSWORD })).cookies.find(
+      (x) => x.name === 'erp_session',
+    )!.value;
+  beforeAll(async () => {
+    [manager, seller] = [await signIn('tariq'), await signIn('sara')];
+  });
+  const get = async <T>(url: string, cookie = shop.cookie, at?: Date) => {
+    const res = await app(at && (() => at)).inject({
+      method: 'GET',
+      url: `/api/reports/held-bills${url}`,
+      headers: { host: HOST },
+      cookies: { erp_session: cookie },
+    });
+    return { status: res.statusCode, text: res.body, body: (url.includes('csv') ? null : res.json()) as T };
+  };
+  const list = async (query = '') => (await get<HeldBillListView>(query)).body;
+  const remove = (
+    id: string,
+    body: object = { reason: 'held_by_mistake', note: null },
+    cookie = shop.cookie,
+  ) => httpPost(`/api/held-bills/${id}/delete`, body, cookie);
+  /** Held on C01 under a name of its own, so a search finds only it. */
+  const named = async (d = c1, bulbs = 3, over: Partial<HoldBody> = {}) => {
+    const [id, label] = [uuidv7(), NAME()];
+    const s = step(d, id, {
+      ...(holdBody(bulbs) as HoldBody),
+      label,
+      ...over,
+    });
+    await push(d, s);
+    return { id, label, baseId: s.id };
+  };
+  const find = async (label: string, query = '') => list(`?q=${encodeURIComponent(label)}${query}`);
+
+  it('the held ones, the open one saying where, with who held it and when it was read', async () => {
+    const [waits, taken] = [await named(c1, 3, { pickList: true }), await named(c1, 1)];
+    await open(c2, taken.id, { userId: shop.manager });
+    const all = await list();
+    expect(all).toMatchObject({ status: 'held', from: null, to: null, truncated: false });
+    expect(Math.abs(Date.parse(all.at) - Date.now())).toBeLessThan(MINUTE);
+    expect(all.people).toContainEqual({ id: shop.seller, name: 'sara' });
+    expect(all.counters).toContain(c1.code);
+    const row = (id: string) => all.rows.find((r) => r.id === id);
+    expect(row(waits.id)).toMatchObject({
+      label: waits.label,
+      customer: null,
+      heldBy: 'sara',
+      heldOn: c1.code,
+      items: 1,
+      total: 195000,
+      pickListAt: expect.any(String) as string,
+      open: null,
+      billed: null,
+      deleted: null,
+    });
+    expect(row(taken.id)).toMatchObject({ open: { on: c2.code, by: 'tariq' }, pickListAt: null });
+    expect(all.totals.count).toBe(all.rows.length);
+    expect(all.totals.total).toBe(all.rows.reduce((n, r) => n + r.total, 0));
+  });
+
+  it('filters by words, counter, person and pick list, and refuses a filter that is none', async () => {
+    const a = await named(c1, 3, { pickList: true });
+    const b = await named(c2, 2);
+    const ids = async (query: string) => (await list(query)).rows.map((r) => r.id);
+    expect(await ids(`?q=${encodeURIComponent(a.label)}`)).toEqual([a.id]);
+    const onC2 = await ids(`?counter=${c2.code}`);
+    expect([onC2.includes(b.id), onC2.includes(a.id)]).toEqual([true, false]);
+    const printed = await ids('?pickList=printed');
+    expect([printed.includes(a.id), printed.includes(b.id)]).toEqual([true, false]);
+    expect(await ids(`?heldById=${shop.manager}`)).toEqual([]);
+    expect(await ids('?q=%25')).toEqual([]);
+    for (const bad of [
+      '?status=gone',
+      '?heldById=x',
+      '?pickList=maybe',
+      "?counter='",
+      `?q=${'x'.repeat(81)}`,
+    ])
+      expect((await get(bad)).status, bad).toBe(400);
+  });
+
+  it('a billed one: what it was held at, what came off, and what was paid, in its period', async () => {
+    const h = await named(c1);
+    const { openingId } = await open(c2, h.id, { userId: shop.manager });
+    const sale = saleOf(c2, 4);
+    await push(
+      c2,
+      step(
+        c2,
+        h.id,
+        { kind: 'billed', openingId, baseId: h.baseId, ...sale, content: content(1) },
+        shop.manager,
+      ),
+    );
+    const { rows, totals, from, to } = await find(h.label, '&status=billed');
+    expect(rows).toMatchObject([
+      {
+        total: 195000,
+        billed: {
+          number: sale.saleNumber,
+          on: c2.code,
+          by: 'tariq',
+          total: 65000,
+          takenOff: 1,
+          takenOffValue: 130000,
+        },
+      },
+    ]);
+    expect(totals).toEqual({ count: 1, total: 195000, takenOffValue: 130000, billed: 65000 });
+    expect([from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ''))).toBe(true);
+    expect((await find(h.label)).rows).toEqual([]);
+    expect((await find(h.label, '&status=billed&takenOff=some')).rows).toHaveLength(1);
+    expect((await find(h.label, '&status=billed&takenOff=none')).rows).toEqual([]);
+    expect((await find(h.label, '&status=billed&from=2026-01-01&to=2026-01-31')).rows).toEqual([]);
+  });
+
+  it('one of them: its lines, its price now, and its story with what came off and by whom', async () => {
+    const line = { id: 'l', list: 60000, unitPrice: 60000, itemId: shop.item, qty: 3000 };
+    const tier = (await q<{ id: string }>("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'"))[0]!.id;
+    const bill = { version: 1, bill: { tierId: tier, lines: [line], labour: [] } };
+    const h = await named(c1, 3, { bill, pickList: true });
+    const { openingId } = await open(c2, h.id, { userId: shop.manager });
+    // The counter's own word for that opening adds nothing to the story.
+    await push(
+      c2,
+      step(c2, h.id, { kind: 'recalled', openingId, baseId: h.baseId, takesOver: null, approvedBy: null }),
+      step(
+        c2,
+        h.id,
+        { ...(holdBody(2, shop, { openingId, baseId: h.baseId }) as HoldBody), label: h.label, bill },
+        shop.manager,
+      ),
+    );
+    const { status, body } = await get<HeldBillView>(`/${h.id}`);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      bill: { id: h.id, label: h.label, heldBy: 'sara', open: null },
+      tier: 'Retail',
+      lastRecalled: { by: 'tariq', on: c2.code },
+      lines: [{ code: 'BULB', name: 'HEAD LAMP BULB', qty: 2000, unitPrice: 65000, amount: 130000 }],
+      labour: [],
+      other: 0,
+      total: 130000,
+      prices: [{ code: 'BULB', was: 60000, now: 65000 }],
+    });
+    expect(body.history.map((e) => [e.kind, e.by, e.on, e.again])).toEqual([
+      ['held', 'sara', c1.code, false],
+      ['recalled', 'tariq', c2.code, false],
+      ['held', 'tariq', c2.code, true],
+    ]);
+    expect(body.history[2]!.takenOff).toEqual([
+      {
+        kind: 'item',
+        code: 'BULB',
+        name: 'HEAD LAMP BULB',
+        unit: expect.any(String) as string,
+        before: 3000,
+        after: 2000,
+        value: 65000,
+      },
+    ]);
+    expect((await get(`/${uuidv7()}`)).status).toBe(404);
+    expect((await get('/x')).status).toBe(404);
+  });
+
+  it('an owner deletes one: gone from the counters, kept under Deleted with who and why', async () => {
+    const h = await named();
+    const { cursor } = await pull(c2);
+    const res = await remove(h.id, { reason: 'other', note: '  Asked by phone  ' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await pull(c2, cursor)).rows).toMatchObject([{ id: h.id, status: 'deleted', bill: null }]);
+    expect((await find(h.label, '&status=deleted')).rows).toMatchObject([
+      {
+        id: h.id,
+        deleted: { on: null, by: expect.any(String) as string, reason: 'other', note: 'Asked by phone' },
+      },
+    ]);
+    expect((await get<HeldBillView>(`/${h.id}`)).body.history.at(-1)).toMatchObject({
+      kind: 'deleted',
+      on: null,
+      refused: false,
+      reason: 'other',
+      note: 'Asked by phone',
+    });
+    expect((await open(c2, h.id)).body).toMatchObject({ ok: false, problem: 'deleted' });
+    const again = await remove(h.id);
+    expect([again.statusCode, again.json()]).toEqual([409, { error: 'held_deleted' }]);
+  });
+
+  it('never one a counter has open, nor one billed meanwhile: it says why', async () => {
+    const h = await named();
+    const { openingId } = await open(c2, h.id, { userId: shop.manager });
+    const refused = await remove(h.id);
+    expect([refused.statusCode, refused.json()]).toEqual([
+      409,
+      { error: 'held_open', on: c2.code, by: 'tariq' },
+    ]);
+    const sale = saleOf(c2, 5);
+    await push(
+      c2,
+      step(c2, h.id, { kind: 'billed', openingId, baseId: h.baseId, ...sale, content: content(3) }),
+    );
+    expect((await remove(h.id)).json()).toEqual({ error: 'held_billed', number: sale.saleNumber });
+    expect(await rowOf(h.id)).toMatchObject({ status: 'billed', delete_at: null });
+  });
+
+  it('a counter opening it and an owner deleting it at the same moment: one of them', async () => {
+    for (let i = 0; i < 5; i++) {
+      const h = await named(c1, 1);
+      const [opened, deleted] = await Promise.all([open(c2, h.id), remove(h.id)]);
+      expect([opened.body.ok, deleted.statusCode === 200].filter(Boolean)).toHaveLength(1);
+    }
+  });
+
+  it('needs a reason, and a note for Other; a manager reads and may not delete, a salesman does neither', async () => {
+    const h = await named();
+    const code = async (body: object, cookie?: string) => (await remove(h.id, body, cookie)).statusCode;
+    expect(await code({})).toBe(400);
+    expect(await code({ reason: 'bored', note: null })).toBe(400);
+    expect(await code({ reason: 'other', note: '  ' })).toBe(400);
+    expect(await code({ reason: 'other', note: 'x'.repeat(201) })).toBe(400);
+    expect(await code({ reason: 'held_by_mistake', note: null }, manager)).toBe(403);
+    expect(await code({ reason: 'held_by_mistake', note: null }, seller)).toBe(403);
+    expect((await remove(uuidv7())).statusCode).toBe(404);
+    expect((await remove('x')).statusCode).toBe(404);
+    expect((await get('', manager)).status).toBe(200);
+    expect((await get('', seller)).status).toBe(403);
+    expect((await rowOf(h.id))['status']).toBe('held');
+  });
+
+  it('another shop sees and deletes nothing of it', async () => {
+    const h = await named();
+    const other = await makeShop('heldthird');
+    expect((await get(`/${h.id}`, other.cookie)).status).toBe(404);
+    expect((await get<HeldBillListView>('', other.cookie)).body.rows).toEqual([]);
+    expect((await remove(h.id, undefined, other.cookie)).statusCode).toBe(404);
+  }, 60_000);
+
+  it('downloads each view as CSV', async () => {
+    const h = await named();
+    const csvOf = async (query: string) =>
+      (await get(`?format=csv&q=${encodeURIComponent(h.label)}${query}`)).text;
+    const [head, first] = (await csvOf('')).split('\r\n');
+    expect(head).toBe(
+      'name,customer,held_at,held_by,counter,items,total,pick_list_at,open_on,opened_by,opened_at',
+    );
+    expect(first).toMatch(new RegExp(`^${h.label},,[^,]+,sara,${c1.code},1,1950,,,,$`));
+    await remove(h.id);
+    expect(await csvOf('&status=deleted')).toMatch(/,back office,held_by_mistake,\r\n$/);
+    expect((await csvOf('&status=billed')).split('\r\n')[0]).toContain('taken_off_value,billed_total,bill');
   });
 });

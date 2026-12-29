@@ -131,9 +131,18 @@ export type {
   ReportMoney,
 } from './reports';
 export {
+  DeleteHeldBill,
   DiagnosticEvent,
   DiagnosticsUpload,
+  HELD_BILL_VIEWS,
   ReviewExceptionRequest,
+  type DeleteHeldBillRefusal,
+  type HeldBillEvent,
+  type HeldBillListRow,
+  type HeldBillListStatus,
+  type HeldBillListView,
+  type HeldBillView,
+  type HeldTakenOff,
   type AgeingPartyRow,
   type AgeingView,
   type BillApprovalView,
