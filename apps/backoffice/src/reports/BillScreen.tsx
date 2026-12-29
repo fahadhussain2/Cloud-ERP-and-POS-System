@@ -655,7 +655,7 @@ const KeyValue = ({ label, children, big }: { label: string; children: ReactNode
   </div>
 );
 
-const SidePanel = ({ label, children }: { label: string; children: ReactNode }) => (
+export const SidePanel = ({ label, children }: { label: string; children: ReactNode }) => (
   <Panel
     aria-label={label}
     title={label}

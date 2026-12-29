@@ -26,6 +26,7 @@ import { registerReports } from './reports/routes';
 import { registerDashboard } from './reports/dashboard';
 import { registerPartnerReports } from './reports/partners';
 import { registerBill } from './reports/bill';
+import { registerHeldBills } from './reports/held';
 import { registerSalesReports } from './reports/sales';
 import { registerStockReports } from './reports/stock';
 import { registerReportViews } from './reports/views';
@@ -129,6 +130,7 @@ export function buildApp({
         registerStockReports(api, { pool, now, requireAuth });
         registerSalesReports(api, { pool, now, requireAuth });
         registerBill(api, { pool, now, requireAuth });
+        registerHeldBills(api, { pool, now, requireAuth });
         registerPartnerReports(api, { pool, now, requireAuth });
         registerDashboard(api, { pool, now, requireAuth });
         registerSupport(api, { pool, now, requireAuth, requireDevice });

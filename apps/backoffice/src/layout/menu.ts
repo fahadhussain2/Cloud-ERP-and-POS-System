@@ -31,6 +31,7 @@ export interface MenuItem {
     | 'customers'
     | 'fitters'
     | 'bills'
+    | 'heldBills'
     | 'returns'
     | 'suppliers'
     | 'receipts'
@@ -102,6 +103,13 @@ export const MENU: readonly MenuGroup[] = [
       { key: 'fitters', href: href.fitters, needs: ['fitters.edit'], screens: ['fitters', 'fitter'] },
       // The sales documents as lists (W2-11, D-126), each row opening its details (W2-10): anyone who reads the reports.
       { key: 'bills', href: href.bills, needs: ['reports.view'], screens: ['bills', 'bill', 'correctBill'] },
+      // Bills set aside on the counters (W2-71, D-180): whoever reads Bills reads them; only an owner deletes one.
+      {
+        key: 'heldBills',
+        href: href.heldBills,
+        needs: ['reports.view'],
+        screens: ['heldBills', 'heldBill'],
+      },
       { key: 'returns', href: href.returns, needs: ['reports.view'], screens: ['returns'] },
       // Money in from customers, the bank's and the desk's (W2-21, D-129).
       {
