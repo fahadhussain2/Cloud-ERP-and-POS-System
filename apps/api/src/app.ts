@@ -29,6 +29,7 @@ import { registerBill } from './reports/bill';
 import { registerSalesReports } from './reports/sales';
 import { registerStockReports } from './reports/stock';
 import { registerReportViews } from './reports/views';
+import { registerHeld } from './sync/held';
 import { registerPush } from './sync/push';
 import { registerSync } from './sync/routes';
 import { registerSupport } from './support/routes';
@@ -114,6 +115,7 @@ export function buildApp({
         const requireDevice = registerDevices(api, { pool, now, requireAuth });
         registerSync(api, { pool, now, requireAuth, requireDevice });
         registerPush(api, { pool, now, requireDevice });
+        registerHeld(api, { pool, now, requireDevice });
         registerFindBill(api, { pool, requireDevice });
         // One LISTEN connection for every counter's SSE stream, opened by the first one (SYN-04).
         const feed = createChangeFeed(pool, { onError: (err) => api.log.warn({ err }, 'sync change feed') });

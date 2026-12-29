@@ -737,7 +737,85 @@ export const overrides = erp.table('overrides', {
   ...auditColumns,
 });
 
-const family = (name: string) => text(name, { enum: ['S', 'H', 'R', 'M', 'Z'] });
+const family = (name: string) => text(name, { enum: ['S', 'H', 'R', 'M', 'Z', 'V', 'P'] });
+
+const heldReason = (name: string) =>
+  text(name, { enum: ['customer_did_not_return', 'parts_did_not_fit', 'held_by_mistake', 'other'] });
+
+/** What happened to a held bill, step by step (W2-71, D-180); append-only. A step the server made has no number. */
+export const heldBillSteps = erp.table('held_bill_steps', {
+  id: uuid('id').primaryKey(),
+  arrival: bigint('arrival', { mode: 'number' }).notNull(),
+  tenantId: uuid('tenant_id').notNull(),
+  branchId: uuid('branch_id').notNull(),
+  heldBillId: uuid('held_bill_id').notNull(),
+  kind: text('kind', {
+    enum: ['held', 'recalled', 'put_back', 'pick_list', 'billed', 'deleted'],
+  }).notNull(),
+  deviceId: uuid('device_id'),
+  number: text('number'),
+  seq: integer('seq'),
+  userId: uuid('user_id').notNull(),
+  approvedByUserId: uuid('approved_by_user_id'),
+  openingId: uuid('opening_id'),
+  baseId: uuid('base_id'),
+  takesOverId: uuid('takes_over_id'),
+  allowed: boolean('allowed').notNull(),
+  reasonCode: heldReason('reason_code'),
+  note: text('note'),
+  saleDocumentId: uuid('sale_document_id'),
+  saleNumber: text('sale_number'),
+  atDevice: timestamp('at_device', { withTimezone: true }).notNull(),
+  businessDate: date('business_date').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+  payload: jsonb('payload'),
+  payloadHash: bytea('payload_hash'),
+  signature: bytea('signature'),
+  clientVersion: text('client_version'),
+});
+
+/** What a held bill's steps say now; written only from them, pulled by every counter (W2-71, D-180). */
+export const heldBills = erp.table('held_bills', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  branchId: uuid('branch_id').notNull(),
+  status: text('status', { enum: ['held', 'open', 'billed', 'deleted'] }).notNull(),
+  heldAt: timestamp('held_at', { withTimezone: true }).notNull(),
+  heldByUserId: uuid('held_by_user_id').notNull(),
+  heldDeviceId: uuid('held_device_id').notNull(),
+  heldDeviceCode: text('held_device_code').notNull(),
+  heldTotal: bigint('held_total', { mode: 'number' }).notNull(),
+  contentStepId: uuid('content_step_id').notNull(),
+  contentDeviceId: uuid('content_device_id').notNull(),
+  contentDeviceCode: text('content_device_code').notNull(),
+  label: text('label'),
+  customerPartyId: uuid('customer_party_id'),
+  walkinPhone: text('walkin_phone'),
+  lineCount: integer('line_count').notNull(),
+  total: bigint('total', { mode: 'number' }).notNull(),
+  bill: jsonb('bill'),
+  pickListAt: timestamp('pick_list_at', { withTimezone: true }),
+  openingId: uuid('opening_id'),
+  openDeviceId: uuid('open_device_id'),
+  openDeviceCode: text('open_device_code'),
+  openByUserId: uuid('open_by_user_id'),
+  openedAt: timestamp('opened_at', { withTimezone: true }),
+  takenOffCount: integer('taken_off_count').notNull(),
+  takenOffValue: bigint('taken_off_value', { mode: 'number' }).notNull(),
+  saleDocumentId: uuid('sale_document_id'),
+  saleNumber: text('sale_number'),
+  billedAt: timestamp('billed_at', { withTimezone: true }),
+  billedByUserId: uuid('billed_by_user_id'),
+  billedDeviceCode: text('billed_device_code'),
+  billedTotal: bigint('billed_total', { mode: 'number' }),
+  deleteAt: timestamp('delete_at', { withTimezone: true }),
+  deleteByUserId: uuid('delete_by_user_id'),
+  deleteDeviceCode: text('delete_device_code'),
+  deleteReason: text('delete_reason'),
+  deleteNote: text('delete_note'),
+  ...syncColumns,
+  ...auditColumns,
+});
 
 /** Each pushed document's result (sync spec §6.2). */
 export const syncInbox = erp.table('sync_inbox', {

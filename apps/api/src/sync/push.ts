@@ -9,6 +9,7 @@ import {
   CashSessionV2,
   CustomerCollectionV1,
   fromBase64Url,
+  HeldStepV1,
   PushRequestSchema,
   RECORDED_ONLY_KINDS,
   SaleDocumentV1,
@@ -52,6 +53,7 @@ import {
   type CreditFinding,
   type DeviceKind,
   type HandoverFinding,
+  type HeldStepDocument,
   type ItemPolicy,
   type MethodBanks,
   type ReturnDocument,
@@ -60,7 +62,6 @@ import {
   type PaymentMethodCode,
   type PaymentMethodInfo,
   type RoleGrant,
-  type RoleLimits,
   type SaleDocument,
   type SaleFinding,
   type SaleVoidDocument,
@@ -77,6 +78,9 @@ import {
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import type pg from 'pg';
 
+import { grantsOf } from './grants';
+import { acceptHeldStep, peopleOf } from './held';
+
 // Push (sync spec §6.2–§7, SYN-02, SYN-03, SYN-05, PLT-09, W1-07). Each document in its own transaction: claim its id
 // in sync_inbox → check it can be trusted and stored (else rejected, kept for a retry) → re-check the rules with
 // reviewSale (and a sale on account with reviewCredit, W1-09) and store it with its exceptions (never refused on
@@ -87,7 +91,8 @@ import type pg from 'pg';
 // From W1-11 it also pushes collections (R) and cash movements (M), and closes with a count (CashSessionV2): each is
 // reviewed (reviewDeskDocument, reviewSession), stored and posted like a handover. From W1-12 any device pushes its
 // voids (V): linked to the bill by number, now or when the bill arrives, reviewed with reviewVoid, the bill marked
-// voided, and the bill's posting reversed once the bill has posted.
+// voided, and the bill's posting reversed once the bill has posted. From W2-71 it pushes what happened to its held bills
+// (P, held.ts): kept step by step, never posted.
 
 interface Deps {
   pool: pg.Pool;
@@ -110,7 +115,8 @@ type Trusted =
   | { family: 'R'; doc: CustomerCollectionDocument }
   | { family: 'M'; doc: CashMovementDocument }
   | { family: 'Z'; doc: CashSessionDocument }
-  | { family: 'V'; doc: SaleVoidDocument };
+  | { family: 'V'; doc: SaleVoidDocument }
+  | { family: 'P'; doc: HeldStepDocument };
 
 /** What every document of one push is checked against, read once per push. */
 interface Setting {
@@ -182,6 +188,9 @@ const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>
   return_of_corrected_bill: 'high',
   // W2-54: a customer holds a refund for a return that was voided.
   refund_paid_for_void: 'high',
+  // W2-71 (D-180): someone without the permission tried to delete a held bill, and parts sold on two bills at once.
+  held_delete_not_permitted: 'medium',
+  held_billed_twice: 'high',
 };
 
 const RECORDED_ONLY: ReadonlySet<string> = new Set(RECORDED_ONLY_KINDS);
@@ -415,6 +424,17 @@ async function pushOne(
       result = stored.result;
       // A second give-back of a bill is kept for review and never posted (W1-23).
       if (!stored.duplicate) post = 'cash_movement';
+    } else if (t.family === 'P') {
+      const found = await acceptHeldStep(c, device, t.doc, doc, hash, received);
+      for (const f of found)
+        await addException(c, device, {
+          ...f,
+          documentType: 'held_bill',
+          documentId: t.doc.heldBillId,
+          userId: t.doc.userId,
+          businessDate: t.doc.businessDate,
+        });
+      result = { id: doc.id, status: 'accepted', exceptions: [], error: null };
     } else {
       result = await acceptSession(c, device, t.doc, doc);
       // The open posts a float other than what stayed; the close its variance and what went to the safe.
@@ -477,6 +497,7 @@ async function trusted(c: pg.ClientBase, device: Device, s: Setting, doc: PushDo
   if (doc.family === 'R') return { family: 'R', doc: await trustedCollection(c, device, s, doc) };
   if (doc.family === 'M') return { family: 'M', doc: await trustedMovement(c, device, doc) };
   if (doc.family === 'V') return { family: 'V', doc: await trustedVoid(c, device, doc) };
+  if (doc.family === 'P') return { family: 'P', doc: await trustedHeldStep(c, device, doc) };
   // A return or exchange is version 2 (W1-13); a plain sale stays version 1.
   const version = (doc.payload as { version?: unknown } | null)?.version;
   const parsed = (version === 2 ? SaleDocumentV2 : SaleDocumentV1).safeParse(doc.payload);
@@ -650,22 +671,28 @@ async function trustedVoid(c: pg.ClientBase, device: Device, doc: PushDocument) 
   return v;
 }
 
-async function grantsOf(c: pg.ClientBase, userIds: string[]): Promise<Record<string, RoleGrant[]>> {
-  const { rows } = await c.query<{
-    user_id: string;
-    permissions: string[];
-    limits: RoleLimits;
-    branch_id: string | null;
-  }>(
-    `SELECT ur.user_id, r.permissions, r.limits, ur.branch_id
-     FROM erp.user_roles ur JOIN erp.roles r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id
-     WHERE ur.user_id = ANY($1) AND ur.deleted_at IS NULL AND r.deleted_at IS NULL`,
-    [userIds],
-  );
-  const out: Record<string, RoleGrant[]> = {};
-  for (const r of rows)
-    (out[r.user_id] ??= []).push({ permissions: r.permissions, limits: r.limits, branchId: r.branch_id });
-  return out;
+/**
+ * A step of a held bill (W2-71): this device's own, by people the shop has. The bill it is about, its hold and its
+ * sale aren't checked: any of them may arrive later. A `billed` step names a sale of this device.
+ */
+async function trustedHeldStep(c: pg.ClientBase, device: Device, doc: PushDocument) {
+  const parsed = HeldStepV1.safeParse(doc.payload);
+  if (!parsed.success) throw new Rejected('bad_schema');
+  const step = parsed.data as unknown as HeldStepDocument;
+  if (step.id !== doc.id || step.seq !== doc.seq) throw new Rejected('bad_schema');
+  if (
+    step.deviceId !== device.deviceId ||
+    step.branchId !== device.branchId ||
+    (step.kind === 'billed' && !step.saleNumber.startsWith(`${device.code}-S`))
+  )
+    throw new Rejected('wrong_device');
+  const people = peopleOf(step);
+  const known = await c.query<{ n: number }>('SELECT count(*)::int AS n FROM erp.users WHERE id = ANY($1)', [
+    people,
+  ]);
+  if (known.rows[0]!.n !== people.length) throw new Rejected('unknown_reference');
+  await seqTaken(c, device, doc);
+  return step;
 }
 
 /** Stores an accepted sale with its lines, payments, approvals and exceptions. */
@@ -1955,7 +1982,13 @@ async function addException(
     kind: RecordedExceptionKind;
     /** Defaults to a sale. */
     documentType?:
-      'sales_document' | 'cash_handover' | 'payment' | 'cash_movement' | 'cash_session' | 'sales_void';
+      | 'sales_document'
+      | 'cash_handover'
+      | 'payment'
+      | 'cash_movement'
+      | 'cash_session'
+      | 'sales_void'
+      | 'held_bill';
     documentId: string | null;
     userId: string | null;
     businessDate: string;
