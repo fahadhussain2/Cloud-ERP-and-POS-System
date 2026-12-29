@@ -15,8 +15,6 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env['CI'],
-  // For one CI run (W2-70): take the changed pictures again. The next commit removes this and zz-take-pictures.spec.
-  updateSnapshots: 'changed',
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
