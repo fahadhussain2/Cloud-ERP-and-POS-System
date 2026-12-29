@@ -36,7 +36,7 @@ import { settleTender, type PaymentMethodInfo, type SettledPayment, type Tender 
 // here; the server re-checks it with the same functions (W1-07). Clock, ids and sequence are passed in.
 
 /** Document families and their number letter (architecture §4.4). */
-export type DocumentFamily = 'S' | 'H' | 'R' | 'M' | 'Z' | 'V';
+export type DocumentFamily = 'S' | 'H' | 'R' | 'M' | 'Z' | 'V' | 'P';
 
 export interface SaleTotal {
   /** Lines − bill discount. */

@@ -8,7 +8,7 @@ export const PUSH_BATCH_MAX = 100;
 /** At most this many audit events per push. */
 export const PUSH_EVENTS_MAX = 500;
 
-export type DocumentFamily = 'S' | 'H' | 'R' | 'M' | 'Z' | 'V';
+export type DocumentFamily = 'S' | 'H' | 'R' | 'M' | 'Z' | 'V' | 'P';
 
 /** Why the server refuses a document: it can't be trusted or stored (SYN-03). Anything else is accepted. */
 export const REJECT_CODES = [
@@ -80,6 +80,10 @@ export const RECORDED_ONLY_KINDS = [
   'return_of_corrected_bill',
   // W2-54: a voided return's refund paid out at the desk all the same (the void or the payout came offline).
   'refund_paid_for_void',
+  // W2-71 (D-180): a held bill deleted at a counter with the PIN of someone who may not (it stays held), and one
+  // held bill billed twice (two counters, one of them offline).
+  'held_delete_not_permitted',
+  'held_billed_twice',
 ] as const;
 export type RecordedExceptionKind = ExceptionKind | (typeof RECORDED_ONLY_KINDS)[number];
 
@@ -154,7 +158,7 @@ export interface PushResponse {
 export const SYNC_EVENTS = { changesAvailable: 'changes-available', queueChanged: 'queue-changed' } as const;
 
 const Instant = z.iso.datetime();
-const Family = z.enum(['S', 'H', 'R', 'M', 'Z', 'V']);
+const Family = z.enum(['S', 'H', 'R', 'M', 'Z', 'V', 'P']);
 const Count = z.int().nonnegative();
 
 const PushDocumentSchema = z.strictObject({
