@@ -317,6 +317,92 @@ describe('StockPositionDialog', () => {
     await waitFor(() => expect(closed.n).toBe(1));
   });
 
+  describe('Enter before the search has answered (a scan is faster than the search)', () => {
+    /** A search that answers when the test says so; the first text is answered at once. */
+    const slow = (over: Partial<Parameters<typeof StockPositionDialog>[0]> = {}) => {
+      const waiting = new Map<string, () => void>();
+      const f = open({
+        position: (text) =>
+          text === 'brpd'
+            ? Promise.resolve({ items: RESULTS, total: RESULTS.length })
+            : new Promise((done) => {
+                const items = text === 'none' ? [] : [result(text)];
+                waiting.set(text, () => done({ items, total: items.length }));
+              }),
+        ...over,
+      });
+      const answer = (text: string) =>
+        act(async () => {
+          waiting.get(text)!();
+          await new Promise((done) => setTimeout(done, 0));
+        });
+      return { ...f, answer };
+    };
+    const scan = (text: string) => {
+      fireEvent.change(box(), { target: { value: text } });
+      fireEvent.keyDown(box(), { key: 'Enter' });
+    };
+
+    it('waits and adds the item of the new text, never the row still on screen', async () => {
+      const { added, answer } = slow();
+      await screen.findAllByRole('option');
+      scan('NEW1');
+      expect(added).toEqual([]);
+      await answer('NEW1');
+      expect(added).toEqual(['id-NEW1']);
+    });
+
+    it('adds one, also when Enter is pressed again or the button is clicked while it waits', async () => {
+      const { added, answer } = slow();
+      await screen.findAllByRole('option');
+      scan('NEW1');
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.position.add}`) }));
+      await answer('NEW1');
+      expect(added).toEqual(['id-NEW1']);
+    });
+
+    it('adds nothing when the text changes again, or nothing is found', async () => {
+      const { added, answer } = slow();
+      await screen.findAllByRole('option');
+      scan('NEW1');
+      fireEvent.change(box(), { target: { value: 'NEW2' } });
+      await answer('NEW1');
+      await answer('NEW2');
+      expect(added).toEqual([]);
+      scan('none');
+      await answer('none');
+      expect(added).toEqual([]);
+      // The next one is added as usual.
+      scan('NEW3');
+      await answer('NEW3');
+      expect(added).toEqual(['id-NEW3']);
+    });
+
+    it('adds nothing once the screen is closed', async () => {
+      const { added, answer } = slow();
+      await screen.findAllByRole('option');
+      scan('NEW1');
+      cleanup();
+      await answer('NEW1');
+      expect(added).toEqual([]);
+    });
+
+    it('right after opening it adds the counter’s item, not the first of the list', async () => {
+      let go = () => {};
+      const { added } = open({
+        initialItemId: 'id-BRPD003',
+        position: () => new Promise((done) => (go = () => done({ items: RESULTS, total: RESULTS.length }))),
+      });
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      await act(async () => {
+        go();
+        await new Promise((done) => setTimeout(done, 0));
+      });
+      expect(added).toEqual(['id-BRPD003']);
+    });
+  });
+
   describe('sorted by a column (D-179)', () => {
     const heading = (name: string) => screen.getByRole('columnheader', { name });
     const press = (name: string) => fireEvent.click(within(heading(name)).getByRole('button'));

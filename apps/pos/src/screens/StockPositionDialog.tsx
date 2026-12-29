@@ -37,6 +37,15 @@ const SHOWN_MS = 10_000;
 const COLUMNS = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_84px_88px_56px_126px_120px_232px]';
 const COLUMNS_NO_COST = 'gap-3.5 grid-cols-[minmax(0,1fr)_56px_88px_56px_126px_120px_232px]';
 
+/** One search. It is over (`live` false) when the text or the order changes, or the screen closes. */
+interface Request {
+  live: boolean;
+  /** Enter was pressed before the answer. */
+  entered: boolean;
+  /** The row it selects; null when it finds nothing, or is over. */
+  row: Promise<SearchResult | null>;
+}
+
 /** Which way a first press sorts: the most stock first, the lowest price, A to Z. */
 const FIRST_UP = (by: SortBy) => by !== 'stock';
 const NUMBERS: ReadonlySet<SortBy> = new Set(['stock', 'cost', 'sale']);
@@ -79,30 +88,36 @@ export function StockPositionDialog({
   const [text, setText] = useState(initialText);
   /** null: the best match first. */
   const [sort, setSort] = useState<Sort | null>(null);
-  const [results, setResults] = useState<Position | null>(null);
+  /** What was found last, and by which search. */
+  const [results, setResults] = useState<(Position & { request: Request }) | null>(null);
   const [costs, setCosts] = useState<Record<string, CostPrice>>({});
   const [selected, setSelected] = useState(0);
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
-  const latest = useRef(0);
+  const latest = useRef<Request | null>(null);
   /** The counter's item is looked for in the first answer only; after that a new search starts at the top. */
   const first = useRef(initialItemId);
 
   useEffect(() => {
-    const request = ++latest.current;
+    const request: Request = { live: true, entered: false, row: Promise.resolve(null) };
+    latest.current = request;
     const query = text.trim();
-    void (async () => {
-      const answer = query === '' ? { items: [], total: 0 } : await position(query, sort);
-      const found = answer.items;
+    request.row = (async () => {
+      const sorted = query === '' ? { items: [], total: 0 } : await position(query, sort);
+      const found = sorted.items;
       const prices = mayViewCost && found.length > 0 ? await costPrices(found.map((r) => r.id)) : {};
-      if (request !== latest.current) return;
-      setResults(answer);
+      if (!request.live) return null;
+      setResults({ ...sorted, request });
       setCosts(prices);
       const at = first.current === null ? -1 : found.findIndex((r) => r.id === first.current);
       first.current = null;
       setSelected(Math.max(at, 0));
+      return found[Math.max(at, 0)] ?? null;
     })();
+    return () => {
+      request.live = false;
+    };
   }, [text, sort, position, costPrices, mayViewCost]);
 
   // Shown for 10 seconds at most; C again, or closing the screen, hides it sooner.
@@ -113,9 +128,21 @@ export function StockPositionDialog({
   }, [shown]);
 
   const list = results?.items ?? [];
-  const add = (i = selected) => {
+  const add = (i: number) => {
     const r = list[i];
     if (r) onAdd(r.id);
+  };
+  /**
+   * Enter and the main button: the selected row. A scanner types a code and Enter faster than the search answers; the
+   * rows on screen are then the old text's, so it waits for the answer and adds what that selects, once.
+   */
+  const addSelected = async () => {
+    const request = latest.current;
+    if (!request || request.entered) return;
+    if (results?.request === request) return add(selected);
+    request.entered = true;
+    const r = await request.row;
+    if (r && request.live) onAdd(r.id);
   };
   const toSearch = () => {
     box.current?.focus();
@@ -154,7 +181,7 @@ export function StockPositionDialog({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      return add();
+      return void addSelected();
     }
     const inTable = e.target === table.current;
     if (inTable && (e.key === 'c' || e.key === 'C')) {
@@ -266,7 +293,7 @@ export function StockPositionDialog({
               {shown ? t('position.hideCost') : t('position.showCost')}
             </FullButton>
           )}
-          <FullButton main keys="Enter" off={!current} onClick={() => add()}>
+          <FullButton main keys="Enter" off={!current} onClick={() => void addSelected()}>
             {t('position.add')}
           </FullButton>
         </>

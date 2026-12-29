@@ -438,7 +438,7 @@ D-157, POS-02, POS-03, owner answers of 12 Dec 2026; the look of [W2-59](plans/W
 - **Fits**, a line under the table, names every vehicle of the selected item, or *No vehicle listed*.
 - **The cost price** is the item's **last purchase price** (`item_cost_prices`, sync spec §3), not the average. It shows `•••` until **`C`** in the table (after `↑ ↓`; in the search box `C` is a letter) or the button; both show the whole column for **10 seconds**, and again or closing hides it sooner. For an item not bought since 1 July 2026 it is the legacy system's cost price, until its next receipt (W2-56, D-167). An item with no known cost price shows **—**.
 - **Who sees it:** everyone holding `pos.cost.view`, which every role template has (answer 6); without it there is no Cost price column and no button, and `C` does nothing. The back office's `cost.view` (average, profit, stock value) is separate.
-- **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; `F2` returns to its search box; `Esc` closes.
+- **`Enter`** adds one of the selected item to the bill at the bill's tier, as from the search, and closes; pressed before the search has answered (a scan), it waits and adds what the new text finds, never the row still on screen ([plan](plans/stock-position-enter.md)); `F2` returns to its search box; `Esc` closes.
 - **Offline** it all works from the counter's own copy. Information only: nothing here changes a price, the floor or an approval.
 
 ## 21. Find bill (W2-49)
