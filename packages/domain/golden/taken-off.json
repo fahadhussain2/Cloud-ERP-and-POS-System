@@ -1,0 +1,400 @@
+{
+  "description": "What came off a held bill between two contents (W2-71, D-180): per item, then per fitter, at the prices it was held at. Money in paisa, quantities in thousandths.",
+  "cases": [
+    {
+      "name": "nothing changed",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "a smaller quantity",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 2000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": [
+        {
+          "kind": "item",
+          "itemId": "019a4000-0000-7000-8000-000000000002",
+          "before": 3000,
+          "after": 2000,
+          "value": 65000
+        }
+      ]
+    },
+    {
+      "name": "a line gone",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": [
+        {
+          "kind": "item",
+          "itemId": "019a4000-0000-7000-8000-000000000002",
+          "before": 3000,
+          "after": 0,
+          "value": 195000
+        }
+      ]
+    },
+    {
+      "name": "a part changed for another: the one that went",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000003",
+              "qty": 1000,
+              "unitPrice": 78000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": [
+        {
+          "kind": "item",
+          "itemId": "019a4000-0000-7000-8000-000000000001",
+          "before": 1000,
+          "after": 0,
+          "value": 485000
+        }
+      ]
+    },
+    {
+      "name": "a part added is not taken off",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "a line split in two",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 3000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 1000,
+              "unitPrice": 60000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 2000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "only a new price",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 400000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "an item on two lines at two prices: its share of what they were worth",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 1000,
+              "unitPrice": 60000
+            },
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 2000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000002",
+              "qty": 2000,
+              "unitPrice": 65000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": [
+        {
+          "kind": "item",
+          "itemId": "019a4000-0000-7000-8000-000000000002",
+          "before": 3000,
+          "after": 2000,
+          "value": 63333
+        }
+      ]
+    },
+    {
+      "name": "half a metre of hose",
+      "input": {
+        "before": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000003",
+              "qty": 1500,
+              "unitPrice": 36000
+            }
+          ],
+          "labour": []
+        },
+        "after": {
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000003",
+              "qty": 1000,
+              "unitPrice": 36000
+            }
+          ],
+          "labour": []
+        }
+      },
+      "expected": [
+        {
+          "kind": "item",
+          "itemId": "019a4000-0000-7000-8000-000000000003",
+          "before": 1500,
+          "after": 1000,
+          "value": 18000
+        }
+      ]
+    },
+    {
+      "name": "Labour Charges gone, and another fitter paid less",
+      "input": {
+        "before": {
+          "lines": [],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            },
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f2",
+              "amount": 50000
+            },
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f2",
+              "amount": 30000
+            }
+          ]
+        },
+        "after": {
+          "lines": [],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f2",
+              "amount": 50000
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "kind": "labour",
+          "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+          "before": 150000,
+          "after": 0,
+          "value": 150000
+        },
+        {
+          "kind": "labour",
+          "fitterId": "019a4000-0000-7000-8000-0000000000f2",
+          "before": 80000,
+          "after": 50000,
+          "value": 30000
+        }
+      ]
+    },
+    {
+      "name": "Labour Charges raised",
+      "input": {
+        "before": {
+          "lines": [],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 100000
+            }
+          ]
+        },
+        "after": {
+          "lines": [],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ]
+        }
+      },
+      "expected": []
+    }
+  ]
+}

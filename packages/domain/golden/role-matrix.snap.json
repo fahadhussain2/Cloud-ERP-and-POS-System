@@ -2,6 +2,7 @@
   "owner": {
     "pos.sale.create": true,
     "pos.sale.hold": true,
+    "pos.held.delete": true,
     "pos.price.below_floor": true,
     "pos.credit.sell": true,
     "pos.credit.over_limit": true,
@@ -62,6 +63,7 @@
   "manager": {
     "pos.sale.create": true,
     "pos.sale.hold": true,
+    "pos.held.delete": false,
     "pos.price.below_floor": true,
     "pos.credit.sell": true,
     "pos.credit.over_limit": true,
@@ -122,6 +124,7 @@
   "cashier": {
     "pos.sale.create": true,
     "pos.sale.hold": true,
+    "pos.held.delete": false,
     "pos.price.below_floor": false,
     "pos.credit.sell": true,
     "pos.credit.over_limit": false,
@@ -182,6 +185,7 @@
   "salesman": {
     "pos.sale.create": true,
     "pos.sale.hold": true,
+    "pos.held.delete": false,
     "pos.price.below_floor": false,
     "pos.credit.sell": true,
     "pos.credit.over_limit": false,
@@ -242,6 +246,7 @@
   "purchaser": {
     "pos.sale.create": false,
     "pos.sale.hold": false,
+    "pos.held.delete": false,
     "pos.price.below_floor": false,
     "pos.credit.sell": false,
     "pos.credit.over_limit": false,
@@ -302,6 +307,7 @@
   "accountant": {
     "pos.sale.create": false,
     "pos.sale.hold": false,
+    "pos.held.delete": false,
     "pos.price.below_floor": false,
     "pos.credit.sell": false,
     "pos.credit.over_limit": false,
