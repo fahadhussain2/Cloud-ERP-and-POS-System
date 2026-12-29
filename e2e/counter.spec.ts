@@ -660,11 +660,20 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await expect(actions(page).getByRole('alert')).toHaveText(pos.pay.approveFirst);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // It was recalled, so Clear puts it back with the held ones (W2-71); an owner deletes it there.
   await page.keyboard.press('Alt+C');
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+    .getByRole('dialog', { name: pos.clear.putBack.title })
+    .getByRole('button', { name: new RegExp(`^${pos.clear.putBack.action}`) })
     .click();
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await page.keyboard.press('Shift+F8');
+  await expect(page.getByRole('dialog').getByRole('option')).toContainText('White Corolla, bay 2');
+  await deleteHeld(page);
+  await expect(page.getByRole('dialog')).toContainText(pos.recall.empty);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await addToBill(page, 'brpd001');
   await page.keyboard.press('F9');
   await expect(payDialog(page).getByTestId('pay-total')).toHaveText(/Rs\s4,500/);

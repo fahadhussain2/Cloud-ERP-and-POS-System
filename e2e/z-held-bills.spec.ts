@@ -107,8 +107,12 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await expect(lines(second)).toHaveCount(1);
     await second.keyboard.press('Escape');
     await second.keyboard.press('F9');
+    await expect(dialog(second).getByLabel(pos.pay.cashReceived)).toBeFocused();
     await second.keyboard.press('Enter');
-    await expect(second.getByText(pos.bill.empty)).toBeVisible();
+    // The bill just printed shows in the empty cart (W2-59).
+    await expect(
+      second.getByRole('region', { name: pos.bill.title }).getByRole('status').filter({ hasText: 'printed' }),
+    ).toBeVisible();
     await expect(dialog(first)).toContainText(pos.recall.empty, { timeout: 5000 });
     await first.keyboard.press('Escape');
 
