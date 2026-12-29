@@ -290,7 +290,12 @@ async function screens(page: Page, browser: Browser) {
   // Nothing is bought yet in this run: no item has a cost price to hide.
   await expect(top.getByTestId('cost').first()).toHaveText('—');
   await look(page, 'stock-position');
+  // Sorted by a column (D-179): the arrow and the label, in light and measured in dark.
+  await top.getByRole('columnheader', { name: pos.position.sale }).getByRole('button').click();
+  await expect(top.getByTestId('sorted-by')).toHaveText(pos.position.sorts.saleUp);
+  await expect(top.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await look(page, 'stock-position-sorted');
   await page.keyboard.press('Escape');
   await expect(top).toHaveCount(0);
-  expect(measured).toHaveLength(14);
+  expect(measured).toHaveLength(15);
 }

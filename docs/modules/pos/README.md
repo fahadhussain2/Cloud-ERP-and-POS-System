@@ -81,6 +81,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The catalog datasets and their column lists (shared by API and counter) | `CATALOG_COLUMNS` in `packages/contracts/src/sync.ts` |
 | Local catalog tables (schema 2), applying pages, loading the catalog | `apps/pos/src/db/migrate.ts`, `db/repo.ts` (`applyPull`, `loadCatalog`) |
 | The search index: four match ranks, patched per page, warmed after loads | `apps/pos/src/search/search-index.ts`, golden cases in `search/cases.json` |
+| The Stock position's table: the same search, sorted by a column over everything found (D-179) | `apps/pos/src/db/stock-position.ts`; what a column compares, `position()` in `search/search-index.ts`, `search/sort.ts` |
 | One part-number normalizer for importer and counter | `normalizeIdentifier` in `packages/domain` |
 | The counter screen: what each key does, and its pop-ups | `apps/pos/src/screens/CounterScreen.tsx` |
 | The counter's frame (W2-59 part A): top bar, search with its results, bottom bar with *More*, messages, small buttons, the empty and the printed bill | `apps/pos/src/counter/` |

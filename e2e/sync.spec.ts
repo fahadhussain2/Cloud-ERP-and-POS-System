@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import pg from 'pg';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
@@ -169,6 +169,14 @@ test('a price changed on the server reaches the counter at once through the nudg
   }
 });
 
+/** Whether the two items the letters FNBL find stand A to Z or Z to A. */
+async function sortedNames(dialog: Locator) {
+  const names = await dialog.getByRole('option').getByTestId('name').allTextContents();
+  const up = [...names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
+  if (names.length !== 2 || up[0] === up[1]) return 'not two names';
+  return names[0] === up[0] ? 'up' : 'down';
+}
+
 // W2-48 (D-157): the salesman's Stock position. ENOL001 was received in purchasing.spec and moved in stock.spec, and no
 // flow sells it: the counter shows the server's Shop quantity, the Retail price and, behind C, the last purchase price.
 test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the last purchase price (W2-48)', async ({
@@ -201,8 +209,20 @@ test('Alt+I shows Stock position: the Shop’s stock, Retail and, behind C, the 
   const box = dialog.getByLabel(pos.position.search);
   await box.fill('fnbl');
   await expect(dialog.getByRole('option').getByTestId('code')).toHaveText(['FNBL001', 'FNBL002']);
+  // Sorted by its name, reversed, then by the stock the counter's own database knows; a new text goes back to the best
+  // match (D-179).
+  const heading = (name: string) => dialog.getByRole('columnheader', { name }).getByRole('button');
+  await heading(pos.position.item).click();
+  await expect(dialog.getByTestId('sorted-by')).toHaveText(pos.position.sorts.itemUp);
+  await expect.poll(() => sortedNames(dialog)).toBe('up');
+  await page.keyboard.press('s');
+  await expect(dialog.getByTestId('sorted-by')).toHaveText(pos.position.sorts.itemDown);
+  await expect.poll(() => sortedNames(dialog)).toBe('down');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByTestId('sorted-by')).toHaveText(pos.position.sorts.stockDown);
   await box.fill('enol001');
   await expect(row.getByTestId('code')).toHaveText('ENOL001');
+  await expect(dialog.getByTestId('sorted-by')).toHaveCount(0);
   await expect(row.getByTestId('in-hand')).toHaveText(server!.shop);
   await expect(row.getByTestId('sale')).toHaveText(rupees(server!.retail));
   await expect(row.getByTestId('cost')).toHaveText('•••');

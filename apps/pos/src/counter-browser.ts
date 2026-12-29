@@ -196,6 +196,7 @@ export function browserCounter(): Counter {
     sendDiagnostics: (sentByUserId) =>
       sendDiagnostics({ api, tokens, log: () => db.diagnosticLog(), health }, sentByUserId),
     search: (text, opts) => db.search(text, opts),
+    stockPosition: (text, sort) => db.stockPosition(text, sort),
     costPrices: (itemIds) => db.costPrices(itemIds),
     catalog: () => db.catalogStatus(),
     tiers: () => db.tiers(),

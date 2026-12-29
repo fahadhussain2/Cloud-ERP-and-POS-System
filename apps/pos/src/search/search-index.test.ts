@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import cases from './cases.json';
 import { SearchIndex, type CatalogChanges } from './search-index';
+import type { SortBy } from './sort';
 
 // Counter search (POS-02, CAT-02, POS spec §9, W1-03): the golden cases, what a result shows, patches from a pull,
 // and the speed on a catalog the size of Delux's.
@@ -122,6 +123,128 @@ describe('a search result', () => {
         .map((r) => r.rank),
     ).toEqual([4, 4, 5, 5, 5]);
     expect(index.search('clcd007').map((r) => [r.code, r.rank])).toEqual([['CLCD007', 1]]);
+  });
+});
+
+describe('the Stock position sorted by a column (D-179)', () => {
+  const none = () => new Map<string, number>();
+  const by = (index: SearchIndex, text: string, col: SortBy, up: boolean, stored = none()) =>
+    index.position(text, { by: col, up }, () => stored).items.map((r) => r.code);
+  /** Four parts as the best match gives them: P1, P2, P3, P4 (the names have the same length). */
+  const parts = () => {
+    const index = new SearchIndex();
+    const item = (n: number, name: string, over: Record<string, unknown> = {}) => ({
+      id: `p${n}`,
+      code: `P${n}`,
+      name: `PART ${name}`,
+      status: 'active',
+      ...over,
+    });
+    index.apply({
+      price_tiers: withSync([{ id: 't', code: 'RETAIL', name: 'Retail', sort: 1, is_default: true }]),
+      brands: withSync([
+        { id: 'b-n', name: 'NIBK' },
+        { id: 'b-a', name: 'Aisin' },
+      ]),
+      categories: withSync([
+        { id: 'c-p', name: 'PADS' },
+        { id: 'c-d', name: 'DISCS' },
+      ]),
+      vehicle_makes: withSync([
+        { id: 'm-t', name: 'TOYOTA' },
+        { id: 'm-h', name: 'HONDA' },
+      ]),
+      items: withSync([
+        item(1, 'D', { bin_location: 'R3-A10', brand_id: 'b-n', category_id: 'c-p' }),
+        item(2, 'B', { bin_location: 'R3-A2', brand_id: 'b-a', category_id: 'c-d' }),
+        item(3, 'C', { bin_location: '' }),
+        item(4, 'A', { bin_location: 'R1-A1', brand_id: 'b-n', category_id: 'c-p' }),
+      ]),
+      item_prices: withSync([
+        { id: 'x1', item_id: 'p1', tier_id: 't', price: '90000' },
+        { id: 'x2', item_id: 'p2', tier_id: 't', price: '100000' },
+        { id: 'x4', item_id: 'p4', tier_id: 't', price: '90000' },
+      ]),
+      item_compatibility: withSync([
+        { id: 'v1', item_id: 'p1', make_id: 'm-t', model: 'VITZ', year_from: 2005, year_to: 2010 },
+        { id: 'v2', item_id: 'p2', make_id: 'm-h', model: 'CITY', year_from: 2009, year_to: null },
+        { id: 'v4', item_id: 'p4', make_id: 'm-t', model: 'COROLLA', year_from: 2002, year_to: 2008 },
+      ]),
+    });
+    return index;
+  };
+
+  it('without a sort it gives what the search gives, and how many were found', () => {
+    const index = loaded();
+    for (const text of ['brake', 'plug', 'BRPD001', '']) {
+      const found = index.search(text);
+      expect(index.position(text, null, none)).toEqual({ items: found, total: found.length });
+    }
+  });
+
+  it('sorts each column both ways; an item without the value is last both ways, and ties keep the best match', () => {
+    const index = parts();
+    expect(index.search('part').map((r) => r.code)).toEqual(['P1', 'P2', 'P3', 'P4']);
+    expect(by(index, 'part', 'item', true)).toEqual(['P4', 'P2', 'P3', 'P1']);
+    expect(by(index, 'part', 'item', false)).toEqual(['P1', 'P3', 'P2', 'P4']);
+    // Two at Rs 900 keep their order also when it is reversed; P3 has no price.
+    expect(by(index, 'part', 'sale', true)).toEqual(['P1', 'P4', 'P2', 'P3']);
+    expect(by(index, 'part', 'sale', false)).toEqual(['P2', 'P1', 'P4', 'P3']);
+    // A2 before A10: the numbers in a rack count as numbers. An empty rack is no rack.
+    expect(by(index, 'part', 'rack', true)).toEqual(['P4', 'P2', 'P1', 'P3']);
+    expect(by(index, 'part', 'rack', false)).toEqual(['P1', 'P2', 'P4', 'P3']);
+    // Small and capital letters are the same.
+    expect(by(index, 'part', 'brand', true)).toEqual(['P2', 'P1', 'P4', 'P3']);
+    expect(by(index, 'part', 'category', true)).toEqual(['P2', 'P1', 'P4', 'P3']);
+    expect(by(index, 'part', 'fits', true)).toEqual(['P2', 'P4', 'P1', 'P3']);
+    expect(by(index, 'part', 'fits', false)).toEqual(['P1', 'P4', 'P2', 'P3']);
+  });
+
+  it('takes stock and cost from the database, for every item found, and only when sorting by them', () => {
+    const index = parts();
+    const asked: [string, string[]][] = [];
+    const stored = (col: 'stock' | 'cost', ids: string[]) => {
+      asked.push([col, [...ids].sort()]);
+      return new Map([
+        ['p1', 0],
+        ['p2', -2000],
+        ['p4', 26000],
+      ]);
+    };
+    const sorted = (col: SortBy, up: boolean) =>
+      index.position('part', { by: col, up }, stored).items.map((r) => r.code);
+    expect(sorted('stock', false)).toEqual(['P4', 'P1', 'P2', 'P3']);
+    expect(sorted('cost', true)).toEqual(['P2', 'P1', 'P4', 'P3']);
+    expect(asked).toEqual([
+      ['stock', ['p1', 'p2', 'p3', 'p4']],
+      ['cost', ['p1', 'p2', 'p3', 'p4']],
+    ]);
+    sorted('sale', true);
+    index.position('part', null, stored);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('sorts everything found before it cuts to 50, and gives the whole number', () => {
+    const index = new SearchIndex();
+    // The best match puts the short names first; the cheapest is the very last.
+    const items = Array.from({ length: 80 }, (_, i) => ({
+      id: `g${i}`,
+      code: `GSKT${String(i).padStart(3, '0')}`,
+      name: `GASKET ${'X'.repeat(i + 1)}`,
+      status: 'active',
+    }));
+    index.apply({
+      price_tiers: withSync([{ id: 't', code: 'RETAIL', name: 'Retail', sort: 1, is_default: true }]),
+      items: withSync(items),
+      item_prices: withSync(
+        items.map((g, i) => ({ id: `x${i}`, item_id: g.id, tier_id: 't', price: String(100000 - i * 100) })),
+      ),
+    });
+    const best = index.position('gasket', null, none);
+    expect([best.items.length, best.total, best.items[0]!.code]).toEqual([50, 80, 'GSKT000']);
+    const cheap = index.position('gasket', { by: 'sale', up: true }, none);
+    expect([cheap.items.length, cheap.total]).toEqual([50, 80]);
+    expect(cheap.items.slice(0, 2).map((r) => r.code)).toEqual(['GSKT079', 'GSKT078']);
   });
 });
 
@@ -382,5 +505,17 @@ describe('speed (POS-02: results within 100 ms of a key press)', () => {
     // measured 3–19 ms in the browser (plan, Verify 2).
     times.sort((a, b) => a - b);
     expect(times[times.length / 2]).toBeLessThan(50);
+  }, 30_000);
+
+  it('sorts a quarter of 20,000 items by a text column without a wait anyone notices (D-179)', () => {
+    // A press on a heading, not a key press of the search: 300 ms at most, where the search has 50.
+    index.position('BRPD', { by: 'item', up: true }, () => new Map());
+    const times = (['item', 'fits', 'sale', 'item', 'fits'] as const).map((col) => {
+      const start = performance.now();
+      expect(index.position('BRPD', { by: col, up: false }, () => new Map()).total).toBeGreaterThan(4000);
+      return performance.now() - start;
+    });
+    times.sort((a, b) => a - b);
+    expect(times[2]).toBeLessThan(300);
   }, 30_000);
 });

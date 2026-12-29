@@ -1906,3 +1906,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** it changes only how one screen looks, and one press puts it back.
 - **Trade-off:** the lock screen is bright after a dark counter; a dark one needs pictures of its own. The switch is the one thing on the counter without a key (POS-03).
 - **Status:** Accepted (owner, in chat, 2026-12-29). Replaces D-121; amends D-067, PLT-13 and POS-03. [Plan](modules/platform/plans/W2-70-pos-dark-theme.md).
+
+### D-179 Stock position sorts by its headings, over everything found (2026-12-29)
+- **Context:** the owner wants to sort the Stock position table and asked whether by a *Sort by* box or by the columns. Three ways were drawn: the headings, one box, and a box with a direction button (the owner's idea).
+- **Decision:**
+  - A press on a heading sorts, the next reverses, the third goes back to the best match. In the table `←` `→` choose the column and `S` reverses.
+  - The order covers every item found, before the cut to 50; the count then says *50 of 312 items*.
+  - A new search text always goes back to the best match.
+  - The cost price can be sorted only while it is shown.
+- **Alternatives:** the *Sort by* boxes, passed over because they need two presses and always take room; sorting only the 50 shown, refused because "lowest price" would be wrong without saying so; keeping the order for the next search, refused because `Enter` adds the first row.
+- **Why:** the arrow stands on the column being read, nothing is added to the screen until it is used, and the back office's reports already sort this way.
+- **Trade-off:** a heading doesn't look like a button; a faint mark on each and the keys in the bar have to show it.
+- **Status:** Accepted (owner, in chat, 2026-12-29). Adds to D-157 and D-169. [Plan](modules/pos/plans/stock-position-sort.md).

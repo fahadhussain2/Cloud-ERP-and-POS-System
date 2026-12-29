@@ -142,6 +142,11 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     prune: () => Promise.resolve(0),
     log: () => Promise.resolve(),
     search: () => Promise.resolve([]),
+    // The Stock position's own operation (D-179): here what the search finds.
+    stockPosition: async (text) => {
+      const items = await counter.search(text);
+      return { items, total: items.length };
+    },
     costPrices: () => Promise.resolve({}),
     catalog: () => Promise.resolve({ items: 0, ready: true }),
     grants: () => Promise.resolve([]),

@@ -2,6 +2,7 @@ import type { CatalogDataset } from '@erp/contracts';
 import { money, normalizeIdentifier, type Money, type NewLine, type Qty } from '@erp/domain';
 
 import type { LineItem } from '../bill/open-bill';
+import { sortRows, type Sort, type SortBy } from './sort';
 
 // The counter's omni-search (POS-02, CAT-02, POS spec §9, W1-03): an in-memory index of the local catalog, inside the
 // database worker. Loaded at start-up from SQLite and patched with every pulled page; search() answers from memory.
@@ -66,6 +67,12 @@ export type BillItem = NewLine & LineItem & { bin?: string | null };
 export interface SearchOptions {
   tierId?: string;
   limit?: number;
+}
+
+/** The Stock position's rows, and how many items were found in all (D-179). */
+export interface Position {
+  items: SearchResult[];
+  total: number;
 }
 
 type Row = Record<string, unknown>;
@@ -334,8 +341,75 @@ export class SearchIndex {
   }
 
   search(input: string, opts: SearchOptions = {}): SearchResult[] {
+    const { found, best } = this.matches(input);
+    const tier = opts.tierId ?? this.defaultTier();
+    return found.slice(0, opts.limit ?? LIMIT).map((e) => this.result(e, best.get(e.id)!, tier));
+  }
+
+  /**
+   * The Stock position (D-179): what search() finds, at the default tier's price, sorted by a column (null: the best
+   * match) before the cut. Stock and cost are not in the index: `stored` gives them for the items asked for.
+   */
+  position(
+    input: string,
+    sort: Sort | null,
+    stored: (by: 'stock' | 'cost', itemIds: string[]) => ReadonlyMap<string, number>,
+  ): Position {
+    const { found, best } = this.matches(input);
+    const tier = this.defaultTier();
+    const sorted = sort ? sortRows(found, this.valueOf(sort.by, found, tier, stored), sort.up) : found;
+    return {
+      items: sorted.slice(0, LIMIT).map((e) => this.result(e, best.get(e.id)!, tier)),
+      total: found.length,
+    };
+  }
+
+  /** What a column compares. */
+  private valueOf(
+    by: SortBy,
+    found: readonly Entry[],
+    tier: string | null,
+    stored: (by: 'stock' | 'cost', itemIds: string[]) => ReadonlyMap<string, number>,
+  ): (e: Entry) => string | number | null | undefined {
+    const field = (e: Entry, name: string) => this.rows.items.get(e.id)?.[name];
+    switch (by) {
+      case 'item':
+        return (e) => e.name;
+      case 'stock':
+      case 'cost': {
+        const values = stored(
+          by,
+          found.map((e) => e.id),
+        );
+        return (e) => values.get(e.id);
+      }
+      case 'sale':
+        return (e) => this.priceIn(e.id, tier);
+      case 'rack':
+        return (e) => text(field(e, 'bin_location'));
+      case 'brand':
+        return (e) => this.lookupName('brands', field(e, 'brand_id'));
+      case 'category':
+        return (e) => this.lookupName('categories', field(e, 'category_id'));
+      case 'fits':
+        // The first vehicle, the one the row shows.
+        return (e) => {
+          const v = this.related('item_compatibility', e.id)[0];
+          if (!v) return null;
+          const parts = [
+            this.lookupName('vehicle_makes', v['make_id']),
+            text(v['model']),
+            text(v['year_from']),
+          ];
+          return parts.filter(Boolean).join(' ');
+        };
+    }
+  }
+
+  /** Every item the text finds, the best match first, and each one's rank. */
+  private matches(input: string): { found: Entry[]; best: ReadonlyMap<string, SearchResult['rank']> } {
     const words = tokens(input);
-    if (words.length === 0) return [];
+    if (words.length === 0) return { found: [], best: new Map() };
     this.refresh();
     const keys = this.keys!;
     const best = new Map<string, SearchResult['rank']>();
@@ -394,8 +468,7 @@ export class SearchIndex {
         (best.get(a.id) === 5 ? 0 : a.name.length - b.name.length) ||
         (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
     );
-    const tier = opts.tierId ?? this.defaultTier();
-    return found.slice(0, opts.limit ?? LIMIT).map((e) => this.result(e, best.get(e.id)!, tier));
+    return { found, best };
   }
 
   private result(e: Entry, rank: SearchResult['rank'], tier: string | null): SearchResult {

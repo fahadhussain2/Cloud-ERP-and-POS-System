@@ -7,7 +7,8 @@ import { qty as toQty, type Money } from '@erp/domain';
 import type { CostPrice } from '../db/cost-prices';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import type { SearchOptions, SearchResult, StockQty } from '../search/search-index';
+import type { SearchResult, StockQty } from '../search/search-index';
+import type { Sort } from '../search/sort';
 import { StockPositionDialog } from './StockPositionDialog';
 
 // Stock position (`Alt+I`, W2-48, D-157; the look of W2-59 part F, D-169): the counter's search in a big table: Item
@@ -72,15 +73,16 @@ const COSTS: Record<string, CostPrice> = {
 const plain = (s: string | null | undefined) => (s ?? '').replaceAll(String.fromCharCode(160), ' ');
 
 function open(over: Partial<Parameters<typeof StockPositionDialog>[0]> = {}) {
-  const searched: [string, SearchOptions | undefined][] = [];
+  const searched: [string, Sort | null][] = [];
   const added: string[] = [];
   const closed = { n: 0 };
   render(
     <I18nextProvider i18n={i18n}>
       <StockPositionDialog
-        search={(text, opts) => {
-          searched.push([text, opts]);
-          return Promise.resolve(text.trim() === '' ? [] : RESULTS);
+        // The worker sorts; here the reversed list stands for any order but the best match.
+        position={(text, sort) => {
+          searched.push([text, sort]);
+          return Promise.resolve({ items: sort ? [...RESULTS].reverse() : RESULTS, total: RESULTS.length });
         }}
         costPrices={(ids) =>
           Promise.resolve(Object.fromEntries(ids.filter((id) => COSTS[id]).map((id) => [id, COSTS[id]!])))
@@ -113,9 +115,9 @@ describe('StockPositionDialog', () => {
     expect((box() as HTMLInputElement).value).toBe('brpd');
     expect(await screen.findAllByRole('option')).toHaveLength(4);
     // No tier: the worker's search gives the default tier's price (owner answer 4: always Retail).
-    expect(searched).toEqual([['brpd', undefined]]);
+    expect(searched).toEqual([['brpd', null]]);
     fireEvent.change(box(), { target: { value: 'hose' } });
-    await waitFor(() => expect(searched.at(-1)).toEqual(['hose', undefined]));
+    await waitFor(() => expect(searched.at(-1)).toEqual(['hose', null]));
   });
 
   it('shows eight columns; code, part number, origin, size and unit stand under what they belong to', async () => {
@@ -192,7 +194,11 @@ describe('StockPositionDialog', () => {
   it('has one bar: the way back, the cost price, and the main button that does what Enter does', async () => {
     const { added, closed } = open();
     await screen.findAllByRole('option');
-    const buttons = () => screen.getAllByRole('button').map((b) => b.textContent);
+    const bar = document.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!;
+    const buttons = () =>
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
     expect(buttons()).toEqual([
       `${en.position.close}Esc`,
       `${en.position.showCost}C`,
@@ -218,7 +224,7 @@ describe('StockPositionDialog', () => {
   });
 
   it('with nothing found, the main button is off and adds nothing', async () => {
-    const { added } = open({ search: () => Promise.resolve([]), initialText: 'xyz' });
+    const { added } = open({ position: () => Promise.resolve({ items: [], total: 0 }), initialText: 'xyz' });
     expect(await screen.findByText(en.search.none.replace('{{text}}', 'xyz'))).toBeDefined();
     const add = screen.getByRole('button', { name: new RegExp(`^${en.position.add}`) });
     expect(add.getAttribute('aria-disabled')).toBe('true');
@@ -309,5 +315,148 @@ describe('StockPositionDialog', () => {
     expect(added).toEqual(['id-BRPD002']);
     key('Escape');
     await waitFor(() => expect(closed.n).toBe(1));
+  });
+
+  describe('sorted by a column (D-179)', () => {
+    const heading = (name: string) => screen.getByRole('columnheader', { name });
+    const press = (name: string) => fireEvent.click(within(heading(name)).getByRole('button'));
+    const orders = (searched: [string, Sort | null][]) => searched.map(([, sort]) => sort);
+    const label = () => screen.queryByTestId('sorted-by')?.textContent ?? null;
+    const sorts = en.position.sorts;
+    const last = () => cell(rows()[0]!, 'code').textContent === 'HOSE001';
+
+    it('a press sorts, the next reverses, the third goes back to the best match', async () => {
+      const { searched } = open();
+      await screen.findAllByRole('option');
+      expect(label()).toBeNull();
+      press(en.position.sale);
+      await waitFor(() => expect(last()).toBe(true));
+      expect(heading(en.position.sale).getAttribute('aria-sort')).toBe('ascending');
+      expect(label()).toBe(sorts.saleUp);
+      press(en.position.sale);
+      expect(heading(en.position.sale).getAttribute('aria-sort')).toBe('descending');
+      expect(label()).toBe(sorts.saleDown);
+      press(en.position.sale);
+      await waitFor(() => expect(last()).toBe(false));
+      expect(heading(en.position.sale).getAttribute('aria-sort')).toBe('none');
+      expect(label()).toBeNull();
+      expect(orders(searched)).toEqual([null, { by: 'sale', up: true }, { by: 'sale', up: false }, null]);
+    });
+
+    it('Stock starts with the most; another heading starts afresh', async () => {
+      const { searched } = open();
+      await screen.findAllByRole('option');
+      press(en.position.stock);
+      expect(label()).toBe(sorts.stockDown);
+      press(en.position.rack);
+      expect(label()).toBe(sorts.rackUp);
+      expect(heading(en.position.stock).getAttribute('aria-sort')).toBe('none');
+      await waitFor(() =>
+        expect(orders(searched)).toEqual([null, { by: 'stock', up: false }, { by: 'rack', up: true }]),
+      );
+    });
+
+    it('selects the first row and gives the table the keys, so Enter adds what stands first', async () => {
+      const { added } = open({ initialItemId: 'id-BRPD003' });
+      await waitFor(() => expect(rows()[2]!.getAttribute('aria-selected')).toBe('true'));
+      press(en.position.item);
+      await waitFor(() => expect(last()).toBe(true));
+      expect(rows()[0]!.getAttribute('aria-selected')).toBe('true');
+      key('Enter');
+      expect(added).toEqual(['id-HOSE001']);
+    });
+
+    it('← → go through the columns and the best match, S reverses; in the search box they do nothing', async () => {
+      const { searched } = open();
+      await screen.findAllByRole('option');
+      for (const k of ['ArrowRight', 'ArrowLeft', 's']) fireEvent.keyDown(box(), { key: k });
+      expect(label()).toBeNull();
+      key('ArrowDown');
+      // S has nothing to reverse yet.
+      key('s');
+      expect(label()).toBeNull();
+      const seen: (string | null)[] = [];
+      for (let i = 0; i < 8; i++) {
+        key('ArrowRight');
+        seen.push(label());
+      }
+      // The hidden cost price is passed over.
+      expect(seen).toEqual([
+        sorts.itemUp,
+        sorts.stockDown,
+        sorts.saleUp,
+        sorts.rackUp,
+        sorts.brandUp,
+        sorts.categoryUp,
+        sorts.fitsUp,
+        null,
+      ]);
+      key('ArrowLeft');
+      expect(label()).toBe(sorts.fitsUp);
+      key('S');
+      expect(label()).toBe(sorts.fitsDown);
+      await waitFor(() => expect(orders(searched).at(-1)).toEqual({ by: 'fits', up: false }));
+    });
+
+    it('the × of the label goes back to the best match', async () => {
+      open();
+      await screen.findAllByRole('option');
+      press(en.position.brand);
+      await waitFor(() => expect(last()).toBe(true));
+      fireEvent.click(screen.getByRole('button', { name: en.position.bestMatch }));
+      expect(label()).toBeNull();
+      await waitFor(() => expect(last()).toBe(false));
+      // The table has the keys, not a button that is gone.
+      key('ArrowDown');
+      expect(rows()[1]!.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('a new search text goes back to the best match, in one search', async () => {
+      const { searched } = open();
+      await screen.findAllByRole('option');
+      press(en.position.item);
+      await waitFor(() => expect(last()).toBe(true));
+      fireEvent.change(box(), { target: { value: 'hose' } });
+      expect(label()).toBeNull();
+      await waitFor(() => expect(last()).toBe(false));
+      expect(searched).toEqual([
+        ['brpd', null],
+        ['brpd', { by: 'item', up: true }],
+        ['hose', null],
+      ]);
+    });
+
+    it('the cost price can be sorted only while it is shown; the order stays when it hides', async () => {
+      open();
+      await screen.findAllByRole('option');
+      expect(within(heading(en.position.cost)).queryByRole('button')).toBeNull();
+      key('ArrowDown');
+      key('c');
+      press(en.position.cost);
+      expect(label()).toBe(sorts.costUp);
+      await waitFor(() => expect(last()).toBe(true));
+      key('c');
+      expect(cell(rows()[0]!, 'cost').textContent).toBe('•••');
+      expect(label()).toBe(sorts.costUp);
+      expect(last()).toBe(true);
+      expect(within(heading(en.position.cost)).queryByRole('button')).toBeNull();
+      // From here the keys go on to the next column, and don't come back to it.
+      key('ArrowRight');
+      expect(label()).toBe(sorts.saleUp);
+      key('ArrowLeft');
+      expect(label()).toBe(sorts.stockDown);
+    });
+
+    it('with more found than shown, the count says how many of how many', async () => {
+      open({ position: () => Promise.resolve({ items: RESULTS, total: 1312 }) });
+      expect(await screen.findByText('4 of 1,312 items')).toBeDefined();
+    });
+
+    it('with nothing found there is nothing to sort', async () => {
+      open({ position: () => Promise.resolve({ items: [], total: 0 }), initialText: 'xyz' });
+      await screen.findByText(en.search.none.replace('{{text}}', 'xyz'));
+      expect(within(heading(en.position.item)).queryByRole('button')).toBeNull();
+      expect(screen.queryByText(en.position.reverse)).toBeNull();
+    });
   });
 });
