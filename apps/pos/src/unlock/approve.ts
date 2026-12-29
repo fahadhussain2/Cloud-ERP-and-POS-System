@@ -3,6 +3,7 @@ import {
   canAcknowledgeVariance,
   canApprove,
   canApproveReturn,
+  canDeleteHeld,
   canVoid,
   nextPinState,
   type ApprovalKind,
@@ -53,6 +54,12 @@ export const returnApprovers =
   (branchId: string, kinds: readonly ReturnApprovalKind[]): ApproverRule =>
   (_, grants) =>
     canApproveReturn(grants, branchId, kinds);
+
+/** Deleting a held bill, or taking one over from a counter with no contact (W2-71): `pos.held.delete`, an owner. */
+export const heldOwners =
+  (branchId: string): ApproverRule =>
+  (_, grants) =>
+    canDeleteHeld(grants, branchId);
 
 /** A manager's *Try again* on a refused bill: `admin.devices`. */
 export const pinManagers =
@@ -173,6 +180,18 @@ export function checkReturnApprover(opts: {
   verify: (verifier: string, pin: string) => Promise<boolean>;
 }): Promise<{ result: ApproverResult; approverState: PinState }> {
   return checkStaffPin({ ...opts, rule: returnApprovers(opts.branchId, opts.kinds) });
+}
+
+/** An owner for a held bill (POS spec §17, W2-71): `pos.held.delete` here. */
+export function checkHeldApprover(opts: {
+  approver: StaffUser;
+  approverState: PinState;
+  approverGrants: readonly RoleGrant[];
+  branchId: string;
+  pin: string;
+  verify: (verifier: string, pin: string) => Promise<boolean>;
+}): Promise<{ result: ApproverResult; approverState: PinState }> {
+  return checkStaffPin({ ...opts, rule: heldOwners(opts.branchId) });
 }
 
 /** A manager's *Try again* on a refused bill (POS spec §14, owner answer 4 to W1-07): `admin.devices` here. */

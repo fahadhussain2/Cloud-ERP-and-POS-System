@@ -166,6 +166,7 @@ function viewOf(d: AnySaleDocument, over: Partial<BillView> = {}): BillView {
       device: d.number.split('-')[0]!,
       priceTier: 'Retail',
       salesman: 'Sara',
+      held: null,
       customer: d.customerId === KHAN.id ? KHAN : null,
       walkinPhone: d.walkinPhone,
       code: billCode({ number: d.number, cashDue: d.cashDue }, money(100)),

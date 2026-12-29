@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import { OWNER, OWNER_PIN } from './fixtures';
 
 // A counter is a normal browser profile, not an off-the-record one. One profile for the whole run, so the flows build
 // on the same counter, as on a shop PC.
@@ -60,6 +61,16 @@ export async function clearSaved(page: Page) {
     page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
   ).toBeVisible();
   await box.fill('');
+}
+
+/** `Del` in the recall list: the selected bill goes from every counter, with the owner's own PIN (W2-71). */
+export async function deleteHeld(page: Page) {
+  await page.keyboard.press('Delete');
+  const ask = page.getByRole('dialog', { name: pos.heldDelete.title });
+  await ask.getByRole('button', { name: OWNER.fullName }).click();
+  await ask.getByLabel(pos.approval.pin).fill(OWNER_PIN);
+  await page.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
 }
 
 export { expect } from '@playwright/test';

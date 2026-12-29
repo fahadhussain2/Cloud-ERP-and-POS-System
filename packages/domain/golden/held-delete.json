@@ -1,0 +1,91 @@
+{
+  "description": "Deleting a held bill (W2-71, owner 2026-12-29): an owner only, with a reason; \"other\" needs a note of at most 200 characters.",
+  "cases": [
+    {
+      "name": "an owner",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "customer_did_not_return",
+        "note": null
+      },
+      "expected": {
+        "ok": true,
+        "reason": "customer_did_not_return",
+        "note": null
+      }
+    },
+    {
+      "name": "a manager",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a2",
+        "reason": "customer_did_not_return",
+        "note": null
+      },
+      "expected": {
+        "ok": false,
+        "problem": "not_permitted"
+      }
+    },
+    {
+      "name": "a salesman",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a1",
+        "reason": null,
+        "note": null
+      },
+      "expected": {
+        "ok": false,
+        "problem": "not_permitted"
+      }
+    },
+    {
+      "name": "no reason",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": null,
+        "note": "x"
+      },
+      "expected": {
+        "ok": false,
+        "problem": "reason_required"
+      }
+    },
+    {
+      "name": "other, with a blank note",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "other",
+        "note": "  "
+      },
+      "expected": {
+        "ok": false,
+        "problem": "note_required"
+      }
+    },
+    {
+      "name": "other, with a note, trimmed",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "other",
+        "note": " Sold at the other shop "
+      },
+      "expected": {
+        "ok": true,
+        "reason": "other",
+        "note": "Sold at the other shop"
+      }
+    },
+    {
+      "name": "a note of 201 characters",
+      "input": {
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "held_by_mistake",
+        "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      },
+      "expected": {
+        "ok": false,
+        "problem": "note_too_long"
+      }
+    }
+  ]
+}

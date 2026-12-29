@@ -1918,3 +1918,17 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Why:** the arrow stands on the column being read, nothing is added to the screen until it is used, and the back office's reports already sort this way.
 - **Trade-off:** a heading doesn't look like a button; a faint mark on each and the keys in the bar have to show it.
 - **Status:** Accepted (owner, in chat, 2026-12-29). Adds to D-157 and D-169. [Plan](modules/pos/plans/stock-position-sort.md).
+
+### D-180 Held bills are on every counter and in the back office; only an owner deletes one (2026-12-29)
+- **Context:** a held bill lived only on the counter that made it, was seen only by whoever held it, and was deleted at 04:00. Since held bills print pick lists (D-140), parts could leave the shelf for a bill that then disappeared, with no PIN and no record.
+- **Decision:**
+  - A held bill **syncs to every counter of the branch and to the back office**, and nothing deletes it by itself. The limit of 20 per counter goes.
+  - **Only an owner deletes one**, with or without a pick list: the permission `pos.held.delete`, in no role template (the Owner's `*` covers it). The server checks it: a delete by anyone else is kept, flagged `held_delete_not_permitted`, and the bill stays held.
+  - **One counter at a time:** the server agrees to each opening. Without the internet a counter opens only what it held itself. A bill that is open on a counter with no contact for 3 minutes is taken over with an owner's PIN.
+  - **What came off is recorded**, not forbidden: between a recall and the next hold or the sale, with who and when. The last line can't be taken off.
+  - **Clear puts a recalled bill back** as it was when it was recalled; `F8` keeps the changes.
+  - **The sale counts for whoever held the bill** in the sales reports. The printed bill and the cash desk name the person who finished it, who carries the cash.
+  - **How:** each thing that happens to a held bill is a signed document of a new family **`P`** (`C03-P000012`), and the bill's state is worked out from all its steps by one function in `packages/domain`, so it is the same whatever arrives first. The sale document doesn't change.
+- **Alternatives:** sending the held bill as one row that changes (refused: two counters could overwrite each other, and nothing would say who did what); a *Held bills* tab at the cash desk (owner: no); a back-office list that refreshes by itself (owner: a *Refresh* button instead); building it after the opening week (owner: release it as soon as it has passed on staging).
+- **Trade-off:** a salesman who never holds, hands parts over and presses Clear is not covered; the shop's rule is that no part leaves the shelf without a pick list or a bill. Two counters can still bill one held bill when one of them is offline: both sales are kept and the second is flagged `held_billed_twice`.
+- **Status:** Accepted (owner, in chat, 2026-12-29). Amends D-099 (held bills stay on the counter, per person, until the day closes) and D-140. [Plan](modules/pos/plans/W2-71-held-bills-everywhere.md).

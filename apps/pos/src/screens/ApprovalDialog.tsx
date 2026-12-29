@@ -49,12 +49,17 @@ const TOTAL_TONES = { plain: '', back: 'text-back', bad: 'text-bad' };
  */
 export function ApprovalDialog<R extends string>({
   ask,
+  title,
+  action,
   approvers: findApprovers,
   reasons = OVERRIDE_REASONS as unknown as readonly R[],
   onApprove,
   onClose,
 }: {
   ask: ApprovalAsk;
+  /** Another title and main button, where the approval does the thing itself. */
+  title?: string;
+  action?: string;
   /** Who may approve it (`approversHere` with the approval's rule, W2-22): only they are offered. */
   approvers: () => Promise<Approver[]>;
   /** The reasons to choose from, shown as `override.reason.<r>`; the first is preselected. None: no reason asked. */
@@ -90,7 +95,7 @@ export function ApprovalDialog<R extends string>({
 
   return (
     <Popup
-      title={t('approval.title')}
+      title={title ?? t('approval.title')}
       description={
         <>
           {ask.why.map((why) => (
@@ -104,7 +109,7 @@ export function ApprovalDialog<R extends string>({
       }
       width={560}
       cancelLabel={t('dialog.back')}
-      actionLabel={t('approval.action')}
+      actionLabel={action ?? t('approval.action')}
       off={!ready}
       busy={busy}
       onClose={onClose}

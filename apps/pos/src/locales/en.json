@@ -229,7 +229,9 @@
     "goesToDamaged": "to damaged",
     "newItems": "New items",
     "exchangeHint": "Exchange? Search and add the new items.",
-    "returnedNoReceiptRef": "Returned without a receipt · old bill {{ref}}"
+    "returnedNoReceiptRef": "Returned without a receipt · old bill {{ref}}",
+    "putBackAction": "Put back",
+    "putBackHelp": "Put the bill back with the held ones (Alt+C)"
   },
   "keys": {
     "search": "Search",
@@ -275,7 +277,12 @@
   "clear": {
     "title": "Clear the bill?",
     "body": "Everything on this bill is removed, and the customer too.",
-    "action": "Clear bill"
+    "action": "Clear bill",
+    "putBack": {
+      "title": "Put the bill back?",
+      "body": "It goes back to the held bills as it was before you recalled it. To keep your changes, hold it (F8).",
+      "action": "Put back"
+    }
   },
   "approval": {
     "title": "Manager approval",
@@ -330,7 +337,10 @@
       "manufacturer_defect": "Manufacturer defect",
       "lost_bill": "Lost bill",
       "before_go_live": "Bought before go-live",
-      "big_job": "Big job"
+      "big_job": "Big job",
+      "customer_did_not_return": "Customer did not come back",
+      "parts_did_not_fit": "Parts did not fit",
+      "held_by_mistake": "Held by mistake"
     }
   },
   "error": {
@@ -845,6 +855,8 @@
       "saidOver": "Counted {{counted}}, over {{amount}}",
       "confirmedBy": "confirmed by {{name}}",
       "toConfirm": "to be confirmed in the back office",
+      "held_one": "{{count}} held bill with a pick list is not billed, {{amount}}.",
+      "held_other": "{{count}} held bills with a pick list are not billed, {{amount}}.",
       "left": "Stays in the drawer",
       "toSafe": "Goes to the safe",
       "action": "Close and print"
@@ -1059,35 +1071,57 @@
     "notPermitted": "Your role can't hold bills.",
     "failed": "The bill couldn’t be held or recalled. Try again, or call the manager.",
     "error": {
-      "too_many": "20 bills are held on this counter already. Recall or clear one first.",
       "label_too_long": "The label can be at most 40 characters.",
       "empty_bill": "The bill is empty: there is nothing to hold.",
       "not_permitted": "Your role can't hold bills.",
-      "not_found": "That held bill isn't on this counter any more.",
+      "not_found": "That held bill is billed or deleted already.",
       "bill_open": "Hold or finish the open bill first.",
+      "held_open": "This bill is open on a counter, so it can’t be deleted.",
       "return_open": "Your open bill is a return. Finish the refund or clear it (Alt+C) first."
     },
-    "kept": "Kept until the end of today. Recall brings it back."
+    "kept": "It stays on every counter until it is billed. Only an owner can delete it."
   },
   "recall": {
     "title": "Recall a held bill",
-    "help": "Your bills on this counter today. They are deleted at the end of the day.",
+    "help": "Every counter’s held bills. They stay until they are billed or an owner deletes them.",
     "action": "Recall",
     "swapAction": "Hold mine & recall",
-    "confirmClear": "Delete “{{name}}”?",
-    "clear": "Delete",
-    "empty": "You have no held bills.",
+    "empty": "No bills are held.",
     "items_one": "{{count}} line",
     "items_other": "{{count}} lines",
     "pickListPrinted": "Pick list {{at}}",
     "holdsFirst": "Your open bill will be held first, so nothing is lost.",
     "held": "Your bill is held. Shift+F8 brings it back.",
-    "goneForGood": "It can’t be brought back.",
     "keep": "Keep",
     "printAgain": "Print the pick list: {{name}}",
     "printAgainTip": "Print the pick list (Alt+K)",
     "delete": "Delete {{name}}",
-    "deleteTip": "Delete (Del)"
+    "deleteTip": "Delete (Del)",
+    "none": "No held bill matches.",
+    "search": "Find a held bill",
+    "searchHint": "Name, customer, phone or counter",
+    "onScreen": "On your screen",
+    "openOn": "Open on {{counter}} · {{name}}",
+    "openStays": "This bill is open on {{counter}}, so it can’t be deleted.",
+    "take": {
+      "title": "Take it over from {{who}}?",
+      "body": "It is open on this counter. What they changed comes with it.",
+      "action": "Take over"
+    },
+    "holderOffline": {
+      "title": "{{who}} is offline and may have this bill open.",
+      "body": "Check there first, so it isn’t billed twice.",
+      "action": "Recall anyway"
+    },
+    "problem": {
+      "open_elsewhere": "This bill is open on {{counter}} ({{name}}). It can be recalled once it is held again.",
+      "needs_internet": "This bill was held on {{counter}}. Without the internet it can only be recalled there.",
+      "billed": "This bill has been billed already.",
+      "deleted": "An owner has deleted this bill.",
+      "not_permitted": "Your role can’t recall held bills.",
+      "approver_not_permitted": "Only an owner can take this bill over."
+    },
+    "lastLine": "The last line stays. Put the bill back (Alt+C), or ask an owner to delete it."
   },
   "pickList": {
     "title": "PICK LIST",
@@ -1348,5 +1382,26 @@
     "delete": "Delete: {{item}}",
     "deleteHelp": "Delete line (Del)",
     "discountTooLarge": "That’s more than the line’s price."
+  },
+  "heldDelete": {
+    "title": "Delete a held bill",
+    "why": "Only an owner can delete a held bill",
+    "heldBy": "Held by",
+    "pickList": "Pick list printed",
+    "action": "Delete",
+    "done": "Held bill deleted: {{name}}"
+  },
+  "heldTake": {
+    "title": "Take over a held bill",
+    "why": "{{counter}} is offline and has this bill open",
+    "openedBy": "Opened by",
+    "action": "Take over"
+  },
+  "prices": {
+    "title": "Prices changed since this bill was held",
+    "body_one": "{{count}} part has a new price.",
+    "body_other": "{{count}} parts have a new price.",
+    "keep": "Keep the held prices",
+    "today": "Use today’s prices"
   }
 }

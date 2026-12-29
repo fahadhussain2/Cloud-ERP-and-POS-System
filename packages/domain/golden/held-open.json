@@ -1,0 +1,213 @@
+{
+  "description": "May this counter open a held bill now, as the server answers it (W2-71, D-180): the first problem or null. Staff as in testing/counter.ts (…a1 a salesman, …a2 a manager, …a6 may not hold, …a7 an owner). `silent` are the counters the server has no contact with.",
+  "cases": [
+    {
+      "name": "held on another counter",
+      "input": {
+        "held": {
+          "status": "held",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": null
+    },
+    {
+      "name": "someone who may not hold",
+      "input": {
+        "held": {
+          "status": "held",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a6",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": "not_permitted"
+    },
+    {
+      "name": "billed already",
+      "input": {
+        "held": {
+          "status": "billed",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": "billed"
+    },
+    {
+      "name": "deleted",
+      "input": {
+        "held": {
+          "status": "deleted",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": "deleted"
+    },
+    {
+      "name": "open on a third counter",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C03"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": "open_elsewhere"
+    },
+    {
+      "name": "open on a third counter: an owner's PIN changes nothing while it answers",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C03"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "warned": false,
+        "silent": []
+      },
+      "expected": "open_elsewhere"
+    },
+    {
+      "name": "open on this counter: taken over here",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C02"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": []
+      },
+      "expected": null
+    },
+    {
+      "name": "open on a counter with no contact",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C03"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": ["C03"]
+      },
+      "expected": "needs_owner"
+    },
+    {
+      "name": "…with a manager's PIN",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C03"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": "019a0000-0000-7000-8000-0000000000a2",
+        "warned": false,
+        "silent": ["C03"]
+      },
+      "expected": "approver_not_permitted"
+    },
+    {
+      "name": "…with an owner's PIN",
+      "input": {
+        "held": {
+          "status": "open",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": "C03"
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": "019a0000-0000-7000-8000-0000000000a7",
+        "warned": false,
+        "silent": ["C03"]
+      },
+      "expected": null
+    },
+    {
+      "name": "held on a counter with no contact: a warning first",
+      "input": {
+        "held": {
+          "status": "held",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": ["C01"]
+      },
+      "expected": "holder_offline"
+    },
+    {
+      "name": "…once the warning was seen",
+      "input": {
+        "held": {
+          "status": "held",
+          "heldOnDeviceId": "C01",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": true,
+        "silent": ["C01"]
+      },
+      "expected": null
+    },
+    {
+      "name": "held on this counter",
+      "input": {
+        "held": {
+          "status": "held",
+          "heldOnDeviceId": "C02",
+          "openOnDeviceId": null
+        },
+        "device": "C02",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "approverId": null,
+        "warned": false,
+        "silent": ["C02"]
+      },
+      "expected": null
+    }
+  ]
+}

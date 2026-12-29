@@ -8,6 +8,8 @@ import {
   COST_COLUMNS,
   CounterPinChangeRequest,
   CUSTOMER_COLUMNS,
+  HELD_COLUMNS,
+  HELD_OVER_DAYS,
   LABOUR_COLUMNS,
   makePinVerifier,
   SERVED_DATASETS,
@@ -22,6 +24,7 @@ import {
   type CheckoutDataset,
   type CostDataset,
   type CustomerDataset,
+  type HeldDataset,
   type LabourDataset,
   type PullDataset,
   type PullResponse,
@@ -54,6 +57,7 @@ const isReturn = (d: PullDataset): d is ReturnDataset => d in RETURN_COLUMNS;
 const isStock = (d: PullDataset): d is StockDataset => d in STOCK_COLUMNS;
 const isLabour = (d: PullDataset): d is LabourDataset => d in LABOUR_COLUMNS;
 const isCost = (d: PullDataset): d is CostDataset => d in COST_COLUMNS;
+const isHeld = (d: PullDataset): d is HeldDataset => d in HELD_COLUMNS;
 
 /**
  * Stock on the counter (W1-27, POS-02): the device's branch's shop- and storage-kind locations and their balances;
@@ -169,6 +173,15 @@ function datasetSource(dataset: PullDataset, branchId: string, deviceId: string)
   // The cost price on the counter (W2-48, D-157): tenant-wide, each table named like its dataset; never item_costs.
   if (isCost(dataset))
     return { table: dataset, columns: [...Object.keys(COST_COLUMNS[dataset]), 'row_version', 'deleted_at'] };
+  // Held bills (W2-71): the branch's, and for a while the ones that are over, so a counter that was away drops them.
+  if (isHeld(dataset))
+    return {
+      table: dataset,
+      columns: [...Object.keys(HELD_COLUMNS[dataset]), 'row_version', 'deleted_at'],
+      where: `branch_id = $4 AND (status IN ('held', 'open')
+                OR updated_at > now() - interval '${HELD_OVER_DAYS} days')`,
+      params: [branchId],
+    };
   if (isStock(dataset))
     return {
       ...STOCK_SOURCES[dataset],

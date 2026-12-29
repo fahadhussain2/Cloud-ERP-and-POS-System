@@ -18,8 +18,8 @@ const SELL = ['pos.sale.create', 'pos.sale.hold'];
 
 /**
  * …a1 a salesman; …a2 a manager (`pos.void`, before the handover); …a3 holds `pos.void` with the window `none`;
- * …a4 holds `pos.void` with the window `same_day`; …a5 a cashier; …a6 sells but can't hold; …a8 a manager of another
- * branch only. …a9 is unknown.
+ * …a4 holds `pos.void` with the window `same_day`; …a5 a cashier; …a6 sells but can't hold; …a7 an owner; …a8 a manager
+ * of another branch only. …a9 is unknown.
  */
 export const STAFF: Record<string, readonly RoleGrant[]> = {
   '019a0000-0000-7000-8000-0000000000a1': grant(SELL),
@@ -28,6 +28,7 @@ export const STAFF: Record<string, readonly RoleGrant[]> = {
   '019a0000-0000-7000-8000-0000000000a4': grant([...SELL, 'pos.void'], 'same_day'),
   '019a0000-0000-7000-8000-0000000000a5': grant([...SELL, 'cash.handover.receive']),
   '019a0000-0000-7000-8000-0000000000a6': grant(['pos.sale.create']),
+  '019a0000-0000-7000-8000-0000000000a7': grant(['*'], 'same_day_before_handover'),
   '019a0000-0000-7000-8000-0000000000a8': grant(
     [...SELL, 'pos.void'],
     'same_day_before_handover',

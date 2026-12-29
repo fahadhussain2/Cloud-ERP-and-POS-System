@@ -42,6 +42,7 @@
 
 - Every pilot counter is online, and the back office → Settings → Counters shows **Nothing waiting** for each.
 - A counter that still has bills: leave it on and online until it shows 0. The wipe refuses while any counter has some.
+- **Held bills go with the wipe** (W2-71): nothing in *Recall* (`Shift+F8`) survives it. Bill what can be billed before the last sale. For the rest, print back office → Sales → **Held bills**, and each one's page: those jobs are held again on 1 Jan.
 - Close the POS on every counter.
 
 ### 3. The dump and its files
@@ -118,7 +119,7 @@ pnpm legacy:opening --tenant dcac --label final --as-of 2026-12-31 --date 2027-0
 ssh -t admin@204.168.217.64 sudo erp-tenant wipe-pilot prod dcac
 ```
 
-It asks for the shop code again. It removes the pilot's bills, desk documents, postings and ledgers, and every counter. Items, customers, suppliers, staff, PINs and settings stay.
+It asks for the shop code again. It removes the pilot's bills, held bills, desk documents, postings and ledgers, and every counter. Items, customers, suppliers, staff, PINs and settings stay.
 
 - *refused: unsynced documents on C04*: go back to step 2 for that counter.
 - *refused: the shop is live*: stop and call Claude. Step 9 was already run.

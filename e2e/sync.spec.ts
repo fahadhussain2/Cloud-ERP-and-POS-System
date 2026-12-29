@@ -57,6 +57,19 @@ const storedSeqs = async (code: string) =>
     )
   ).map((r) => r.seq);
 
+/**
+ * This counter's held bills and the steps it sent of them (W2-71), numbered in a family of their own. The server's own
+ * records of who recalled one have no number, and no counter could put them back.
+ */
+const heldHere = (code: string) =>
+  sql<{ id: string; status: string; steps: number[] }>(
+    `SELECT h.id, h.status, array_agg(s.seq ORDER BY s.seq) AS steps
+     FROM erp.held_bills h JOIN erp.held_bill_steps s ON s.held_bill_id = h.id
+     JOIN erp.devices v ON v.id = s.device_id
+     WHERE v.code = $1 AND s.seq IS NOT NULL GROUP BY h.id, h.status ORDER BY h.id`,
+    [code],
+  );
+
 const waiting = (page: Page, n: number) => page.getByText(`${n} pending`, { exact: true });
 /** Nothing left to sync: once the status bar shows what the counter really holds (it starts at 0 before reading). */
 const synced = async (page: Page) => {
@@ -127,7 +140,7 @@ test('offline bills wait on the counter; back online they all reach the server, 
   expect(await storedSeqs(code)).toEqual([...before, last + 1, last + 2, last + 3]);
   const arrival = await sql<{ seq: number }>(
     `SELECT i.seq FROM erp.sync_inbox i JOIN erp.devices v ON v.id = i.device_id
-     WHERE v.code = $1 AND i.seq > $2 ORDER BY i.received_at, i.seq`,
+     WHERE v.code = $1 AND i.family = 'S' AND i.seq > $2 ORDER BY i.received_at, i.seq`,
     [code, last],
   );
   expect(arrival.map((r) => r.seq)).toEqual([last + 1, last + 2, last + 3]);
@@ -345,10 +358,14 @@ test('a bill the server refuses waits under Needs attention; a manager’s Try a
   expect(stored?.number).toBe(number);
 });
 
-test('after a server restore, the counter puts back every bill the server lost', async ({ page }) => {
+test('after a server restore, the counter puts back every bill the server lost, and its held bills', async ({
+  page,
+}) => {
   const code = await counterCode();
   const before = await storedSeqs(code);
   expect(before.length).toBeGreaterThan(5);
+  const held = await heldHere(code);
+  expect(held.length).toBeGreaterThan(0);
   // A restore to before these bills: the server simply no longer has them (SYN-05).
   await sql(`
     DO $$ DECLARE dev uuid := (SELECT id FROM erp.devices WHERE code = '${code}'); BEGIN
@@ -358,6 +375,8 @@ test('after a server restore, the counter puts back every bill the server lost',
       DELETE FROM erp.sales_lines WHERE document_id IN (SELECT id FROM erp.sales_documents WHERE device_id = dev);
       DELETE FROM erp.exceptions WHERE device_id = dev;
       DELETE FROM erp.sales_documents WHERE device_id = dev;
+      DELETE FROM erp.held_bills;
+      DELETE FROM erp.held_bill_steps;
       DELETE FROM erp.sync_inbox WHERE device_id = dev;
       DELETE FROM erp.sequence_gaps WHERE device_id = dev;
       DELETE FROM erp.device_series WHERE device_id = dev;
@@ -367,6 +386,7 @@ test('after a server restore, the counter puts back every bill the server lost',
   // The counter's start-up handshake sees what the server lacks and sends it again.
   await page.goto(POS);
   await expect.poll(() => storedSeqs(code), { timeout: 20_000 }).toEqual(before);
+  await expect.poll(() => heldHere(code), { timeout: 20_000 }).toEqual(held);
   await expect(waiting(page, 0)).toBeVisible();
 });
 

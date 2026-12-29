@@ -1,0 +1,1440 @@
+{
+  "description": "A held bill's state from its steps, in the order they arrived (POS-08, W2-71, D-180). `h1` is the first hold on C01: a brake pad at 4,850 and three bulbs at 650. Billed wins over deleted, deleted over open or held; an opening ends with the hold, put back or sale that names it, or when another takes it over; the content follows the holds, each made from the one before. `off` is what came off between a recall and the next hold or the sale. `opening` is the id of the one it is open by.",
+  "cases": [
+    {
+      "name": "held",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "its first hold has not arrived: nothing to say yet",
+      "input": [
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C02-S000001"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "recalled: open on that counter",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": "o1",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "the server agreed, then the counter sent its own step: one opening",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "server",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": "o1",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "put back: held as it was",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "put_back",
+          "id": "p1",
+          "on": "C02",
+          "opening": "o1"
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "the put back arrives before the recall",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "put_back",
+          "id": "p1",
+          "on": "C02",
+          "opening": "o1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "held again with one bulb off",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "held",
+          "id": "h2",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h2",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 65000
+        }
+      }
+    },
+    {
+      "name": "held again twice: what came off adds up",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "held",
+          "id": "h2",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C03",
+          "opening": "o2",
+          "base": "h2"
+        },
+        {
+          "kind": "held",
+          "id": "h3",
+          "on": "C03",
+          "opening": "o2",
+          "base": "h2",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h3",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 2,
+          "value": 195000
+        }
+      }
+    },
+    {
+      "name": "billed with every bulb off",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C02-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b1",
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 195000
+        }
+      }
+    },
+    {
+      "name": "taken over: the opening it took over has ended",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C03",
+          "opening": "o2",
+          "base": "h1",
+          "takesOver": "o1"
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": "o2",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "a put back from the counter it was taken from changes nothing",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C03",
+          "opening": "o2",
+          "base": "h1",
+          "takesOver": "o1"
+        },
+        {
+          "kind": "put_back",
+          "id": "p1",
+          "on": "C02",
+          "opening": "o1"
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": "o2",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "a hold from the counter it was taken from: kept as the content, still open on the other",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C03",
+          "opening": "o2",
+          "base": "h1",
+          "takesOver": "o1"
+        },
+        {
+          "kind": "held",
+          "id": "h2",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h2",
+        "pickListAt": null,
+        "opening": "o2",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 65000
+        }
+      }
+    },
+    {
+      "name": "opened offline on its own counter while another had it: open on both, then only on the one left",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "put_back",
+          "id": "p2",
+          "on": "C02",
+          "opening": "o2"
+        }
+      ],
+      "expected": {
+        "status": "open",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": "o1",
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "two counters held it again from the same hold: the first to arrive counts",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "held",
+          "id": "h2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "held",
+          "id": "h3",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h2",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 65000
+        }
+      }
+    },
+    {
+      "name": "two counters billed it: both kept, the second is extra",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "billed",
+          "id": "b2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C02-S000001"
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C01-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b2",
+        "extraSales": ["b1"],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "the sale was made from another hold than the content: what came off follows the sale",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1"
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "held",
+          "id": "h2",
+          "on": "C02",
+          "opening": "o2",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C01-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h2",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b1",
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 195000
+        }
+      }
+    },
+    {
+      "name": "the hold the sale was made from never arrived: compared with the content there is",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C02",
+          "opening": "o9",
+          "base": "h9",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C02-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b1",
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 1,
+          "value": 195000
+        }
+      }
+    },
+    {
+      "name": "deleted by an owner",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "deleted",
+          "id": "d1",
+          "on": null,
+          "allowed": true
+        }
+      ],
+      "expected": {
+        "status": "deleted",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": "d1",
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "deleted by someone who may not: still held",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "deleted",
+          "id": "d1",
+          "on": null,
+          "allowed": false
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "deleted while open elsewhere: deleted",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C02",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "deleted",
+          "id": "d1",
+          "on": null,
+          "allowed": true
+        }
+      ],
+      "expected": {
+        "status": "deleted",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": "d1",
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "deleted, then billed by a counter that was offline: billed",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "recalled",
+          "id": "r1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1"
+        },
+        {
+          "kind": "deleted",
+          "id": "d1",
+          "on": null,
+          "allowed": true
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C01",
+          "opening": "o1",
+          "base": "h1",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C01-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b1",
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "the pick list, last printed: with the hold, then again",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          },
+          "pickList": true,
+          "at": "2027-01-14T10:05:00.000Z"
+        },
+        {
+          "kind": "pick_list",
+          "id": "k1",
+          "on": "C01",
+          "at": "2027-01-14T11:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "status": "held",
+        "content": "h1",
+        "pickListAt": "2027-01-14T11:30:00.000Z",
+        "opening": null,
+        "sale": null,
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    },
+    {
+      "name": "two holds that name each other as the one before: a broken counter, and it still ends",
+      "input": [
+        {
+          "kind": "held",
+          "id": "h1",
+          "on": "C01",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 3000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "held",
+          "id": "h8",
+          "on": "C02",
+          "opening": "o8",
+          "base": "h9",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "held",
+          "id": "h9",
+          "on": "C02",
+          "opening": "o9",
+          "base": "h8",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          }
+        },
+        {
+          "kind": "billed",
+          "id": "b1",
+          "on": "C02",
+          "opening": "o7",
+          "base": "h9",
+          "content": {
+            "lines": [
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000001",
+                "qty": 1000,
+                "unitPrice": 485000
+              },
+              {
+                "itemId": "019a4000-0000-7000-8000-000000000002",
+                "qty": 2000,
+                "unitPrice": 65000
+              }
+            ],
+            "labour": []
+          },
+          "sale": "C02-S000001"
+        }
+      ],
+      "expected": {
+        "status": "billed",
+        "content": "h1",
+        "pickListAt": null,
+        "opening": null,
+        "sale": "b1",
+        "extraSales": [],
+        "deletion": null,
+        "off": {
+          "count": 0,
+          "value": 0
+        }
+      }
+    }
+  ]
+}

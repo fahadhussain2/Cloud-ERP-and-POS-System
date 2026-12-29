@@ -410,7 +410,20 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
               s(t, 'walkIn')
             ),
           ],
-          [s(t, 'sheet.facts.salesman'), b.salesman],
+          // Held first by somebody (W2-71, D-180): the sales reports count it for them.
+          [
+            s(t, 'sheet.facts.salesman'),
+            b.held === null ? (
+              b.salesman
+            ) : (
+              <>
+                <a href={href.heldBill(b.held.id)} className={link}>
+                  {b.held.by === b.salesman ? b.salesman : s(t, 'sheet.heldBy', { name: b.held.by })}
+                </a>
+                {b.held.by !== b.salesman && ` · ${s(t, 'sheet.billedBy', { name: b.salesman })}`}
+              </>
+            ),
+          ],
           [s(t, 'sheet.facts.businessDate'), day(b.businessDate)],
         ].map(([label, value], i) => (
           <div key={i} className="flex min-w-0 flex-col gap-px">
@@ -655,7 +668,7 @@ const KeyValue = ({ label, children, big }: { label: string; children: ReactNode
   </div>
 );
 
-const SidePanel = ({ label, children }: { label: string; children: ReactNode }) => (
+export const SidePanel = ({ label, children }: { label: string; children: ReactNode }) => (
   <Panel
     aria-label={label}
     title={label}

@@ -7,7 +7,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
-import { expect, test } from './counter-test';
+import { deleteHeld, expect, test } from './counter-test';
 import { readableInDark } from './dark';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -216,8 +216,7 @@ async function screens(page: Page, browser: Browser) {
   await page.keyboard.press('Shift+F8');
   await expect(page.getByRole('dialog').getByRole('option')).toHaveCount(1);
   await look(page, 'recall-popup');
-  await page.keyboard.press('Delete');
-  await page.keyboard.press('Delete');
+  await deleteHeld(page);
   await expect(page.getByRole('dialog')).toContainText(pos.recall.empty);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -246,8 +245,9 @@ async function screens(page: Page, browser: Browser) {
   }
   await page.keyboard.type('1.5');
   await expect(top.getByRole('status')).toHaveText(pos.return.whole);
-  // Not with *Bill held* one time and without it the next: that message goes by itself after 4 seconds.
-  await expect(page.getByText(/^Bill held/)).toHaveCount(0);
+  // Not with a message one time and without it the next: *Bill held* and *Held bill deleted* go by themselves after 4
+  // seconds.
+  await expect(page.getByText(/^(Bill held|Held bill deleted)/)).toHaveCount(0);
   await look(page, 'return-popup');
   await page.keyboard.press('Escape');
   await expect(async () => {

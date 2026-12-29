@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 // The POS keyboard layer (POS-03, D-066: our own, not a library). A shortcut is written like `F2`, `Alt+L`,
 // `Shift+F9` or `Escape`; modifiers must match exactly, so F9 and Shift+F9 are different keys.
@@ -40,7 +40,8 @@ export function useShortcuts(shortcuts: Shortcuts, enabled = true): void {
   useLayoutEffect(() => {
     current.current = shortcuts;
   });
-  useEffect(() => {
+  // The keys are listened for from that commit too: Alt+L just after unlocking did nothing.
+  useLayoutEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       for (const [shortcut, run] of Object.entries(current.current)) {

@@ -4,6 +4,9 @@ import type { TestItem } from '@erp/db/testing';
 
 export const SHOP = 'e2e';
 export const OWNER = { username: 'owner', fullName: 'Test Owner' };
+/** The owner's PIN for the counters (W2-71): only an owner deletes a held bill. */
+export const OWNER_TEMPORARY_PIN = '8264';
+export const OWNER_PIN = '9157';
 /** What setup gives the owner; the back office makes them change it at first sign-in (D-083). */
 export const OWNER_FIRST_PASSWORD = 'e2e first password';
 export const OWNER_PASSWORD = 'e2e second password';

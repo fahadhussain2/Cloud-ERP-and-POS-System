@@ -421,6 +421,84 @@ export const SaleVoidV2 = SALE_VOID_FIELDS.extend({
   });
 export type SaleVoidV2 = z.infer<typeof SaleVoidV2>;
 
+/** Items and Labour Charges on a held bill when it was held or billed (W2-71): what the back office shows. */
+const HeldContent = z.strictObject({
+  customerId: z.uuid().nullable(),
+  walkinPhone: z.string().min(1).max(40).nullable(),
+  lines: z.array(z.strictObject({ itemId: z.uuid(), qty: Qty, unitPrice: NonNegativeMoney })),
+  labour: z.array(z.strictObject({ fitterId: z.uuid(), amount: z.int().positive() })),
+  /** Below 0 when more comes back on the bill than is sold. */
+  total: Money,
+});
+
+const HELD_STEP_FIELDS = {
+  version: z.literal(1),
+  id: z.uuid(),
+  family: z.literal('P'),
+  seq: z.int().positive(),
+  number: z.string().regex(/^[A-Z]\d{2,}-P\d{6,}$/),
+  heldBillId: z.uuid(),
+  deviceId: z.uuid(),
+  branchId: z.uuid(),
+  userId: z.uuid(),
+  createdAt: Instant,
+  businessDate: z.iso.date(),
+  clientVersion: z.string().min(1),
+};
+
+/**
+ * One step of a held bill (family P, W2-71, D-180, POS spec §17), what `buildHeldStep` in `@erp/domain` makes. It
+ * never touches the sale, the stock or the money. `openingId` names one recall and is repeated by the step that ends
+ * it; `baseId` is the `held` step the bill was opened from. `bill` is the counter's own open bill, passed on as it is
+ * to the counter that opens it next: the server never reads it.
+ */
+export const HeldStepV1 = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      ...HELD_STEP_FIELDS,
+      kind: z.literal('held'),
+      openingId: z.uuid().nullable(),
+      baseId: z.uuid().nullable(),
+      label: z.string().min(1).max(40).nullable(),
+      pickList: z.boolean(),
+      content: HeldContent,
+      bill: z.record(z.string(), z.unknown()),
+    }),
+    z.strictObject({
+      ...HELD_STEP_FIELDS,
+      kind: z.literal('recalled'),
+      openingId: z.uuid(),
+      baseId: z.uuid(),
+      takesOver: z.uuid().nullable(),
+      approvedBy: z.uuid().nullable(),
+    }),
+    z.strictObject({ ...HELD_STEP_FIELDS, kind: z.literal('put_back'), openingId: z.uuid() }),
+    z.strictObject({ ...HELD_STEP_FIELDS, kind: z.literal('pick_list') }),
+    z.strictObject({
+      ...HELD_STEP_FIELDS,
+      kind: z.literal('billed'),
+      openingId: z.uuid(),
+      baseId: z.uuid(),
+      saleId: z.uuid(),
+      saleNumber: z.string().regex(/^[A-Z]\d{2,}-S\d{6,}$/),
+      content: HeldContent,
+    }),
+    z.strictObject({
+      ...HELD_STEP_FIELDS,
+      kind: z.literal('deleted'),
+      approvedBy: z.uuid(),
+      reason: z.enum(['customer_did_not_return', 'parts_did_not_fit', 'held_by_mistake', 'other']),
+      note: z.string().min(1).max(200).nullable(),
+    }),
+  ])
+  .refine((d) => d.kind !== 'held' || (d.openingId === null) === (d.baseId === null), {
+    message: 'a bill held again names the opening it ends and the hold it came from',
+  })
+  .refine((d) => d.kind !== 'deleted' || d.reason !== 'other' || d.note !== null, {
+    message: '"other" needs a note',
+  });
+export type HeldStepV1 = z.infer<typeof HeldStepV1>;
+
 // The cash desk's documents (W1-10, cash desk spec): a handover or refund payout (family H) and a session's open or
 // close (family Z). What `buildHandoverDocument` and `buildSessionDocument` in `@erp/domain` make.
 const DESK_NUMBER = {

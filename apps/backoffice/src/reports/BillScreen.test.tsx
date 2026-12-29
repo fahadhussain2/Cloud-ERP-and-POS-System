@@ -72,6 +72,7 @@ const BILL: BillView = {
     device: 'C03',
     priceTier: 'Retail',
     salesman: 'Sara Ahmed',
+    held: null,
     customer: { id: 'p1', code: 'KHAN', name: 'Khan Motors' },
     walkinPhone: null,
     code: 'C03-S000415 8330',
@@ -319,6 +320,20 @@ describe('bill details', () => {
     expect(text).toContain(sh.policy);
     expect(within(sheet).queryByText(sh.void)).toBeNull();
     expect(untranslated()).toEqual([]);
+  });
+
+  it('a bill that was held names who held it, with its held bill, and who billed it (W2-71)', async () => {
+    const heldBy = (by: string): BillView => ({ ...BILL, bill: { ...BILL.bill, held: { id: 'h1', by } } });
+    await open(heldBy('Bilal'));
+    const link = await screen.findByRole('link', { name: 'Held by Bilal' });
+    expect(link.getAttribute('href')).toBe(href.heldBill('h1'));
+    expect(plain(link.closest('dd')!.textContent)).toBe('Held by Bilal · billed by Sara Ahmed');
+    // Held and billed by one person: one name, still leading to the held bill.
+    cleanup();
+    await open(heldBy('Sara Ahmed'));
+    expect(plain((await screen.findByRole('link', { name: 'Sara Ahmed' })).closest('dd')!.textContent)).toBe(
+      'Sara Ahmed',
+    );
   });
 
   it('with cost.view, the switch adds Cost and Profit to the lines and a strip under the totals', async () => {

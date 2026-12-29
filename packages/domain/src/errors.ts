@@ -71,7 +71,7 @@ export type DomainErrorCode =
   | 'own_variance'
   | 'not_acknowledger'
   // Hold, void and reissue (POS spec §17–§18, W1-12)
-  | 'too_many'
+  | 'held_open'
   | 'label_too_long'
   | 'not_found'
   | 'bill_open'

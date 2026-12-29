@@ -11,6 +11,7 @@ import { printBill } from './print/print-bill';
 import { printPickList } from './print/PickListPrint';
 import { checkDesk } from './sync/bills';
 import { fetchBill } from './sync/find-bill';
+import { askToOpen } from './sync/open-held';
 import { browserStorage, runStorageChecks } from './storage/checks';
 import { openEventStream } from './sync/events';
 import { sendDiagnostics } from './sync/diagnostics';
@@ -75,6 +76,16 @@ export function browserCounter(): Counter {
     const createdAtMs = Date.now();
     return { id: uuidv7(createdAtMs), createdAtMs, clientVersion: CLIENT_VERSION };
   };
+  /** When a held bill's step is made, and by which version (W2-71). */
+  const stamp = () => ({ atMs: Date.now(), clientVersion: CLIENT_VERSION });
+  const signSteps = async (steps: readonly { id: string }[]) => {
+    for (const step of steps) await signStored(step);
+  };
+  /** Held bills being opened now: the server may have agreed to one this counter hasn't opened yet. */
+  let opening = 0;
+  const giveBackLost = async () => {
+    if (opening === 0) await signSteps(await db.giveBackLost(stamp()));
+  };
   // One pull at a time: the first catalog load takes longer than the 60-second timer (W1-03). A pull asked for while
   // one runs (a nudge for a new bill) gets one more pull after it, never a share of one that may have passed the
   // change; callers hear about the pages until the pulls stop.
@@ -92,6 +103,7 @@ export function browserCounter(): Counter {
       onPage: () => listeners.forEach((l) => l()),
     });
     await db.log('sync.pull', { ...r, ms: Date.now() - started });
+    if (r.ok) await giveBackLost();
     return r;
   };
   const pullFlight = singleFlight<PullResult>(
@@ -204,28 +216,41 @@ export function browserCounter(): Counter {
     tierPrices: (itemIds, tierId) => db.tierPrices(itemIds, tierId),
     openBill: (userId) => db.loadOpenBill(userId),
     saveOpenBill: (userId, bill) => db.saveOpenBill(userId, bill),
-    clearOpenBill: (userId) => db.clearOpenBill(userId),
-    holdBill: (req) => db.holdBill({ ...req, id: uuidv7(), atMs: Date.now() }),
-    heldBills: (userId) => db.heldBills(userId),
-    recallBill: (req) =>
-      db.recallBill({
-        id: req.id,
-        userId: req.userId,
-        holdCurrent: req.swap && { id: uuidv7(), label: req.swap.label, atMs: Date.now() },
-      }),
-    openOver: (req) =>
-      db.openOver({
-        userId: req.userId,
-        bill: req.bill,
-        holdCurrent: req.swap && { id: uuidv7(), label: req.swap.label, atMs: Date.now() },
-      }),
-    clearHeld: (id, userId) => db.clearHeld(id, userId),
-    markPickListPrinted: (id, userId) => db.markPickListPrinted(id, userId, Date.now()),
+    clearOpenBill: async (userId) => {
+      const step = await db.clearOpenBill({ userId, ...stamp() });
+      if (step) await signStored(step);
+    },
+    holdBill: async (req) => {
+      const { held, step } = await db.holdBill({ ...req, ...stamp() });
+      await signStored(step);
+      return held;
+    },
+    heldBills: () => db.heldBills(),
+    openHeld: async ({ id, userId, swap, warned, approvedBy }) => {
+      const openingId = uuidv7();
+      opening++;
+      try {
+        const answer = await askToOpen({ api, tokens }, id, { userId, openingId, approvedBy, warned });
+        const r = await db.openHeld({ id, userId, openingId, approvedBy, swap, answer, ...stamp() });
+        if (r.ok) await signSteps(r.steps);
+        return r;
+      } finally {
+        opening--;
+      }
+    },
+    openOver: async (req) => signSteps(await db.openOver({ ...req, ...stamp() })),
+    deleteHeld: async (req) => void (await signStored(await db.deleteHeld({ ...req, ...stamp() }))),
+    markPickListPrinted: async (id, userId) => {
+      const step = await db.markPickListPrinted({ id, userId, ...stamp() });
+      if (step) await signStored(step);
+      return step !== null;
+    },
     checkout: () => db.checkoutSettings(),
     finalize: async (req) => {
       const r = await db.finalizeSale(req);
       if (!r.repeated) await signStored(r.document);
       if (r.handover) await signStored(r.handover);
+      if (r.heldStep) await signStored(r.heldStep);
       return r;
     },
     voidableBills: (filter) => db.voidableBills(filter),

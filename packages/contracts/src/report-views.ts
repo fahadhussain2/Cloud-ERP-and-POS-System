@@ -339,7 +339,9 @@ export interface BillView {
     createdAt: string;
     device: string;
     priceTier: string;
+    /** Who made it. The sales reports count it for `held.by`, when it was held before (W2-71, D-180). */
     salesman: string;
+    held: { id: string; by: string } | null;
     customer: { id: string; code: string; name: string } | null;
     walkinPhone: string | null;
     /** The bill code's text (D-146): the number and the cash due in whole rupees; null when the cash due has paisa. */
@@ -546,4 +548,136 @@ export interface DiagnosticsRow {
   atDevice: string;
   sentByName: string;
   eventCount: number;
+}
+
+// ---- Held bills (W2-71, D-180): what waits on the counters, what became of the rest ----
+
+/** The list's three views: still held (open on a counter too), billed, deleted by an owner. */
+export const HELD_BILL_VIEWS = ['held', 'billed', 'deleted'] as const;
+export type HeldBillListStatus = (typeof HELD_BILL_VIEWS)[number];
+
+export interface HeldBillListRow {
+  id: string;
+  /** Its name; without one it goes by its customer. */
+  label: string | null;
+  customer: SalesDocumentCustomer | null;
+  walkinPhone: string | null;
+  heldAt: string;
+  heldBy: string;
+  heldOn: string;
+  /** Items and Labour Charges on it now. */
+  items: number;
+  /** What it comes to now; for a billed one, what it came to when it was first held. */
+  total: number;
+  pickListAt: string | null;
+  /** The counter that has it open. */
+  open: { on: string; by: string; at: string } | null;
+  billed: {
+    number: string;
+    at: string;
+    on: string;
+    by: string;
+    total: number;
+    /** What came off before: how many items or fitters' charges, and their value as held. */
+    takenOff: number;
+    takenOffValue: number;
+  } | null;
+  /** `on` is null for one deleted in the back office. */
+  deleted: { at: string; on: string | null; by: string; reason: string; note: string | null } | null;
+}
+
+export interface HeldBillListView {
+  money: ReportMoney;
+  status: HeldBillListStatus;
+  /** Billed or deleted on these business dates; null for the held ones, which are listed whatever their age. */
+  from: string | null;
+  to: string | null;
+  /** When this was read: the list never refreshes by itself (owner, 2026-12-29). */
+  at: string;
+  /** Every counter and person with a held bill in this view, for the filters. */
+  counters: string[];
+  people: { id: string; name: string }[];
+  /** The first 2,000; the totals and the CSV count them all. */
+  rows: HeldBillListRow[];
+  truncated: boolean;
+  totals: { count: number; total: number; takenOffValue: number; billed: number };
+}
+
+/** What came off between a recall and the next hold or the payment. Quantities in thousandths, charges in paisa. */
+export interface HeldTakenOff {
+  kind: 'item' | 'labour';
+  /** The item's code and name, or the fitter's name. */
+  code: string | null;
+  name: string;
+  unit: string | null;
+  before: number;
+  after: number;
+  value: number;
+}
+
+export interface HeldBillEvent {
+  id: string;
+  kind: 'held' | 'recalled' | 'put_back' | 'pick_list' | 'billed' | 'deleted';
+  at: string;
+  by: string;
+  /** The counter; null in the back office. */
+  on: string | null;
+  /** A hold after the first, or a second sale of one bill. */
+  again: boolean;
+  /** An opening that took the bill over from another one. */
+  tookOver: boolean;
+  /** Whose PIN it was: the owner's, for a delete at a counter or a bill taken over. */
+  approvedBy: string | null;
+  /** A delete by somebody who may not: kept, and it changed nothing. */
+  refused: boolean;
+  takenOff: HeldTakenOff[];
+  /** A sale's number and total; a hold's total. */
+  number: string | null;
+  total: number | null;
+  reason: string | null;
+  note: string | null;
+}
+
+/** One held bill, as it is now or as it was last held, with its history. */
+export interface HeldBillView {
+  money: ReportMoney;
+  shopName: string;
+  at: string;
+  bill: HeldBillListRow;
+  tier: string | null;
+  lastRecalled: { at: string; by: string; on: string } | null;
+  lines: {
+    itemId: string;
+    code: string;
+    name: string;
+    bin: string | null;
+    unit: string;
+    qty: number;
+    unitPrice: number;
+    amount: number;
+  }[];
+  labour: { fitter: string; amount: number }[];
+  /** The bill discount, the rounding and what comes back on an exchange: total less lines and charges. */
+  other: number;
+  total: number;
+  /** Lines still at their list price, whose list price is another now (none once it is over). */
+  prices: { itemId: string; code: string; name: string; was: number; now: number }[];
+  /** Oldest first. */
+  history: HeldBillEvent[];
+}
+
+/** `POST /api/held-bills/:id/delete`, for `pos.held.delete`: an owner. */
+export const DeleteHeldBill = z.strictObject({
+  reason: z.enum(['customer_did_not_return', 'parts_did_not_fit', 'held_by_mistake', 'other']),
+  note: z.string().max(500).nullable(),
+});
+export type DeleteHeldBill = z.infer<typeof DeleteHeldBill>;
+
+/** Why it wasn't deleted (409): a counter has it open, or it is over. */
+export interface DeleteHeldBillRefusal {
+  error: 'held_open' | 'held_billed' | 'held_deleted';
+  /** Who has it open and where; or the bill's number. */
+  on?: string;
+  by?: string;
+  number?: string;
 }

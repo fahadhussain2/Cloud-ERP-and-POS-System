@@ -49,6 +49,9 @@ export type Route =
   | { screen: 'exceptions' }
   | { screen: 'trace'; number: string | null }
   | { screen: 'bills' }
+  /** Held bills (W2-71, D-180): what waits on the counters, what was billed and what was deleted; and one of them. */
+  | { screen: 'heldBills' }
+  | { screen: 'heldBill'; id: string }
   | { screen: 'returns' }
   | { screen: 'bill'; number: string }
   /** Correct a bill (W2-50, D-159): a new version of a settled bill, by the owner or a manager. */
@@ -155,6 +158,8 @@ export const href = {
   customers: '#/sales/customers',
   /** The sales documents as lists (W2-11, D-126). */
   bills: '#/sales/bills',
+  heldBills: '#/sales/held-bills',
+  heldBill: (id: string) => `#/sales/held-bills/${encodeURIComponent(id)}`,
   returns: '#/sales/returns',
   /** A bill's or a return's details (W2-10, D-125), by its number. */
   bill: (number: string) => `#/sales/bills/${encodeURIComponent(number)}`,
@@ -292,6 +297,8 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'sales' && parts[1] === 'bills' && parts[2])
     return { screen: 'bill', number: decodeURIComponent(parts[2]) };
   if (parts[0] === 'sales' && parts[1] === 'bills') return { screen: 'bills' };
+  if (parts[0] === 'sales' && parts[1] === 'held-bills')
+    return parts[2] ? { screen: 'heldBill', id: decodeURIComponent(parts[2]) } : { screen: 'heldBills' };
   if (parts[0] === 'sales' && parts[1] === 'returns') return { screen: 'returns' };
   if (parts[0] === 'sales' && parts[1] === 'payments') return { screen: 'customerPayments' };
   if (parts[0] === 'purchasing' && parts[1] === 'payments') return { screen: 'supplierPayments' };

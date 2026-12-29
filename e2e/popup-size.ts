@@ -19,11 +19,15 @@ const place = async (page: Page) => {
   return dialog(page).boundingBox();
 };
 
-/** The words that end in … because their place is too small. */
+/** The words that end in … because their place is too small: on one line, or after the lines they may have. */
 const cut = (page: Page) =>
   dialog(page).evaluate((box) =>
     [...box.querySelectorAll('*')]
-      .filter((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth)
+      .filter((e) => {
+        const style = getComputedStyle(e);
+        if (style.textOverflow === 'ellipsis') return e.scrollWidth > e.clientWidth;
+        return style.webkitLineClamp !== 'none' && e.scrollHeight > e.clientHeight + 1;
+      })
       .map((e) => e.textContent),
   );
 

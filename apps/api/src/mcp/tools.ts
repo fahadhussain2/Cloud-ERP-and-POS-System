@@ -325,7 +325,8 @@ export const TOOLS: readonly ToolDef[] = [
     description:
       'Sales, quantity, bills, discounts and (with cost permission) cost and profit for a period (default this month), ' +
       'grouped by category, item, brand, make, salesman, customer, bill, day or month, compared with an earlier period. ' +
-      `Filter by category, brand, make, item, location, salesman, customer, counter or words. Up to a year. ${UNITS}`,
+      `Filter by category, brand, make, item, location, salesman, customer, counter or words. Up to a year. ` +
+      `A bill that was held counts for the salesman who held it first, whoever billed it. ${UNITS}`,
     path: '/reports/sales-profit',
     input: z.object({
       ...period,
