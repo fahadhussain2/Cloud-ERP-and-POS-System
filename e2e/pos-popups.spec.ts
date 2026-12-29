@@ -299,6 +299,10 @@ for (const size of SCREENS)
     );
     await stays(page, 'Stock position', key('Alt+I'), {
       'some items': type(pos.position.search, 'b'),
+      'sorted by its price': async () => {
+        await dialog(page).getByRole('columnheader', { name: pos.position.sale }).getByRole('button').click();
+        await expect(dialog(page).getByTestId('sorted-by')).toBeVisible();
+      },
       'no item': type(pos.position.search, 'zzzz'),
       'one item': type(pos.position.search, 'brpd001'),
       'its cost': async () => {

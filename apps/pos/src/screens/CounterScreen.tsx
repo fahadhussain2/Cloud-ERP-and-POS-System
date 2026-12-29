@@ -200,6 +200,7 @@ export type CounterScreenCounter = BillCounter &
   Pick<
     Counter,
     | 'search'
+    | 'stockPosition'
     | 'costPrices'
     | 'catalog'
     | 'billItem'
@@ -1817,7 +1818,7 @@ export function CounterScreen({
 
       {dialog?.kind === 'position' && (
         <StockPositionDialog
-          search={counter.search}
+          position={counter.stockPosition}
           costPrices={counter.costPrices}
           initialText={dialog.text}
           initialItemId={dialog.itemId}

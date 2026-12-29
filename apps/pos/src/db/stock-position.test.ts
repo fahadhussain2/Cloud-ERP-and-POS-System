@@ -2,7 +2,6 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import type { CatalogChanges } from '../search/search-index';
 import { SearchIndex } from '../search/search-index';
 import { migrate } from './migrate';
 import { applyPull } from './repo';
@@ -23,7 +22,7 @@ const GODOWN = id(2, 'c');
 
 function load(changes: Parameters<typeof applyPull>[1]) {
   applyPull(db, changes, 'c1', true, '2026-11-15T10:00:00.000Z');
-  index.apply(changes as CatalogChanges);
+  index.apply(changes);
 }
 /** `count` gaskets, GSKT1 the best match; the later the number, the fewer in the Shop and the cheaper. */
 const gaskets = (count: number) => {
