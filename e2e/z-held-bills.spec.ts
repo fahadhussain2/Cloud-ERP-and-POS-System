@@ -6,7 +6,7 @@ import { chromium, type Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { menu, signInAsOwner } from './backoffice';
+import { choose, menu, signInAsOwner } from './backoffice';
 import { deleteHeld, expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -153,5 +153,59 @@ test('a bill held on one counter is opened, changed and paid on another; only an
   } finally {
     await other.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the back office lists what is held, billed and deleted; an owner deletes one there and the counter drops it', async ({
+  page: counter,
+  browser,
+}) => {
+  await unlock(counter, SALESMAN.fullName, OWN_PIN);
+  await expect(counter.locator('.status-bar .online')).toBeVisible();
+  const office = await browser.newContext();
+  try {
+    const page = await office.newPage();
+    await signInAsOwner(page);
+    await menu(page, bo.nav.heldBills);
+    const w = bo.heldBills;
+    const table = page.getByRole('table', { name: bo.nav.heldBills });
+    await expect(page.getByText(w.none.held)).toBeVisible();
+
+    // Held on the counter now: the list shows it once it is asked to.
+    await add(counter, 'brpd001');
+    await hold(counter, 'Grey City');
+    await expect(counter.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(w.none.held)).toBeVisible();
+    await page.getByRole('button', { name: w.refresh }).click();
+    const waits = table.getByRole('row', { name: /Grey City/ });
+    await expect(waits).toContainText(`${SALESMAN.fullName} · C01`);
+    await expect(waits).toContainText('Waiting 0 min');
+
+    // What the other flow sold and deleted, with what came off and where.
+    await choose(page, w.filter.status, w.views.billed);
+    const sold = table.getByRole('row', { name: /Silver Vitz/ });
+    await expect(sold).toContainText('1 part');
+    await expect(sold).toContainText(/Rs\s5,800/);
+    await sold.getByRole('link', { name: 'Silver Vitz' }).click();
+    const story = page.getByRole('region', { name: w.sheet.history });
+    await expect(story).toContainText('1 part taken off');
+    await expect(story).toContainText(MANAGER.fullName);
+    await menu(page, bo.nav.heldBills);
+    await choose(page, w.filter.status, w.views.deleted);
+    await expect(table.getByRole('row', { name: /Red Mehran/ })).toContainText('· C01');
+    await expect(table.getByRole('row', { name: /Held offline/ })).toBeVisible();
+
+    // An owner's delete here takes it off the counter within seconds.
+    await choose(page, w.filter.status, w.views.held);
+    await table.getByRole('button', { name: 'Delete Grey City' }).click();
+    const ask = page.getByRole('dialog', { name: w.delete.title });
+    await ask.getByRole('button', { name: w.delete.action }).click();
+    await expect(ask.getByText(w.delete.reasonRequired)).toBeVisible();
+    await choose(ask, w.delete.reason, w.reasons.held_by_mistake);
+    await ask.getByRole('button', { name: w.delete.action }).click();
+    await expect(page.getByText(w.none.held)).toBeVisible();
+    await expect(counter.getByRole('button', { name: /^Recall\s*1/ })).toHaveCount(0, { timeout: 5000 });
+  } finally {
+    await office.close();
   }
 });
