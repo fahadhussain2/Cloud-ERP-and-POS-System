@@ -1,20 +1,49 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { OWNER, OWNER_PIN } from './fixtures';
+import { counterProfile } from './counter-profile';
+import { MANAGER, OWN_PIN, OWNER, OWNER_PIN, POS_PORT, SALESMAN } from './fixtures';
 
 // A counter is a normal browser profile, not an off-the-record one. One profile for the whole run, so the flows build
-// on the same counter, as on a shop PC.
+// on the same counter, as on a shop PC. It outlives a failed flow (counter-profile.ts).
+
+/**
+ * After a failed flow: a counter keeps a person's open bill, so what that flow had on it would be sold by the next one.
+ * It is cleared, or put back if it was a held one. As far as it goes: a flow that failed before the counter had its
+ * staff left nothing to clear, and nothing here may hide the failure itself.
+ */
+async function clearLeftBills(context: BrowserContext) {
+  for (const { fullName, pin } of [{ ...SALESMAN, pin: OWN_PIN }, MANAGER]) {
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    try {
+      await page.goto(`http://localhost:${POS_PORT}`);
+      await page.getByRole('button', { name: new RegExp(fullName) }).click();
+      await page.getByLabel(pos.unlock.pin).fill(pin);
+      await page.getByRole('button', { name: pos.unlock.submit }).click();
+      // The tier's name shows once the saved bill has loaded.
+      const bill = page.getByRole('region', { name: pos.bill.title });
+      await expect(bill).toContainText(/\S prices/);
+      if (!(await bill.getByText(pos.bill.empty).isVisible())) {
+        await page.keyboard.press('Alt+C');
+        const ask = page.getByRole('dialog');
+        await expect(ask).toBeVisible();
+        await page.keyboard.press('Enter');
+        await expect(bill.getByText(pos.bill.empty)).toBeVisible();
+        await clearSaved(page);
+      }
+    } catch (e) {
+      console.warn(`The counter was not tidied for ${fullName}: ${String(e).split('\n')[0]}`);
+    } finally {
+      await page.close();
+    }
+  }
+}
 
 export const test = base.extend<{ page: Page; context: BrowserContext }, { profile: BrowserContext }>({
   profile: [
-    async ({ channel }, use) => {
-      const dir = await mkdtemp(join(tmpdir(), 'erp-e2e-'));
-      const context = await chromium.launchPersistentContext(dir, {
+    async ({ channel }, use, { workerIndex }) => {
+      const context = await chromium.launchPersistentContext(counterProfile(), {
         ...(channel ? { channel } : {}),
         // The counter is there at once after a PIN: these flows measure where things stand. How it opens has a test of its
         // own (z-lock-screen.spec, W2-67).
@@ -27,11 +56,12 @@ export const test = base.extend<{ page: Page; context: BrowserContext }, { profi
         navigator.storage.persisted = () => Promise.resolve(true);
         navigator.storage.persist = () => Promise.resolve(true);
       });
+      // Only a failed flow brings a second worker.
+      if (workerIndex > 0) await clearLeftBills(context);
       await use(context);
       await context.close();
-      await rm(dir, { recursive: true, force: true });
     },
-    { scope: 'worker' },
+    { scope: 'worker', timeout: 60_000 },
   ],
   context: async ({ profile }, use) => use(profile),
   page: async ({ profile }, use, testInfo) => {
