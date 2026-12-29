@@ -113,6 +113,12 @@ A voided bill comes once more with its status (a new `txid`, rule 8). Quantities
 | `locations` | `locations`, the branch's `shop` and `storage` kinds | `id, code, name, kind, row_version, deleted_at` |
 | `stock_balances` | `stock_balances` of those locations | `item_id, location_id, qty, row_version, deleted_at` (keyed by item and location on the counter; `qty` as numeric text, kept as thousandths). Posting gives every changed balance a new `txid`, so a sale anywhere reaches every online counter with the nudge |
 
+**Held bills (W2-71, D-180):** pulled by every device of the branch that asks for it, one row per held bill, keyed by `id`.
+
+| Dataset | Table | Columns |
+|---|---|---|
+| `held_bills` | `held_bills`, the device's branch: every one that is held or open, and one that is billed or deleted for 90 days after it changed | `HELD_COLUMNS`: who held it, where and when, the hold it has now and its counter, the customer, the number of lines, the total, the pick list's time, who has it open and since when, and `bill`, the open bill as its counter saved it (**null once it is over**, so a counter that was away drops it). **Never** what came off, the sale, the delete or the steps: those are the back office's |
+
 **Bootstrap:** the first pull simply starts from the beginning, in full pages of 1,000 rows (about 125k catalog rows for Delux). An interrupted first load resumes from the last committed page. Measured in W1-03 on the real catalog: **31 seconds** from setup to search, under the 60-second rule, so there is no snapshot download. Revisit if a tenant's catalog is much larger.
 
 ## 4. When the counter pulls
@@ -193,7 +199,7 @@ POST /api/sync/push   (device token, body up to 5 MB)
 
 **The request.**
 
-- `documents`: at most **100**, unique ids, in ascending `seq` within each family (`S`, `H`, `R`, `M`, `Z`, `V`). Any device sends its voids (`V`, `SaleVoidV1`, W1-12). A cash desk also sends its handovers (`H`, `CashHandoverV1`) and its sessions' open and close (`Z`, `CashSessionV2`; a W1-10 `CashSessionV1` close is still taken), its collections (`R`, `CustomerCollectionV1`) and its cash movements (`M`, `CashMovementV1`, W1-11). Each is an outbox row: the document's UUIDv7 (the idempotency key, rule 7), its family and seq, the payload exactly as the device stored it, and its `signature` (base64url P1363 over `canonicalJson(payload)`, D-082), or `null` when the counter couldn't sign it.
+- `documents`: at most **100**, unique ids, in ascending `seq` within each family (`S`, `H`, `R`, `M`, `Z`, `V`, `P`). Any device sends the steps of its held bills (`P`, `HeldStepV1`, W2-71, below) and its voids (`V`, `SaleVoidV1`, W1-12). A cash desk also sends its handovers (`H`, `CashHandoverV1`) and its sessions' open and close (`Z`, `CashSessionV2`; a W1-10 `CashSessionV1` close is still taken), its collections (`R`, `CustomerCollectionV1`) and its cash movements (`M`, `CashMovementV1`, W1-11). Each is an outbox row: the document's UUIDv7 (the idempotency key, rule 7), its family and seq, the payload exactly as the device stored it, and its `signature` (base64url P1363 over `canonicalJson(payload)`, D-082), or `null` when the counter couldn't sign it.
 - `events`: at most 500 audit events (§5, POS spec §13): `pin.locked` `{ id, at, userId }`, `pin.unlocked_by_manager` `{ id, at, userId, byUserId }`, `bill.reprinted` `{ id, at, userId, documentId, number }`.
 - `health` (PLT-09): `outboxCount` (refused bills included), `oldestUnsyncedAt`, `quarantinedCount`, `storagePersisted`, `storageUsage`, `storageQuota`, `lastPullAt`.
 - **An empty push is the handshake:** no documents, no events. The counter sends one at start-up, so a restored server is noticed even when nothing is waiting (§7).
@@ -265,6 +271,25 @@ GET /api/sync/bills/status?number=C03-S000412   (device token)
 ```
 
 Only the device's own bills (the number carries its code). `handoverStatus` is the bill's, or `received` / `paid_out` from a handover of its number that the bill doesn't have yet (an offline scan); null when the server has neither. The counter asks it before a void, for at most 3 s (POS spec §18).
+
+**Held bills (W2-71, D-180, POS spec §17):** a `HeldStepV1` says one thing that happened to a held bill: `held`, `recalled`, `put_back`, `pick_list`, `billed` or `deleted`. Its number is `C03-P000012`; `heldBillId` names the bill, `openingId` one recall (repeated by the step that ends it) and `baseId` the `held` step the bill was opened from. Refused only like any document (`bad_schema`, `unknown_reference` for a person the shop doesn't have, `wrong_device`, a `billed` step with another device's sale included). The bill, the hold and the sale it names aren't checked: any of them may arrive later. Under the held bill's lock the step is kept in `held_bill_steps` and `held_bills` is written again from all the steps (`heldState` in `packages/domain`), so the result is the same in any order: billed wins over deleted, and deleted over open or held. Nothing posts. A sale never waits for its step, nor a step for its sale. Two exceptions, on the held bill (`document_type` `held_bill`), recorded and never sent back:
+
+| Kind | Severity | When |
+|---|---|---|
+| `held_delete_not_permitted` | medium | a `deleted` step approved by someone the server says lacks `pos.held.delete`: the step is kept and the bill **stays held** |
+| `held_billed_twice` | high | a second `billed` step of one held bill (two counters, one of them offline): both sales stand (`details.saleNumber`, `firstSaleNumber`) |
+
+**Opening a held bill** is asked for, not pushed, so that one counter has it at a time:
+
+```
+POST /api/sync/held/:id/open   { openingId, userId, approvedBy, warned }   (device token)
+→ 200 { ok: true, takesOver, held } | 200 { ok: false, problem, held } | 404 | 409 { error: 'opening_used' }
+```
+
+- `openingId` is made on the counter. The same request again gets the same answer; the counter's own `recalled` step for it adds nothing.
+- `held` is the bill's row as it is now, in the dataset's columns: what to open, or who has it.
+- `problem`, the first of: `not_permitted` (`pos.sale.hold`), `billed`, `deleted`, `open_elsewhere`, `needs_owner` (open on a counter with **no contact for 3 minutes**: `approvedBy` must hold `pos.held.delete`), `approver_not_permitted`, `holder_offline` (held on a counter with no contact, which may have opened it since: asked again with `warned: true`). Contact is `device_status.last_seen_at`; every open counter pushes once a minute.
+- A bill the same counter has open already is given again, and takes over the opening before (a counter that never heard the answer, or another person on it).
 
 Prices and floors are judged on the **document's own snapshot**: a price changed in the back office during an outage is expected and not flagged (architecture §4.7). Approvals are judged against the roles the server holds now.
 
