@@ -474,7 +474,7 @@ function lineIndex(bill: Bill, lineId: string): number {
  * Any change to the lines drops the bill-discount approval (the lines it covered changed), and a bill discount that
  * no longer fits under the lines goes back to 0.
  */
-function withLines(bill: Bill, lines: BillLine[]): Bill {
+export function withLines(bill: Bill, lines: BillLine[]): Bill {
   const next: Bill = { ...bill, lines, billApproval: null };
   return next.billDiscount > sum(lines.map(lineAmount)) ? { ...next, billDiscount: ZERO } : next;
 }

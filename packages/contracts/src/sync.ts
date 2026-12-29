@@ -350,6 +350,7 @@ export const PULL_DATASETS = [
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
   ...COUNTER_LABOUR_DATASETS,
   ...(Object.keys(COST_COLUMNS) as CostDataset[]),
+  ...HELD_DATASETS,
 ] as const;
 
 /**
@@ -360,10 +361,9 @@ export const DESK_LABOUR_DATASETS = ['fitter_balances'] as const satisfies reado
 export type DeskLabourDataset = (typeof DESK_LABOUR_DATASETS)[number];
 
 /**
- * What the server serves: every device dataset, the fitters' balances (W2-39) and the held bills (W2-71) for whoever
- * asks for them.
+ * What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them.
  */
-export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS, ...HELD_DATASETS] as const;
+export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
   | 'branch'

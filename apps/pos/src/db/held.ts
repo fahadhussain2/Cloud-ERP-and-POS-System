@@ -1,225 +1,427 @@
-import { billLineCount, businessDate, checkHold, DomainError, heldExpired } from '@erp/domain';
+import { uuidv7, type OpenHeldResponse } from '@erp/contracts';
+import {
+  billLineCount,
+  checkHeldDelete,
+  checkHold,
+  DomainError,
+  heldOfflineProblem,
+  type HeldDeleteReason,
+  type HeldOpenProblem,
+  type HeldStepDocument,
+  type Money,
+} from '@erp/domain';
 
 import { parseOpenBill, type OpenBill } from '../bill/open-bill';
 import { checkoutSettings } from './checkout';
-import { getDevice, grantsFor, log, saveOpenBill } from './repo';
+import { contentNow, writeStep, type Made } from './held-steps';
+import { getDevice, grantsFor, log, saveOpenBill, storeHeld } from './repo';
 import type { SqlDb } from './sql';
 
-// Held bills on the counter (POS-08, POS spec §17, W1-12): a person's open bill set aside in `held_bills`, recalled
-// later by the same person exactly as it was, gone once its business day is over (owner answer 4). Never pushed.
-// Runs in the database worker; each write is one transaction. A held bill can print a pick list for a fitting (W2-28,
-// D-140): it keeps when the list was last printed, for the recall list.
+// Held bills on the counter (POS-08, POS spec §17, W1-12, W2-71, D-180): a bill set aside here is on every counter of the
+// branch, until it is billed or an owner deletes it. One counter has it open at a time, which the server agrees to;
+// without the internet a counter opens only what it held itself. Every change writes its step in the same transaction.
+// Runs in the database worker.
 
 export interface HeldBill {
   id: string;
-  userId: string;
-  heldAt: string;
-  businessDate: string;
   label: string | null;
+  /** The first hold: when, by whom and on which counter. */
+  heldAt: string;
+  heldBy: string;
+  heldOn: string;
+  /** The counter whose hold the bill has now: the one that may open it without the internet. */
+  contentOn: string;
+  lineCount: number;
+  total: Money;
+  /** When its pick list was last printed (W2-28); null when none was. */
+  pickListAt: string | null;
+  /** Who has it open now; null while it is held. */
+  open: { by: string; on: string; at: string; here: boolean } | null;
   bill: OpenBill;
-  /** When its pick list was last printed (W2-28); null when none was, or for a bill held before. */
-  pickListPrintedAt: string | null;
 }
 
-/** Holding the person's open bill: the held bill's id (UUIDv7) and time come from the counter. */
-export interface HoldRequest {
-  id: string;
+export interface HoldRequest extends Made {
   userId: string;
   label: string | null;
-  atMs: number;
   /** Its pick list prints right after the hold (W2-28): the hold's time is kept as when it was printed. */
   pickList?: boolean;
 }
 
-export interface RecallRequest {
-  /** The held bill to recall. */
-  id: string;
-  userId: string;
-  /** Hold the open bill first (the swap), when it has lines (items or Labour Charges); without it such a recall is
-   * refused. A return with nothing sold can't be held, so a recall over one is always refused. */
-  holdCurrent: Omit<HoldRequest, 'userId'> | null;
+/** A bill just held: what its message and its pick list say, and the step to sign. */
+export interface JustHeld {
+  held: Pick<HeldBill, 'id' | 'label' | 'heldAt' | 'heldBy' | 'heldOn' | 'bill'>;
+  step: HeldStepDocument;
 }
 
+export interface OpenHeldRequest extends Made {
+  id: string;
+  userId: string;
+  /** This recall's own id, the one the server was asked with. */
+  openingId: string;
+  /** Whose PIN took it over from a counter with no contact. */
+  approvedBy: string | null;
+  /** Hold the person's open bill first (the swap), when it has lines; without it such a recall is refused. */
+  swap: boolean;
+  /** The server's word; null when it gave none in time, or doesn't have this bill yet. */
+  answer: OpenHeldResponse | null;
+}
+
+export type OpenedHeld =
+  | { ok: true; bill: OpenBill; steps: HeldStepDocument[] }
+  /** `held` is the bill as it is now; null once it is over. */
+  | { ok: false; problem: HeldOpenProblem | 'needs_internet'; held: HeldBill | null };
+
 /** Opening a bill the counter made itself (a reissue, W2-59 part D) as the person's open bill. */
-export interface OpenOverRequest {
+export interface OpenOverRequest extends Made {
   userId: string;
   bill: OpenBill;
   /** Hold the open bill first, as a recall does. */
-  holdCurrent: RecallRequest['holdCurrent'];
+  swap: boolean;
 }
 
-const settingsOf = (db: SqlDb) => {
-  const s = checkoutSettings(db);
-  if (s === null) throw new Error('this counter is not set up yet');
-  return s;
-};
+export interface DeleteHeldRequest extends Made {
+  id: string;
+  userId: string;
+  /** The owner who entered their PIN (checked by the screen, offline). */
+  approvedBy: string;
+  reason: HeldDeleteReason | null;
+  note: string | null;
+}
 
-const heldCount = (db: SqlDb): number => Number(db.selectValue('SELECT count(*) FROM held_bills'));
+const contextOf = (db: SqlDb) => {
+  const device = getDevice(db);
+  const settings = checkoutSettings(db);
+  if (device === null || settings === null) throw new Error('this counter is not set up yet');
+  return { device, settings };
+};
 
 /** The person's open bill, read inside the caller's transaction (one this version can't read counts as none). */
 const openBillOf = (db: SqlDb, userId: string): OpenBill | null => {
   const stored = db.selectValue('SELECT bill FROM open_bills WHERE user_id = ?', [userId]);
   return typeof stored === 'string' ? parseOpenBill(stored) : null;
 };
+const dropOpenBill = (db: SqlDb, userId: string) =>
+  db.exec('DELETE FROM open_bills WHERE user_id = ?', [userId]);
 
-/** Holds the open bill as it is now (inside the caller's transaction). */
-function holdOpen(db: SqlDb, req: HoldRequest): HeldBill {
-  // An expired bill no longer counts against the cap.
-  dropExpired(db, req.atMs);
+/** The bill as it is sent and kept: without its link to the recall it came from. */
+const plainBill = (open: OpenBill): OpenBill => {
+  const bill = { ...open };
+  delete bill.held;
+  return bill;
+};
+
+/** Holds the open bill as it is now (inside the caller's transaction): a recalled one again, any other for the first time. */
+function holdOpen(db: SqlDb, req: HoldRequest): JustHeld {
+  const ctx = contextOf(db);
   const open = openBillOf(db, req.userId);
-  const branchId = getDevice(db)?.branchId ?? null;
-  if (branchId === null) throw new Error('this counter is not set up yet');
   const check = checkHold({
     grants: grantsFor(db, req.userId),
-    branchId,
+    branchId: ctx.device.branchId,
     // Items and Labour Charges (W2-39): a bill of Labour Charges only can be held.
     lineCount: open === null ? 0 : billLineCount(open.bill),
-    heldCount: heldCount(db),
     label: req.label,
   });
   if (!check.ok) throw new DomainError(check.problem, `the bill can't be held: ${check.problem}`);
-  const s = settingsOf(db);
-  const heldAt = new Date(req.atMs).toISOString();
-  const held: HeldBill = {
-    id: req.id,
-    userId: req.userId,
-    heldAt,
-    businessDate: businessDate(req.atMs, s.timeZone, s.cutoffHour),
-    label: check.label,
-    // checkHold has refused a missing or empty bill.
-    bill: open!,
-    pickListPrintedAt: req.pickList ? heldAt : null,
-  };
-  db.exec(
-    `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill, pick_list_printed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      held.id,
-      held.userId,
-      held.heldAt,
-      held.businessDate,
-      held.label,
-      JSON.stringify(held.bill),
-      held.pickListPrintedAt,
-    ],
+  // checkHold has refused a missing or empty bill.
+  const bill = plainBill(open!);
+  const from = open!.held ?? null;
+  const step = writeStep(
+    db,
+    ctx,
+    {
+      heldBillId: from?.id ?? uuidv7(req.atMs),
+      userId: req.userId,
+      body: {
+        kind: 'held',
+        openingId: from?.openingId ?? null,
+        baseId: from?.baseId ?? null,
+        label: check.label,
+        pickList: req.pickList ?? false,
+        content: contentNow(bill, ctx.settings.increment),
+        bill: { ...bill },
+      },
+    },
+    req,
   );
-  db.exec('DELETE FROM open_bills WHERE user_id = ?', [req.userId]);
-  return held;
+  dropOpenBill(db, req.userId);
+  const row = readHeld(db, step.heldBillId);
+  return {
+    held: {
+      id: step.heldBillId,
+      label: check.label,
+      heldAt: row?.heldAt ?? step.createdAt,
+      heldBy: row?.heldBy ?? req.userId,
+      heldOn: row?.heldOn ?? ctx.device.code,
+      bill,
+    },
+    step,
+  };
 }
 
 /** Holds the person's open bill (`F8`) and leaves them an empty one; refused with checkHold's problem. */
-export const holdBill = (db: SqlDb, req: HoldRequest): HeldBill => db.transaction(() => holdOpen(db, req));
+export const holdBill = (db: SqlDb, req: HoldRequest): JustHeld => db.transaction(() => holdOpen(db, req));
 
-/** Deletes the held bills whose business day is over, everyone's, inside the caller's transaction. */
-function dropExpired(db: SqlDb, nowMs: number): number {
-  const s = checkoutSettings(db);
-  if (s === null) return 0;
-  const expired = db
-    .selectObjects('SELECT id, business_date FROM held_bills')
-    .filter((r) =>
-      heldExpired({
-        heldBusinessDate: String(r['business_date']),
-        nowMs,
-        timeZone: s.timeZone,
-        cutoffHour: s.cutoffHour,
-      }),
-    )
-    .map((r) => String(r['id']));
-  if (expired.length === 0) return 0;
-  for (const id of expired) db.exec('DELETE FROM held_bills WHERE id = ?', [id]);
-  // Only the count: a held bill's lines and customer stay out of the diagnostic log.
-  log(db, 'held.expired', { count: expired.length });
-  return expired.length;
-}
+const LIVE = `SELECT h.*, h.open_device_id = (SELECT device_id FROM meta WHERE id = 1) AS here FROM held_bills h
+  WHERE h.status IN ('held', 'open')`;
 
-/** Deletes every held bill whose business day is over (owner answer 4); returns how many. */
-export const sweepHeld = (db: SqlDb, nowMs: number): number => db.transaction(() => dropExpired(db, nowMs));
-
-const rowToHeld = (r: Record<string, unknown>): HeldBill | null => {
+const text = (v: unknown) => (typeof v === 'string' ? v : null);
+function rowToHeld(r: Record<string, unknown>): HeldBill | null {
   const bill = parseOpenBill(String(r['bill']));
   if (bill === null) return null;
   return {
     id: String(r['id']),
-    userId: String(r['user_id']),
+    label: text(r['label']),
     heldAt: String(r['held_at']),
-    businessDate: String(r['business_date']),
-    label: typeof r['label'] === 'string' ? r['label'] : null,
+    heldBy: String(r['held_by_user_id']),
+    heldOn: String(r['held_device_code']),
+    contentOn: String(r['content_device_code']),
+    lineCount: Number(r['line_count']),
+    total: Number(r['total']) as Money,
+    pickListAt: text(r['pick_list_at']),
+    open:
+      r['status'] === 'open'
+        ? {
+            by: String(r['open_by_user_id']),
+            on: String(r['open_device_code']),
+            at: String(r['opened_at']),
+            here: Number(r['here']) === 1,
+          }
+        : null,
     bill,
-    pickListPrintedAt: typeof r['pick_list_printed_at'] === 'string' ? r['pick_list_printed_at'] : null,
   };
-};
+}
 
-/** The person's held bills, newest first, after the expired ones are swept (owner answer 4). */
-export function heldBills(db: SqlDb, userId: string, nowMs: number): HeldBill[] {
-  sweepHeld(db, nowMs);
-  return db
-    .selectObjects('SELECT * FROM held_bills WHERE user_id = ? ORDER BY held_at DESC, id DESC', [userId])
-    .flatMap((r) => rowToHeld(r) ?? []);
+/** The branch's held bills, everyone's, newest first; one that is open somewhere stays in the list. */
+export const heldBills = (db: SqlDb): HeldBill[] =>
+  db.selectObjects(`${LIVE} ORDER BY h.held_at DESC, h.id DESC`).flatMap((r) => rowToHeld(r) ?? []);
+
+/** One of them; null when it is over, or not on this counter. */
+function readHeld(db: SqlDb, id: string): HeldBill | null {
+  const [row] = db.selectObjects(`${LIVE} AND h.id = ?`, [id]);
+  return row === undefined ? null : rowToHeld(row);
 }
 
 /**
- * Makes room for another bill, inside the caller's transaction: an open bill with lines is held (`hold`), and one that
+ * Makes room for another bill, inside the caller's transaction: an open bill with lines is held (`swap`), and one that
  * can't be stops it, with everything as it was. What counts as lines is what `holdOpen` holds: items and Labour Charges
- * (W2-60). A return with nothing sold can't be held, so it stops it too.
+ * (W2-60). A return with nothing sold can't be held, so it stops it too. A recalled bill keeps its name.
  */
-function makeRoom(db: SqlDb, userId: string, hold: RecallRequest['holdCurrent']): void {
+function makeRoom(db: SqlDb, userId: string, swap: boolean, made: Made): HeldStepDocument[] {
   const open = openBillOf(db, userId);
   if (open !== null && billLineCount(open.bill) > 0) {
-    if (hold === null) throw new DomainError('bill_open', 'hold or finish the open bill first');
-    holdOpen(db, { ...hold, userId });
-  } else if ((open?.bill.returns ?? null) !== null)
+    if (!swap) throw new DomainError('bill_open', 'hold or finish the open bill first');
+    return [holdOpen(db, { ...made, userId, label: open.held?.label ?? null }).step];
+  }
+  if ((open?.bill.returns ?? null) !== null)
     throw new DomainError('return_open', 'finish or clear the open return first');
+  return [];
 }
 
 /**
- * Recalls one of the person's held bills as their open bill (`Shift+F8`), in one transaction: with `holdCurrent`, an
- * open bill with lines is held first (the swap), so neither bill can be lost halfway.
+ * Opens a held bill as the person's open bill (`Shift+F8`), in one transaction with the server's answer, the swap and
+ * the step. The bill is the seller's from now on; its lines and prices are as they were held. One that somebody else on
+ * this counter has open comes with what they changed.
  */
-export function recallBill(db: SqlDb, req: RecallRequest): OpenBill {
-  return db.transaction(() => {
-    const row = db.selectObjects('SELECT * FROM held_bills WHERE id = ? AND user_id = ?', [
-      req.id,
-      req.userId,
-    ])[0];
-    const held = row === undefined ? null : rowToHeld(row);
-    if (held === null) throw new DomainError('not_found', 'that held bill is not on this counter');
-    // The recalled bill leaves first, so a swap never counts against the cap.
-    db.exec('DELETE FROM held_bills WHERE id = ?', [req.id]);
-    makeRoom(db, req.userId, req.holdCurrent);
-    saveOpenBill(db, req.userId, held.bill);
-    return held.bill;
+export function openHeld(db: SqlDb, req: OpenHeldRequest): OpenedHeld {
+  return db.transaction((): OpenedHeld => {
+    const ctx = contextOf(db);
+    // The server's row first: this counter may not have pulled it yet.
+    if (req.answer !== null) storeHeld(db, req.answer.held);
+    const [row] = db.selectObjects('SELECT * FROM held_bills WHERE id = ?', [req.id]);
+    if (row === undefined) throw new DomainError('not_found', 'that held bill is not on this counter');
+    const problem =
+      req.answer?.ok === false
+        ? req.answer.problem
+        : heldOfflineProblem(
+            {
+              status: String(row['status']) as 'held' | 'open' | 'billed' | 'deleted',
+              // What the server agreed to needs no other leave: only this counter's own newer steps can say no.
+              heldOnDeviceId: req.answer === null ? text(row['content_device_id']) : ctx.device.deviceId,
+              openOnDeviceId: text(row['open_device_id']),
+            },
+            ctx.device.deviceId,
+          );
+    if (problem !== null) return { ok: false, problem, held: readHeld(db, req.id) };
+
+    const [theirs] = db.selectObjects(
+      "SELECT user_id, bill FROM open_bills WHERE json_extract(bill, '$.held.id') = ?",
+      [req.id],
+    );
+    const before = theirs === undefined ? null : parseOpenBill(String(theirs['bill']));
+    // It is on the person's own screen already.
+    if (before !== null && theirs!['user_id'] === req.userId) return { ok: true, bill: before, steps: [] };
+    const content = before ?? parseOpenBill(String(row['bill']));
+    if (content === null) throw new DomainError('not_found', 'this version can’t read that held bill');
+    if (theirs !== undefined) dropOpenBill(db, String(theirs['user_id']));
+
+    const steps = makeRoom(db, req.userId, req.swap, req);
+    const baseId = before?.held?.baseId ?? String(row['content_step_id']);
+    const open: OpenBill = {
+      ...content,
+      bill: { ...content.bill, sellerId: req.userId },
+      held: { id: req.id, openingId: req.openingId, baseId, label: text(row['label']) },
+    };
+    // The opening this one ends: the other person's here, else the one the server or this counter's copy names.
+    const known = req.answer?.ok === true ? req.answer.takesOver : text(row['opening_id']);
+    steps.push(
+      writeStep(
+        db,
+        ctx,
+        {
+          heldBillId: req.id,
+          userId: req.userId,
+          body: {
+            kind: 'recalled',
+            openingId: req.openingId,
+            baseId,
+            takesOver: before?.held?.openingId ?? known,
+            approvedBy: req.approvedBy,
+          },
+        },
+        req,
+      ),
+    );
+    saveOpenBill(db, req.userId, open);
+    return { ok: true, bill: open, steps };
   });
 }
 
 /** Opens a reissue over whatever is open (W2-59 part D), in one transaction like a recall's swap. */
-export const openOver = (db: SqlDb, req: OpenOverRequest): void =>
+export const openOver = (db: SqlDb, req: OpenOverRequest): HeldStepDocument[] =>
   db.transaction(() => {
-    makeRoom(db, req.userId, req.holdCurrent);
+    const steps = makeRoom(db, req.userId, req.swap, req);
     saveOpenBill(db, req.userId, req.bill);
+    return steps;
   });
 
-/** Clears one of the person's held bills (`Del` in the list); false when it isn't there. */
-export function clearHeld(db: SqlDb, id: string, userId: string): boolean {
-  const found = Number(
-    db.selectValue('SELECT count(*) FROM held_bills WHERE id = ? AND user_id = ?', [id, userId]),
-  );
-  if (found === 0) return false;
-  db.exec('DELETE FROM held_bills WHERE id = ? AND user_id = ?', [id, userId]);
-  return true;
+/**
+ * Takes the person's open bill away (`Alt+C`). One that was recalled is put back as it was when it was recalled (owner,
+ * 2026-12-29): the step to sign comes back, else null.
+ */
+export function clearOpenBill(db: SqlDb, req: { userId: string } & Made): HeldStepDocument | null {
+  return db.transaction(() => {
+    const from = openBillOf(db, req.userId)?.held ?? null;
+    dropOpenBill(db, req.userId);
+    if (from === null) return null;
+    return writeStep(
+      db,
+      contextOf(db),
+      { heldBillId: from.id, userId: req.userId, body: { kind: 'put_back', openingId: from.openingId } },
+      req,
+    );
+  });
 }
 
-/** Its pick list was printed again from the recall list (`Alt+K`, W2-28): false when it isn't the person's held bill. */
-export function markPickListPrinted(db: SqlDb, id: string, userId: string, atMs: number): boolean {
+/**
+ * Puts back what the server says is open on this counter while nobody has it here: it agreed, but its answer never
+ * arrived, or the bill couldn't be opened after all. Without this no other counter could open it.
+ */
+export const giveBackLost = (db: SqlDb, made: Made): HeldStepDocument[] =>
+  db.transaction(() =>
+    db
+      .selectObjects(
+        `SELECT id, opening_id, open_by_user_id FROM held_bills
+         WHERE status = 'open' AND open_device_id = (SELECT device_id FROM meta WHERE id = 1)
+           AND opening_id NOT IN (SELECT json_extract(bill, '$.held.openingId') FROM open_bills
+                                  WHERE json_extract(bill, '$.held.openingId') IS NOT NULL)`,
+      )
+      .map((r) => {
+        log(db, 'held.given_back', { heldBillId: String(r['id']) });
+        return writeStep(
+          db,
+          contextOf(db),
+          {
+            heldBillId: String(r['id']),
+            userId: String(r['open_by_user_id']),
+            body: { kind: 'put_back', openingId: String(r['opening_id']) },
+          },
+          made,
+        );
+      }),
+  );
+
+/** Deletes a held bill for every counter (`Del` in the list), with an owner's approval; one that is open stays. */
+export function deleteHeld(db: SqlDb, req: DeleteHeldRequest): HeldStepDocument {
   return db.transaction(() => {
-    const found = Number(
-      db.selectValue('SELECT count(*) FROM held_bills WHERE id = ? AND user_id = ?', [id, userId]),
+    const ctx = contextOf(db);
+    const check = checkHeldDelete({
+      approverGrants: grantsFor(db, req.approvedBy),
+      branchId: ctx.device.branchId,
+      reason: req.reason,
+      note: req.note,
+    });
+    if (!check.ok) throw new DomainError(check.problem, `the held bill can't be deleted: ${check.problem}`);
+    const status = db.selectValue('SELECT status FROM held_bills WHERE id = ?', [req.id]);
+    if (status === 'open') throw new DomainError('held_open', 'that held bill is open on a counter');
+    if (status !== 'held') throw new DomainError('not_found', 'that held bill is over');
+    return writeStep(
+      db,
+      ctx,
+      {
+        heldBillId: req.id,
+        userId: req.userId,
+        body: { kind: 'deleted', approvedBy: req.approvedBy, reason: check.reason, note: check.note },
+      },
+      req,
     );
-    if (found === 0) return false;
-    db.exec('UPDATE held_bills SET pick_list_printed_at = ? WHERE id = ? AND user_id = ?', [
-      new Date(atMs).toISOString(),
-      id,
-      userId,
-    ]);
-    return true;
+  });
+}
+
+/** Its pick list was printed again from the recall list (`Alt+K`, W2-28); null when the bill is over. */
+export const markPickListPrinted = (
+  db: SqlDb,
+  req: { id: string; userId: string } & Made,
+): HeldStepDocument | null =>
+  db.transaction(() =>
+    readHeld(db, req.id) === null
+      ? null
+      : writeStep(
+          db,
+          contextOf(db),
+          { heldBillId: req.id, userId: req.userId, body: { kind: 'pick_list' } },
+          req,
+        ),
+  );
+
+/**
+ * The bills held by the version before (local schema 20, `held_bills_before`) become held bills like any other: each
+ * gets its `held` step, dated when it was held (W2-71). Runs at every start; one that can't be read stays where it is.
+ */
+export function adoptHeld(db: SqlDb, clientVersion: string): number {
+  if (getDevice(db) === null || checkoutSettings(db) === null) return 0;
+  return db.transaction(() => {
+    const ctx = contextOf(db);
+    let adopted = 0;
+    for (const r of db.selectObjects('SELECT * FROM held_bills_before ORDER BY held_at, id')) {
+      const bill = parseOpenBill(String(r['bill']));
+      if (bill === null) continue;
+      const of = { heldBillId: String(r['id']), userId: String(r['user_id']) };
+      const printedAt = text(r['pick_list_printed_at']);
+      const withHold = printedAt === r['held_at'];
+      const at = (iso: unknown): Made => ({ atMs: Date.parse(String(iso)), clientVersion });
+      writeStep(
+        db,
+        ctx,
+        {
+          ...of,
+          body: {
+            kind: 'held',
+            openingId: null,
+            baseId: null,
+            label: text(r['label']),
+            pickList: withHold,
+            content: contentNow(bill, ctx.settings.increment),
+            bill: { ...bill },
+          },
+        },
+        at(r['held_at']),
+      );
+      if (printedAt !== null && !withHold)
+        writeStep(db, ctx, { ...of, body: { kind: 'pick_list' } }, at(printedAt));
+      db.exec('DELETE FROM held_bills_before WHERE id = ?', [of.heldBillId]);
+      adopted++;
+    }
+    if (adopted > 0) log(db, 'held.adopted', { count: adopted });
+    return adopted;
   });
 }

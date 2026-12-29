@@ -227,7 +227,7 @@ Printing to the shared network printer keeps working, because it only needs the 
 | POS-05 | Customer selection: walk-in by default, fast search by name, phone or code. Optional phone capture for walk-ins (so bills can be found later without a receipt). | 1 |
 | POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. **Split tender**, with a reference on non-cash lines. Credit account. Entered through the payment pad (POS-17). A method that takes several banks asks which one (W2-23, D-131). | 1 |
 | POS-07 | Credit control: limit check (synced balance + local unsynced) and offline daily cap per customer. Over the limit requires a manager PIN. | 1 |
-| POS-08 | **Hold / park** bills and resume them on the same device. Held bills expire at day close. | 1 |
+| POS-08 | **Hold / park** bills and resume them on **any counter of the branch**. A held bill stays until it is billed; **only an owner deletes one**, at a counter with their PIN or in the back office (D-180). Without the internet a counter resumes only the bills it held itself. | 1 |
 | POS-09 | Finalize → print the bill silently to the device's default printer (local or shared network printer) using its print profile (POS-16). The bill shows the shop header, bill number, date and time, salesman, lines, totals, tender, cash received and change, return policy line, and a scannable **bill code** (barcode or signed QR). | 1 |
 | POS-10 | Reprint (marked REPRINT, logged). | 1 |
 | POS-11 | **Void** with permission, PIN and reason within the void window; optional linked **reissue**. | 1 |

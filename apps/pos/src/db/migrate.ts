@@ -379,6 +379,24 @@ export const MIGRATIONS: readonly Migration[] = [
       'CREATE INDEX bills_replaces ON bills (replaces_id) WHERE replaces_id IS NOT NULL',
     ],
   },
+  {
+    // Held bills on every counter (W2-71, D-180): the branch's, as pulled, with this counter's own steps applied. Those
+    // held here before wait in `held_bills_before` until `adoptHeld` gives each its first step (rule 9: in place, and
+    // nothing dropped).
+    version: 21,
+    statements: [
+      'DROP INDEX held_bills_user',
+      'ALTER TABLE held_bills RENAME TO held_bills_before',
+      `CREATE TABLE held_bills (
+        id TEXT PRIMARY KEY, status TEXT NOT NULL, label TEXT, held_at TEXT NOT NULL, held_by_user_id TEXT NOT NULL,
+        held_device_code TEXT NOT NULL, content_step_id TEXT NOT NULL, content_device_id TEXT NOT NULL,
+        content_device_code TEXT NOT NULL, customer_party_id TEXT, line_count INTEGER NOT NULL, total INTEGER NOT NULL,
+        pick_list_at TEXT, opening_id TEXT, open_device_id TEXT, open_device_code TEXT, open_by_user_id TEXT,
+        opened_at TEXT, bill TEXT, row_version TEXT NOT NULL, deleted_at TEXT
+      )`,
+      "CREATE INDEX held_bills_live ON held_bills (held_at) WHERE status IN ('held', 'open')",
+    ],
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

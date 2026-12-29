@@ -212,6 +212,8 @@ export function pruneDocuments(db: SqlDb, nowMs: number): number {
   db.exec(`DELETE FROM cash_queue WHERE handover_status <> 'pending' AND created_at_device < ?`, [
     new Date(nowMs - QUEUE_DAYS * 86_400_000).toISOString(),
   ]);
+  // Held bills that are over (W2-71): the list doesn't show them, and the server stops sending them.
+  db.exec(`DELETE FROM held_bills WHERE status IN ('billed', 'deleted') AND held_at < ?`, [daysAgo(nowMs)]);
   return pruned;
 }
 

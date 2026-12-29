@@ -33,6 +33,17 @@ export interface OpenBill {
   reissueOf?: { id: string; number: string } | null;
   /** The fitters the bill's Labour Charges name, as they were when added (W2-39), by id; absent on bills before. */
   fitters?: Record<string, BillFitter>;
+  /** The held bill this one was recalled from (W2-71); absent or null on every other bill, and never sent with it. */
+  held?: HeldLink | null;
+}
+
+/** One recall of a held bill: what the step that ends it names. */
+export interface HeldLink {
+  id: string;
+  openingId: string;
+  /** The hold it was opened from. */
+  baseId: string;
+  label: string | null;
 }
 
 /** What a line of Labour Charges shows: its fitter (W2-39). */

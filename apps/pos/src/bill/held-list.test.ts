@@ -8,6 +8,7 @@ import { heldMatches } from './held-list';
 const names = {
   person: (id: string) => ({ u1: 'Bilal Ahmed', u2: 'Usman Tariq' })[id] ?? id,
   phones: (id: string) => (id === 'k' ? ['0300-1234567'] : []),
+  walkIn: 'Walk-in',
 };
 const held = (over: Record<string, unknown> = {}, bill: Record<string, unknown> = {}): HeldBill =>
   ({
@@ -46,7 +47,8 @@ describe('what the recall list finds', () => {
     expect([finds('45'), finds('x123')]).toEqual([false, false]);
   });
 
-  it('a bill with no name and no customer by its holder', () => {
-    expect(finds('bilal', held({ label: null }, { customer: null }))).toBe(true);
+  it('a bill with no name and no customer by its holder, or as the list calls it', () => {
+    const walkIn = held({ label: null }, { customer: null });
+    expect([finds('bilal', walkIn), finds('walk-in', walkIn), finds('walk-in')]).toEqual([true, true, false]);
   });
 });

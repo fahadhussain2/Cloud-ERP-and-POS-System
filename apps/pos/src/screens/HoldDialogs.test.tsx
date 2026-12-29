@@ -11,7 +11,7 @@ import { HoldDialog, PricesSinceDialog, RecallDialog, type RecallAnswer } from '
 // a second word is asked in the bill's own row.
 
 const NAMES: Record<string, string> = { u1: 'Bilal', u2: 'Usman' };
-const names = { person: (id: string) => NAMES[id] ?? id, phones: () => ['0300-1234567'] };
+const names = { person: (id: string) => NAMES[id] ?? id, phones: () => ['0300-1234567'], walkIn: 'Walk-in' };
 const held = (
   id: string,
   label: string | null,
@@ -106,7 +106,7 @@ describe('RecallDialog', () => {
     const { onRecall } = open();
     await rows();
     type('usman');
-    expect((await rows()).map((r) => r.textContent!.slice(0, 7))).toEqual(['Walk-in']);
+    expect((await rows()).map((r) => r.textContent.slice(0, 7))).toEqual(['Walk-in']);
     type('honda');
     expect(screen.queryAllByRole('option')).toEqual([]);
     expect(screen.getByText(en.recall.none)).toBeDefined();

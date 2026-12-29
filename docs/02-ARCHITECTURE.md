@@ -163,7 +163,7 @@ Every printed bill carries a scannable code. Its main use is as the **offline pa
 | Two counters sell the last unit | Both sales are accepted. Stock goes negative and an alert is raised. |
 | Mechanic buys on credit at three counters | Each counter applies the limit plus the **offline daily cap**. Breaches are flagged at sync. |
 | Price changed in the back office during an outage | Counters keep selling at the old price until sync. This is expected and not flagged. |
-| Held bill | Device-local. It cannot be resumed elsewhere in the MVP. |
+| Held bill | On every counter (D-180). Without the internet a counter opens only the bills it held itself; the others are listed and wait. Two counters that bill one held bill all the same: both sales stand and an exception is raised. |
 
 ## 5. Sync protocol
 

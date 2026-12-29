@@ -5,7 +5,6 @@ import {
   LABOUR_REASONS,
   labourOf,
   labourRefundTotal,
-  labourTotal,
   pendingLabour,
   removeLabour,
   money as toMoney,
@@ -20,8 +19,11 @@ import {
   DomainError,
   effectiveLimits,
   hasListPrice,
+  HELD_DELETE_REASONS,
+  lastHeldLine,
   normalizePhone,
   pendingApprovals,
+  pricesSince,
   QTY_SCALE,
   reissueBill,
   RETURN_APPROVAL_REASONS,
@@ -34,6 +36,7 @@ import {
   setBillDiscount,
   setQty,
   onAccountAmount,
+  withTodaysPrices,
   type ApprovalTarget,
   type Bill,
   type BillReturn,
@@ -42,10 +45,12 @@ import {
   type CreditReason,
   type CreditView,
   type DomainErrorCode,
+  type HeldDeleteReason,
   type LabourReason,
   type OverrideReason,
   type Money,
   type PendingApproval,
+  type PriceSince,
   type Qty,
   type ReturnApprovalBy,
   type ReturnApprovalKind,
@@ -95,7 +100,8 @@ import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { billPrinter, itemName } from '../print/bill-printer';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';
-import type { HeldBill } from '../db/held';
+import type { HeldBill, JustHeld } from '../db/held';
+import { heldWhen } from '../bill/held-list';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
 import { maskPhone } from '../search/customer-search';
@@ -104,10 +110,12 @@ import {
   approversHere,
   checkApprover,
   checkCreditApprover,
+  checkHeldApprover,
   checkLabourApprover,
   checkReturnApprover,
   checkVoidApprover,
   creditApprovers,
+  heldOwners,
   labourApprovers,
   priceApprovers,
   returnApprovers,
@@ -120,7 +128,7 @@ import { ConfirmDialog, DiscountDialog, NewPriceDialog, TierDialog } from './Bil
 import { BillPanel } from './BillPanel';
 import { CustomerDialog, type CustomerChoice } from './CustomerDialog';
 import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog } from './PaymentDialogs';
-import { HoldDialog, RecallDialog } from './HoldDialogs';
+import { HoldDialog, PricesSinceDialog, RecallDialog, type RecallAnswer } from './HoldDialogs';
 import { LabourDialog } from './LabourDialog';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
@@ -160,6 +168,8 @@ type DialogState =
   | { kind: 'findBill'; syncedAt: string | null }
   | { kind: 'hold' }
   | { kind: 'recall' }
+  /** The list prices that changed since the bill just recalled was held (W2-71). */
+  | { kind: 'prices'; since: PriceSince[] }
   | { kind: 'void' }
   | { kind: 'reissue'; sale: SaleDocument }
   | { kind: 'customer'; recent: string[] }
@@ -194,7 +204,10 @@ type OverState =
   /** Guard 1 (W1-23): a return of this counter's bill of today not yet paid at the desk is a void instead. */
   | { kind: 'voidInstead'; bill: VoidListBill; desk: DeskCheck; answers: Answers }
   | { kind: 'returnApproval'; choice: ReturnChoice; needs: ReturnApprovalKind[]; back: Bill }
-  | { kind: 'refundApproval'; tender: Tender };
+  | { kind: 'refundApproval'; tender: Tender }
+  /** An owner's PIN over the recall list (W2-71): deleting a bill, or taking it over from a counter with no contact. */
+  | { kind: 'heldDelete'; held: HeldBill }
+  | { kind: 'heldTake'; held: HeldBill; warned: boolean };
 
 export type CounterScreenCounter = BillCounter &
   Pick<
@@ -223,8 +236,8 @@ export type CounterScreenCounter = BillCounter &
     | 'creditFigures'
     | 'holdBill'
     | 'heldBills'
-    | 'recallBill'
-    | 'clearHeld'
+    | 'openHeld'
+    | 'deleteHeld'
     | 'openOver'
     | 'markPickListPrinted'
     | 'printPickList'
@@ -253,6 +266,7 @@ export function CounterScreen({
   deviceCode = null,
   offline,
   syncTick,
+  onRefresh,
   onLock,
   onOpenHealth,
   onSaved,
@@ -272,6 +286,8 @@ export function CounterScreen({
   offline: boolean;
   /** Goes up after every pull: a payment method hidden or shown since changes the pay buttons (W2-69). */
   syncTick: number;
+  /** Pulls now: the recall list wants the latest (W2-71). */
+  onRefresh?: () => Promise<unknown>;
   onLock: () => void;
   /** Counter health (`Alt+S`, POS spec §14), from More. */
   onOpenHealth: () => void;
@@ -295,7 +311,7 @@ export function CounterScreen({
   }, [results, selected]);
 
   const { openBill: kept, tiers, change, clear, load, get, saveFailed } = useOpenBill(counter, user.id);
-  /** How many bills this person has held here (POS spec §17), shown on the recall key. */
+  /** How many bills of the branch are held and open nowhere (POS spec §17), shown on the recall key. */
   const [heldCount, setHeldCount] = useState(0);
   const [zone, setZone] = useState<Zone>('search');
   const [lineSel, setLineSel] = useState(0);
@@ -421,17 +437,24 @@ export function CounterScreen({
   }, [counter]);
 
   // The person's held bills on this counter; reading them sweeps the expired ones (POS spec §17).
-  const heldList = useCallback(() => counter.heldBills(user.id), [counter, user.id]);
-  const countHeld = async () => setHeldCount((await heldList()).length);
+  const heldList = useCallback(() => counter.heldBills(), [counter]);
+  const waiting = (list: readonly HeldBill[]) => list.filter((h) => h.open === null).length;
+  /** Goes up with every change made to a held bill here: the list and the count are read again. */
+  const [heldTick, setHeldTick] = useState(0);
+  /** A step was written: read again, and sent at once like a bill. */
+  const heldChanged = () => {
+    setHeldTick((n) => n + 1);
+    onSaved?.();
+  };
   useEffect(() => {
     let stop = false;
-    void counter.heldBills(user.id).then((list) => {
-      if (!stop) setHeldCount(list.length);
+    void heldList().then((list) => {
+      if (!stop) setHeldCount(waiting(list));
     });
     return () => {
       stop = true;
     };
-  }, [counter, user.id]);
+  }, [heldList, syncTick, heldTick]);
 
   // Who the bill is for, and whether it may go on account (POS spec §15).
   const billCustomer = openBill?.customer ?? null;
@@ -682,6 +705,8 @@ export function CounterScreen({
     const line = ob.bill.lines[index];
     const charge = labourOf(ob.bill)[index - ob.bill.lines.length];
     if (!line && !charge) return;
+    // The last line of a recalled bill stays: only an owner makes a held bill go away (owner, 2026-12-29).
+    if (ob.held && lastHeldLine(ob.bill)) return setMessage(t('recall.lastLine'));
     const hadKeys = leaveRow((line ?? charge)!.id) || zone === 'bill';
     editLine((b) => (line ? removeLine(b, line.id) : removeLabour(b, charge!.id)));
     const left = billLineCount(get()!.bill);
@@ -970,7 +995,7 @@ export function CounterScreen({
   };
   /** A held bill's pick list (W2-28, D-140): the racks read now, from this counter's items; paper only, so a print that
    * fails changes nothing and Alt+K in the recall list prints it again. */
-  const printPickList = async (held: HeldBill) => {
+  const printPickList = async (held: JustHeld['held']) => {
     try {
       const ids = [...new Set(held.bill.bill.lines.map((l) => l.itemId))];
       const racks = Object.fromEntries(
@@ -982,8 +1007,8 @@ export function CounterScreen({
         bill: held.bill,
         label: held.label,
         heldAt: held.heldAt,
-        deviceCode,
-        sellerName: nameOf(held.userId),
+        deviceCode: held.heldOn,
+        sellerName: nameOf(held.heldBy),
         racks,
         profile: settings?.printProfile ?? null,
         shopName,
@@ -1004,7 +1029,7 @@ export function CounterScreen({
       if (pickList) await printPickList(held);
       const name = held.label ?? held.bill.customer?.name ?? t('hold.walkin');
       say(t(pickList ? 'hold.donePickList' : 'hold.done', { name }));
-      await countHeld();
+      heldChanged();
       focusSearch();
       return null;
     } catch (err) {
@@ -1015,36 +1040,66 @@ export function CounterScreen({
   };
   const holdErrorKey = (code: DomainErrorCode) =>
     i18n.exists(`hold.error.${code}`) ? `hold.error.${code}` : errorKey(code);
-  /** Recall (`Shift+F8`): one of the person's held bills becomes the open bill; a bill with lines is held first. */
-  const recallHeld = async (held: HeldBill): Promise<string | null> => {
+  /**
+   * Recall (`Shift+F8`): a held bill becomes the open bill, on this counter only; a bill with lines is held first. An
+   * owner's PIN (`approvedBy`) takes it over from a counter with no contact.
+   */
+  const recallHeld = async (
+    held: HeldBill,
+    warned: boolean,
+    approvedBy: string | null = null,
+  ): Promise<RecallAnswer> => {
     const swap = lineCount() > 0;
+    // Before the server is asked: it would hold the bill for this counter.
+    if (!swap && (get()?.bill.returns ?? null) !== null) return { say: t('hold.error.return_open') };
     try {
-      load(await counter.recallBill({ id: held.id, userId: user.id, swap: swap ? { label: null } : null }));
+      const r = await counter.openHeld({ id: held.id, userId: user.id, swap, warned, approvedBy });
+      if (!r.ok) {
+        setHeldTick((n) => n + 1);
+        if (r.problem === 'holder_offline') return { ask: 'holderOffline' };
+        const now = r.held ?? held;
+        if (r.problem === 'needs_owner') {
+          setOver({ kind: 'heldTake', held: now, warned });
+          return null;
+        }
+        return {
+          say: t(`recall.problem.${r.problem}`, {
+            counter: r.problem === 'needs_internet' ? now.contentOn : (now.open?.on ?? ''),
+            name: nameOf(now.open?.by ?? ''),
+          }),
+        };
+      }
+      load(r.bill);
       setDialog(null);
       setMessage(null);
       setPrinted(null);
       if (swap) say(t('recall.held'));
-      await countHeld();
-      focusSearch();
+      heldChanged();
+      const { lines, tierId } = r.bill.bill;
+      const since = pricesSince(
+        r.bill.bill,
+        await counter.tierPrices([...new Set(lines.map((l) => l.itemId))], tierId),
+      );
+      if (since.length > 0) setDialog({ kind: 'prices', since });
+      else focusSearch();
       return null;
     } catch (err) {
-      if (err instanceof DomainError) return holdErrorKey(err.code);
+      if (err instanceof DomainError) return { say: t(holdErrorKey(err.code)) };
       void counter.log('bill.recall_failed', { sellerId: user.id, error: String(err) });
-      return 'hold.failed';
+      return { say: t('hold.failed') };
     }
-  };
-  const clearHeldBill = async (held: HeldBill): Promise<string | null> => {
-    await counter.clearHeld(held.id, user.id);
-    await countHeld();
-    return null;
   };
   /** `Alt+K` in the recall list: prints the held bill's pick list again; the bill stays held. */
   const pickListAgain = async (held: HeldBill): Promise<string | null> => {
     await printPickList(held);
-    await counter.markPickListPrinted(held.id, user.id);
+    if (await counter.markPickListPrinted(held.id, user.id)) heldChanged();
     return null;
   };
-  const openRecall = () => setDialog({ kind: 'recall' });
+  const openRecall = () => {
+    setDialog({ kind: 'recall' });
+    // A held bill is found by its customer's phone too.
+    void counter.customers().then(setCustomers);
+  };
 
   /** Void (`Alt+V`, POS spec §18): one of this counter's bills of today; the desk is asked first. */
   const openVoid = () => setDialog({ kind: 'void' });
@@ -1264,7 +1319,7 @@ export function CounterScreen({
     };
     const swap = lineCount() > 0;
     try {
-      await counter.openOver({ userId: user.id, bill: ob, swap: swap ? { label: null } : null });
+      await counter.openOver({ userId: user.id, bill: ob, swap });
     } catch (err) {
       if (err instanceof DomainError) return holdErrorKey(err.code);
       void counter.log('bill.reissue_failed', { number: sale.number, error: String(err) });
@@ -1273,7 +1328,7 @@ export function CounterScreen({
     load(ob);
     setDialog(null);
     say(swap ? t('recall.held') : t('void.reissuing', { number: sale.number }));
-    await countHeld();
+    heldChanged();
     focusSearch();
     return null;
   };
@@ -1462,6 +1517,62 @@ export function CounterScreen({
     return { result: r.result, failures: r.approverState.failures };
   };
 
+  /** An owner's own PIN for a held bill (POS spec §17, W2-71); `then` does what was approved. */
+  const ownerPin = async (
+    what: 'delete' | 'take',
+    held: HeldBill,
+    approver: StaffUser,
+    pin: string,
+    then: () => Promise<void>,
+  ) => {
+    const [before, grants] = await Promise.all([
+      counter.getPinState(approver.id),
+      counter.grants(approver.id),
+    ]);
+    const r = await checkHeldApprover({
+      approver,
+      approverState: before,
+      approverGrants: grants,
+      branchId: branchId ?? '',
+      pin,
+      verify: (v, x) => counter.verifyPin(v, x),
+    });
+    await counter.setPinState(approver.id, r.approverState);
+    if (!before.locked && r.approverState.locked)
+      await counter.recordPinEvent({
+        kind: 'locked',
+        userId: approver.id,
+        byUserId: null,
+        at: new Date().toISOString(),
+      });
+    await counter.log(`approval.held_${what}.${r.result}`, {
+      sellerId: user.id,
+      approverId: approver.id,
+      heldBillId: held.id,
+    });
+    if (r.result === 'approved') await then();
+    return { result: r.result, failures: r.approverState.failures };
+  };
+  const heldName = (held: HeldBill) => held.label ?? held.bill.customer?.name ?? t('hold.walkin');
+  const deleteHeld = async (
+    held: HeldBill,
+    approvedBy: string,
+    reason: HeldDeleteReason,
+    note: string | null,
+  ) => {
+    setOver(null);
+    try {
+      await counter.deleteHeld({ id: held.id, userId: user.id, approvedBy, reason, note });
+      say(t('heldDelete.done', { name: heldName(held) }));
+      heldChanged();
+    } catch (err) {
+      if (!(err instanceof DomainError))
+        void counter.log('bill.held_delete_failed', { sellerId: user.id, error: String(err) });
+      setMessage(t(err instanceof DomainError ? holdErrorKey(err.code) : 'hold.failed'));
+      setHeldTick((n) => n + 1);
+    }
+  };
+
   const ignore = () => {};
   const openDiscount = () => setDialog({ kind: 'discount' });
   const startReturn = () => {
@@ -1597,9 +1708,6 @@ export function CounterScreen({
     id === null ? t('customer.walkIn') : (customers.find((c) => c.id === id)?.name ?? t('approval.customer'));
   const paidBy = (payments: readonly { method: string }[]) =>
     payments.length > 1 ? t('findBill.split') : payments[0] ? methodName(payments[0].method) : '–';
-  /** A bill's total as its panel shows it: with its Labour Charges, less what comes back. */
-  const totalOf = (b: Bill) =>
-    m(settings ? saleTotal(b, settings.increment).total : add(billAmounts(b).total, labourTotal(b)));
 
   /** What an approval shows (W2-59 part D): why, who asks, the figures, and the one amount it is about. */
   const priceAsk = (p: PendingApproval): ApprovalAsk => {
@@ -1640,6 +1748,25 @@ export function CounterScreen({
         o.overLimitBy > 0
           ? { label: t('approval.overLimit'), value: m(o.overLimitBy), tone: 'bad' }
           : { label: cap.name, value: cap.value, tone: 'bad' },
+    };
+  };
+  /** A held bill as its approval shows it: whose it is, who held it, and what was printed for it. */
+  const heldAsk = (held: HeldBill, why: string, rows: ApprovalAsk['rows'] = []): ApprovalAsk => {
+    const when = (iso: string) => heldWhen(iso, money.locale, tenantZone());
+    return {
+      why: [why],
+      by: user.fullName,
+      rows: [
+        {
+          name: t('heldDelete.heldBy'),
+          value: `${nameOf(held.heldBy)} · ${held.heldOn}, ${when(held.heldAt)}`,
+        },
+        ...rows,
+        ...(held.pickListAt === null
+          ? []
+          : [{ name: t('heldDelete.pickList'), warn: true, value: when(held.pickListAt) }]),
+      ],
+      total: { label: heldName(held), value: m(held.total) },
     };
   };
   const voidAsk = (o: Extract<OverState, { kind: 'voidApproval' }>): ApprovalAsk => {
@@ -1765,6 +1892,7 @@ export function CounterScreen({
             <BillActions
               noItems={lines.length === 0}
               empty={rowCount === 0 && returns === null}
+              recalled={Boolean(openBill?.held)}
               onDiscount={() => first(openDiscount)}
               onLabour={() => first(openLabour)}
               onHold={() => first(openHold)}
@@ -1880,12 +2008,14 @@ export function CounterScreen({
       )}
       {dialog?.kind === 'clear' && (
         <ConfirmDialog
-          title={t('clear.title')}
-          body={t('clear.body')}
-          actionLabel={t('clear.action')}
+          title={t(openBill?.held ? 'clear.putBack.title' : 'clear.title')}
+          body={t(openBill?.held ? 'clear.putBack.body' : 'clear.body')}
+          actionLabel={t(openBill?.held ? 'clear.putBack.action' : 'clear.action')}
           onClose={() => setDialog(null)}
           onConfirm={() => {
-            void clear(); // a failure shows on the bill panel (saveFailed)
+            const recalled = Boolean(get()?.held);
+            // A failure shows on the bill panel (saveFailed).
+            void clear().then(() => (recalled ? heldChanged() : undefined));
             setDialog(null);
             setMessage(null);
             focusSearch();
@@ -1929,6 +2059,7 @@ export function CounterScreen({
           customer={billCustomer?.name ?? null}
           lineCount={openBill ? linesOf(openBill.bill) : 0}
           total={m(total?.total ?? 0)}
+          name={openBill?.held?.label ?? null}
           onHold={holdNow}
           onClose={() => setDialog(null)}
         />
@@ -1936,15 +2067,41 @@ export function CounterScreen({
       {dialog?.kind === 'recall' && (
         <RecallDialog
           list={heldList}
+          refresh={onRefresh ?? (() => Promise.resolve())}
+          tick={syncTick + heldTick}
           billOpen={rowCount > 0}
+          current={openBill?.held?.id ?? null}
+          names={{
+            person: nameOf,
+            phones: (id) => customers.find((c) => c.id === id)?.phones ?? [],
+            walkIn: t('hold.walkin'),
+          }}
           locale={money.locale}
           timeZone={tenantZone()}
-          linesOf={linesOf}
-          totalOf={totalOf}
+          money={m}
           onRecall={recallHeld}
-          onClear={clearHeldBill}
+          onDelete={(held) => setOver({ kind: 'heldDelete', held })}
           onPickList={pickListAgain}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'prices' && openBill && (
+        <PricesSinceDialog
+          since={dialog.since}
+          itemName={(id) => {
+            const item = openBill.items[id];
+            return item === undefined ? id : itemName(item);
+          }}
+          money={m}
+          onKeep={() => {
+            setDialog(null);
+            focusSearch();
+          }}
+          onToday={() => {
+            editLine((b) => withTodaysPrices(b, dialog.since));
+            setDialog(null);
+            focusSearch();
+          }}
         />
       )}
       {dialog?.kind === 'void' && (
@@ -2199,6 +2356,50 @@ export function CounterScreen({
           body={t('return.unpaid', { number: over.bill.number })}
           actionLabel={t('return.voidInstead')}
           onConfirm={() => void chooseVoid(over.bill, over.answers)}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'heldDelete' && (
+        <ApprovalDialog<HeldDeleteReason>
+          title={t('heldDelete.title')}
+          action={t('heldDelete.action')}
+          ask={heldAsk(over.held, t('heldDelete.why'))}
+          approvers={among(heldOwners(branchId ?? ''))}
+          reasons={HELD_DELETE_REASONS}
+          onApprove={(approver, pin, reason, note) =>
+            ownerPin('delete', over.held, approver, pin, () =>
+              deleteHeld(over.held, approver.id, reason, note),
+            )
+          }
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over?.kind === 'heldTake' && (
+        <ApprovalDialog
+          title={t('heldTake.title')}
+          action={t('heldTake.action')}
+          ask={heldAsk(
+            over.held,
+            t('heldTake.why', { counter: over.held.open?.on ?? '' }),
+            over.held.open === null
+              ? []
+              : [
+                  {
+                    name: t('heldTake.openedBy'),
+                    value: `${nameOf(over.held.open.by)}, ${heldWhen(over.held.open.at, money.locale, tenantZone())}`,
+                  },
+                ],
+          )}
+          approvers={among(heldOwners(branchId ?? ''))}
+          reasons={[]}
+          onApprove={(approver, pin) =>
+            ownerPin('take', over.held, approver, pin, async () => {
+              const answer = await recallHeld(over.held, over.warned, approver.id);
+              if (answer === null) return;
+              setOver(null);
+              setMessage('say' in answer ? answer.say : t('hold.failed'));
+            })
+          }
           onClose={() => setOver(null)}
         />
       )}

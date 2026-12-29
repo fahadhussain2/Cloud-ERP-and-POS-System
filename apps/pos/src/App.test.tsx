@@ -25,6 +25,7 @@ import {
   buildSaleDocument,
   DomainError,
   ROLE_TEMPLATES,
+  saleTotal,
   type CreditView,
   type Money,
   type RoleGrant,
@@ -158,8 +159,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     clearOpenBill: () => Promise.resolve(),
     holdBill: () => Promise.reject(new Error('no bill')),
     heldBills: () => Promise.resolve([]),
-    recallBill: () => Promise.reject(new Error('no held bill')),
-    clearHeld: () => Promise.resolve(false),
+    openHeld: () => Promise.reject(new Error('no held bill')),
+    deleteHeld: () => Promise.reject(new Error('no held bill')),
     markPickListPrinted: () => Promise.resolve(false),
     printPickList: () => {},
     openOver: () => Promise.reject(new Error('no bill')),
@@ -1058,6 +1059,43 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   const billCounter = (over: Partial<Counter> = {}) => {
     const bills = new Map<string, OpenBill>();
     const held: HeldBill[] = [];
+    const deleted: { id: string; approvedBy: string; reason: string | null; note: string | null }[] = [];
+    /** Held and on nobody's screen. */
+    const waiting = () => held.filter((h) => h.open === null);
+    const put = (userId: string, open: OpenBill, label: string | null, pickList = false) => {
+      const at = new Date().toISOString();
+      const { held: from, ...bill } = open;
+      const before = held.find((h) => h.id === from?.id);
+      const h: HeldBill = {
+        id: before?.id ?? `held-${held.length + 1}-${Date.now()}`,
+        label: label?.trim() || null,
+        heldAt: before?.heldAt ?? at,
+        heldBy: before?.heldBy ?? userId,
+        heldOn: 'C01',
+        contentOn: 'C01',
+        lineCount: billLineCount(bill.bill),
+        total: saleTotal(bill.bill, 100 as Money).total,
+        pickListAt: pickList ? at : (before?.pickListAt ?? null),
+        open: null,
+        bill,
+      };
+      if (before) held[held.indexOf(before)] = h;
+      else held.unshift(h);
+      bills.delete(userId);
+      return h;
+    };
+    /** A bill with lines is held first; without `swap`, or over a marked return, nothing opens. */
+    const makeRoom = (userId: string, swap: boolean) => {
+      const open = bills.get(userId);
+      const sold = open ? billLineCount(open.bill) : 0;
+      if (sold === 0 && open?.bill.returns)
+        return Promise.reject(new DomainError('return_open', 'a return is open'));
+      if (open && sold > 0) {
+        if (!swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
+        put(userId, open, open.held?.label ?? null);
+      }
+      return null;
+    };
     const f = fakeCounter({
       staff: () => Promise.resolve([staff(), manager]),
       grants: (id) => Promise.resolve([role(id === 'm1' ? 'manager' : 'salesman')]),
@@ -1100,85 +1138,54 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         return Promise.resolve();
       },
       clearOpenBill: (u) => {
+        // A recalled bill goes back as it was.
+        const from = held.find((h) => h.id === bills.get(u)?.held?.id);
+        if (from) from.open = null;
         bills.delete(u);
         return Promise.resolve();
       },
-      // Held bills as the worker keeps them (db/held.ts): each person's own, newest first.
+      // Held bills as the worker keeps them (db/held.ts): the branch's, newest first; an open one stays in the list.
       holdBill: ({ userId, label, pickList }) => {
         const bill = bills.get(userId);
         if (!bill || billLineCount(bill.bill) === 0)
           return Promise.reject(new DomainError('empty_bill', 'nothing to hold'));
-        if (held.length >= 20) return Promise.reject(new DomainError('too_many', 'too many'));
-        const at = new Date().toISOString();
-        const h: HeldBill = {
-          id: `held-${held.length + 1}-${Date.now()}`,
-          userId,
-          heldAt: at,
-          businessDate: '2026-11-03',
-          label: label?.trim() || null,
-          bill,
-          pickListPrintedAt: pickList ? at : null,
-        };
-        held.unshift(h);
-        bills.delete(userId);
-        return Promise.resolve(h);
+        return Promise.resolve(put(userId, bill, label, pickList));
       },
-      heldBills: (userId) => Promise.resolve(held.filter((h) => h.userId === userId)),
-      recallBill: ({ id, userId, swap }) => {
-        const i = held.findIndex((h) => h.id === id && h.userId === userId);
-        if (i < 0) return Promise.reject(new DomainError('not_found', 'gone'));
-        const open = bills.get(userId);
-        const sold = open ? billLineCount(open.bill) : 0;
-        if (sold === 0 && open?.bill.returns)
-          return Promise.reject(new DomainError('return_open', 'a return is open'));
-        if (sold > 0 && !swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
-        const [h] = held.splice(i, 1);
-        if (open && sold > 0 && swap) {
-          held.unshift({
-            ...h!,
-            id: `held-swap-${Date.now()}`,
-            label: swap.label,
-            bill: open,
-            pickListPrintedAt: null,
-          });
-        }
-        bills.set(userId, h!.bill);
-        return Promise.resolve(h!.bill);
+      heldBills: () => Promise.resolve([...held]),
+      openHeld: ({ id, userId, swap }) => {
+        const h = held.find((x) => x.id === id);
+        if (!h) return Promise.reject(new DomainError('not_found', 'gone'));
+        const refused = makeRoom(userId, swap);
+        if (refused) return refused;
+        h.open = { by: userId, on: 'C01', at: new Date().toISOString(), here: true };
+        const bill = {
+          ...h.bill,
+          held: { id, openingId: `opening-${id}`, baseId: `base-${id}`, label: h.label },
+        };
+        bills.set(userId, bill);
+        return Promise.resolve({ ok: true, bill, steps: [] });
       },
       openOver: ({ userId, bill, swap }) => {
-        const open = bills.get(userId);
-        const sold = open ? billLineCount(open.bill) : 0;
-        if (sold === 0 && open?.bill.returns)
-          return Promise.reject(new DomainError('return_open', 'a return is open'));
-        if (open && sold > 0) {
-          if (!swap) return Promise.reject(new DomainError('bill_open', 'open bill'));
-          if (held.length >= 20) return Promise.reject(new DomainError('too_many', 'too many'));
-          held.unshift({
-            id: `held-over-${Date.now()}`,
-            userId,
-            heldAt: new Date().toISOString(),
-            businessDate: '2026-11-03',
-            label: swap.label,
-            bill: open,
-            pickListPrintedAt: null,
-          });
-        }
+        const refused = makeRoom(userId, swap);
+        if (refused) return refused;
         bills.set(userId, bill);
         return Promise.resolve();
       },
-      clearHeld: (id, userId) => {
-        const i = held.findIndex((h) => h.id === id && h.userId === userId);
-        if (i >= 0) held.splice(i, 1);
-        return Promise.resolve(i >= 0);
+      deleteHeld: ({ id, approvedBy, reason, note }) => {
+        const i = held.findIndex((h) => h.id === id);
+        if (i < 0) return Promise.reject(new DomainError('not_found', 'gone'));
+        deleted.push({ id, approvedBy, reason, note });
+        held.splice(i, 1);
+        return Promise.resolve();
       },
-      markPickListPrinted: (id, userId) => {
-        const h = held.find((x) => x.id === id && x.userId === userId);
-        if (h) h.pickListPrintedAt = new Date().toISOString();
+      markPickListPrinted: (id) => {
+        const h = held.find((x) => x.id === id);
+        if (h) h.pickListAt = new Date().toISOString();
         return Promise.resolve(h !== undefined);
       },
       ...over,
     });
-    return { ...f, bills, held };
+    return { ...f, bills, held, waiting, deleted };
   };
 
   const unlockAs = async (name: RegExp, pin: string) => {
@@ -1254,8 +1261,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   const notices = () => within(screen.getByRole('contentinfo', { name: en.keys.actions, hidden: true }));
   /** The walk-in's phone on the bill (W2-59 part B). */
   const phoneBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: en.bill.phone, hidden: true });
-  const key = (k: string, extra: Record<string, unknown> = {}) =>
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...extra });
+  /** A key where the focus is. As in a browser, Enter in a box submits its form unless the key was used for something. */
+  const key = (k: string, extra: Record<string, unknown> = {}) => {
+    const at = document.activeElement ?? document.body;
+    const unused = fireEvent.keyDown(at, { key: k, ...extra });
+    if (unused && k === 'Enter' && at instanceof HTMLInputElement && at.form) fireEvent.submit(at.form);
+    return unused;
+  };
   const action = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) });
 
   it('Enter adds the selected result at the tier price; 3* adds three; the same item again joins its line', async () => {
@@ -1496,7 +1508,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(plainText(recallList())).toContain('Rs 9,000');
       key('Enter');
       await waitFor(() => expect(total()).toBe('Rs 9,000'));
-      expect(f.held).toEqual([]);
+      expect(f.waiting()).toEqual([]);
       expect(f.bills.get('u1')?.bill.lines).toHaveLength(1);
     });
 
@@ -1528,7 +1540,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('Enter');
       await waitFor(() => expect(total()).toBe('Rs 4,500'));
       expect(screen.getByText(en.recall.held)).toBeDefined();
-      expect(f.held.map((h) => h.bill.bill.lines[0]?.unitPrice)).toEqual([20000]);
+      expect(f.waiting().map((h) => h.bill.bill.lines[0]?.unitPrice)).toEqual([20000]);
     });
 
     it('Print a pick list starts unticked; ticked, the hold prints the list once, after it (W2-28, D-140)', async () => {
@@ -1556,7 +1568,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         racks: { BRPD001: 'A-03', HOSE001: null },
       });
       expect(lists[0]!.bill.bill.lines.map((l) => l.itemId)).toEqual(['BRPD001', 'HOSE001']);
-      expect(f.held[0]!.pickListPrintedAt).not.toBeNull();
+      expect(f.held[0]!.pickListAt).not.toBeNull();
 
       // The next hold starts unticked again, and prints nothing.
       await add(box, 'brpd');
@@ -1566,7 +1578,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.click(action(en.hold.action));
       await screen.findByText(en.bill.empty);
       expect(lists).toHaveLength(1);
-      expect(f.held.map((h) => h.pickListPrintedAt === null)).toEqual([true, false]);
+      expect(f.held.map((h) => h.pickListAt === null)).toEqual([true, false]);
     });
 
     it('the recall list shows when a pick list was printed, and Alt+K prints one again (W2-28)', async () => {
@@ -1620,7 +1632,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       marked();
       await waitFor(() => expect(total()).toBe('Rs 4,500'));
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(f.held).toHaveLength(0);
+      expect(f.waiting()).toHaveLength(0);
     });
 
     // The printed time is a round tag (W2-28 mockup, owner, 2026-12-05). Printing again and deleting are buttons in the
@@ -1650,23 +1662,161 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       ]);
     });
 
-    it('Del asks in the bill’s row; a second Del deletes it', async () => {
-      const f = billCounter();
+    /** An owner beside the salesman, and a bill held under a name: what W2-71's tests start from. */
+    const withOwner = async (over: Partial<Counter> = {}) => {
+      const owner = staff({ id: 'o1', fullName: 'Rashid Owner', shortCode: '9', pinVerifier: '1111' });
+      const f = billCounter({
+        staff: () => Promise.resolve([staff(), manager, owner]),
+        grants: (id) =>
+          Promise.resolve([
+            id === 'o1'
+              ? { ...ROLE_TEMPLATES.owner, branchId: null }
+              : role(id === 'm1' ? 'manager' : 'salesman'),
+          ]),
+        ...over,
+      });
       show(f.counter);
       const box = await unlockAs(/Asif Khan/, '4831');
       await add(box, 'brpd');
       key('F8');
-      await screen.findByLabelText(en.hold.label);
+      fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Blue Suzuki' } });
       fireEvent.click(action(en.hold.action));
       await screen.findByText(en.bill.empty);
+      return { f, box };
+    };
+    const openList = async () => {
       key('F8', { shiftKey: true });
-      await waitFor(() => expect(plainText(recallList())).toContain('Rs 4,500'));
+      await waitFor(() => expect(plainText(recallList())).toContain('Blue Suzuki'));
+    };
+    const recalled = async () => {
+      await openList();
+      key('Enter');
+      await waitFor(() => expect(total()).toBe('Rs 4,500'));
+    };
+    const byOwner = (pin = '1111') => {
+      fireEvent.keyDown(document.activeElement!, { key: '9' });
+      enterApprovalPin(pin);
+    };
+
+    it('Del asks an owner’s PIN and a reason, offers only owners, and the list stays (W2-71)', async () => {
+      const { f } = await withOwner();
+      await openList();
       key('Delete');
-      expect(await screen.findByText(en.recall.goneForGood)).toBeDefined();
+      const ask = within(await screen.findByRole('dialog', { name: en.heldDelete.title }));
+      expect(plainText(screen.getByRole('dialog', { name: en.heldDelete.title }))).toContain('Blue Suzuki');
+      expect(await ask.findByRole('button', { name: /Rashid Owner/ })).toBeDefined();
+      expect(ask.queryByRole('button', { name: /Tariq Manager/ })).toBeNull();
+      expect(ask.queryByRole('button', { name: /Asif Khan/ })).toBeNull();
+      byOwner('0000');
+      expect(await ask.findByRole('alert')).toBeDefined();
       expect(f.held).toHaveLength(1);
-      key('Delete');
+      fireEvent.change(ask.getByLabelText(en.approval.reason), { target: { value: 'parts_did_not_fit' } });
+      enterApprovalPin('1111');
       expect(await screen.findByText(en.recall.empty)).toBeDefined();
-      expect(f.held).toEqual([]);
+      expect(f.deleted).toMatchObject([{ approvedBy: 'o1', reason: 'parts_did_not_fit', note: null }]);
+      expect(screen.getByText(/Held bill deleted: Blue Suzuki/)).toBeDefined();
+    });
+
+    it('Clear on a recalled bill puts it back as it was; F8 keeps the changes under its name (W2-71)', async () => {
+      const { f, box } = await withOwner();
+      await recalled();
+      expect(screen.getByRole('button', { name: new RegExp(`^${en.bill.putBackAction}`) })).toBeDefined();
+      await add(box, 'hose');
+      expect(total()).toBe('Rs 4,700');
+      fireEvent.keyDown(window, { key: 'c', altKey: true });
+      expect(await screen.findByText(en.clear.putBack.body)).toBeDefined();
+      fireEvent.click(action(en.clear.putBack.action));
+      await screen.findByText(en.bill.empty);
+      await waitFor(() => expect(f.waiting().map((h) => h.lineCount)).toEqual([1]));
+      expect(await screen.findByRole('button', { name: /^Recall\s*1/ })).toBeDefined();
+
+      await recalled();
+      expect(screen.queryByRole('button', { name: /^Recall\s*1/ })).toBeNull();
+      await add(box, 'hose');
+      key('F8');
+      expect((await screen.findByLabelText<HTMLInputElement>(en.hold.label)).value).toBe('Blue Suzuki');
+      fireEvent.click(action(en.hold.action));
+      await screen.findByText(en.bill.empty);
+      expect(f.waiting().map((h) => [h.label, h.lineCount])).toEqual([['Blue Suzuki', 2]]);
+    });
+
+    it('parts may come off a recalled bill, but never the last one (W2-71)', async () => {
+      const { box } = await withOwner();
+      await recalled();
+      await add(box, 'hose');
+      const off = (i: number) =>
+        fireEvent.click(within(lines()[i]!).getByRole('button', { name: /^(Remove|Delete)/ }));
+      off(1);
+      await waitFor(() => expect(lines()).toHaveLength(1));
+      off(0);
+      expect(await screen.findByText(en.recall.lastLine)).toBeDefined();
+      expect(lines()).toHaveLength(1);
+    });
+
+    it('a bill open on a counter with no contact takes an owner’s PIN (W2-71)', async () => {
+      const { f } = await withOwner();
+      const openHeld = f.counter.openHeld.bind(f.counter);
+      const asked: (string | null)[] = [];
+      f.counter.openHeld = (req) => {
+        asked.push(req.approvedBy);
+        if (req.approvedBy !== null) return openHeld(req);
+        const held = {
+          ...f.held[0]!,
+          open: { by: 'm1', on: 'C02', at: new Date().toISOString(), here: false },
+        };
+        return Promise.resolve({ ok: false, problem: 'needs_owner', held });
+      };
+      await openList();
+      key('Enter');
+      const ask = await screen.findByRole('dialog', { name: en.heldTake.title });
+      expect(plainText(ask)).toContain('C02');
+      expect(plainText(ask)).toContain('Tariq Manager');
+      expect(within(ask).queryByLabelText(en.approval.reason)).toBeNull();
+      await within(ask).findByRole('button', { name: /Rashid Owner/ });
+      byOwner();
+      await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(asked).toEqual([null, 'o1']);
+    });
+
+    it('says who has it open, and that the internet is needed for another counter’s (W2-71)', async () => {
+      const { f } = await withOwner();
+      const elsewhere = {
+        ...f.held[0]!,
+        contentOn: 'C03',
+        open: { by: 'm1', on: 'C02', at: new Date().toISOString(), here: false },
+      };
+      f.counter.openHeld = () => Promise.resolve({ ok: false, problem: 'open_elsewhere', held: elsewhere });
+      await openList();
+      key('Enter');
+      const refused = await screen.findByText(/This bill is open on C02 \(Tariq Manager\)/);
+      expect(refused.getAttribute('role')).toBe('alert');
+      f.counter.openHeld = () =>
+        Promise.resolve({ ok: false, problem: 'needs_internet', held: { ...elsewhere, open: null } });
+      key('Enter');
+      expect(await screen.findByText(/This bill was held on C03\. Without the internet/)).toBeDefined();
+      expect(total()).toBe('Rs 0');
+    });
+
+    it('asks about prices that changed since: Enter keeps the held ones, the other button takes today’s (W2-71)', async () => {
+      const { f, box } = await withOwner();
+      f.counter.tierPrices = (ids) =>
+        Promise.resolve(Object.fromEntries(ids.map((id) => [id, 510000 as Money])));
+      await recalled();
+      const ask = await screen.findByRole('dialog', { name: en.prices.title });
+      expect(plainText(ask)).toContain('Rs 4,500Rs 5,100');
+      fireEvent.click(within(ask).getByRole('button', { name: new RegExp(en.prices.keep) }));
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      expect(total()).toBe('Rs 4,500');
+
+      fireEvent.keyDown(window, { key: 'c', altKey: true });
+      await screen.findByText(en.clear.putBack.body);
+      fireEvent.click(action(en.clear.putBack.action));
+      await screen.findByText(en.bill.empty);
+      await recalled();
+      fireEvent.click(await screen.findByRole('button', { name: en.prices.today }));
+      await waitFor(() => expect(total()).toBe('Rs 5,100'));
+      expect(f.bills.get('u1')?.held).toBeDefined();
     });
   });
 
@@ -2367,7 +2517,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       f.counter.finalize = (req) => {
         finalized.push(req.tender);
         const ob = f.bills.get(req.userId);
-        if (!ob) return Promise.resolve({ document: docs.at(-1)!, repeated: true, handover: null });
+        if (!ob)
+          return Promise.resolve({ document: docs.at(-1)!, repeated: true, handover: null, heldStep: null });
         try {
           const common = {
             bill: ob.bill,
@@ -2396,8 +2547,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               ? buildReturnDocument({ ...common, refundApproval: req.refundApproval ?? null, context })
               : buildSaleDocument({ ...common, reissueOf: ob.reissueOf ?? null, context });
           f.bills.delete(req.userId);
+          // A recalled bill is over with its sale.
+          const from = f.held.findIndex((h) => h.id === ob.held?.id);
+          if (from >= 0) f.held.splice(from, 1);
           docs.push(document);
-          return Promise.resolve({ document, repeated: false, handover: null });
+          return Promise.resolve({ document, repeated: false, handover: null, heldStep: null });
         } catch (err) {
           return Promise.reject(err instanceof Error ? err : new Error(String(err)));
         }
@@ -2822,8 +2976,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         key('Enter');
         await waitFor(() => expect(phoneBox().value).toBe('03001234567'));
         key('c', { altKey: true });
-        await screen.findByText(en.clear.title);
-        fireEvent.click(action(en.clear.action));
+        // A recalled bill goes back to the held ones, phone and all (W2-71).
+        await screen.findByText(en.clear.putBack.title);
+        fireEvent.click(action(en.clear.putBack.action));
         await screen.findByText(en.bill.empty);
         expect(phoneBox().value).toBe('');
       });
@@ -3105,7 +3260,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         key('Enter');
         await waitFor(() => expect(total()).toBe('Rs 4,500'));
         expect(labourRows()).toEqual([]);
-        expect(f.held.map((h) => h.bill.bill.labour?.map((l) => l.amount))).toEqual([[80000]]);
+        expect(f.waiting().map((h) => h.bill.bill.labour?.map((l) => l.amount))).toEqual([[80000]]);
       });
     });
 
@@ -3521,9 +3676,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         const voided = within(await screen.findByRole('dialog', { name: 'C01-S000001 is voided' }));
         expect(voided.getByText(en.recall.holdsFirst)).toBeDefined();
         const openOver = f.counter.openOver.bind(f.counter);
-        f.counter.openOver = () => Promise.reject(new DomainError('too_many', 'too many'));
+        f.counter.openOver = () => Promise.reject(new DomainError('return_open', 'a return is open'));
         fireEvent.click(voided.getByRole('button', { name: en.void.holdAndReissue }));
-        expect((await voided.findByRole('alert')).textContent).toBe(en.hold.error.too_many);
+        expect((await voided.findByRole('alert')).textContent).toBe(en.hold.error.return_open);
         expect([total(), f.held.length, f.voids.length]).toEqual(['Rs 200', 0, 1]);
 
         f.counter.openOver = openOver;
@@ -4091,7 +4246,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         await recallHeld();
         await waitFor(() => expect(total()).toBe('Rs 200'));
-        expect(f.held).toEqual([]);
+        expect(f.waiting()).toEqual([]);
       });
 
       describe('a returned item deleted from the bill (W2-66, D-174)', () => {

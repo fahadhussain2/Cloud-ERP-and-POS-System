@@ -1,4 +1,4 @@
-import { billLineCount, hasListPrice, labourOf, type Bill } from './bill';
+import { billLineCount, hasListPrice, labourOf, withLines, type Bill } from './bill';
 import { businessDate } from './business-date';
 import { MAX_NOTE_LENGTH, trimmedOrNull } from './desk-text';
 import { divRound, toSafeNumber } from './exact';
@@ -287,6 +287,18 @@ export const pricesSince = (bill: Bill, prices: Readonly<Record<string, Money | 
       ? [{ lineId: l.id, itemId: l.itemId, was: l.unitPrice, now }]
       : [];
   });
+
+/** Those lines at today's list price (the salesman's choice after a recall); every other line stays as it was held. */
+export function withTodaysPrices(bill: Bill, since: readonly PriceSince[]): Bill {
+  const now = new Map(since.map((p) => [p.lineId, p.now]));
+  return withLines(
+    bill,
+    bill.lines.map((l) => {
+      const price = now.get(l.id);
+      return price === undefined ? l : { ...l, list: price, unitPrice: price, approval: null };
+    }),
+  );
+}
 
 export type HeldDeleteCheck =
   | { ok: true; reason: HeldDeleteReason; note: string | null }
