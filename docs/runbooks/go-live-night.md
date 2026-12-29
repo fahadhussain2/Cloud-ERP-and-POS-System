@@ -42,7 +42,7 @@
 
 - Every pilot counter is online, and the back office → Settings → Counters shows **Nothing waiting** for each.
 - A counter that still has bills: leave it on and online until it shows 0. The wipe refuses while any counter has some.
-- **Held bills go with the wipe** (W2-71): nothing in *Recall* (`Shift+F8`) survives it, on any counter or in the back office. A job still in the workshop: print its pick list (`Alt+K`), and hold it again on 1 Jan.
+- **Held bills go with the wipe** (W2-71): nothing in *Recall* (`Shift+F8`) survives it. Bill what can be billed before the last sale. For the rest, print back office → Sales → **Held bills**, and each one's page: those jobs are held again on 1 Jan.
 - Close the POS on every counter.
 
 ### 3. The dump and its files

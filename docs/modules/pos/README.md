@@ -135,6 +135,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
 | Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
 | Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |
+| The back office's list, a held bill's page and the owner's delete | `apps/api/src/reports/held.ts`; `HeldBillsScreen.tsx`, `HeldBillScreen.tsx`, `HeldDeleteDialog.tsx` in `apps/backoffice/src/reports/` |
 | The Hold and Recall dialogs (`F8`, `Shift+F8`) | `apps/pos/src/screens/HoldDialogs.tsx`, `CounterScreen.tsx` |
 
 ## Void and reissue (W1-12)

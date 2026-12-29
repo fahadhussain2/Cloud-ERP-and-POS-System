@@ -402,6 +402,16 @@ POS-08, architecture §4.7, owner answer 4 to W1-12, D-140 (W2-28), **D-180 (W2-
 
 **Nothing deletes a held bill by itself** (D-180; until W2-71 it went at the next 04:00). Bills held before the update get their `held` step when the counter first starts on it, with their own time and holder, and so reach the other counters.
 
+**In the back office** (W2-71 part C): **Sales → Held bills**, for whoever reads Bills (`reports.view`). One list with three views under *Status*:
+
+- **Held now**, whatever its age: who holds it and where, its items, total and pick list, and *Waiting 40 min* (amber from a day on) or *Open on C02*.
+- **Billed** in a period (this month at first): what it was held at, what was **taken off** before the payment (amber when a pick list had been printed), what was paid and the bill.
+- **Deleted** in a period: when, by whom, on which counter or in the back office, and why.
+
+The list **never loads again by itself** (owner, 29 Dec): it says when it was read, and *Refresh* reads it again with the same filters. A held bill has a page of its own: the lines with their racks, the prices that changed since, and its history with what came off, step by step. It is marked *Not a bill*, and it is in no report.
+
+**Delete** there is an owner's too (`pos.held.delete`, `POST /api/held-bills/:id/delete`), with the same reasons. The server makes the step itself under the bill's lock, so a counter opening it at that moment gets it, or hears that it is gone. It refuses one that is open on a counter, billed or deleted, and says so. The counters drop it at once (the live nudge, sync spec §8).
+
 ## 18. Void and reissue (W1-12)
 
 POS-11, PRD W5, D-002, owner answers 1–3 and 5 to W1-12. The rules are `checkVoid`, `canVoid`, `buildVoidDocument` and `reissueBill` in `packages/domain`; the worker writes the void (`db/void.ts`), the server reviews it with `reviewVoid`.
@@ -416,7 +426,7 @@ POS-11, PRD W5, D-002, owner answers 1–3 and 5 to W1-12. The rules are `checkV
 
 **The void** is a document of **family `V`** (`C03-V000001`, `SaleVoidV1`, sync spec §6.2), written with its outbox row in one local transaction (rule 6), signed after the commit and pushed at once. **The bill is never changed** (rule 3): it keeps its number, and the counter prints it again with a **VOID** band (the void's number, when, who asked, who approved, the reason). A reprint (§13) of a voided bill carries the band too, and Find bill (§21) marks it *Voided*. A voided bill leaves the credit figures (§15) and, on a desk, its queue at once.
 
-**Reissue:** after the void, *C03-S000412 is voided* offers *Reissue now (Enter)* or *No, done (Esc)*. The new open bill has the voided bill's customer, tier, lines and prices, with its **price approvals** (owner answer 3: they hold while the prices stay); a credit approval is asked again at payment. The bill panel shows *Reissue of C03-S000412*; it is corrected and paid like any bill, gets the next `S` number, carries `reissueOf` and prints *Reissue of C03-S000412*. **With a bill open, that one is held first**, in the same local transaction (`openOver` in `db/held.ts`, W2-59 part D), and the button reads *Hold mine & reissue*. When it can't be held (20 held, no `pos.sale.hold`, or a marked return with nothing sold) the pop-up stays and says why; both bills stay as they are, and the void stands.
+**Reissue:** after the void, *C03-S000412 is voided* offers *Reissue now (Enter)* or *No, done (Esc)*. The new open bill has the voided bill's customer, tier, lines and prices, with its **price approvals** (owner answer 3: they hold while the prices stay); a credit approval is asked again at payment. The bill panel shows *Reissue of C03-S000412*; it is corrected and paid like any bill, gets the next `S` number, carries `reissueOf` and prints *Reissue of C03-S000412*. **With a bill open, that one is held first**, in the same local transaction (`openOver` in `db/held.ts`, W2-59 part D), and the button reads *Hold mine & reissue*. When it can't be held (no `pos.sale.hold`, or a marked return with nothing sold) the pop-up stays and says why; both bills stay as they are, and the void stands.
 
 ## 19. Return and exchange (W1-13)
 
