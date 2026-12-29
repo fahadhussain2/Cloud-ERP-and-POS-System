@@ -17,6 +17,7 @@ import { requirePermission } from '../auth/routes';
 import { correctionProblemsOf } from '../sales/routes';
 import { BadRequest, LIST_DAYS, rangeOf, shop } from './financial';
 import { csv, moneyOf, sendCsv, type Cell } from './routes';
+import { creditedUser, heldBillOf } from './sales-credit';
 import { STOCK_ROWS } from './stock';
 
 // Bill details (W2-10 plan, D-125): one bill, read only, for anyone with reports.view. Found by its number, as Trace
@@ -78,6 +79,8 @@ export async function billOf(
       device: string;
       tier: string;
       salesman: string;
+      held_id: string | null;
+      held_by: string | null;
       party_id: string | null;
       party_code: string | null;
       party_name: string | null;
@@ -110,7 +113,7 @@ export async function billOf(
       corrected_by: string | null;
     }>(
       `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
-         v.code AS device, t.name AS tier, u.full_name AS salesman, p.id AS party_id, p.code AS party_code,
+         v.code AS device, t.name AS tier, u.full_name AS salesman, hb.id AS held_id, hu.full_name AS held_by, p.id AS party_id, p.code AS party_code,
          p.name AS party_name, d.walkin_phone, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
          d.void_number, d.voided_at, d.void_reason_code AS void_reason, va.full_name AS void_approver,
          sv.note AS void_note, vb.full_name AS void_by, d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
@@ -122,6 +125,8 @@ export async function billOf(
        LEFT JOIN erp.sales_documents o ON o.id = d.return_of_id
        JOIN erp.price_tiers t ON t.id = d.price_tier_id
        JOIN erp.users u ON u.id = d.salesperson_user_id
+       LEFT JOIN LATERAL (${heldBillOf('d')}) hb ON true
+       LEFT JOIN erp.users hu ON hu.id = hb.held_by_user_id
        LEFT JOIN erp.parties p ON p.id = d.customer_party_id
        LEFT JOIN erp.users va ON va.id = d.void_approved_by_user_id
        LEFT JOIN erp.sales_voids sv ON sv.id = d.void_document_id
@@ -434,6 +439,7 @@ export async function billOf(
       device: d.device,
       priceTier: d.tier,
       salesman: d.salesman,
+      held: d.held_id === null ? null : { id: d.held_id, by: d.held_by ?? '' },
       customer:
         d.party_id === null ? null : { id: d.party_id, code: d.party_code ?? '', name: d.party_name ?? '' },
       walkinPhone: d.walkin_phone,
@@ -564,7 +570,7 @@ function choice<T extends string>(q: Query, key: string, choices: readonly T[]):
 /** The search and salesman conditions, on documents `d` with their customer `p`. */
 const SHARED = `d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
   AND ($3::text IS NULL OR d.number ILIKE $3 OR p.name ILIKE $3 OR p.code ILIKE $3 OR d.walkin_phone ILIKE $3)
-  AND ($4::uuid IS NULL OR d.salesperson_user_id = $4)`;
+  AND ($4::uuid IS NULL OR ${creditedUser('d')} = $4)`;
 const customerOf = (r: { party_id: string | null; party_code: string | null; party_name: string | null }) =>
   r.party_id === null ? null : { id: r.party_id, code: r.party_code ?? '', name: r.party_name ?? '' };
 /** Finalized documents only: a voided one is listed and left out. */

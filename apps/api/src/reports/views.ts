@@ -21,6 +21,7 @@ import type pg from 'pg';
 
 import { requirePermission } from '../auth/routes';
 import { csv, moneyOf, sendCsv, type Cell } from './routes';
+import { creditedUser } from './sales-credit';
 
 // The W1-20 reports (RPT-01, RPT-03, RPT-04, RPT-05, RPT-06, RPT-10, D-110): read only, computed on request from the
 // tables that already hold the facts, inside withTenant under the app role (rule 5). Every report needs reports.view;
@@ -420,17 +421,17 @@ export function registerReportViews(scope: FastifyInstance, { pool, now, require
       }>(
         // A correction (W2-50, D-159) brings the version it replaces, to take it off the totals.
         `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
-           v.code AS device_code, d.salesperson_user_id AS seller_id, u.full_name AS seller_name,
+           v.code AS device_code, u.id AS seller_id, u.full_name AS seller_name,
            p.name AS customer_name, d.total, d.labour_total, sv.number AS void_number, d.void_reason_code AS void_reason,
-           pd.id AS prev_id, pd.number AS prev_number, pd.salesperson_user_id AS prev_seller_id,
+           pd.id AS prev_id, pd.number AS prev_number, pu.id AS prev_seller_id,
            pu.full_name AS prev_seller_name, pd.total AS prev_total, pd.labour_total AS prev_labour
          FROM erp.sales_documents d
          JOIN erp.devices v ON v.id = d.device_id
-         JOIN erp.users u ON u.id = d.salesperson_user_id
+         JOIN erp.users u ON u.id = ${creditedUser('d')}
          LEFT JOIN erp.parties p ON p.id = d.customer_party_id
          LEFT JOIN erp.sales_voids sv ON sv.id = d.void_document_id
          LEFT JOIN erp.sales_documents pd ON pd.id = d.replaces_id
-         LEFT JOIN erp.users pu ON pu.id = pd.salesperson_user_id
+         LEFT JOIN erp.users pu ON pu.id = ${creditedUser('pd')}
          WHERE d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR d.branch_id = $3)
          ORDER BY d.business_date, d.created_at_device, d.number`,
         [r.from, r.to, r.branchId],

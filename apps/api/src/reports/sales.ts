@@ -49,6 +49,7 @@ import type pg from 'pg';
 import { requirePermission } from '../auth/routes';
 import { BadRequest, LIST_DAYS, rangeOf, shop, SUMMARY_DAYS } from './financial';
 import { csv, moneyOf, sendCsv, type Cell } from './routes';
+import { creditedUser, creditOf, holderJoin, HOLDERS } from './sales-credit';
 import { STOCK_ROWS } from './stock';
 
 // The sales and purchase reports (W2-03 plan; RPT-07, RPT-09, RPT-15; D-110, D-116): read only, computed on request
@@ -118,10 +119,11 @@ const MAKES = `mk AS (
  * for any dates. `doc_id` is the document a row counts on; `bill_id` is null on a correction's rows: no new bill.
  */
 const LINES = `
+  ${HOLDERS},
   docs AS (
-    SELECT d.id, d.replaces_id, d.business_date, d.created_at_device, d.salesperson_user_id, d.customer_party_id,
-      d.device_id
-    FROM erp.sales_documents d
+    SELECT d.id, d.replaces_id, d.business_date, d.created_at_device, ${creditOf('d', 'h')} AS credit_user_id,
+      d.customer_party_id, d.device_id
+    FROM erp.sales_documents d ${holderJoin('d', 'h')}
     WHERE d.status IN ('finalized', 'replaced') AND d.deleted_at IS NULL AND d.business_date BETWEEN $1 AND $2
   ),
   costs AS (
@@ -133,20 +135,20 @@ const LINES = `
   -- Each document's own lines, and a correction's previous version's lines taken off, on the correction's day.
   own AS (
     SELECT d.id AS doc_id, CASE WHEN d.replaces_id IS NULL THEN d.id END AS bill_id, d.business_date,
-      d.created_at_device, d.device_id, d.salesperson_user_id, d.customer_party_id, l.id AS line_id, l.item_id,
+      d.created_at_device, d.device_id, d.credit_user_id, d.customer_party_id, l.id AS line_id, l.item_id,
       l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, 1 AS sign
     FROM docs d JOIN erp.sales_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
     UNION ALL
-    SELECT d.id, NULL, d.business_date, d.created_at_device, d.device_id, p.salesperson_user_id, p.customer_party_id,
+    SELECT d.id, NULL, d.business_date, d.created_at_device, d.device_id, ${creditOf('p', 'h')}, p.customer_party_id,
       l.id, l.item_id, l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, -1
-    FROM docs d JOIN erp.sales_documents p ON p.id = d.replaces_id
+    FROM docs d JOIN erp.sales_documents p ON p.id = d.replaces_id ${holderJoin('p', 'h')}
     JOIN erp.sales_lines l ON l.document_id = p.id AND l.deleted_at IS NULL
   ),
   ${MAKES},
   ln AS (
     SELECT o.doc_id, o.bill_id, o.business_date, o.created_at_device, o.device_id, o.item_id, o.location_id,
       i.category_id, i.brand_id, mk.make_id,
-      CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN od.salesperson_user_id ELSE o.salesperson_user_id END
+      CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN ${creditOf('od', 'oh')} ELSE o.credit_user_id END
         AS salesman_id,
       CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN od.customer_party_id ELSE o.customer_party_id END
         AS customer_id,
@@ -158,7 +160,7 @@ const LINES = `
     LEFT JOIN costs k ON k.doc_id = o.doc_id AND k.line_id = o.line_id
     LEFT JOIN mk ON mk.item_id = o.item_id
     LEFT JOIN erp.sales_lines ol ON ol.id = o.original_line_id
-    LEFT JOIN erp.sales_documents od ON od.id = ol.document_id
+    LEFT JOIN erp.sales_documents od ON od.id = ol.document_id ${holderJoin('od', 'oh')}
   )`;
 
 /** What a group's rows are keyed by; '' for none (no category, a walk-in). */
@@ -543,6 +545,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         await c.query<{ id: string; name: string }>(
           `SELECT u.id, u.full_name AS name FROM erp.users u
            WHERE EXISTS (SELECT 1 FROM erp.sales_documents d WHERE d.salesperson_user_id = u.id)
+             OR EXISTS (SELECT 1 FROM erp.held_bills h WHERE h.held_by_user_id = u.id AND h.sale_number IS NOT NULL)
            ORDER BY lower(u.full_name), u.id`,
         )
       ).rows;
@@ -1146,7 +1149,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         'salesman',
         bySalesman.map((x) => x.key),
       );
-      const salesmanApprovals = await approvals('d.salesperson_user_id::text');
+      const salesmanApprovals = await approvals(`(${creditedUser('d')})::text`);
       const byDay = now_.days;
       const dayApprovals = await approvals('d.business_date::text');
       const result: SalesOverTimeView = {

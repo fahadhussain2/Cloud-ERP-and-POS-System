@@ -855,6 +855,8 @@
       "saidOver": "Counted {{counted}}, over {{amount}}",
       "confirmedBy": "confirmed by {{name}}",
       "toConfirm": "to be confirmed in the back office",
+      "held_one": "{{count}} held bill with a pick list is not billed, {{amount}}.",
+      "held_other": "{{count}} held bills with a pick list are not billed, {{amount}}.",
       "left": "Stays in the drawer",
       "toSafe": "Goes to the safe",
       "action": "Close and print"

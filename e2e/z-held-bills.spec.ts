@@ -186,7 +186,12 @@ test('the back office lists what is held, billed and deleted; an owner deletes o
     const sold = table.getByRole('row', { name: /Silver Vitz/ });
     await expect(sold).toContainText('1 part');
     await expect(sold).toContainText(/Rs\s5,800/);
-    await sold.getByRole('link', { name: 'Silver Vitz' }).click();
+    // Its bill names both: the sale counts for who held it (part D).
+    await sold.getByRole('link', { name: /^C\d+-S/ }).click();
+    await expect(page.getByRole('article')).toContainText(
+      `Held by ${SALESMAN.fullName} · billed by ${MANAGER.fullName}`,
+    );
+    await page.getByRole('link', { name: `Held by ${SALESMAN.fullName}` }).click();
     const story = page.getByRole('region', { name: w.sheet.history });
     await expect(story).toContainText('1 part taken off');
     await expect(story).toContainText(MANAGER.fullName);

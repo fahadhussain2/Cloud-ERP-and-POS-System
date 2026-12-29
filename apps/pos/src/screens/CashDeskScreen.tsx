@@ -1,4 +1,4 @@
-import { denominations, money, parseBillCode, type Money } from '@erp/domain';
+import { denominations, money, parseBillCode, sum, type Money } from '@erp/domain';
 import { formatMoney, Panel, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { Check, FileText, LockOpen, Search, UserRound, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -40,6 +40,7 @@ import { ApprovalDialog } from './ApprovalDialog';
 export type CashDeskCounter = Pick<
   Counter,
   | 'deskState'
+  | 'heldBills'
   | 'openSession'
   | 'closeSession'
   | 'confirmHandover'
@@ -64,7 +65,7 @@ type Dialog =
   /** The bill at hand as an invoice, or any bill (W2-66 part C). */
   | { kind: 'bill'; start: WaitingBill; books: BillBooks }
   | { kind: 'findBill'; books: BillBooks }
-  | { kind: 'count'; currency: string }
+  | { kind: 'count'; currency: string; held: { count: number; total: Money } | null }
   | { kind: 'collect'; customers: CounterCustomer[]; lookups: DeskLookups }
   /** `fitterId`: opened by Pay fitter, for them (W2-68). */
   | { kind: 'cashOut'; lookups: DeskLookups; fitterId?: string }
@@ -451,7 +452,13 @@ export function CashDeskScreen({
   /** Whoever may close a session may count it (the worker checks): its cashier may have gone home. */
   const openCount = async () => {
     if (open === null) return bad(t('handover.no_session'));
-    setDialog({ kind: 'count', currency: (await counter.deskLookups()).currency });
+    const [{ currency }, all] = await Promise.all([counter.deskLookups(), counter.heldBills()]);
+    const listed = all.filter((h) => h.pickListAt !== null);
+    setDialog({
+      kind: 'count',
+      currency,
+      held: listed.length === 0 ? null : { count: listed.length, total: sum(listed.map((h) => h.total)) },
+    });
   };
 
   /** What the session decides on. Asked before the desk has read its session, it waits for it: nobody can say yet. */
@@ -675,6 +682,7 @@ export function CashDeskScreen({
           denominations={denominations(dialog.currency)}
           expected={open.expected}
           float={open.openingFloat}
+          held={dialog.held}
           money={fmt}
           approvers={work.among(varianceApprovers(branchId, open.cashierId))}
           onConfirm={work.confirmVariance}

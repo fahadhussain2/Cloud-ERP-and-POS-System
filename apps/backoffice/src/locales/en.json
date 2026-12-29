@@ -3095,6 +3095,8 @@
         "businessDate": "Business date"
       },
       "counterTier": "{{device}} · {{tier}} price",
+      "heldBy": "Held by {{name}}",
+      "billedBy": "billed by {{name}}",
       "lines": "The bill’s lines",
       "head": {
         "no": "#",
