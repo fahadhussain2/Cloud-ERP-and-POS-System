@@ -339,7 +339,9 @@ export interface BillView {
     createdAt: string;
     device: string;
     priceTier: string;
+    /** Who made it. The sales reports count it for `held.by`, when it was held before (W2-71, D-180). */
     salesman: string;
+    held: { id: string; by: string } | null;
     customer: { id: string; code: string; name: string } | null;
     walkinPhone: string | null;
     /** The bill code's text (D-146): the number and the cash due in whole rupees; null when the cash due has paisa. */

@@ -20,6 +20,7 @@ import {
 import type { CounterCustomer } from '../db/customers';
 import type { DeskBill, DeskFitterDay, DeskLookups, DeskState, HandoverRequest } from '../db/desk';
 import type { FindBillDetail, FindBillRow } from '../db/find-bill';
+import type { HeldBill } from '../db/held';
 import { i18n } from '../i18n';
 import type { StaffUser } from '../unlock/unlock';
 import { CashDeskScreen, type CashDeskCounter } from './CashDeskScreen';
@@ -209,6 +210,7 @@ function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
   };
   const counter: CashDeskCounter = {
     deskState: () => Promise.resolve(desk),
+    heldBills: () => Promise.resolve([]),
     grants: () => Promise.resolve(CASHIER),
     log: () => Promise.resolve(),
     openSession: (req) => {
@@ -1462,6 +1464,38 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     await screen.findByText(/Session D01-Z000003 closed/);
     expect(f.sessions).toEqual(['close {"500000":1} - - 500000']);
     expect(f.printed()).toEqual(['close D01-Z000003']);
+  });
+
+  it('warns at the close of held bills with a pick list, on any counter, not of the others (W2-71)', async () => {
+    const f = fakeDesk();
+    const held = (id: string, total: number, pickListAt: string | null): HeldBill => ({
+      id,
+      label: id,
+      heldAt: '2026-11-02T09:00:00.000Z',
+      heldBy: 'imran',
+      heldOn: 'C03',
+      contentOn: 'C03',
+      lineCount: 1,
+      total: money(total),
+      pickListAt,
+      open: null,
+      bill: {} as HeldBill['bill'],
+    });
+    f.counter.heldBills = () =>
+      Promise.resolve([
+        held('a', 900000, '2026-11-02T09:01:00.000Z'),
+        held('b', 500000, null),
+        held('c', 100000, '2026-11-02T09:02:00.000Z'),
+      ]);
+    show(f.counter);
+    await listed('C03-S000412');
+    await screen.findAllByText('Receive payment');
+    fireEvent.keyDown(window, { key: 'x', altKey: true });
+    type(await screen.findByRole('textbox', { name: '5,000 ×' }, { timeout: 5000 }), '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(plain(await screen.findByRole('note'))).toBe(
+      '2 held bills with a pick list are not billed, Rs 10,000.',
+    );
   });
 
   it("gives back the cash taken for a voided bill after a manager's PIN, never the cashier's (W1-23)", async () => {

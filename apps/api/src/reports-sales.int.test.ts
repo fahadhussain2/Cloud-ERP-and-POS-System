@@ -22,6 +22,7 @@ import {
   type SalesChoicesView,
   type SalesOverTimeView,
   type SalesProfitView,
+  type SalesRegisterView,
   type StockAtView,
 } from '@erp/contracts';
 import { setupTenant, withTenant } from '@erp/db';
@@ -1624,5 +1625,71 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
     });
     // Anyone who may open a bill sees its head, though Shop settings is the owner's.
     expect((await bill(bills['b2']!, 'noor')).sheet.shopName).toBe('Test Autos');
+  });
+});
+
+// W2-71 part D (D-180): Imran held the bill Sara was paid for, so it counts for Imran; the bill still names Sara.
+describe('a bill that was held counts for whoever held it', () => {
+  let heldId: string;
+  const bySalesman = async () =>
+    new Map(
+      (await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}&group=salesman`)).rows.map((x) => [
+        x.name,
+        x.cells.sales,
+      ]),
+    );
+  const holdRow = (id: string, at: string, person_ = imran) =>
+    q(
+      `INSERT INTO erp.held_bills (id, tenant_id, branch_id, status, held_at, held_by_user_id, held_device_id,
+         held_device_code, held_total, content_step_id, content_device_id, content_device_code, line_count, total,
+         taken_off_count, taken_off_value, sale_document_id, sale_number, billed_at, billed_by_user_id,
+         billed_device_code, billed_total)
+       VALUES ($1, $2, $3, 'billed', $4, $5, $6, 'C01', 340000, $1, $6, 'C01', 2, 340000, 0, 0, $7, $8, now(), $9,
+         'C01', 340000)`,
+      [id, tenantId, branchId, at, person_, counter.deviceId, docs['b3']!.id, bills['b3'], sara],
+    );
+  let before: { salesmen: Map<string, number>; total: number };
+  beforeAll(async () => {
+    const all = await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}`);
+    before = { salesmen: await bySalesman(), total: all.total.cells.sales };
+    heldId = uuidv7();
+    await holdRow(heldId, '2026-01-02T10:00:00Z');
+  });
+
+  it('in sales by salesman, and the totals stay', async () => {
+    const after = await bySalesman();
+    expect(after.get('Imran')! - before.salesmen.get('Imran')!).toBe(340000);
+    expect(before.salesmen.get('Sara')! - after.get('Sara')!).toBe(340000);
+    expect((await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}`)).total.cells.sales).toBe(
+      before.total,
+    );
+  });
+
+  it('under the salesman filter of the reports, of Bills, and in the sales register', async () => {
+    const imrans = await view<SalesProfitView>(
+      `/api/reports/sales-profit?${ALL()}&group=bill&salesmanId=${imran}`,
+    );
+    expect(imrans.rows.map((x) => x.code)).toContain(bills['b3']);
+    const listed = async (id: string) =>
+      (await view<BillListView>(`/api/sales/bills?${ALL()}&salesmanId=${id}`)).rows.map((x) => x.number);
+    expect(await listed(imran)).toContain(bills['b3']);
+    expect(await listed(sara)).not.toContain(bills['b3']);
+    const register = await view<SalesRegisterView>(`/api/reports/sales-register?${ALL()}`);
+    expect(register.bills.find((b) => b.number === bills['b3'])!.salespersonName).toBe('Imran');
+  });
+
+  it('and its page says who held it and who billed it', async () => {
+    const page = await view<BillView>(`/api/sales/bills/${bills['b3']}`);
+    expect(page.bill).toMatchObject({ salesman: 'Sara', held: { id: heldId, by: 'Imran' } });
+    expect((await view<BillView>(`/api/sales/bills/${bills['b1']}`)).bill.held).toBeNull();
+  });
+
+  it('two held bills naming one sale never double it: the first hold counts', async () => {
+    const once = await bySalesman();
+    await holdRow(uuidv7(), '2026-01-03T10:00:00Z', sara);
+    expect(await bySalesman()).toEqual(once);
+    expect((await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}`)).total.cells.sales).toBe(
+      before.total,
+    );
   });
 });

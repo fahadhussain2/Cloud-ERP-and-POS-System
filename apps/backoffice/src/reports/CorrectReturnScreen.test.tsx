@@ -39,6 +39,7 @@ function viewOf(
       tierId: 'retail',
       counter: 'C05',
       salesman: 'Asif Khan',
+      held: null,
       original: { id: 'bill-1', number: 'C04-S000021', soldOn: '2026-12-16' },
       returned: [
         {
