@@ -246,6 +246,8 @@ async function screens(page: Page, browser: Browser) {
   }
   await page.keyboard.type('1.5');
   await expect(top.getByRole('status')).toHaveText(pos.return.whole);
+  // Not with *Bill held* one time and without it the next: that message goes by itself after 4 seconds.
+  await expect(page.getByText(/^Bill held/)).toHaveCount(0);
   await look(page, 'return-popup');
   await page.keyboard.press('Escape');
   await expect(async () => {

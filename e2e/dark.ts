@@ -4,6 +4,7 @@ import { expect } from './counter-test';
 
 // W2-70 (D-178, PLT-13): what the POS looks like in dark. The look tests walk through its screens anyway: at each one the
 // theme is turned to dark for a moment, and every word is measured against what is behind it.
+// Only the colours are turned, so the switch in the dark pictures still says light; z-pos-theme.spec presses it.
 
 /** The top bar's switch: there while somebody is unlocked, on a counter and a cash desk. */
 export const THEME_SWITCH = '[data-slot="theme"]';

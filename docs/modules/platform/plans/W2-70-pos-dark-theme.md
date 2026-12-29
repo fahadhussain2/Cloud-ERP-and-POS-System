@@ -70,7 +70,7 @@ The shared dark values stay as they are: page `#0e141a`, panels `#161e26`, words
 | Selected / marked in a return | `#2e2019` / `#231c18` | *Online*: edge | `#1f5a3c` |
 | Focus and field with the keys | `#f07440` | Counter code: fill / edge / words | `#3a2116` / `#6b3a22` / `#f79a70` |
 | Key label / the stronger one / its words | `#26323d` / `#283541` / `#a9b6c2` | Money back | `#f0a050` |
-| Box edge / quiet fill / words while off | `#3b4b59` / `#1c2630` / `#7f8d9a` | Returned rows / their head / its words / edge | `#2a1f12` / `#3a2915` / `#f5b877` / `#6b4a22` |
+| Box edge / quiet fill / words while off | `#384754` / `#1c2630` / `#7f8d9a` | Returned rows / their head / its words / edge | `#2a1f12` / `#3a2915` / `#f5b877` / `#6b4a22` |
 | Icons that only decorate | `#5d6b78` | This bill's part of the credit bar | `#8fa1b3` |
 | The line just added | `#3f3210` | Orange button under the mouse | `#f58a5e` |
 
