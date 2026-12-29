@@ -7,7 +7,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
-import { expect, test } from './counter-test';
+import { deleteHeld, expect, test } from './counter-test';
 import { readableInDark } from './dark';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -216,8 +216,7 @@ async function screens(page: Page, browser: Browser) {
   await page.keyboard.press('Shift+F8');
   await expect(page.getByRole('dialog').getByRole('option')).toHaveCount(1);
   await look(page, 'recall-popup');
-  await page.keyboard.press('Delete');
-  await page.keyboard.press('Delete');
+  await deleteHeld(page);
   await expect(page.getByRole('dialog')).toContainText(pos.recall.empty);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

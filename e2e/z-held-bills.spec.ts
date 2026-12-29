@@ -1,0 +1,153 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { chromium, type Page } from '@playwright/test';
+
+import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
+import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import { menu, signInAsOwner } from './backoffice';
+import { deleteHeld, expect, test } from './counter-test';
+import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
+
+// Held bills on every counter (POS-08, W2-71, D-180), on two real counters: held on one, it is on the other within 5
+// seconds, opened there by somebody else, and not on the first meanwhile; parts may come off, never the last one; paid,
+// it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes.
+
+const POS = `http://localhost:${POS_PORT}`;
+
+const unlock = async (page: Page, fullName: string, pin: string) => {
+  await page.goto(POS);
+  await page.getByRole('button', { name: new RegExp(fullName) }).click();
+  await page.getByLabel(pos.unlock.pin).fill(pin);
+  await page.getByRole('button', { name: pos.unlock.submit }).click();
+  await expect(page.getByRole('combobox')).toBeVisible();
+};
+const total = (page: Page) => page.getByTestId('bill-total');
+const dialog = (page: Page) => page.getByRole('dialog');
+const bar = (page: Page) => page.getByRole('contentinfo', { name: pos.keys.actions });
+const lines = (page: Page) => page.getByRole('grid', { name: pos.keys.lines }).locator('tr[aria-selected]');
+const add = async (page: Page, text: string) => {
+  const box = page.getByRole('combobox');
+  await box.fill(text);
+  await expect(
+    page.getByRole('listbox', { name: pos.search.results }).getByRole('option').first(),
+  ).toBeVisible();
+  await box.press('Enter');
+  await expect(box).toHaveValue('');
+};
+const hold = async (page: Page, name: string) => {
+  await page.keyboard.press('F8');
+  await dialog(page).getByLabel(pos.hold.label).fill(name);
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText(`Bill held: ${name}`);
+};
+const row = (page: Page, name: string) => dialog(page).getByRole('option').filter({ hasText: name });
+
+test('a bill held on one counter is opened, changed and paid on another; only an owner deletes one', async ({
+  page: first,
+  browser,
+  channel,
+}) => {
+  test.setTimeout(120_000);
+  const office = await browser.newContext();
+  const bop = await office.newPage();
+  await signInAsOwner(bop);
+  await menu(bop, bo.nav.counters);
+  await bop.getByRole('button', { name: bo.counters.create }).click();
+  const code = (await bop.getByRole('status').locator('strong').textContent()) ?? '';
+  await office.close();
+
+  const dir = await mkdtemp(join(tmpdir(), 'erp-held-'));
+  const other = await chromium.launchPersistentContext(dir, {
+    ...(channel ? { channel } : {}),
+    reducedMotion: 'reduce',
+  });
+  try {
+    await other.addInitScript(() => {
+      navigator.storage.persisted = () => Promise.resolve(true);
+      navigator.storage.persist = () => Promise.resolve(true);
+      window.print = () => undefined;
+    });
+    const second = await other.newPage();
+    await second.goto(POS);
+    await second.getByLabel(pos.setup.shopCode).fill(SHOP);
+    await second.getByLabel(pos.setup.code).fill(code);
+    await second.getByRole('button', { name: pos.setup.submit }).click();
+    await expect(second.locator('.status-bar .online')).toBeVisible();
+    await unlock(second, MANAGER.fullName, MANAGER.pin);
+    await expect(second.locator('.status-bar .online')).toBeVisible();
+
+    // Held on the first: the other shows it within 5 seconds, with who held it and where.
+    await unlock(first, SALESMAN.fullName, OWN_PIN);
+    await expect(first.locator('.status-bar .online')).toBeVisible();
+    await add(first, 'brpd001');
+    await add(first, 'fnbl001');
+    await expect(total(first)).toHaveText(/Rs\s5,800/);
+    await hold(first, 'Silver Vitz');
+    await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
+    await second.keyboard.press('Shift+F8');
+    await expect(row(second, 'Silver Vitz')).toContainText(`${SALESMAN.fullName} · C01`);
+    await second.keyboard.press('Enter');
+    await expect(total(second)).toHaveText(/Rs\s5,800/);
+
+    // Open there, so not here.
+    await first.keyboard.press('Shift+F8');
+    await expect(row(first, 'Silver Vitz')).toContainText(`· ${MANAGER.fullName}`);
+    await first.keyboard.press('Enter');
+    await expect(dialog(first).getByRole('alert')).toContainText(`(${MANAGER.fullName})`);
+    await expect(first.getByText(pos.bill.empty)).toBeVisible();
+
+    // A part didn't fit: it comes off, and the last one stays.
+    await second.keyboard.press('Tab');
+    await second.keyboard.press('Delete');
+    await expect(lines(second)).toHaveCount(1);
+    await second.keyboard.press('Delete');
+    await expect(bar(second)).toContainText(pos.recall.lastLine);
+    await expect(lines(second)).toHaveCount(1);
+    await second.keyboard.press('Escape');
+    await second.keyboard.press('F9');
+    await second.keyboard.press('Enter');
+    await expect(second.getByText(pos.bill.empty)).toBeVisible();
+    await expect(dialog(first)).toContainText(pos.recall.empty, { timeout: 5000 });
+    await first.keyboard.press('Escape');
+
+    // The other counter loses the internet: it sees a held bill, and opens only its own.
+    await add(first, 'aflt001');
+    await hold(first, 'Red Mehran');
+    await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
+    await other.setOffline(true);
+    await expect(second.locator('.status-bar .online')).toHaveCount(0);
+    await second.keyboard.press('Shift+F8');
+    await expect(row(second, 'Red Mehran')).toBeVisible();
+    await second.keyboard.press('Enter');
+    await expect(dialog(second).getByRole('alert')).toContainText('Without the internet');
+    await second.keyboard.press('Escape');
+    await add(second, 'enol001');
+    await hold(second, 'Held offline');
+    await second.keyboard.press('Shift+F8');
+    await expect(dialog(second).getByRole('option').first()).toContainText('Held offline');
+    await second.keyboard.press('Enter');
+    await expect(total(second)).toHaveText(/Rs\s6,900/);
+    // Put back as it was: Clear can't lose a held bill.
+    await add(second, 'fnbl002');
+    await second.keyboard.press('Alt+C');
+    await expect(dialog(second)).toContainText(pos.clear.putBack.body);
+    await second.keyboard.press('Enter');
+    await expect(second.getByText(pos.bill.empty)).toBeVisible();
+    await other.setOffline(false);
+
+    // Back online, the first counter has it, as it was held; an owner's PIN deletes both, on every counter.
+    await expect(first.getByRole('button', { name: /^Recall\s*2/ })).toBeVisible({ timeout: 15_000 });
+    await first.keyboard.press('Shift+F8');
+    await expect(row(first, 'Held offline')).toContainText(/Rs\s6,900/);
+    for (const left of [1, 0]) {
+      await deleteHeld(first);
+      await expect(dialog(first).getByRole('option')).toHaveCount(left);
+    }
+    await expect(second.getByRole('button', { name: /^Recall\s*[12]/ })).toHaveCount(0, { timeout: 5000 });
+  } finally {
+    await other.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
