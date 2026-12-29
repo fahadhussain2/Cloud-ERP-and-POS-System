@@ -209,7 +209,8 @@ export function ManagerPin<P extends Asked>({
               >
                 {initials(u.fullName)}
               </span>
-              <span className="truncate" title={u.fullName}>
+              {/* Beside other people and *Later* there is room for a dozen letters: a longer name takes two lines. */}
+              <span className="line-clamp-2 min-w-0 text-start leading-[1.2] break-words" title={u.fullName}>
                 {u.fullName}
               </span>
             </button>
