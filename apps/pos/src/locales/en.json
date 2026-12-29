@@ -94,7 +94,9 @@
     "attention_other": "{{count}} bills need attention",
     "openHealth": "Counter health (Alt+S)",
     "thisCounter": "This counter",
-    "lock": "Lock (Alt+L)"
+    "lock": "Lock (Alt+L)",
+    "darkTheme": "Dark theme",
+    "themeHelp": "Light or dark"
   },
   "catalog": {
     "loading_one": "Loading the catalog… {{count, number}} item so far",

@@ -24,7 +24,7 @@ export interface CustomerChoice {
 const WALK_IN = 'walk-in';
 const row = 'grid cursor-pointer items-center gap-3 rounded-xl px-3';
 const avatar =
-  'grid size-[38px] place-items-center rounded-full bg-key-strong text-[13px] font-semibold text-key-ink group-aria-selected:bg-focus group-aria-selected:text-white';
+  'grid size-[38px] place-items-center rounded-full bg-key-strong text-[13px] font-semibold text-key-ink group-aria-selected:bg-focus group-aria-selected:text-primary-foreground';
 
 export function CustomerDialog({
   customers,

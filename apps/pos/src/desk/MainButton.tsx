@@ -32,13 +32,13 @@ export const MainButton = ({
       off
         ? 'cursor-default bg-key-strong text-muted-foreground'
         : out
-          ? 'bg-foreground text-white hover:bg-foreground/90'
-          : 'bg-primary text-white shadow-[0_2px_5px_rgb(194_78_26/0.25)] hover:bg-primary-strong',
+          ? 'bg-foreground text-surface hover:bg-foreground/90'
+          : 'bg-primary text-primary-foreground shadow-[0_2px_5px_rgb(194_78_26/0.25)] hover:bg-primary-strong',
       className,
     )}
   >
     {children}
-    <Key aria-hidden className={off ? 'bg-key text-muted-foreground' : 'bg-[#0003] text-white'}>
+    <Key aria-hidden className={off ? 'bg-key text-muted-foreground' : 'bg-key-dim text-inherit'}>
       {keys}
     </Key>
   </button>

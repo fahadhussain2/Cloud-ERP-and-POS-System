@@ -326,7 +326,7 @@ export function OnAccountDialog({
       <div className="flex items-center gap-3">
         <span
           aria-hidden
-          className="grid size-10 flex-none place-items-center rounded-full bg-focus text-[13px] font-semibold text-white"
+          className="grid size-10 flex-none place-items-center rounded-full bg-focus text-[13px] font-semibold text-primary-foreground"
         >
           {initials(customer.name)}
         </span>

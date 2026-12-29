@@ -127,8 +127,8 @@ export function BarMessage({ message }: { message: CounterMessage }) {
     <div
       role={bad ? 'alert' : 'status'}
       className={cn(
-        'relative z-[60] ms-auto flex h-10 max-w-[660px] min-w-0 animate-in items-center gap-2 rounded-[10px] px-3 text-[13px] leading-tight font-medium text-white duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
-        bad ? 'bg-bad' : 'bg-ok',
+        'relative z-[60] ms-auto flex h-10 max-w-[660px] min-w-0 animate-in items-center gap-2 rounded-[10px] px-3 text-[13px] leading-tight font-medium duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
+        bad ? 'bg-bad text-bad-ink' : 'bg-ok text-ok-ink',
       )}
     >
       <Icon className="size-5 flex-none" strokeWidth={2.2} aria-hidden />

@@ -205,7 +205,7 @@ export function ManagerPin<P extends Asked>({
             >
               <span
                 aria-hidden
-                className="grid size-8 flex-none place-items-center rounded-full bg-key-strong text-[12px] font-semibold text-key-ink group-aria-pressed:bg-focus group-aria-pressed:text-white"
+                className="grid size-8 flex-none place-items-center rounded-full bg-key-strong text-[12px] font-semibold text-key-ink group-aria-pressed:bg-focus group-aria-pressed:text-primary-foreground"
               >
                 {initials(u.fullName)}
               </span>

@@ -235,7 +235,10 @@ export function BillLines({
               {...press(() => {
                 if (!least) onStep(index, -1);
               })}
-              className={cn(step, least ? 'cursor-default text-faint' : 'hover:bg-primary hover:text-white')}
+              className={cn(
+                step,
+                least ? 'cursor-default text-faint' : 'hover:bg-primary hover:text-primary-foreground',
+              )}
             >
               <Minus className="size-4" strokeWidth={2.25} aria-hidden />
             </button>
@@ -245,7 +248,7 @@ export function BillLines({
               tabIndex={-1}
               aria-label={t('line.more', { item: name })}
               {...press(() => onStep(index, 1))}
-              className={cn(step, 'hover:bg-primary hover:text-white')}
+              className={cn(step, 'hover:bg-primary hover:text-primary-foreground')}
             >
               <Plus className="size-4" strokeWidth={2.25} aria-hidden />
             </button>

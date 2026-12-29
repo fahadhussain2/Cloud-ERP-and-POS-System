@@ -8,6 +8,7 @@ import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
 import { expect, test } from './counter-test';
+import { readableInDark } from './dark';
 import { CASHIER, POS_PORT, SHOP } from './fixtures';
 
 // W2-66 (D-174): the cash desk's look, pixel for pixel, as pos-look.spec keeps the counter's. Named z- to run last: the
@@ -15,15 +16,25 @@ import { CASHIER, POS_PORT, SHOP } from './fixtures';
 // and their figures don't show in it. The bills other flows left waiting do: they are covered in the picture.
 // It writes one session, opened with Rs 5,000; the count is left with Esc.
 //
-// The pictures are CI's Linux Chromium's; fonts render differently elsewhere, so other platforms skip it.
+// The pictures are CI's Linux Chromium's; fonts render differently elsewhere, so other platforms walk through the
+// screens and compare none. Each screen is also measured in dark (W2-70, D-178), as in pos-look.spec.
 
-test.skip(
-  process.platform !== 'linux',
-  "The baseline is CI's Linux Chromium; fonts differ on other platforms.",
-);
+const IN_DARK = ['desk-no-session', 'desk-count-short'];
+let measured: string[] = [];
 
 const look = async (page: Page, name: string, of: Page | Locator = page, mask: Locator[] = []) => {
   await page.mouse.move(1, 1);
+  await compare(name, of, mask);
+  const dark = IN_DARK.includes(name) ? () => compare(`${name}-dark`, of, mask) : undefined;
+  if (await readableInDark(page, name, dark)) measured.push(name);
+};
+
+const compare = async (name: string, of: Page | Locator, mask: Locator[]) => {
+  if (process.platform !== 'linux') {
+    // To look at, not to compare.
+    await of.screenshot({ path: join(import.meta.dirname, 'test-results', `${name}.png`) });
+    return;
+  }
   // Soft, as in pos-look.spec: one run shows every difference.
   const options = {
     maxDiffPixels: 0,
@@ -41,7 +52,8 @@ test("the cash desk's screens look as before: no session, the desk, its pop-ups,
   page: office,
   channel,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
+  measured = [];
   await signInAsOwner(office);
   await menu(office, bo.nav.counters);
   await office.getByRole('combobox', { name: bo.counters.kind }).click();
@@ -132,4 +144,5 @@ async function screens(page: Page, code: string) {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(top).toHaveCount(0);
+  expect(measured).toHaveLength(9);
 }

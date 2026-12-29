@@ -32,9 +32,9 @@ export type SendAttempt = (
 ) => Promise<{ result: ApproverResult; failures: number; sent: DiagnosticsResult | null }>;
 
 const STATES = {
-  ok: { icon: Check, box: 'bg-ok-soft', title: 'text-ok', badge: 'bg-ok' },
-  warn: { icon: Clock3, box: 'bg-warn-soft', title: 'text-warn-ink', badge: 'bg-warn' },
-  bad: { icon: AlertTriangle, box: 'bg-bad-soft', title: 'text-bad', badge: 'bg-bad' },
+  ok: { icon: Check, box: 'bg-ok-soft', title: 'text-ok', badge: 'bg-ok text-ok-ink' },
+  warn: { icon: Clock3, box: 'bg-warn-soft', title: 'text-warn-ink', badge: 'bg-warn text-warn-solid-ink' },
+  bad: { icon: AlertTriangle, box: 'bg-bad-soft', title: 'text-bad', badge: 'bg-bad text-bad-ink' },
 };
 
 export function HealthDialog({
@@ -238,10 +238,7 @@ function Health({
       <div role="status" className={cn('flex items-center gap-3.5 rounded-xl px-4 py-3.5', state.look.box)}>
         <span
           aria-hidden
-          className={cn(
-            'grid size-[42px] flex-none place-items-center rounded-full text-white',
-            state.look.badge,
-          )}
+          className={cn('grid size-[42px] flex-none place-items-center rounded-full', state.look.badge)}
         >
           <Icon className="size-6" strokeWidth={2.2} />
         </span>
