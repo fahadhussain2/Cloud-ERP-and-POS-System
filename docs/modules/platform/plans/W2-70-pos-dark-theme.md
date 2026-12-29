@@ -129,3 +129,15 @@ A dark lock screen; a theme per person; a *System* choice; setting a counter's t
 ## Decision
 
 **[D-178](../../../06-DECISION-LOG.md): the POS gets a light and dark switch in its top bar, kept per counter, Light by default.** Replaces D-121 (the POS stays Light) and amends D-067 (set by a manager): any person may press it, because it changes only how one screen looks. The lock screen and paper stay light.
+
+## Results (29 December)
+
+- **CI, on `0c232e6`:** format, lint, types and the build clean; 4,404 unit and 838 integration tests pass; the whole `pnpm e2e`: 126 passed.
+- **Light didn't change.** Every old look-picture was compared with the new one, pixel by pixel. The lock screen, the setup, the eight pop-ups of the cash desk and the two pictures of the payment buttons are the same files. In the others the switch is the only change this work made.
+- **Dark can be read.** Every word is at least 4.5:1 (3:1 when large) on the 23 screens the look tests visit, and they keep measuring it. Once, by hand, the same measurement ran inside the POS while 81 other flows used it in dark: 37 screens and pop-ups, nothing weaker.
+- **Found by measuring, and fixed:** the grey *0* in an empty amount box was 3.1:1, and the number of waiting bills at the desk 4.35:1. The box edge is `#384754` for that, not the `#3b4b59` first planned.
+- **Seven pictures in dark:** a bill, a return, *Cash*, a manager's approval, *Stock position*, the desk and its count. The switch in them still says light, because the look tests turn only the colours; `z-pos-theme.spec` presses the real one.
+- **One picture lost its green message:** *Bill held* goes by itself after 4 seconds, so the picture of a return without a receipt depended on how fast the CI was. The test now waits until it is gone.
+- **Nothing changed** outside `apps/pos`, `e2e` and `docs`; no migration, no change to the sync contract.
+- **Test sheet:** POS-227 to POS-231.
+- **Left:** the owner's check on staging (Verify 3) and a Windows 7 counter (Verify 4).
