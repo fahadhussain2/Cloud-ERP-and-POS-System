@@ -41,9 +41,8 @@ describe('HeldStepV1', () => {
 });
 
 describe('the held bills dataset', () => {
-  it('is served to whoever asks for it', () => {
-    expect(SERVED_DATASETS).toContain('held_bills');
-    // Joins what every counter pulls with the counter code that stores it (part B).
-    expect(PULL_DATASETS).not.toContain('held_bills');
+  it('is pulled by every counter, and served once', () => {
+    expect(PULL_DATASETS).toContain('held_bills');
+    expect(new Set(SERVED_DATASETS).size).toBe(SERVED_DATASETS.length);
   });
 });

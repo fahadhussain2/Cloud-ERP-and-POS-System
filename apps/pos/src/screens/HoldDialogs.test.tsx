@@ -1,126 +1,230 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { HeldBill } from '../db/held';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
-import { HoldDialog, RecallDialog } from './HoldDialogs';
+import { HoldDialog, PricesSinceDialog, RecallDialog, type RecallAnswer } from './HoldDialogs';
 
-// Hold and recall (POS-08; W2-59 part D, D-169): one Enter recalls; a delete is asked in the bill's own row.
+// Hold and recall (POS-08; W2-59 part D, D-169; W2-71, D-180): the branch's held bills, one Enter recalls, and what needs
+// a second word is asked in the bill's own row.
 
-const held = (id: string, label: string | null, customer: string | null = null): HeldBill =>
+const NAMES: Record<string, string> = { u1: 'Bilal', u2: 'Usman' };
+const names = { person: (id: string) => NAMES[id] ?? id, phones: () => ['0300-1234567'] };
+const held = (
+  id: string,
+  label: string | null,
+  over: Partial<HeldBill> = {},
+  customer: string | null = null,
+) =>
   ({
     id,
-    userId: 'u1',
-    heldAt: '2026-11-03T09:00:00.000Z',
-    businessDate: '2026-11-03',
     label,
+    heldAt: '2026-11-03T09:00:00.000Z',
+    heldBy: 'u1',
+    heldOn: 'C03',
+    contentOn: 'C03',
+    lineCount: 2,
+    total: 450000,
+    pickListAt: null,
+    open: null,
     bill: { bill: { id }, customer: customer === null ? null : { id: 'k', code: 'C0042', name: customer } },
-    pickListPrintedAt: null,
+    ...over,
   }) as unknown as HeldBill;
+const openOn = (on: string, by: string, here = false) => ({
+  open: { by, on, at: '2026-11-03T09:10:00.000Z', here },
+});
 
-afterEach(cleanup);
+beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-11-03T10:00:00.000Z'), toFake: ['Date'] }));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
-const open = (over: Partial<Parameters<typeof RecallDialog>[0]> = {}) => {
-  let bills = [held('h1', 'Blue Suzuki', 'Khan Motors'), held('h2', null)];
-  const onRecall = vi.fn(() => Promise.resolve<string | null>(null));
-  const onClear = vi.fn((b: HeldBill) => {
-    bills = bills.filter((x) => x.id !== b.id);
-    return Promise.resolve<string | null>(null);
-  });
+const open = (
+  over: Partial<Parameters<typeof RecallDialog>[0]> = {},
+  bills = [held('h1', 'Blue Suzuki', {}, 'Khan Motors'), held('h2', null, { heldBy: 'u2', heldOn: 'C01' })],
+) => {
+  const list = vi.fn(() => Promise.resolve(bills));
+  const onRecall = vi.fn(() => Promise.resolve<RecallAnswer>(null));
+  const onDelete = vi.fn();
   const onPickList = vi.fn(() => Promise.resolve<string | null>(null));
   const onClose = vi.fn();
-  render(
+  const ui = (more: Partial<Parameters<typeof RecallDialog>[0]> = {}) => (
     <I18nextProvider i18n={i18n}>
       <RecallDialog
-        list={() => Promise.resolve(bills)}
+        list={list}
+        refresh={() => Promise.resolve()}
+        tick={0}
         billOpen={false}
+        current={null}
+        names={names}
         locale="en-PK"
         timeZone="Asia/Karachi"
-        linesOf={() => 2}
-        totalOf={() => 'Rs 4,500'}
+        money={(n) => `Rs ${(n / 100).toLocaleString('en')}`}
         onRecall={onRecall}
-        onClear={onClear}
+        onDelete={onDelete}
         onPickList={onPickList}
         onClose={onClose}
         {...over}
+        {...more}
       />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
-  return { onRecall, onClear, onPickList, onClose };
+  const { rerender } = render(ui());
+  return { list, onRecall, onDelete, onPickList, onClose, again: (m = {}) => rerender(ui(m)) };
 };
 const rows = () => screen.findAllByRole('option');
-const list = () => screen.getByRole('listbox', { name: en.recall.title });
-const key = (k: string, extra = {}) => fireEvent.keyDown(list(), { key: k, ...extra });
+const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: en.recall.search });
+const key = (k: string, extra = {}) => fireEvent.keyDown(box(), { key: k, ...extra });
+const enter = () => fireEvent.submit(box().closest('form')!);
+const type = (value: string) => fireEvent.change(box(), { target: { value } });
 
 describe('RecallDialog', () => {
-  it('names each bill by what it was called, else its customer, else Walk-in; the customer stays readable', async () => {
+  it('names each bill by what it was called, else its customer, else Walk-in, with who held it and where', async () => {
     open();
     const [first, second] = await rows();
-    expect(first!.textContent).toMatch(/^Blue Suzuki2:00.pm · Khan Motors · 2 linesRs 4,500$/i);
-    expect(second!.textContent).toMatch(/^Walk-in2:00.pm · 2 linesRs 4,500$/i);
+    expect(first!.textContent).toMatch(/^Blue Suzuki2:00.pm · Bilal · C03 · Khan Motors · 2 linesRs 4,500$/i);
+    expect(second!.textContent).toMatch(/^Walk-in2:00.pm · Usman · C01 · 2 linesRs 4,500$/i);
+  });
+
+  it('gives the day of a bill that wasn’t held today, and tells which are open and printed', async () => {
+    open({ current: 'h3' }, [
+      held('h1', 'Old one', { heldAt: '2026-10-30T09:00:00.000Z', pickListAt: '2026-11-03T09:00:00.000Z' }),
+      held('h2', 'Elsewhere', openOn('C02', 'u2')),
+      held('h3', 'Mine', openOn('C03', 'u1', true)),
+    ]);
+    const [old, elsewhere, mine] = await rows();
+    expect(old!.querySelector('[data-slot="time"]')!.textContent).toMatch(/30.*Oct.*2:00/i);
+    expect(old!.querySelector('[data-slot="tag"]')!.textContent).toMatch(/2:00/);
+    expect(elsewhere!.querySelector('[data-slot="open"]')!.textContent).toBe('Open on C02 · Usman');
+    expect(mine!.querySelector('[data-slot="open"]')!.textContent).toBe(en.recall.onScreen);
+  });
+
+  it('filters while somebody types, and says when nothing matches', async () => {
+    const { onRecall } = open();
+    await rows();
+    type('usman');
+    expect((await rows()).map((r) => r.textContent!.slice(0, 7))).toEqual(['Walk-in']);
+    type('honda');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText(en.recall.none)).toBeDefined();
+    enter();
+    expect(onRecall).not.toHaveBeenCalled();
   });
 
   it('a click or one Enter recalls; with a bill open it says that one is held first', async () => {
     const { onRecall } = open({ billOpen: true });
     await rows();
     expect(screen.getByText(en.recall.holdsFirst)).toBeDefined();
-    expect(screen.getByRole('button', { name: en.recall.swapAction })).toBeDefined();
+    expect(screen.getByRole('button', { name: new RegExp(en.recall.swapAction) })).toBeDefined();
     key('ArrowDown');
-    key('Enter');
-    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' })));
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' }), false));
     fireEvent.click((await rows())[0]!);
-    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' })));
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), false));
   });
 
-  it('Del asks in the row; Esc keeps the bill and the pop-up, Enter deletes', async () => {
-    const { onClear, onRecall, onClose } = open();
+  it('shows what is here at once, then the server’s latest; the selection stays on its bill', async () => {
+    let arrived = () => {};
+    const { list, onRecall, again } = open({ refresh: () => new Promise<void>((done) => (arrived = done)) });
     await rows();
-    key('Delete');
+    key('ArrowDown');
+    list.mockResolvedValue([held('h9', 'New one'), held('h1', 'Blue Suzuki'), held('h2', null)]);
+    arrived();
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' }), false));
+    // And again on every nudge while it is open.
+    list.mockResolvedValue([held('h1', 'Blue Suzuki')]);
+    again({ tick: 1 });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+  });
+
+  it('one that somebody else has open on this counter asks in its row; Esc keeps it, Enter takes it over', async () => {
+    const { onRecall, onClose } = open({}, [held('h1', 'Blue Suzuki', openOn('C03', 'u2', true))]);
+    await rows();
+    enter();
     const row = within((await rows())[0]!);
-    expect(row.getByRole('alert').textContent).toBe(
-      i18n.t('recall.confirmClear', { name: 'Blue Suzuki' }) + en.recall.goneForGood,
-    );
-    // The main button rests meanwhile: Enter belongs to the question.
-    expect(screen.getByRole('button', { name: en.recall.action }).getAttribute('aria-disabled')).toBe('true');
-    fireEvent.keyDown(list(), { key: 'Escape' });
+    expect(row.getByRole('alert').textContent).toContain('Usman');
+    expect(onRecall).not.toHaveBeenCalled();
+    key('Escape');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-    key('Delete');
-    key('Enter');
-    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
-    expect(onClear).toHaveBeenCalledTimes(1);
+    enter();
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), false));
+  });
+
+  it('one held on a counter with no contact warns in its row, then goes on with the warning seen', async () => {
+    const onRecall = vi
+      .fn(() => Promise.resolve<RecallAnswer>(null))
+      .mockResolvedValueOnce({ ask: 'holderOffline' });
+    open({ onRecall }, [held('h1', 'Blue Suzuki', { heldOn: 'C01', contentOn: 'C02' })]);
+    await rows();
+    enter();
+    expect((await screen.findByRole('alert')).textContent).toContain('C02');
+    enter();
+    await waitFor(() =>
+      expect(onRecall).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'h1' }), true),
+    );
+  });
+
+  it('recalling the bill on the screen just goes back to it', async () => {
+    const { onRecall, onClose } = open({ current: 'h1' });
+    await rows();
+    enter();
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(onRecall).not.toHaveBeenCalled();
-    // The last one gone, it says so.
+  });
+
+  it('Del asks an owner; in a typed word it only deletes a letter; a bill that is open stays', async () => {
+    const { onDelete } = open({}, [held('h1', 'Blue Suzuki'), held('h2', 'Open one', openOn('C02', 'u2'))]);
+    await rows();
     key('Delete');
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }));
+    type('open');
+    box().setSelectionRange(1, 1);
     key('Delete');
-    expect(await screen.findByText(en.recall.empty)).toBeDefined();
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    box().setSelectionRange(4, 4);
+    key('Delete');
+    expect(screen.getByRole('alert').textContent).toContain('C02');
+    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
   it('the row’s buttons print its pick list or ask to delete it, and recall nothing', async () => {
-    const { onPickList, onRecall } = open();
+    const { onPickList, onRecall, onDelete } = open();
     const second = within((await rows())[1]!);
     fireEvent.click(second.getByRole('button', { name: i18n.t('recall.printAgain', { name: 'Walk-in' }) }));
     await waitFor(() => expect(onPickList).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' })));
     fireEvent.click(second.getByRole('button', { name: i18n.t('recall.delete', { name: 'Walk-in' }) }));
-    expect(screen.getByRole('alert').textContent).toContain('Walk-in');
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' }));
+    key('k', { altKey: true });
+    await waitFor(() => expect(onPickList).toHaveBeenCalledTimes(2));
     expect(onRecall).not.toHaveBeenCalled();
   });
 
   it('a refusal takes the place of the help, and the list stays', async () => {
-    open({ onRecall: () => Promise.resolve('hold.error.return_open') });
+    open({ onRecall: () => Promise.resolve({ say: en.hold.error.return_open }) });
     await rows();
-    key('Enter');
+    enter();
     expect((await screen.findByRole('alert')).textContent).toBe(en.hold.error.return_open);
     expect(screen.queryByText(en.recall.help)).toBeNull();
     expect(screen.getAllByRole('option')).toHaveLength(2);
   });
+
+  it('says so when nothing is held', async () => {
+    open({}, []);
+    expect(await screen.findByText(en.recall.empty)).toBeDefined();
+  });
 });
 
 describe('HoldDialog', () => {
-  it('shows whose bill it is and its total; a refusal says why in place of the help', async () => {
-    const onHold = vi.fn(() => Promise.resolve<string | null>('hold.error.too_many'));
+  const show = (over: Partial<Parameters<typeof HoldDialog>[0]> = {}) => {
+    const onHold = vi.fn(() => Promise.resolve<string | null>('hold.error.label_too_long'));
     render(
       <I18nextProvider i18n={i18n}>
         <HoldDialog
@@ -129,14 +233,51 @@ describe('HoldDialog', () => {
           total="Rs 9,000"
           onHold={onHold}
           onClose={() => undefined}
+          {...over}
         />
       </I18nextProvider>,
     );
+    return onHold;
+  };
+  const name = () => screen.getByLabelText<HTMLInputElement>(en.hold.label);
+
+  it('shows whose bill it is and its total; a refusal says why in place of the help', async () => {
+    show();
     const dialog = screen.getByRole('dialog', { name: en.hold.title });
     expect(dialog.textContent).toContain('Khan Motors3 linesRs 9,000');
     expect(screen.getByText(en.hold.kept)).toBeDefined();
-    fireEvent.submit(screen.getByLabelText(en.hold.label).closest('form')!);
-    expect((await screen.findByRole('alert')).textContent).toBe(en.hold.error.too_many);
+    fireEvent.submit(name().closest('form')!);
+    expect((await screen.findByRole('alert')).textContent).toBe(en.hold.error.label_too_long);
     expect(screen.queryByText(en.hold.kept)).toBeNull();
+  });
+
+  it('a recalled bill keeps its name unless another is typed', async () => {
+    const onHold = show({ name: 'Blue Suzuki' });
+    expect(name().value).toBe('Blue Suzuki');
+    fireEvent.submit(name().closest('form')!);
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('Blue Suzuki', false));
+  });
+});
+
+describe('PricesSinceDialog', () => {
+  it('Enter and Esc keep the held prices; today’s need their button', () => {
+    const [onKeep, onToday] = [vi.fn(), vi.fn()];
+    render(
+      <I18nextProvider i18n={i18n}>
+        <PricesSinceDialog
+          since={[{ lineId: 'l1', itemId: 'i1', was: 485000, now: 510000 }] as never}
+          itemName={() => 'BRAKE PADS'}
+          money={(n) => `Rs ${n / 100}`}
+          onKeep={onKeep}
+          onToday={onToday}
+        />
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole('listitem').textContent).toBe('BRAKE PADSRs 4850Rs 5100');
+    const keep = screen.getByRole('button', { name: new RegExp(en.prices.keep) });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.click(keep);
+    fireEvent.click(screen.getByRole('button', { name: en.prices.today }));
+    expect([onKeep.mock.calls.length, onToday.mock.calls.length]).toEqual([1, 1]);
   });
 });

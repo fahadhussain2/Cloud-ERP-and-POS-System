@@ -6,6 +6,7 @@ import openCases from '../golden/held-open.json';
 import priceCases from '../golden/held-prices.json';
 import stateCases from '../golden/held-state.json';
 import stepCases from '../golden/held-step.json';
+import todayCases from '../golden/held-todays-prices.json';
 import offCases from '../golden/taken-off.json';
 import { addLabour, emptyBill, type Bill, type BillLine } from './bill';
 import {
@@ -18,11 +19,13 @@ import {
   lastHeldLine,
   pricesSince,
   takenOff,
+  withTodaysPrices,
   type HeldContent,
   type HeldDeleteReason,
   type HeldNow,
   type HeldStep,
   type HeldStepBody,
+  type PriceSince,
 } from './held';
 import { money } from './money';
 import type { Qty } from './quantity';
@@ -173,6 +176,31 @@ runGolden(
     prices: Parameters<typeof pricesSince>[1];
   }>,
   (i) => pricesSince(billOf(i.lines), i.prices),
+);
+
+runGolden(
+  todayCases as unknown as GoldenFile<{
+    lines: Pick<BillLine, 'id' | 'list' | 'unitPrice' | 'approval'>[];
+    since: PriceSince[];
+    billDiscount?: number;
+  }>,
+  (i) => {
+    const lines = i.lines.map((l) => ({
+      itemId: `i-${l.id}`,
+      qty: 1000 as Qty,
+      allowsFraction: false,
+      floor: money(0),
+      ...l,
+    }));
+    const bill = withTodaysPrices(
+      { ...emptyBill('u1', 't1'), lines, billDiscount: money(i.billDiscount ?? 0) },
+      i.since,
+    );
+    return {
+      lines: bill.lines.map(({ id, list, unitPrice, approval }) => ({ id, list, unitPrice, approval })),
+      billDiscount: bill.billDiscount,
+    };
+  },
 );
 
 runGolden(

@@ -1,25 +1,31 @@
 // @vitest-environment node
-import { DomainError, MAX_HELD_BILLS } from '@erp/domain';
+import { HeldStepV1, type OpenHeldResponse } from '@erp/contracts';
+import { DomainError, type HeldStepDocument } from '@erp/domain';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
 import {
-  clearHeld,
+  adoptHeld,
+  clearOpenBill,
+  deleteHeld,
+  giveBackLost,
   heldBills,
   holdBill,
   markPickListPrinted,
+  openHeld,
   openOver,
-  recallBill,
-  sweepHeld,
   type HoldRequest,
+  type OpenHeldRequest,
 } from './held';
-import { migrate } from './migrate';
+import { finalizeSale } from './checkout';
+import { MIGRATIONS, migrate } from './migrate';
+import { ackPush } from './outbox';
 import { applyPull, loadOpenBill, saveOpenBill, setDevice } from './repo';
 import { wrapOo1, type SqlDb } from './sql';
 
-// Held bills on the counter (POS-08, POS spec §17, owner answer 4 to W1-12), on real SQLite: each write all or
-// nothing, recalled only by who held it, gone at the end of their business day, never in the outbox.
+// Held bills on the counter (POS-08, POS spec §17, W2-71, D-180), on real SQLite: every change writes its step in the
+// same transaction, or nothing at all; the branch's held bills are on every counter; nothing expires.
 
 let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
 let db: SqlDb;
@@ -28,26 +34,37 @@ const ID = (n: string) => `019a0000-0000-7000-8000-0000000000${n}`;
 const SARA = ID('a1');
 const ALI = ID('a2');
 const NOHOLD = ID('a6');
+const OWNER = ID('a7');
+const C03 = ID('d1');
+const C02 = ID('d2');
 /** 14:00 in Karachi on 2026-11-03. */
 const T0 = Date.parse('2026-11-03T09:00:00.000Z');
 
 const row = (r: Record<string, unknown>) => ({ row_version: '1', deleted_at: null, ...r });
+const user = (id: string, name: string) =>
+  row({
+    id,
+    username: name,
+    full_name: name,
+    short_code: null,
+    pin_verifier: 'v',
+    pin_must_change: false,
+    status: 'active',
+  });
+const role = (id: string, permissions: string[]) =>
+  row({
+    id,
+    name: id,
+    template_key: null,
+    permissions,
+    limits: { maxDiscountBp: 10000, voidWindow: 'none' },
+  });
 
-/** Counter C03 with Sara and Ali (salesmen) and someone who sells but can't hold. */
-function ready() {
-  setDevice(db, { deviceId: ID('d1'), tenantId: ID('f1'), branchId: ID('e1'), code: 'C03', kind: 'counter' });
-  const user = (id: string, name: string) =>
-    row({
-      id,
-      username: name,
-      full_name: name,
-      short_code: null,
-      pin_verifier: 'v',
-      pin_must_change: false,
-      status: 'active',
-    });
+/** Counter C03: Sara and Ali (salesmen), someone who sells but can't hold, and the owner. */
+function ready(to = db) {
+  setDevice(to, { deviceId: C03, tenantId: ID('f1'), branchId: ID('e1'), code: 'C03', kind: 'counter' });
   applyPull(
-    db,
+    to,
     {
       tenant: [
         row({
@@ -62,27 +79,27 @@ function ready() {
           closing_time: '20:00:00',
         }),
       ],
-      users: [user(SARA, 'sara'), user(ALI, 'ali'), user(NOHOLD, 'nohold')],
+      users: [user(SARA, 'sara'), user(ALI, 'ali'), user(NOHOLD, 'nohold'), user(OWNER, 'owner')],
       roles: [
-        row({
-          id: ID('r1'),
-          name: 'Salesman',
-          template_key: 'salesman',
-          permissions: ['pos.sale.create', 'pos.sale.hold'],
-          limits: { maxDiscountBp: 10000, voidWindow: 'none' },
-        }),
-        row({
-          id: ID('r2'),
-          name: 'Seller',
-          template_key: null,
-          permissions: ['pos.sale.create'],
-          limits: { maxDiscountBp: 10000, voidWindow: 'none' },
-        }),
+        role(ID('r1'), ['pos.sale.create', 'pos.sale.hold']),
+        role(ID('r2'), ['pos.sale.create']),
+        role(ID('r3'), ['*']),
       ],
       user_roles: [
         row({ id: ID('u1'), user_id: SARA, role_id: ID('r1'), branch_id: null }),
         row({ id: ID('u2'), user_id: ALI, role_id: ID('r1'), branch_id: null }),
         row({ id: ID('u6'), user_id: NOHOLD, role_id: ID('r2'), branch_id: null }),
+        row({ id: ID('u7'), user_id: OWNER, role_id: ID('r3'), branch_id: null }),
+      ],
+      payment_methods: [
+        row({
+          id: ID('m1'),
+          code: 'cash',
+          name: 'Cash',
+          requires_reference: false,
+          active: true,
+          sort_order: 1,
+        }),
       ],
     },
     'cursor',
@@ -98,11 +115,11 @@ const bill = (sellerId: string, unitPrice: number, lines = 1): OpenBill =>
       tierId: ID('b1'),
       lines: Array.from({ length: lines }, (_, i) => ({
         id: `l${i + 1}`,
-        itemId: ID('c1'),
+        itemId: ID(`c${i + 1}`),
         qty: 1000,
         allowsFraction: false,
-        list: 145000,
-        floor: 130000,
+        list: unitPrice,
+        floor: 90000,
         unitPrice,
         approval: null,
       })),
@@ -110,7 +127,7 @@ const bill = (sellerId: string, unitPrice: number, lines = 1): OpenBill =>
       billApproval: null,
     },
     items: { [ID('c1')]: { code: 'BRPD001', name: 'BRAKE PADS', variant: null, spec: null } },
-    customer: { id: ID('p1'), code: 'C0042', name: 'Khan Motors' },
+    customer: { id: ID('b7'), code: 'C0042', name: 'Khan Motors' },
   }) as unknown as OpenBill;
 
 /** A bill with Labour Charges and no item (W2-39). */
@@ -152,19 +169,34 @@ const returnOnly = (refund: number): OpenBill => {
   } as unknown as OpenBill;
 };
 
-const hold = (
-  n: number,
-  userId = SARA,
-  label: string | null = null,
-  atMs = T0 + n * 60_000,
-): HoldRequest => ({
-  id: `019a4000-0000-7000-8000-${String(n).padStart(12, '0')}`,
-  userId,
-  label,
-  atMs,
-});
+const made = (minutes: number) => ({ atMs: T0 + minutes * 60_000, clientVersion: 'test' });
+/** Sara's (or somebody's) bill on screen, held `minutes` after 14:00. */
+const holding = (minutes: number, over: Partial<HoldRequest> = {}, open?: OpenBill) => {
+  const userId = over.userId ?? SARA;
+  saveOpenBill(db, userId, open ?? bill(userId, 140000));
+  return holdBill(db, { userId, label: null, ...made(minutes), ...over }).held;
+};
+let openings = 0;
+const recall = (id: string, over: Partial<OpenHeldRequest> = {}) =>
+  openHeld(db, {
+    id,
+    userId: SARA,
+    openingId: `019a5000-0000-7000-8000-${String(++openings).padStart(12, '0')}`,
+    approvedBy: null,
+    swap: false,
+    answer: null,
+    ...made(30),
+    ...over,
+  });
 
 const count = (table: string) => Number(db.selectValue(`SELECT count(*) FROM ${table}`));
+const steps = () =>
+  db
+    .selectObjects("SELECT payload FROM outbox WHERE family = 'P' ORDER BY seq")
+    .map((r) => JSON.parse(String(r['payload'])) as HeldStepDocument);
+const kinds = () => steps().map((s) => s.kind);
+const statusOf = (id: string) => db.selectValue('SELECT status FROM held_bills WHERE id = ?', [id]);
+const prices = () => heldBills(db).map((h) => h.bill.bill.lines.map((l) => l.unitPrice));
 const codeOf = (fn: () => unknown) => {
   try {
     fn();
@@ -174,6 +206,58 @@ const codeOf = (fn: () => unknown) => {
   }
   return null;
 };
+/** The server took everything: the outbox is empty. */
+const pushed = () =>
+  ackPush(
+    db,
+    db.selectObjects('SELECT id FROM outbox').map((r) => ({
+      id: String(r['id']),
+      status: 'accepted' as const,
+      exceptions: [],
+      error: null,
+    })),
+    new Date(T0).toISOString(),
+  );
+/** A held bill as the server sends it: held on C02 by Ali. */
+const HELD = '019a6000-0000-7000-8000-000000000001';
+const server = (over: Record<string, unknown> = {}) =>
+  row({
+    id: HELD,
+    status: 'held',
+    label: 'White Corolla',
+    held_at: '2026-11-02T06:00:00.000Z',
+    held_by_user_id: ALI,
+    held_device_code: 'C02',
+    content_step_id: '019a6000-0000-7000-8000-0000000000c1',
+    content_device_id: C02,
+    content_device_code: 'C02',
+    customer_party_id: null,
+    line_count: 2,
+    total: 300000,
+    pick_list_at: null,
+    opening_id: null,
+    open_device_id: null,
+    open_device_code: null,
+    open_by_user_id: null,
+    opened_at: null,
+    bill: bill(ALI, 150000, 2),
+    ...over,
+  });
+const pull = (over: Record<string, unknown> = {}) => applyPull(db, { held_bills: [server(over)] }, 'cursor');
+const openAt = (device: string, code: string, opening: string, by = ALI) => ({
+  status: 'open',
+  opening_id: opening,
+  open_device_id: device,
+  open_device_code: code,
+  open_by_user_id: by,
+  opened_at: '2026-11-03T08:00:00.000Z',
+});
+const agreed = (opening: string, over: Record<string, unknown> = {}, takesOver: string | null = null) =>
+  ({
+    ok: true,
+    takesOver,
+    held: server({ ...openAt(C03, 'C03', opening, SARA), ...over }),
+  }) as OpenHeldResponse;
 
 beforeAll(async () => {
   sqlite3 = await sqlite3InitModule();
@@ -182,282 +266,506 @@ beforeEach(() => {
   db = wrapOo1(new sqlite3.oo1.DB(':memory:'));
   migrate(db);
   ready();
+  openings = 0;
 });
 
 describe('holding a bill', () => {
-  it('sets the open bill aside with its label and business day, and leaves an empty one', () => {
+  it('sets the open bill aside with its label, and writes the step that sends it', () => {
     saveOpenBill(db, SARA, bill(SARA, 140000, 3));
-    const held = holdBill(db, hold(1, SARA, '  Blue Suzuki  '));
-    expect(held).toMatchObject({ userId: SARA, label: 'Blue Suzuki', businessDate: '2026-11-03' });
+    const { held, step } = holdBill(db, { userId: SARA, label: '  Blue Suzuki  ', ...made(1) });
+    expect(held).toMatchObject({ label: 'Blue Suzuki', heldBy: SARA, heldOn: 'C03' });
     expect(held.heldAt).toBe('2026-11-03T09:01:00.000Z');
     expect(loadOpenBill(db, SARA)).toBeNull();
-    expect(heldBills(db, SARA, T0)[0]!.bill).toEqual(bill(SARA, 140000, 3));
-    // Never pushed (architecture §4.7).
-    expect(count('outbox')).toBe(0);
-    expect(count('local_documents')).toBe(0);
+    expect(heldBills(db)).toMatchObject([
+      { id: held.id, label: 'Blue Suzuki', lineCount: 3, total: 420000, open: null, pickListAt: null },
+    ]);
+    expect(heldBills(db)[0]!.bill).toEqual(bill(SARA, 140000, 3));
+    // What the server gets is the same document, and it is one the server takes.
+    expect(steps()).toEqual([step]);
+    expect(HeldStepV1.parse(step)).toMatchObject({
+      number: 'C03-P000001',
+      kind: 'held',
+      heldBillId: held.id,
+      openingId: null,
+      baseId: null,
+      content: { customerId: ID('b7'), total: 420000 },
+    });
+    expect(count("local_documents WHERE family = 'P'")).toBe(1);
   });
 
-  it('is refused on an empty bill, without the permission, and past the cap, changing nothing', () => {
-    expect(codeOf(() => holdBill(db, hold(1)))).toBe('empty_bill');
+  it('is refused on an empty bill and without the permission, changing nothing', () => {
+    expect(codeOf(() => holdBill(db, { userId: SARA, label: null, ...made(1) }))).toBe('empty_bill');
     saveOpenBill(db, NOHOLD, bill(NOHOLD, 140000));
-    expect(codeOf(() => holdBill(db, hold(2, NOHOLD)))).toBe('not_permitted');
+    expect(codeOf(() => holdBill(db, { userId: NOHOLD, label: null, ...made(1) }))).toBe('not_permitted');
     expect(loadOpenBill(db, NOHOLD)).not.toBeNull();
-    for (let n = 0; n < MAX_HELD_BILLS; n++) {
-      saveOpenBill(db, n % 2 ? ALI : SARA, bill(SARA, 140000));
-      holdBill(db, hold(10 + n, n % 2 ? ALI : SARA));
-    }
-    saveOpenBill(db, SARA, bill(SARA, 99000));
-    expect(codeOf(() => holdBill(db, hold(99)))).toBe('too_many');
-    expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(99000);
-    expect(count('held_bills')).toBe(MAX_HELD_BILLS);
+    expect([count('outbox'), count('held_bills'), count('local_series')]).toEqual([0, 0, 0]);
   });
 
-  it("doesn't count yesterday's held bills against the cap", () => {
-    for (let n = 0; n < MAX_HELD_BILLS; n++) {
-      saveOpenBill(db, SARA, bill(SARA, 140000));
-      holdBill(db, hold(10 + n));
-    }
-    saveOpenBill(db, SARA, bill(SARA, 99000));
-    // 10:00 the next day.
-    const next = holdBill(db, hold(99, SARA, null, Date.parse('2026-11-04T05:00:00.000Z')));
-    expect(next.businessDate).toBe('2026-11-04');
-    expect(count('held_bills')).toBe(1);
+  it('has no limit, and yesterday’s bills stay', () => {
+    for (let n = 0; n < 25; n++) holding(n);
+    holding(24 * 60 * 3);
+    expect(heldBills(db)).toHaveLength(26);
   });
 
-  it('is the date of the 04:00 cutoff: a bill held at 01:00 belongs to the day before', () => {
+  it('a phone that is not one is kept on the bill and never sent as a phone', () => {
+    holding(1, {}, { ...bill(SARA, 140000), customer: null, walkinPhone: '12' });
+    expect(steps()[0]).toMatchObject({ content: { walkinPhone: null }, bill: { walkinPhone: '12' } });
+    expect(HeldStepV1.safeParse(steps()[0]).success).toBe(true);
+  });
+
+  it('a step that can’t be written holds nothing', () => {
     saveOpenBill(db, SARA, bill(SARA, 140000));
-    // 01:00 in Karachi on 2026-11-04.
-    expect(holdBill(db, hold(1, SARA, null, Date.parse('2026-11-03T20:00:00.000Z'))).businessDate).toBe(
-      '2026-11-03',
+    db.exec("CREATE TRIGGER full BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    expect(() => holdBill(db, { userId: SARA, label: null, ...made(1) })).toThrow('disk full');
+    expect(loadOpenBill(db, SARA)).toEqual(bill(SARA, 140000));
+    expect([count('held_bills'), count('local_documents')]).toEqual([0, 0]);
+  });
+});
+
+describe('the list', () => {
+  it('has everyone’s, of every counter, newest first, and who has one open', () => {
+    const mine = holding(1);
+    pull(openAt(C02, 'C02', ID('51')));
+    expect(heldBills(db).map((h) => [h.id, h.heldBy, h.heldOn, h.open])).toEqual([
+      [mine.id, SARA, 'C03', null],
+      [HELD, ALI, 'C02', { by: ALI, on: 'C02', at: '2026-11-03T08:00:00.000Z', here: false }],
+    ]);
+  });
+
+  it('loses one that is billed or deleted elsewhere', () => {
+    pull();
+    for (const status of ['billed', 'deleted']) {
+      pull({ status, bill: null });
+      expect(heldBills(db)).toEqual([]);
+    }
+  });
+
+  it('never puts a name, a phone or a line in the diagnostic log', () => {
+    const h = holding(1, { label: 'Blue Suzuki' }, { ...bill(SARA, 140000), walkinPhone: '03001234567' });
+    recall(h.id);
+    clearOpenBill(db, { userId: SARA, ...made(31) });
+    deleteHeld(db, { id: h.id, userId: SARA, approvedBy: OWNER, reason: 'other', note: 'gone', ...made(32) });
+    pull(openAt(C03, 'C03', ID('51')));
+    giveBackLost(db, made(33));
+    const log = JSON.stringify(db.selectObjects('SELECT * FROM diagnostic_log'));
+    expect(log).toContain('held.given_back');
+    expect(log).not.toMatch(/Suzuki|Khan|0300|BRAKE|Corolla|gone/);
+  });
+});
+
+describe('opening a held bill', () => {
+  it('makes it the person’s open bill as it was, theirs from now on, and says so in a step', () => {
+    const h = holding(1, { label: 'Blue Suzuki' }, bill(SARA, 140000, 2));
+    const base = steps()[0]!.id;
+    const r = recall(h.id, { userId: ALI });
+    const open = {
+      ...bill(ALI, 140000, 2),
+      held: {
+        id: h.id,
+        openingId: '019a5000-0000-7000-8000-000000000001',
+        baseId: base,
+        label: 'Blue Suzuki',
+      },
+    };
+    expect(r).toMatchObject({ ok: true, bill: open });
+    expect(loadOpenBill(db, ALI)).toEqual(open);
+    expect(steps()[1]).toMatchObject({ kind: 'recalled', userId: ALI, baseId: base, takesOver: null });
+    expect(HeldStepV1.safeParse(steps()[1]).success).toBe(true);
+    // Still in the list: it is open here.
+    expect(heldBills(db)[0]!.open).toMatchObject({ by: ALI, on: 'C03', here: true });
+  });
+
+  it('without the internet only what this counter held itself', () => {
+    pull();
+    expect(recall(HELD)).toMatchObject({ ok: false, problem: 'needs_internet', held: { contentOn: 'C02' } });
+    pull(openAt(C02, 'C02', ID('51')));
+    expect(recall(HELD)).toMatchObject({
+      ok: false,
+      problem: 'open_elsewhere',
+      held: { open: { on: 'C02' } },
+    });
+    pull({ status: 'billed', bill: null });
+    expect(recall(HELD)).toEqual({ ok: false, problem: 'billed', held: null });
+    expect(kinds()).toEqual([]);
+    expect(loadOpenBill(db, SARA)).toBeNull();
+    expect(codeOf(() => recall(ID('99')))).toBe('not_found');
+  });
+
+  it('with the server’s word opens the bill as the server has it now', () => {
+    // This counter hasn't even heard of it.
+    const r = recall(HELD, { openingId: ID('52'), answer: agreed(ID('52')) });
+    expect(r).toMatchObject({ ok: true, bill: { held: { id: HELD, openingId: ID('52') } } });
+    expect(loadOpenBill(db, SARA)?.bill).toMatchObject({ sellerId: SARA, lines: [{}, {}] });
+    expect(steps()).toMatchObject([{ kind: 'recalled', openingId: ID('52'), takesOver: null }]);
+  });
+
+  it('the server’s no is final, and shows who has it', () => {
+    pull();
+    const held = server(openAt(C02, 'C02', ID('51')));
+    for (const problem of ['open_elsewhere', 'needs_owner', 'holder_offline', 'not_permitted'] as const)
+      expect(recall(HELD, { answer: { ok: false, problem, held } })).toMatchObject({
+        ok: false,
+        problem,
+        held: { open: { on: 'C02', by: ALI } },
+      });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('opens this counter’s own newer hold when the server hasn’t heard of it yet', () => {
+    const h = holding(1);
+    recall(h.id, { openingId: ID('51') });
+    pushed();
+    // Held again with another price, not sent yet; the server still knows the first hold, open here.
+    const open = loadOpenBill(db, SARA)!;
+    saveOpenBill(db, SARA, { ...open, bill: { ...open.bill, lines: bill(SARA, 99000).bill.lines } });
+    holdBill(db, { userId: SARA, label: null, ...made(31) });
+    const old = steps()[0]!;
+    const answer = agreed(
+      ID('52'),
+      {
+        id: h.id,
+        content_step_id: old.kind === 'held' ? old.baseId : null,
+        content_device_id: C03,
+        bill: bill(SARA, 140000),
+      },
+      ID('51'),
     );
-  });
-});
-
-describe('the held list', () => {
-  it("shows only the person's own bills, newest first", () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    holdBill(db, hold(1));
-    saveOpenBill(db, ALI, bill(ALI, 110000));
-    holdBill(db, hold(2, ALI));
-    saveOpenBill(db, SARA, bill(SARA, 120000));
-    holdBill(db, hold(3));
-    expect(heldBills(db, SARA, T0).map((h) => h.bill.bill.lines[0]!.unitPrice)).toEqual([120000, 100000]);
-    expect(heldBills(db, ALI, T0)).toHaveLength(1);
+    const r = recall(h.id, { openingId: ID('52'), answer });
+    expect(r).toMatchObject({ ok: true, bill: { held: { baseId: old.id } } });
+    expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(99000);
   });
 
-  it('sweeps bills whose business day is over at 04:00, everyone’s, keeping the rest', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    holdBill(db, hold(1));
-    saveOpenBill(db, ALI, bill(ALI, 110000));
-    holdBill(db, hold(2, ALI));
-    // 03:59 the next morning: still today's.
-    expect(sweepHeld(db, Date.parse('2026-11-03T22:59:00.000Z'))).toBe(0);
-    saveOpenBill(db, SARA, bill(SARA, 120000));
-    holdBill(db, hold(3, SARA, null, Date.parse('2026-11-03T23:30:00.000Z')));
-    expect(heldBills(db, SARA, Date.parse('2026-11-03T23:30:00.000Z')).map((h) => h.businessDate)).toEqual([
-      '2026-11-04',
-    ]);
-    expect(count('held_bills')).toBe(1);
-    const logged = db.selectObjects("SELECT detail FROM diagnostic_log WHERE kind = 'held.expired'");
-    expect(logged.map((r) => JSON.parse(String(r['detail'])) as unknown)).toEqual([{ count: 2 }]);
-  });
-});
-
-describe('recalling a held bill', () => {
-  it('makes it the open bill again, exactly as it was', () => {
-    saveOpenBill(db, SARA, bill(SARA, 140000, 2));
-    const held = holdBill(db, hold(1));
-    expect(recallBill(db, { id: held.id, userId: SARA, holdCurrent: null })).toEqual(bill(SARA, 140000, 2));
-    expect(loadOpenBill(db, SARA)).toEqual(bill(SARA, 140000, 2));
-    expect(count('held_bills')).toBe(0);
-  });
-
-  it("is refused for someone else's held bill (owner answer 4)", () => {
-    saveOpenBill(db, SARA, bill(SARA, 140000));
-    const held = holdBill(db, hold(1));
-    expect(codeOf(() => recallBill(db, { id: held.id, userId: ALI, holdCurrent: null }))).toBe('not_found');
-    expect(count('held_bills')).toBe(1);
+  it('takes it over from somebody on this counter, with what they changed', () => {
+    const h = holding(1);
+    recall(h.id, { userId: ALI, openingId: ID('51') });
+    const theirs = loadOpenBill(db, ALI)!;
+    saveOpenBill(db, ALI, { ...theirs, bill: { ...theirs.bill, lines: bill(ALI, 99000).bill.lines } });
+    const r = recall(h.id, { userId: SARA, openingId: ID('52') });
+    expect(r).toMatchObject({ ok: true, bill: { bill: { sellerId: SARA, lines: [{ unitPrice: 99000 }] } } });
     expect(loadOpenBill(db, ALI)).toBeNull();
+    expect(steps().at(-1)).toMatchObject({ kind: 'recalled', openingId: ID('52'), takesOver: ID('51') });
+    expect(heldBills(db)[0]!.open?.by).toBe(SARA);
   });
 
-  it('over a bill with lines needs the swap, and without it changes nothing', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, hold(1));
-    saveOpenBill(db, SARA, bill(SARA, 200000));
-    expect(codeOf(() => recallBill(db, { id: first.id, userId: SARA, holdCurrent: null }))).toBe('bill_open');
-    expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(200000);
-    expect(count('held_bills')).toBe(1);
+  it('is nothing new when it is on the person’s screen already', () => {
+    const h = holding(1);
+    recall(h.id);
+    expect(recall(h.id)).toMatchObject({ ok: true, steps: [] });
+    expect(kinds()).toEqual(['held', 'recalled']);
   });
 
-  it('swaps the two in one transaction, even with the counter at its cap', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, hold(1));
-    for (let n = 1; n < MAX_HELD_BILLS; n++) {
-      saveOpenBill(db, ALI, bill(ALI, 110000));
-      holdBill(db, hold(10 + n, ALI));
+  it('keeps an owner’s approval in the step', () => {
+    recall(HELD, {
+      openingId: ID('52'),
+      approvedBy: OWNER,
+      answer: agreed(ID('52'), {}, ID('51')),
+    });
+    expect(steps()[0]).toMatchObject({ kind: 'recalled', approvedBy: OWNER, takesOver: ID('51') });
+  });
+});
+
+describe('opening one over the open bill', () => {
+  it('needs the swap, and without it changes nothing', () => {
+    const h = holding(1, {}, bill(SARA, 100000));
+    for (const open of [bill(SARA, 200000), labourOnly(80000)]) {
+      saveOpenBill(db, SARA, open);
+      expect(codeOf(() => recall(h.id))).toBe('bill_open');
+      expect(loadOpenBill(db, SARA)).toEqual(open);
+      expect(statusOf(h.id)).toBe('held');
     }
-    saveOpenBill(db, SARA, bill(SARA, 200000));
-    const swap = hold(2, SARA, 'second customer');
-    recallBill(db, {
-      id: first.id,
-      userId: SARA,
-      holdCurrent: { id: swap.id, label: swap.label, atMs: swap.atMs },
-    });
-    expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(100000);
-    expect(heldBills(db, SARA, T0).map((h) => [h.label, h.bill.bill.lines[0]!.unitPrice])).toEqual([
-      ['second customer', 200000],
-    ]);
-    expect(count('held_bills')).toBe(MAX_HELD_BILLS);
+    expect(kinds()).toEqual(['held']);
   });
 
-  it('over a bill of Labour Charges only holds it too: no bill is lost (W2-60)', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, hold(1));
-    const open = labourOnly(80000);
-    saveOpenBill(db, SARA, open);
-    // Without the swap nothing changes.
-    expect(codeOf(() => recallBill(db, { id: first.id, userId: SARA, holdCurrent: null }))).toBe('bill_open');
-    expect(loadOpenBill(db, SARA)).toEqual(open);
-    expect(count('held_bills')).toBe(1);
-    const swap = hold(2);
-    recallBill(db, {
-      id: first.id,
-      userId: SARA,
-      holdCurrent: { id: swap.id, label: null, atMs: swap.atMs },
-    });
+  it('swaps the two in one transaction: the open bill is held first, Labour Charges only too (W2-60)', () => {
+    const h = holding(1, {}, bill(SARA, 100000));
+    saveOpenBill(db, SARA, labourOnly(80000));
+    const r = recall(h.id, { swap: true });
+    expect(r.ok && r.steps.map((s) => s.kind)).toEqual(['held', 'recalled']);
     expect(loadOpenBill(db, SARA)?.bill.lines[0]?.unitPrice).toBe(100000);
-    expect(heldBills(db, SARA, T0).map((h) => h.bill)).toEqual([open]);
+    expect(prices()).toEqual([[], [100000]]);
+  });
+
+  it('a recalled bill held by the swap keeps its name, its pick list and what changed', () => {
+    const a = holding(1, { label: 'White Corolla', pickList: true });
+    const b = holding(2, {}, bill(SARA, 120000));
+    recall(a.id);
+    const open = loadOpenBill(db, SARA)!;
+    saveOpenBill(db, SARA, { ...open, bill: { ...open.bill, lines: bill(SARA, 99000).bill.lines } });
+    recall(b.id, { swap: true });
+    expect(heldBills(db).find((h) => h.id === a.id)).toMatchObject({
+      label: 'White Corolla',
+      pickListAt: '2026-11-03T09:01:00.000Z',
+      open: null,
+      bill: { bill: { lines: [{ unitPrice: 99000 }] } },
+    });
+    // The same held bill, not another one.
+    expect(count('held_bills')).toBe(2);
   });
 
   it('over a marked return with nothing sold is refused, and both stay (W2-60)', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, hold(1));
-    const open = returnOnly(50000);
-    saveOpenBill(db, SARA, open);
-    const swap = hold(2);
-    for (const holdCurrent of [null, { id: swap.id, label: null, atMs: swap.atMs }]) {
-      expect(codeOf(() => recallBill(db, { id: first.id, userId: SARA, holdCurrent }))).toBe('return_open');
-      expect(loadOpenBill(db, SARA)).toEqual(open);
-      expect(heldBills(db, SARA, T0).map((h) => h.id)).toEqual([first.id]);
-    }
+    const h = holding(1);
+    saveOpenBill(db, SARA, returnOnly(50000));
+    for (const swap of [false, true]) expect(codeOf(() => recall(h.id, { swap }))).toBe('return_open');
+    expect(loadOpenBill(db, SARA)).toEqual(returnOnly(50000));
+    expect(statusOf(h.id)).toBe('held');
   });
 
   it('over an empty bill needs no swap', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, hold(1));
+    const h = holding(1);
     saveOpenBill(db, SARA, bill(SARA, 0, 0));
-    recallBill(db, { id: first.id, userId: SARA, holdCurrent: null });
-    expect(loadOpenBill(db, SARA)?.bill.lines).toHaveLength(1);
-    expect(count('held_bills')).toBe(0);
+    expect(recall(h.id).ok).toBe(true);
+    expect(kinds()).toEqual(['held', 'recalled']);
   });
 });
 
-describe('opening a reissue over the open bill (W2-59 part D)', () => {
-  const at = (n: number) => {
-    const h = hold(n);
-    return { id: h.id, label: null, atMs: h.atMs };
+describe('a recalled bill', () => {
+  /** Held, recalled, and its price changed on screen. */
+  const changed = () => {
+    const h = holding(1, { label: 'Blue Suzuki' });
+    recall(h.id, { openingId: ID('51') });
+    const open = loadOpenBill(db, SARA)!;
+    saveOpenBill(db, SARA, { ...open, bill: { ...open.bill, lines: bill(SARA, 99000).bill.lines } });
+    return h;
   };
-  const reissue = bill(SARA, 150000, 2);
 
-  it('holds the open bill and opens the other, in one transaction', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    openOver(db, { userId: SARA, bill: reissue, holdCurrent: at(1) });
-    expect(loadOpenBill(db, SARA)).toEqual(reissue);
-    expect(heldBills(db, SARA, T0).map((h) => h.bill)).toEqual([bill(SARA, 100000)]);
+  it('held again keeps its changes, under the name typed now', () => {
+    const h = changed();
+    const { held } = holdBill(db, { userId: SARA, label: 'Blue Suzuki, paid tomorrow', ...made(40) });
+    expect(held).toMatchObject({ id: h.id, heldAt: h.heldAt });
+    expect(heldBills(db)).toMatchObject([{ label: 'Blue Suzuki, paid tomorrow', total: 99000, open: null }]);
+    expect(heldBills(db)[0]!.bill).not.toHaveProperty('held');
+    expect(steps().at(-1)).toMatchObject({ kind: 'held', openingId: ID('51'), baseId: steps()[0]!.id });
   });
 
-  it('with nothing open it holds nothing', () => {
-    openOver(db, { userId: SARA, bill: reissue, holdCurrent: null });
-    expect(loadOpenBill(db, SARA)).toEqual(reissue);
-    expect(count('held_bills')).toBe(0);
+  it('cleared goes back as it was when it was recalled', () => {
+    const h = changed();
+    const step = clearOpenBill(db, { userId: SARA, ...made(40) });
+    expect(step).toMatchObject({ kind: 'put_back', heldBillId: h.id, openingId: ID('51') });
+    expect(loadOpenBill(db, SARA)).toBeNull();
+    expect(heldBills(db)).toMatchObject([{ open: null, bill: { bill: { lines: [{ unitPrice: 140000 }] } } }]);
+    // Any other bill is just cleared, and so is nothing at all.
+    saveOpenBill(db, SARA, bill(SARA, 200000));
+    expect(clearOpenBill(db, { userId: SARA, ...made(41) })).toBeNull();
+    expect(clearOpenBill(db, { userId: SARA, ...made(42) })).toBeNull();
+    expect(kinds()).toEqual(['held', 'recalled', 'put_back']);
   });
 
-  it('is refused when the open bill can’t be held, and that one stays: no swap, no permission, or the cap', () => {
-    const mine = bill(SARA, 100000);
-    saveOpenBill(db, SARA, mine);
-    expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent: null }))).toBe('bill_open');
-    const theirs = bill(NOHOLD, 120000);
-    saveOpenBill(db, NOHOLD, theirs);
-    expect(codeOf(() => openOver(db, { userId: NOHOLD, bill: reissue, holdCurrent: at(1) }))).toBe(
-      'not_permitted',
+  it('billed is over: its step is written with the sale, and neither without the other', () => {
+    const h = changed();
+    const pay = (id: string) =>
+      finalizeSale(db, {
+        userId: SARA,
+        id,
+        createdAtMs: T0 + 60 * 60_000,
+        clientVersion: 'test',
+        tender: {
+          payments: [{ method: 'cash', amount: 99000, reference: null }],
+          cashReceived: null,
+        } as never,
+        offline: true,
+        creditApproval: null,
+      });
+    db.exec(
+      "CREATE TRIGGER full BEFORE INSERT ON outbox WHEN NEW.family = 'P' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     );
-    expect(loadOpenBill(db, NOHOLD)).toEqual(theirs);
-    for (let n = 0; n < MAX_HELD_BILLS; n++) {
-      saveOpenBill(db, ALI, bill(ALI, 110000));
-      holdBill(db, hold(10 + n, ALI));
-    }
-    expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent: at(2) }))).toBe('too_many');
-    expect(loadOpenBill(db, SARA)).toEqual(mine);
-    expect(count('held_bills')).toBe(MAX_HELD_BILLS);
+    expect(() => pay(ID('71'))).toThrow('disk full');
+    expect(count("local_documents WHERE family = 'S'")).toBe(0);
+    expect(loadOpenBill(db, SARA)).not.toBeNull();
+    db.exec('DROP TRIGGER full');
+    const { document, heldStep } = pay(ID('72'));
+    expect(heldStep).toMatchObject({
+      kind: 'billed',
+      heldBillId: h.id,
+      openingId: ID('51'),
+      saleId: document.id,
+      saleNumber: document.number,
+      content: { total: 99000 },
+    });
+    expect(HeldStepV1.safeParse(heldStep).success).toBe(true);
+    expect(document).not.toHaveProperty('held');
+    expect(heldBills(db)).toEqual([]);
+  });
+});
+
+describe('a pull over this counter’s own steps', () => {
+  it('keeps what the server hasn’t heard yet, and takes its word afterwards', () => {
+    pull();
+    recall(HELD, { openingId: ID('52'), answer: agreed(ID('52')) });
+    clearOpenBill(db, { userId: SARA, ...made(31) });
+    // Sent before the put-back arrived.
+    pull(openAt(C03, 'C03', ID('52'), SARA));
+    expect(statusOf(HELD)).toBe('held');
+    pushed();
+    pull(openAt(C02, 'C02', ID('53')));
+    expect(heldBills(db)[0]!.open).toMatchObject({ on: 'C02', here: false });
   });
 
-  it('is refused over a marked return with nothing sold, which stays', () => {
-    const open = returnOnly(50000);
-    saveOpenBill(db, SARA, open);
-    for (const holdCurrent of [null, at(1)])
-      expect(codeOf(() => openOver(db, { userId: SARA, bill: reissue, holdCurrent }))).toBe('return_open');
-    expect(loadOpenBill(db, SARA)).toEqual(open);
-    expect(count('held_bills')).toBe(0);
+  it('never opens again a bill whose sale waits here, even one whose step was refused', () => {
+    recall(HELD, { openingId: ID('52'), answer: agreed(ID('52')) });
+    finalizeSale(db, {
+      userId: SARA,
+      id: ID('72'),
+      createdAtMs: T0 + 60 * 60_000,
+      clientVersion: 'test',
+      tender: {
+        payments: [{ method: 'cash', amount: 300000, reference: null }],
+        cashReceived: null,
+      } as never,
+      offline: true,
+      creditApproval: null,
+    });
+    db.exec("UPDATE outbox SET status = 'quarantined' WHERE family = 'P'");
+    pull(openAt(C03, 'C03', ID('52'), SARA));
+    expect(statusOf(HELD)).toBe('billed');
+    expect(giveBackLost(db, made(61))).toEqual([]);
+  });
+
+  it('a delete the server didn’t take leaves the bill held', () => {
+    const h = holding(1);
+    deleteHeld(db, {
+      id: h.id,
+      userId: SARA,
+      approvedBy: OWNER,
+      reason: 'held_by_mistake',
+      note: null,
+      ...made(2),
+    });
+    expect(heldBills(db)).toEqual([]);
+    pushed();
+    pull({ id: h.id });
+    expect(heldBills(db)).toHaveLength(1);
+  });
+});
+
+describe('an opening whose answer never arrived', () => {
+  it('is given back, so another counter can open the bill; one on a screen here is not', () => {
+    pull(openAt(C03, 'C03', ID('51'), SARA));
+    expect(giveBackLost(db, made(1))).toMatchObject([
+      { kind: 'put_back', heldBillId: HELD, openingId: ID('51'), userId: SARA },
+    ]);
+    expect(statusOf(HELD)).toBe('held');
+    expect(giveBackLost(db, made(2))).toEqual([]);
+
+    recall(HELD, { openingId: ID('52'), answer: agreed(ID('52')) });
+    expect(giveBackLost(db, made(3))).toEqual([]);
+    pull(openAt(C02, 'C02', ID('53')));
+    expect(giveBackLost(db, made(4))).toEqual([]);
+  });
+});
+
+describe('deleting one', () => {
+  const ask = (id: string, over = {}) =>
+    deleteHeld(db, {
+      id,
+      userId: SARA,
+      approvedBy: OWNER,
+      reason: 'customer_did_not_return',
+      note: null,
+      ...made(5),
+      ...over,
+    });
+
+  it('takes an owner, a reason, and a note for *other*', () => {
+    const h = holding(1);
+    expect(codeOf(() => ask(h.id, { approvedBy: SARA }))).toBe('not_permitted');
+    expect(codeOf(() => ask(h.id, { reason: null }))).toBe('reason_required');
+    expect(codeOf(() => ask(h.id, { reason: 'other' }))).toBe('note_required');
+    expect(heldBills(db)).toHaveLength(1);
+    const step = ask(h.id);
+    expect(HeldStepV1.parse(step)).toMatchObject({ kind: 'deleted', approvedBy: OWNER, userId: SARA });
+    expect(heldBills(db)).toEqual([]);
+    expect(codeOf(() => ask(h.id))).toBe('not_found');
+  });
+
+  it('is refused while it is open on a counter', () => {
+    pull(openAt(C02, 'C02', ID('51')));
+    expect(codeOf(() => ask(HELD))).toBe('held_open');
+    expect(kinds()).toEqual([]);
   });
 });
 
 describe('the pick list (W2-28, D-140)', () => {
-  it('a hold that prints its pick list keeps the time; one that does not keeps none', () => {
-    saveOpenBill(db, SARA, bill(SARA, 140000));
-    const printed = holdBill(db, { ...hold(1, SARA, 'White Corolla, bay 2'), pickList: true });
-    expect(printed.pickListPrintedAt).toBe('2026-11-03T09:01:00.000Z');
-    saveOpenBill(db, SARA, bill(SARA, 120000));
-    const plain = holdBill(db, hold(2));
-    expect(plain.pickListPrintedAt).toBeNull();
-    expect(heldBills(db, SARA, T0).map((h) => [h.label, h.pickListPrintedAt])).toEqual([
-      [null, null],
-      ['White Corolla, bay 2', '2026-11-03T09:01:00.000Z'],
-    ]);
-    // Paper only: nothing to push.
-    expect(count('outbox')).toBe(0);
-  });
-
-  it('printing it again from the recall list sets the new time, only on the person’s own bill', () => {
-    saveOpenBill(db, SARA, bill(SARA, 140000));
-    const held = holdBill(db, hold(1));
-    const later = T0 + 30 * 60_000;
-    expect(markPickListPrinted(db, held.id, ALI, later)).toBe(false);
-    expect(heldBills(db, SARA, T0)[0]!.pickListPrintedAt).toBeNull();
-    expect(markPickListPrinted(db, held.id, SARA, later)).toBe(true);
-    expect(heldBills(db, SARA, T0)[0]!.pickListPrintedAt).toBe('2026-11-03T09:30:00.000Z');
-    expect(markPickListPrinted(db, 'gone', SARA, later)).toBe(false);
-  });
-
-  it('a bill held before the change reads as none printed', () => {
-    db.exec(
-      `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill)
-       VALUES ('h-old', ?, '2026-11-03T09:00:00.000Z', '2026-11-03', null, ?)`,
-      [SARA, JSON.stringify(bill(SARA, 140000))],
-    );
-    expect(heldBills(db, SARA, T0).map((h) => [h.id, h.pickListPrintedAt])).toEqual([['h-old', null]]);
-  });
-
-  it('the open bill held by a swap has no pick list printed', () => {
-    saveOpenBill(db, SARA, bill(SARA, 100000));
-    const first = holdBill(db, { ...hold(1), pickList: true });
-    saveOpenBill(db, SARA, bill(SARA, 200000));
-    const swap = hold(2);
-    recallBill(db, {
-      id: first.id,
-      userId: SARA,
-      holdCurrent: { id: swap.id, label: null, atMs: swap.atMs },
-    });
-    expect(heldBills(db, SARA, T0).map((h) => h.pickListPrintedAt)).toEqual([null]);
+  it('a hold that prints its pick list keeps the time; printing it again, by anyone, sets the new one', () => {
+    const h = holding(1, { label: 'White Corolla, bay 2', pickList: true });
+    expect(heldBills(db)[0]!.pickListAt).toBe('2026-11-03T09:01:00.000Z');
+    const step = markPickListPrinted(db, { id: h.id, userId: ALI, ...made(30) });
+    expect(HeldStepV1.parse(step)).toMatchObject({ kind: 'pick_list', userId: ALI });
+    expect(heldBills(db)[0]!.pickListAt).toBe('2026-11-03T09:30:00.000Z');
+    expect(markPickListPrinted(db, { id: ID('99'), userId: ALI, ...made(31) })).toBeNull();
   });
 });
 
-describe('clearing a held bill', () => {
-  it("removes the person's own, and never another's", () => {
+describe('opening a reissue over the open bill (W2-59 part D)', () => {
+  const reissue = bill(SARA, 150000, 2);
+  const over = (swap: boolean, userId = SARA) => openOver(db, { userId, bill: reissue, swap, ...made(1) });
+
+  it('holds the open bill and opens the other, in one transaction', () => {
     saveOpenBill(db, SARA, bill(SARA, 100000));
-    const held = holdBill(db, hold(1));
-    expect(clearHeld(db, held.id, ALI)).toBe(false);
-    expect(clearHeld(db, held.id, SARA)).toBe(true);
-    expect(clearHeld(db, held.id, SARA)).toBe(false);
+    expect(over(true).map((s) => s.kind)).toEqual(['held']);
+    expect(loadOpenBill(db, SARA)).toEqual(reissue);
+    expect(prices()).toEqual([[100000]]);
+  });
+
+  it('with nothing open it holds nothing', () => {
+    expect(over(false)).toEqual([]);
+    expect(loadOpenBill(db, SARA)).toEqual(reissue);
+  });
+
+  it('is refused when the open bill can’t be held, and that one stays', () => {
+    saveOpenBill(db, SARA, bill(SARA, 100000));
+    expect(codeOf(() => over(false))).toBe('bill_open');
+    saveOpenBill(db, NOHOLD, bill(NOHOLD, 120000));
+    expect(codeOf(() => over(true, NOHOLD))).toBe('not_permitted');
+    expect(loadOpenBill(db, NOHOLD)).toEqual(bill(NOHOLD, 120000));
+    saveOpenBill(db, SARA, returnOnly(50000));
+    for (const swap of [false, true]) expect(codeOf(() => over(swap))).toBe('return_open');
     expect(count('held_bills')).toBe(0);
+  });
+});
+
+describe('the update from the version before (local schema 20)', () => {
+  it('keeps the open bill, and the held ones become held bills like any other', () => {
+    db = wrapOo1(new sqlite3.oo1.DB(':memory:'));
+    migrate(db, MIGRATIONS.slice(0, 20));
+    ready();
+    saveOpenBill(db, ALI, bill(ALI, 110000));
+    const old = (id: string, at: string, label: string | null, stored: string, printed: string | null) =>
+      db.exec(
+        `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill, pick_list_printed_at)
+         VALUES (?, ?, ?, '2026-11-03', ?, ?, ?)`,
+        [id, SARA, at, label, stored, printed],
+      );
+    const [first, second, third] = [ID('81'), ID('82'), ID('83')];
+    const at = '2026-11-03T09:00:00.000Z';
+    old(first, at, 'Blue Suzuki', JSON.stringify(bill(SARA, 140000)), at);
+    old(
+      second,
+      '2026-11-02T09:00:00.000Z',
+      null,
+      JSON.stringify(labourOnly(80000)),
+      '2026-11-02T10:00:00.000Z',
+    );
+    old(third, at, null, '{"version":9}', null);
+
+    migrate(db);
+    // Not before this counter knows who it is and its shop's settings.
+    expect(heldBills(db)).toEqual([]);
+    expect(adoptHeld(db, 'test')).toBe(2);
+    expect(heldBills(db).map((h) => [h.id, h.label, h.heldAt, h.heldBy, h.heldOn, h.pickListAt])).toEqual([
+      [first, 'Blue Suzuki', at, SARA, 'C03', at],
+      [second, null, '2026-11-02T09:00:00.000Z', SARA, 'C03', '2026-11-02T10:00:00.000Z'],
+    ]);
+    expect(kinds()).toEqual(['held', 'pick_list', 'held']);
+    for (const s of steps()) expect(HeldStepV1.safeParse(s).success).toBe(true);
+    expect(loadOpenBill(db, ALI)).toEqual(bill(ALI, 110000));
+    // Once each; the one this version can't read stays where it is.
+    expect(adoptHeld(db, 'test')).toBe(0);
+    expect(count('held_bills_before')).toBe(1);
+  });
+
+  it('waits on a counter that has not been set up', () => {
+    db = wrapOo1(new sqlite3.oo1.DB(':memory:'));
+    migrate(db);
+    expect(adoptHeld(db, 'test')).toBe(0);
   });
 });
