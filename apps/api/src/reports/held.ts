@@ -23,7 +23,6 @@ import {
   type Bill,
   type HeldContent,
   type Money,
-  type Qty,
   type TakenOff,
 } from '@erp/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
@@ -386,7 +385,7 @@ async function viewOf(c: Client, id: string, now: Date): Promise<HeldBillView | 
       unit: i?.unit ?? '',
       qty: l.qty,
       unitPrice: l.unitPrice,
-      amount: mulQty(l.qty as Qty, l.unitPrice as Money),
+      amount: mulQty(l.qty, l.unitPrice),
     };
   });
   const labour = content.labour.map((l) => ({ fitter: fitters.get(l.fitterId) ?? '', amount: l.amount }));
@@ -399,7 +398,7 @@ async function viewOf(c: Client, id: string, now: Date): Promise<HeldBillView | 
     lastRecalled: last ? { at: last.at, by: last.by, on: last.on ?? '' } : null,
     lines,
     labour,
-    other: content.total - sum([...lines, ...labour].map((l) => l.amount as Money)),
+    other: content.total - sum([...lines, ...labour].map((l) => l.amount)),
     total: content.total,
     prices:
       bill === null || over

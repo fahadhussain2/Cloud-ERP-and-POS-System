@@ -128,11 +128,14 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await expect(dialog(second).getByRole('alert')).toContainText('Without the internet');
     await second.keyboard.press('Escape');
     await add(second, 'enol001');
+    // Its price is what the flows before left it at.
+    const asHeld = await total(second).innerText();
+    expect(asHeld).toMatch(/^Rs\s[\d,]+$/);
     await hold(second, 'Held offline');
     await second.keyboard.press('Shift+F8');
     await expect(dialog(second).getByRole('option').first()).toContainText('Held offline');
     await second.keyboard.press('Enter');
-    await expect(total(second)).toHaveText(/Rs\s6,900/);
+    await expect(total(second)).toHaveText(asHeld);
     // Put back as it was: Clear can't lose a held bill.
     await add(second, 'fnbl002');
     await second.keyboard.press('Alt+C');
@@ -144,7 +147,7 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     // Back online, the first counter has it, as it was held; an owner's PIN deletes both, on every counter.
     await expect(first.getByRole('button', { name: /^Recall\s*2/ })).toBeVisible({ timeout: 15_000 });
     await first.keyboard.press('Shift+F8');
-    await expect(row(first, 'Held offline')).toContainText(/Rs\s6,900/);
+    await expect(row(first, 'Held offline')).toContainText(asHeld);
     for (const left of [1, 0]) {
       await deleteHeld(first);
       await expect(dialog(first).getByRole('option')).toHaveCount(left);

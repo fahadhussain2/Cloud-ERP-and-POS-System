@@ -3,8 +3,9 @@
 // version (`C02-S000412-1`, D-159) counts as its first (`C02-S000412`). The printed bill and the cash desk name who
 // finished it.
 
-/** The first version's number of a sales document `d`. */
-const firstNumber = (d: string) => `regexp_replace(${d}.number, '-[0-9]+$', '')`;
+/** The first version's number of a sales document `d`: its own, but for the few that correct another. */
+const firstNumber = (d: string) =>
+  `CASE WHEN ${d}.replaces_id IS NULL THEN ${d}.number ELSE regexp_replace(${d}.number, '-[0-9]+$', '') END`;
 
 /** A CTE with one person per held and billed number, so a join never doubles a bill's lines. */
 export const HOLDERS = `holders AS (

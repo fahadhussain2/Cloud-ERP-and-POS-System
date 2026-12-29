@@ -268,7 +268,7 @@ describe('Delete', () => {
     const dialog = within(await screen.findByRole('dialog', { name: w.delete.title }));
     return { ...fake, dialog, posts: () => fake.calls.filter((c) => c.method === 'POST') };
   };
-  const press = (dialog: ReturnType<typeof within>) =>
+  const press = (dialog: Awaited<ReturnType<typeof ask>>['dialog']) =>
     fireEvent.click(dialog.getByRole('button', { name: w.delete.action }));
 
   it('is an owner’s, and never for a bill a counter has open', async () => {

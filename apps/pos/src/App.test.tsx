@@ -3525,6 +3525,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             device: 'C02',
             priceTier: 'Retail',
             salesman: 'Sara',
+            held: null,
             customer: null,
             walkinPhone: null,
             code: 'C02-S000412 4500',

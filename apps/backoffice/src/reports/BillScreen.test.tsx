@@ -324,13 +324,13 @@ describe('bill details', () => {
 
   it('a bill that was held names who held it, with its held bill, and who billed it (W2-71)', async () => {
     const heldBy = (by: string): BillView => ({ ...BILL, bill: { ...BILL.bill, held: { id: 'h1', by } } });
-    open(heldBy('Bilal'));
+    await open(heldBy('Bilal'));
     const link = await screen.findByRole('link', { name: 'Held by Bilal' });
     expect(link.getAttribute('href')).toBe(href.heldBill('h1'));
     expect(plain(link.closest('dd')!.textContent)).toBe('Held by Bilal · billed by Sara Ahmed');
     // Held and billed by one person: one name, still leading to the held bill.
     cleanup();
-    open(heldBy('Sara Ahmed'));
+    await open(heldBy('Sara Ahmed'));
     expect(plain((await screen.findByRole('link', { name: 'Sara Ahmed' })).closest('dd')!.textContent)).toBe(
       'Sara Ahmed',
     );

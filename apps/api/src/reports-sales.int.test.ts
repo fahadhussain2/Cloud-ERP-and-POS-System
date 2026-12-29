@@ -1656,10 +1656,11 @@ describe('a bill that was held counts for whoever held it', () => {
     await holdRow(heldId, '2026-01-02T10:00:00Z');
   });
 
-  it('in sales by salesman, and the totals stay', async () => {
+  // Rs 3,400 sold, less the Rs 2,300 of it that the exchange above took back: a returned line counts for its bill's.
+  it('in sales by salesman, with what came back of it, and the totals stay', async () => {
     const after = await bySalesman();
-    expect(after.get('Imran')! - before.salesmen.get('Imran')!).toBe(340000);
-    expect(before.salesmen.get('Sara')! - after.get('Sara')!).toBe(340000);
+    expect(after.get('Imran')! - before.salesmen.get('Imran')!).toBe(110000);
+    expect(before.salesmen.get('Sara')! - after.get('Sara')!).toBe(110000);
     expect((await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}`)).total.cells.sales).toBe(
       before.total,
     );

@@ -30,7 +30,6 @@ function viewOf(over: Partial<SaleCorrectionView> = {}, bill: Partial<SaleCorrec
       counter: 'C02',
       tierName: 'Retail price',
       salesman: 'Asif Khan',
-      held: null,
       version: 0,
       customer: null,
       tierId: 'retail',
