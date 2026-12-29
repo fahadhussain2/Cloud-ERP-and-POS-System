@@ -1502,7 +1502,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(await screen.findByText(en.bill.empty)).toBeDefined();
       expect(screen.getByText(/Bill held: Blue Suzuki/)).toBeDefined();
       expect(f.held.map((h) => h.label)).toEqual(['Blue Suzuki']);
-      expect(screen.getByRole('button', { name: /^Recall\s*1/ })).toBeDefined();
+      // The count is read again from the counter's database, so it follows the empty bill by a moment.
+      expect(await screen.findByRole('button', { name: /^Recall\s*1/ })).toBeDefined();
       key('F8', { shiftKey: true });
       await waitFor(() => expect(plainText(recallList())).toContain('Blue Suzuki'));
       expect(plainText(recallList())).toContain('Rs 9,000');
@@ -1731,7 +1732,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(await screen.findByRole('button', { name: /^Recall\s*1/ })).toBeDefined();
 
       await recalled();
-      expect(screen.queryByRole('button', { name: /^Recall\s*1/ })).toBeNull();
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^Recall\s*1/ })).toBeNull());
       await add(box, 'hose');
       key('F8');
       expect((await screen.findByLabelText<HTMLInputElement>(en.hold.label)).value).toBe('Blue Suzuki');
@@ -2972,7 +2973,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await screen.findByText(en.bill.empty);
         expect(phoneBox().value).toBe('');
         key('F8', { shiftKey: true });
-        await screen.findByRole('listbox', { name: en.recall.title });
+        const list = await screen.findByRole('listbox', { name: en.recall.title });
+        await within(list).findByRole('option');
         key('Enter');
         await waitFor(() => expect(phoneBox().value).toBe('03001234567'));
         key('c', { altKey: true });
