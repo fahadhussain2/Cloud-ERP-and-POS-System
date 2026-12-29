@@ -298,7 +298,7 @@ Each tool accepts the filters that make sense for it, always with the same names
 | **Item** | `item` (code or identifier), `query` (words) | Sales, stock and purchase reports |
 | **Category · brand · vehicle make** | a name or code | Stock reports. **New** as filters on the sales reports (T7); today they are only groupings there. |
 | **Supplier** | a supplier code | Sales, stock and purchase reports |
-| **Salesman** | a username or name | Sales reports, bills list |
+| **Salesman** | a username or name; a bill that was held counts for who held it first (W2-71) | Sales reports, bills list |
 | **Customer** | a code, a phone or `walk-in` | Sales reports |
 | **Payment method** | one of the shop's payment methods, or credit | Bills list |
 | **Price range** | `priceMin` / `priceMax` with `tier` (Retail by default) | **New** on item search (T7) |

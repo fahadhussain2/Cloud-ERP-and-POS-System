@@ -412,6 +412,8 @@ The list **never loads again by itself** (owner, 29 Dec): it says when it was re
 
 **Delete** there is an owner's too (`pos.held.delete`, `POST /api/held-bills/:id/delete`), with the same reasons. The server makes the step itself under the bill's lock, so a counter opening it at that moment gets it, or hears that it is gone. It refuses one that is open on a counter, billed or deleted, and says so. The counters drop it at once (the live nudge, sync spec §8).
 
+**Who the sale counts for** (W2-71 part D): the person who **first held the bill**, whoever billed it. Sales by salesman, the sales register, the dashboard's salesmen, the discounts given, Bills' salesman filter and the AI connector follow it; a corrected version counts as its first. Nothing is stored on the sale: the reports find the held bill by the sale's number (`apps/api/src/reports/sales-credit.ts`). The printed bill, the cash desk and the day's cash name **who finished it** (owner, 29 Dec), and the bill's page in the back office names both: *Held by Bilal · billed by Usman*.
+
 ## 18. Void and reissue (W1-12)
 
 POS-11, PRD W5, D-002, owner answers 1–3 and 5 to W1-12. The rules are `checkVoid`, `canVoid`, `buildVoidDocument` and `reissueBill` in `packages/domain`; the worker writes the void (`db/void.ts`), the server reviews it with `reviewVoid`.

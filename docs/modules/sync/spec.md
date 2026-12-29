@@ -328,7 +328,7 @@ SYN-05, architecture §5.2 and §5.4.
 
 **On the counter** (`requeue`, `apps/pos/src/db/outbox.ts`), after every answer: for each family, the documents in `local_documents` that the server lacks (its missing ranges, and everything from its `through + 1` up to the counter's own `pushed_through`) go back into the outbox with their stored payload and signature, at most **30 days** old and never twice. The push loop sends them in the next round. Idempotency (rule 7) makes repeating this safe.
 
-**After a server restore** to before some bills, the counter's next push, the start-up handshake at the latest, gets a lower `through` (or no family at all) and puts every lost bill back, and re-sends them. Bills older than 30 days stay as gaps on the server's side, shown on device health (PLT-09) and in the [sequence gap runbook](../../runbooks/sequence-gap.md).
+**After a server restore** to before some bills, the counter's next push, the start-up handshake at the latest, gets a lower `through` (or no family at all) and puts every lost bill back, and re-sends them. Held bills come back the same way, from their steps (W2-71); only the server's own records of who recalled one, and an owner's delete in the back office, are gone with it. Bills older than 30 days stay as gaps on the server's side, shown on device health (PLT-09) and in the [sequence gap runbook](../../runbooks/sequence-gap.md).
 
 ## 8. The SSE nudge (W1-07)
 
