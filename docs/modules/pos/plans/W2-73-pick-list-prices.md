@@ -1,0 +1,77 @@
+# W2-73 The pick list with prices
+
+| | |
+|---|---|
+| **Module** | pos (`print/PickListPrint.tsx`, `screens/HoldDialogs.tsx`, `CounterScreen.tsx`, `bill/open-bill.ts`), one small function in `packages/domain`. **Not** the server, `packages/db`, `packages/contracts`, `packages/posting`, `packages/ui`, the back office or the cash desk |
+| **Status** | **Proposed**, waiting for the owner |
+| **Refs** | POS-08; D-182 (new; amends D-140 and D-181: *no price* on the pick list); keeps D-139 (*Rate* and *Disc* on the bill) and D-149 (Labour Charges); POS spec §12, §13, §17; CLAUDE.md rules 1, 2, 10 |
+| **Mockup** | [canvas, *The pick list with prices (A5)*](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#artboard-PickListPrices) (30 Dec) |
+| **Depends on** | W2-72 (the barcode), on staging. **No migration, no change to the counters' local database or to what they push and pull** |
+| **Size** | one part, one branch, one pull request; small. About an hour of Claude's working time, test and CI runs included |
+| **Test-first** | Yes: the tests are committed before the code |
+
+## The problem
+
+The client wants the pick list to show what the job will cost: prices, labour charges, discounts, subtotal and total. Today it has none, by the owner's choice (D-140, D-181), because the paper goes through many hands and must not look like a bill. The request changes that choice, so the paper has to say more clearly that nothing is paid.
+
+## What changes on paper
+
+- **Each part** gets *Rate*, *Disc* and *Amount*, by the bill's own rule. *Disc* shows only when a line has one.
+- **Labour Charges** come after the parts, one line per charge with the fitter's name, and no box to tick.
+- **At the bottom:** *Subtotal* (labour included), *Discount*, *Rounding* and **Estimated total**. *Discount* and *Rounding* show only when there is one. An exchange on hold also shows *Returned*, as on the bill.
+- ***Not a bill · no payment taken*** is larger and in a box at the top, and stands again under the total. The second one is new since the mockup: a list of more than about 7 parts goes on to a second page, and the total would stand there without it.
+- The rack order, the boxes to tick, the barcode and the lines to sign stay. The bill's number and a walk-in's phone still never print.
+
+## What changes at the counter
+
+- **Hold (`F8`):** ticking *Print a pick list* shows a second tick box, **Show prices**, ticked. `Tab` and `Space` reach and change it, and Enter holds, as today. Without the tick the list prints as it does now, for a shopkeeper who should not see prices.
+- **`Alt+K` in the recall list** prints the list the way it was chosen when the bill was held. A bill held without a pick list prints with prices.
+- **A price or labour charge that still needs a manager's PIN** doesn't print, because a customer would hold a price nobody has allowed. *Show prices* is then off and says *A price on this bill still needs approval, so the list prints without prices.* The bill can still be held. `Alt+K` does the same and says so.
+
+## How
+
+| Choice | Why |
+|---|---|
+| **One function in `packages/domain`** gives the paper its figures from the held bill, using `billAmounts` and `saleTotal` | Rule 2. It is tested against the sale document of the same bill, so the pick list and the bill can't differ |
+| **The choice travels inside the held bill's own copy** (an optional field of `OpenBill`), which the server only passes on | Every counter then prints it the same way, with no change on the server. A counter still on the version before ignores it |
+| **The prices are those of the held bill,** not today's | The paper matches the bill it opens. When prices changed since, *Recall* asks, as today; that is why the total is called *estimated* |
+
+## Scope
+
+- **In:** the above; i18n texts (en); POS spec §13 and §17; D-182; the POS README; the rows of the ERP Test Suite sheet.
+- **Out:** a PIN when parts come off a recalled bill (set aside by the owner, 30 Dec); a separate *Estimate* or quotation; prices in the back office's held bill, which shows them already.
+
+## Tests written first
+
+- **`packages/domain`** (golden): the figures of a held bill equal those of the sale made from it: plain, with a line discount, a bill discount, both, a price above list, labour from two fitters, labour only, rounding, a part sold by the metre, an exchange.
+- **The print:** every figure of the mockup; no *Disc* column and no *Discount* row without one; the words *Not a bill* at the top and under the total; without prices no amount anywhere, as today; no phone and no bill number.
+- **Counter:** *Show prices* appears with the first tick, ticked; Enter holds from it; a pending approval turns it off and says why; `Alt+K` follows the choice made at hold, also on another counter.
+- **e2e:** hold with prices, compare the paper's total with the counter's, recall by its number, pay, and compare with the bill; hold again without prices and find no amount.
+
+## Verify
+
+1. `pnpm check`, `pnpm test:integration` and the whole `pnpm e2e`, with their output shown.
+2. The real print page as a PDF, on A5 and A4: 1, 7 and 20 parts, long names, six-digit amounts. Nothing is cut, the totals stay together on one page, and the barcode still reads back.
+3. **By the owner, on staging, from a shop PC:** print one with prices and one without; compare the total with the bill after paying. The barcode's own check (POS-240 to POS-246) can use the same papers.
+
+## Release
+
+**Not before Monday 4 January, after 20:00,** together with the barcode, and only after step 3. Both are on the same paper, so one try at the shop covers them. If anything is wrong, the version before can come back: no database changes.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Someone takes the paper for a paid bill | The box at the top, the same words under the total, *Estimated total*, no bill number, no payment lines; the cash desk refuses its barcode |
+| The customer pays a different amount than the paper says | The figures come from the bill's own rules, and unapproved prices don't print. A bill changed after printing differs: *Recall* opens it as it is now, and the screen is right |
+| Paper with prices lies about in the shop | *Show prices* can be unticked for the shopkeeper's copy |
+
+## Questions for the owner
+
+1. **The total's name:** *Estimated total* (recommended), or *Total*?
+2. **Show prices ticked at the start** (recommended, as the client asked for prices), or unticked?
+3. **Prices still waiting for a manager's PIN:** print the list without prices (recommended), or print them anyway?
+
+## Decision
+
+**[D-182](../../../06-DECISION-LOG.md): the pick list shows prices and an estimated total, unless the salesman unticks them.** It says twice that it is not a bill. Amends D-140 and D-181.

@@ -1944,3 +1944,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** one number per held bill in its synced row (refused: a migration on the server and on every counter, for the same result); a code made from the bill's id (refused: nobody can read it out or type it).
 - **Trade-off:** without the internet a list printed on another counter can't be looked up; a counter may not open such a bill then anyway.
 - **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
+
+### D-182 The pick list shows prices and an estimated total (2026-12-30)
+- **Context:** D-140 and D-181 kept every price off the pick list, because the paper goes through many hands and must not look like a bill. The client asks for prices, labour charges, discounts, subtotal and total on it.
+- **Decision:**
+  - The pick list prints *Rate*, *Disc* and *Amount* per part, Labour Charges, *Subtotal*, *Discount* and **Estimated total**, by the bill's own rules and from one function in `packages/domain`.
+  - *Not a bill · no payment taken* is larger, in a box, and stands again under the total.
+  - **Show prices** is a tick box when holding, ticked. Without it the list prints as before. `Alt+K` prints it the way it was chosen.
+  - **A price that still needs a manager's approval doesn't print:** the list then prints without prices.
+- **Alternatives:** prices on every list (refused: the shopkeeper's copy doesn't need them); a separate *Estimate* print (refused: two papers for one job, and only one would have the barcode).
+- **Trade-off:** a paper with a total can still be taken for a bill by someone who doesn't read it; the cash desk refuses its barcode.
+- **Status:** Proposed. Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
