@@ -139,7 +139,7 @@ beforeAll(async () => {
         fractional: true,
         prices: { RETAIL: 2500 },
       },
-      // On hand (W2-74): its stock is set in that test and taken away again.
+      // On hand (W2-74): their stock is set in those tests and taken away again.
       { code: 'ONHD001', name: 'BRAKE HOSE', category: 'ABEA', prices: { RETAIL: 90000 } },
       { code: 'ONHD002', name: 'FUEL HOSE', category: 'OILS', unit: 'LITRE', fractional: true },
     ]);
@@ -221,11 +221,12 @@ describe('what is on hand, for a receipt line (W2-74)', () => {
   const put = async (code: string, kind: string, qty: string) =>
     q(
       `INSERT INTO erp.stock_balances (tenant_id, item_id, location_id, qty)
-       SELECT $1, $2, id, $4 FROM erp.locations WHERE tenant_id = $1 AND kind = $3`,
+       SELECT $1, $2, id, $4 FROM erp.locations WHERE tenant_id = $1 AND kind = $3
+       ON CONFLICT (tenant_id, item_id, location_id) DO UPDATE SET qty = excluded.qty`,
       [tenant, items[code], kind, qty],
     );
   const clear = async () =>
-    q('DELETE FROM erp.stock_balances WHERE item_id = ANY($1::uuid[])', [
+    q('UPDATE erp.stock_balances SET qty = 0 WHERE item_id = ANY($1::uuid[])', [
       [items['ONHD001'], items['ONHD002']],
     ]);
   const found = async () =>

@@ -542,6 +542,7 @@ describe('a receipt line (owner review)', () => {
               allowsFraction: true,
               lastCost: 245000,
               retail: 300000,
+              onHand: 0,
             },
           ],
         },
@@ -860,6 +861,7 @@ describe('a purchase return from a receipt (W2-16)', () => {
       ...l,
       netUnitCost: l.unitCost,
       returnable: n === 0 ? 6000 : 2000,
+      onHand: null,
     })),
   };
 
@@ -1025,6 +1027,7 @@ describe('the fixes from the staging test (W2-17)', () => {
               allowsFraction: true,
               lastCost: null,
               retail: null,
+              onHand: 0,
             },
           ],
         },
@@ -1144,6 +1147,7 @@ describe("changing a line's item", () => {
           allowsFraction: true,
           lastCost: 245000,
           retail: 300000,
+          onHand: 0,
         },
         {
           id: 'i4',
@@ -1152,6 +1156,7 @@ describe("changing a line's item", () => {
           allowsFraction: false,
           lastCost: null,
           retail: null,
+          onHand: 0,
         },
         {
           id: 'i5',
@@ -1160,6 +1165,7 @@ describe("changing a line's item", () => {
           allowsFraction: false,
           lastCost: 68600,
           retail: null,
+          onHand: 0,
         },
       ],
     },
