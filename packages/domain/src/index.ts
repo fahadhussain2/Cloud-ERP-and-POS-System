@@ -69,6 +69,7 @@ export {
   type PendingApproval,
   type PriceCheck,
 } from './bill';
+export { billFigures, pricesApproved, type BillFigures, type LineFigures } from './bill-figures';
 export {
   KEPT_ROLES,
   checkDocumentDate,

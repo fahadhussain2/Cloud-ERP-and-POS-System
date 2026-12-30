@@ -330,13 +330,14 @@ describe('the pick list with prices (W2-73, D-182)', () => {
     const [parts, totals] = [figuresOf(rowsOf(list)), totalsOf(list)];
     cleanup();
     const document = buildSaleDocument({
-      bill: FULL,
+      // Nothing is below its floor: no approval is needed.
+      bill: { ...FULL, lines: FULL.lines.map((l) => ({ ...l, floor: 0 as Money })) },
       tender: {
         payments: [{ method: 'cash', amount: 1550000 as Money, reference: null }],
         cashReceived: 1550000 as Money,
       },
       methods: [{ code: 'cash', isCash: true, requiresReference: false }],
-      sellerMaxDiscountBp: 1000,
+      sellerMaxDiscountBp: 10_000,
       customer: { id: null, walkinPhone: null },
       credit: null,
       creditApproval: null,

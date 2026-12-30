@@ -458,6 +458,42 @@ tr[data-lit='b'] > td {
   font-size: 16pt;
   font-weight: 800;
 }
+/* The list with prices (W2-73, D-182): boxed at the top and again under the total, so it can't pass for a bill. */
+.pick-band {
+  display: inline-block;
+  padding: 0.8mm 3mm;
+  border: 0.5mm solid #000;
+  font-size: 12pt;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.pick-foot {
+  /* The totals, what they are not, and the lines to sign stay together on one page. */
+  break-inside: avoid;
+}
+.pick-foot .pick-count {
+  margin-block-start: 0;
+}
+.pick-foot .pick-sign {
+  gap: 9mm;
+}
+.pick-foot .bill-totals {
+  min-inline-size: 66mm;
+  font-size: 10.5pt;
+}
+.pick-foot .bill-totals .bill-total {
+  margin-block-start: 0.8mm;
+  padding-block-start: 1mm;
+  border-block-start: 0.3mm solid #000;
+  font-size: 13pt;
+  font-weight: 800;
+}
+.pick-foot .pick-band {
+  margin-block: 1.5mm 0;
+  font-size: 9.5pt;
+}
 .pick-lines tbody td {
   padding-block: 1.4mm;
   border-block-end: 0.1mm solid #000;
