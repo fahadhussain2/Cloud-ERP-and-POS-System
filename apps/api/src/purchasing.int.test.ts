@@ -139,6 +139,9 @@ beforeAll(async () => {
         fractional: true,
         prices: { RETAIL: 2500 },
       },
+      // On hand (W2-74): its stock is set in that test and taken away again.
+      { code: 'ONHD001', name: 'BRAKE HOSE', category: 'ABEA', prices: { RETAIL: 90000 } },
+      { code: 'ONHD002', name: 'FUEL HOSE', category: 'OILS', unit: 'LITRE', fractional: true },
     ]);
     await c.query(
       `UPDATE erp.categories SET pricing_rule = '{"floor_min_margin_bp": 500}' WHERE code = 'ABEA'`,
@@ -210,6 +213,76 @@ describe('items for a receipt line', () => {
       expect.objectContaining({ code: 'ABEA002', allowsFraction: false, retail: 60000 }),
     ]);
     expect((await send('GET', '/api/purchasing/items?q=oil', 'sara')).statusCode).toBe(403);
+  });
+});
+
+describe('what is on hand, for a receipt line (W2-74)', () => {
+  /** An item's balance in a location of a kind, set straight in the table: the reads are what is tested. */
+  const put = async (code: string, kind: string, qty: string) =>
+    q(
+      `INSERT INTO erp.stock_balances (tenant_id, item_id, location_id, qty)
+       SELECT $1, $2, id, $4 FROM erp.locations WHERE tenant_id = $1 AND kind = $3`,
+      [tenant, items[code], kind, qty],
+    );
+  const clear = async () =>
+    q('DELETE FROM erp.stock_balances WHERE item_id = ANY($1::uuid[])', [
+      [items['ONHD001'], items['ONHD002']],
+    ]);
+  const found = async () =>
+    Object.fromEntries(
+      (await send('GET', '/api/purchasing/items?q=hose', 'maria'))
+        .json<{ items: { code: string; onHand: number }[] }>()
+        .items.map((i) => [i.code, i.onHand]),
+    );
+
+  it('is the Shop and the Godown together, in thousandths, never damaged stock or stock on its way', async () => {
+    expect(await found()).toEqual({ ONHD001: 0, ONHD002: 0 });
+    try {
+      await put('ONHD001', 'shop', '8');
+      await put('ONHD001', 'storage', '6');
+      await put('ONHD001', 'damaged', '3');
+      await put('ONHD001', 'transit', '5');
+      await put('ONHD002', 'shop', '-2.5');
+      expect(await found()).toEqual({ ONHD001: 14000, ONHD002: -2500 });
+    } finally {
+      await clear();
+    }
+  });
+
+  it("is on a draft's lines as it stands when the draft is opened, and not on a posted receipt's", async () => {
+    type Lines = { lines: { code: string | null; onHand: number | null }[]; receipt: { rowVersion: string } };
+    const id = (
+      await send('POST', '/api/purchasing/receipts', 'maria', {
+        supplierId: naveed,
+        billNo: 'INV-ONHAND',
+        billDate: '2026-11-05',
+        receivedOn: '2026-11-06',
+        locationId: shopLocation,
+        paidFrom: null,
+        billDiscount: 0,
+        billTotal: 60000,
+        notes: null,
+        lines: [
+          { itemId: items['ONHD001'], qty: 1000, unitCost: 60000, lineDiscount: 0 },
+          { itemId: null, qty: 0, unitCost: 0, lineDiscount: 0 },
+        ],
+      })
+    ).json<{ id: string }>().id;
+    const lines = async () =>
+      (await send('GET', `/api/purchasing/receipts/${id}`, 'maria'))
+        .json<Lines>()
+        .lines.map((l) => [l.code, l.onHand]);
+    try {
+      expect(await lines()).toEqual([
+        ['ONHD001', 0],
+        [null, null],
+      ]);
+      await put('ONHD001', 'storage', '4');
+      expect((await lines())[0]).toEqual(['ONHD001', 4000]);
+    } finally {
+      await clear();
+      expect((await send('DELETE', `/api/purchasing/receipts/${id}`, 'maria')).statusCode).toBe(200);
+    }
   });
 });
 
@@ -549,7 +622,7 @@ describe('a posted receipt and return as documents (W2-41, D-151)', () => {
   };
   type ReceiptDoc = {
     receipt: { createdBy: string | null };
-    lines: { code: string | null; unit: string | null }[];
+    lines: { code: string | null; unit: string | null; onHand: number | null }[];
     document: Doc & { returns: { number: string; date: string; total: number; cancelled: boolean }[] };
   };
   type ReturnDoc = {
@@ -581,6 +654,8 @@ describe('a posted receipt and return as documents (W2-41, D-151)', () => {
       ['ABEA001', 'PCS'],
       ['ABEA002', 'PCS'],
     ]);
+    // On hand is for a receipt being typed (W2-74): the stock has moved on since this one.
+    expect(r.lines.map((l) => l.onHand)).toEqual([null, null]);
     expect(r.document).toMatchObject({
       supplierCode: '0210',
       sheet: {
