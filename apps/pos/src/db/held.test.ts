@@ -10,6 +10,7 @@ import {
   clearOpenBill,
   deleteHeld,
   giveBackLost,
+  heldAtNumber,
   heldBills,
   holdBill,
   markPickListPrinted,
@@ -693,6 +694,90 @@ describe('the pick list (W2-28, D-140)', () => {
     expect(HeldStepV1.parse(step)).toMatchObject({ kind: 'pick_list', userId: ALI });
     expect(heldBills(db)[0]!.pickListAt).toBe('2026-11-03T09:30:00.000Z');
     expect(markPickListPrinted(db, { id: ID('99'), userId: ALI, ...made(31) })).toBeNull();
+  });
+});
+
+// The barcode of the pick list holds the number of the step that printed it (W2-72, D-181).
+describe('the number on a pick list', () => {
+  const LISTED = { label: 'White Corolla, bay 2', pickList: true };
+  const own = (number: string) => heldAtNumber(db, number, null);
+
+  it('is the hold’s own, or that of the list printed again; both find the bill, as it is now', () => {
+    const h = holding(1, LISTED);
+    expect(h.number).toBe('C03-P000001');
+    const again = markPickListPrinted(db, { id: h.id, userId: ALI, ...made(5) })!;
+    expect(again.number).toBe('C03-P000002');
+    const now = heldBills(db)[0]!;
+    for (const number of [h.number, again.number]) expect(own(number)).toEqual({ status: 'held', held: now });
+    expect(own('C03-P000003')).toBeNull();
+    // Another counter's number is not this one's, even with the same digits.
+    expect(own('C02-P000001')).toBeNull();
+    recall(h.id);
+    expect(own(h.number)).toMatchObject({ status: 'held', held: { open: { by: SARA, here: true } } });
+  });
+
+  it('is of a list of another counter’s bill, printed here', () => {
+    pull();
+    const step = markPickListPrinted(db, { id: HELD, userId: SARA, ...made(5) })!;
+    expect(own(step.number)).toMatchObject({ status: 'held', held: { id: HELD, contentOn: 'C02' } });
+  });
+
+  it('of a bill that is over says so: with the sale’s number when it was billed here', () => {
+    const h = holding(1, LISTED);
+    recall(h.id);
+    const { document } = finalizeSale(db, {
+      userId: SARA,
+      id: ID('73'),
+      createdAtMs: T0 + 60 * 60_000,
+      clientVersion: 'test',
+      tender: {
+        payments: [{ method: 'cash', amount: 140000, reference: null }],
+        cashReceived: null,
+      } as never,
+      offline: true,
+      creditApproval: null,
+    });
+    expect(own(h.number)).toEqual({ status: 'billed', saleNumber: document.number });
+
+    // Billed on another counter: only the server knows the number.
+    const second = holding(2, LISTED);
+    pushed();
+    applyPull(db, { held_bills: [server({ id: second.id, status: 'billed', bill: null })] }, 'cursor');
+    expect(own(second.number)).toEqual({ status: 'billed', saleNumber: null });
+
+    const third = holding(3, LISTED);
+    deleteHeld(db, {
+      id: third.id,
+      userId: SARA,
+      approvedBy: OWNER,
+      reason: 'held_by_mistake',
+      note: null,
+      ...made(4),
+    });
+    expect(own(third.number)).toEqual({ status: 'deleted' });
+  });
+
+  it('from the server brings a bill this counter has not pulled yet, and never an older one over its own', () => {
+    const NUMBER = 'C02-P000007';
+    const answer = (over: Record<string, unknown> = {}, saleNumber: string | null = null) => ({
+      held: server(over),
+      saleNumber,
+    });
+    expect(heldAtNumber(db, NUMBER, answer())).toMatchObject({
+      status: 'held',
+      held: { id: HELD, label: 'White Corolla', contentOn: 'C02' },
+    });
+    expect(heldBills(db).map((h) => h.id)).toEqual([HELD]);
+    // Pulled since: the answer was on its way while the bill was changed.
+    pull({ label: 'Newer' });
+    expect(heldAtNumber(db, NUMBER, answer())).toMatchObject({ held: { label: 'Newer' } });
+    expect(heldAtNumber(db, NUMBER, answer({ status: 'billed', bill: null }, 'C02-S000412'))).toEqual({
+      status: 'billed',
+      saleNumber: 'C02-S000412',
+    });
+    expect(heldAtNumber(db, NUMBER, answer({ status: 'deleted', bill: null }))).toEqual({
+      status: 'deleted',
+    });
   });
 });
 

@@ -22,6 +22,7 @@ import type { DeskBill, DeskFitterDay, DeskLookups, DeskState, HandoverRequest }
 import type { FindBillDetail, FindBillRow } from '../db/find-bill';
 import type { HeldBill } from '../db/held';
 import { i18n } from '../i18n';
+import en from '../locales/en.json';
 import type { StaffUser } from '../unlock/unlock';
 import { CashDeskScreen, type CashDeskCounter } from './CashDeskScreen';
 
@@ -754,6 +755,17 @@ describe('the cash desk screen', () => {
     await listed('C03-S000412');
     typeScan('ABEA001');
     expect(await screen.findByText('That isn’t a bill code: ABEA001')).toBeTruthy();
+  });
+
+  it('a pick list is a held bill, not a finished one: nothing is taken on it (W2-72)', async () => {
+    const f = fakeDesk();
+    show(f.counter);
+    await listed('C03-S000412');
+    typeScan('C03-P000128');
+    expect(await screen.findByText(en.desk.heldBill)).toBeTruthy();
+    // Nor by an Enter pressed after it: that is the first waiting bill's own.
+    expect(plain(hand())).not.toContain('C03-P000128');
+    expect(f.calls).toEqual([]);
   });
 
   it("shows another cashier's session, and a confirm is refused", async () => {

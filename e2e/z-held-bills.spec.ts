@@ -12,7 +12,8 @@ import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
 // Held bills on every counter (POS-08, W2-71, D-180), on two real counters: held on one, it is on the other within 5
 // seconds, opened there by somebody else, and not on the first meanwhile; parts may come off, never the last one; paid,
-// it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes.
+// it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes. The barcode
+// on its pick list opens it on any counter, and says what became of it later (W2-72, D-181).
 
 const POS = `http://localhost:${POS_PORT}`;
 
@@ -41,6 +42,25 @@ const hold = async (page: Page, name: string) => {
   await dialog(page).getByLabel(pos.hold.label).fill(name);
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText(`Bill held: ${name}`);
+};
+/** Holds it and prints its pick list: the number under the barcode, as it was on the paper. */
+const holdAndPrint = async (page: Page, name: string): Promise<string> => {
+  await page.evaluate(() => {
+    window.print = () =>
+      document.body.setAttribute('data-paper', document.querySelector('.pick-code p')?.textContent ?? '');
+  });
+  await page.keyboard.press('F8');
+  await dialog(page).getByLabel(pos.hold.label).fill(name);
+  await dialog(page).getByRole('checkbox', { name: pos.hold.pickList }).check();
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText(`Bill held: ${name}`);
+  await expect(page.locator('body')).toHaveAttribute('data-paper', /^C\d+-P\d{6}$/);
+  return (await page.locator('body').getAttribute('data-paper'))!;
+};
+/** A scanner: its keys one after another into whatever has the keys, then Enter. */
+const scan = async (page: Page, text: string) => {
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
 };
 const row = (page: Page, name: string) => dialog(page).getByRole('option').filter({ hasText: name });
 
@@ -84,12 +104,16 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await add(first, 'brpd001');
     await add(first, 'fnbl001');
     await expect(total(first)).toHaveText(/Rs\s5,800/);
-    await hold(first, 'Silver Vitz');
+    const paper = await holdAndPrint(first, 'Silver Vitz');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await second.keyboard.press('Shift+F8');
     await expect(row(second, 'Silver Vitz')).toContainText(`${SALESMAN.fullName} · C01`);
-    await second.keyboard.press('Enter');
+    await second.keyboard.press('Escape');
+    // Its pick list, scanned there, opens it at once.
+    await scan(second, paper);
     await expect(total(second)).toHaveText(/Rs\s5,800/);
+    await expect(bar(second)).toContainText('Held bill opened: Silver Vitz');
+    await expect(second.getByRole('combobox')).toHaveValue('');
 
     // Open there, so not here.
     await first.keyboard.press('Shift+F8');
@@ -97,6 +121,12 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await first.keyboard.press('Enter');
     await expect(dialog(first).getByRole('alert')).toContainText(`(${MANAGER.fullName})`);
     await expect(first.getByText(pos.bill.empty)).toBeVisible();
+    // The same paper here, into the list that is open: it says where it is open too.
+    await scan(first, paper);
+    await expect(dialog(first)).toHaveCount(0);
+    await expect(bar(first)).toContainText(`(${MANAGER.fullName})`);
+    await first.keyboard.press('Shift+F8');
+    await expect(row(first, 'Silver Vitz')).toBeVisible();
 
     // A part didn't fit: it comes off, and the last one stays.
     await second.keyboard.press('Tab');
@@ -115,10 +145,13 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     ).toBeVisible();
     await expect(dialog(first)).toContainText(pos.recall.empty, { timeout: 5000 });
     await first.keyboard.press('Escape');
+    // An old paper says on which bill it was paid.
+    await scan(first, paper);
+    await expect(bar(first)).toContainText(/billed already: C\d+-S\d{6}\./);
 
     // The other counter loses the internet: it sees a held bill, and opens only its own.
     await add(first, 'aflt001');
-    await hold(first, 'Red Mehran');
+    const red = await holdAndPrint(first, 'Red Mehran');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await other.setOffline(true);
     await expect(second.locator('.status-bar .online')).toHaveCount(0);
@@ -127,6 +160,8 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await second.keyboard.press('Enter');
     await expect(dialog(second).getByRole('alert')).toContainText('Without the internet');
     await second.keyboard.press('Escape');
+    await scan(second, red);
+    await expect(bar(second)).toContainText(`can only be looked up on ${red.split('-')[0]}`);
     await add(second, 'enol001');
     // Its price is what the flows before left it at.
     const asHeld = await total(second).innerText();
