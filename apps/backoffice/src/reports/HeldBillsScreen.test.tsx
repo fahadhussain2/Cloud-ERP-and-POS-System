@@ -370,6 +370,8 @@ describe('One held bill', () => {
         unit: 'PCS',
         qty: 2000,
         unitPrice: 65000,
+        rate: 65000,
+        discount: null,
         amount: 130000,
       },
       {
@@ -380,10 +382,13 @@ describe('One held bill', () => {
         unit: 'SET',
         qty: 1000,
         unitPrice: 1200000,
+        rate: 1200000,
+        discount: null,
         amount: 1200000,
       },
     ],
     labour: [{ fitter: 'Ustad Rafiq', amount: 120000 }],
+    figures: { subtotal: 1450000, returned: 0, discount: 0, rounding: 0 },
     other: 0,
     total: 1450000,
     prices: [{ itemId: 'i1', code: 'H4-BULB', name: 'HEAD LAMP BULB H4', was: 65000, now: 70000 }],
@@ -434,6 +439,68 @@ describe('One held bill', () => {
     expect(sheet.queryByText(w.sheet.other)).toBeNull();
     expect(sheet.getByText(w.sheet.notSold)).toBeTruthy();
     expect(untranslated()).toEqual([]);
+  });
+
+  // The figures of the counter's list with prices (W2-73, D-182), on the screen and on paper.
+  const totalsOf = () =>
+    [...screen.getByRole('article').querySelectorAll('dl:last-of-type > div')].map((d) =>
+      [...d.children].map((c) => plain(c.textContent)),
+    );
+  const cellsOf = () =>
+    within(screen.getByRole('table', { name: w.sheet.lines }))
+      .getAllByRole('row')
+      .map((r) => [...r.children].map((c) => plain(c.textContent)).slice(6));
+
+  it('shows each discount as the counter’s list does, and calls the total estimated', async () => {
+    page({
+      ...ONE,
+      lines: [ONE.lines[0]!, { ...ONE.lines[1]!, rate: 1250000, discount: 50000 }],
+      figures: { subtotal: 1450000, returned: -62000, discount: -25050, rounding: 50 },
+      other: -87000,
+      total: 1363000,
+    });
+    await screen.findByRole('article');
+    expect(cellsOf()).toEqual([
+      ['Rate', 'Disc', 'Amount'],
+      ['Rs 650', '', 'Rs 1,300'],
+      ['Rs 12,500', 'Rs 500', 'Rs 12,000'],
+    ]);
+    expect(totalsOf()).toEqual([
+      ['Labour Charges, Ustad Rafiq', 'Rs 1,200'],
+      ['Subtotal', 'Rs 14,500'],
+      ['Returned', '-Rs 620'],
+      ['Discount', '-Rs 250.50'],
+      ['Rounding', 'Rs 0.50'],
+      ['Estimated total', 'Rs 13,630'],
+    ]);
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('has no Disc column, Discount, Returned or Rounding without one; over, its total is no estimate', async () => {
+    page(ONE);
+    await screen.findByRole('article');
+    expect(cellsOf()[0]).toEqual(['Rate', 'Amount']);
+    expect(totalsOf().slice(1)).toEqual([
+      ['Subtotal', 'Rs 14,500'],
+      ['Estimated total', 'Rs 14,500'],
+    ]);
+    for (const bill of [BILLED.rows[0]!, DELETED.rows[0]!]) {
+      cleanup();
+      page({ ...ONE, bill });
+      await screen.findByRole('article');
+      expect(totalsOf().at(-1)).toEqual(['Total', 'Rs 14,500']);
+    }
+  });
+
+  it('a hold whose copy the server can’t read shows as before: what is off or back in one line', async () => {
+    page({ ...ONE, figures: null, other: -5000, total: 1445000 });
+    await screen.findByRole('article');
+    expect(totalsOf()).toEqual([
+      ['Items', 'Rs 13,300'],
+      ['Labour Charges, Ustad Rafiq', 'Rs 1,200'],
+      [w.sheet.other, '-Rs 50'],
+      ['Estimated total', 'Rs 14,450'],
+    ]);
   });
 
   it('says which prices changed, and what came off after the pick list was printed', async () => {

@@ -295,7 +295,44 @@ describe('HoldDialog', () => {
     const onHold = show({ name: 'Blue Suzuki' });
     expect(name().value).toBe('Blue Suzuki');
     fireEvent.submit(name().closest('form')!);
-    await waitFor(() => expect(onHold).toHaveBeenCalledWith('Blue Suzuki', false));
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('Blue Suzuki', false, true));
+  });
+
+  // The pick list with prices (W2-73, D-182).
+  const box = (label: string) => screen.queryByRole<HTMLInputElement>('checkbox', { name: label });
+
+  it('asks about prices only once a pick list prints, and starts with them', async () => {
+    const onHold = show();
+    expect(box(en.hold.showPrices)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(true);
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    // Enter holds from here too, as from the name and the tick box before it.
+    fireEvent.keyDown(box(en.hold.showPrices)!, { key: 'Enter' });
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, true));
+  });
+
+  it('prints without prices once Show prices is unticked', async () => {
+    const onHold = show();
+    fireEvent.click(box(en.hold.pickList)!);
+    fireEvent.click(box(en.hold.showPrices)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(false);
+    fireEvent.submit(name().closest('form')!);
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, false));
+  });
+
+  it('while a price waits for an approval, Show prices is off and says why; the bill can be held', async () => {
+    const onHold = show({ pricesWait: true });
+    expect(screen.queryByText(en.hold.pricesWait)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(false);
+    expect(box(en.hold.showPrices)!.disabled).toBe(true);
+    expect(screen.getByText(en.hold.pricesWait)).toBeDefined();
+    fireEvent.submit(name().closest('form')!);
+    // Printed again once the price is approved, it has them: nobody unticked it.
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, true));
   });
 });
 

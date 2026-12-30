@@ -857,6 +857,57 @@ describe('in the back office (W2-71 part C)', () => {
     expect((await find(h.label, '&status=billed&from=2026-01-01&to=2026-01-31')).rows).toEqual([]);
   });
 
+  // The figures of the counter's list with prices (W2-73, D-182): Rs 700 list at Rs 650, Labour Charges, Rs 25.50 off
+  // the bill and a part back.
+  it('one of them: each discount, the rounding and what comes back, as on its pick list', async () => {
+    const tier = (await q<{ id: string }>("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'"))[0]!.id;
+    const fitterId = uuidv7();
+    const line = { id: 'l1', itemId: shop.item, qty: 2000, allowsFraction: false, floor: 0, approval: null };
+    const back = { id: 'r1', itemId: shop.item, qty: 1000, refund: 65000, unitPrice: 65000 };
+    const bill = {
+      version: 1,
+      bill: {
+        version: 1,
+        sellerId: shop.seller,
+        tierId: tier,
+        lines: [{ ...line, list: 70000, unitPrice: 65000 }],
+        labour: [{ id: 'k1', fitterId, amount: 50000, approval: null }],
+        billDiscount: 2550,
+        billApproval: null,
+        returns: { source: { kind: 'none', ref: null }, lines: [back], approval: null },
+      },
+      items: {},
+    };
+    const held: HeldContent = {
+      ...content(2),
+      labour: [{ fitterId, amount: money(50000) }],
+      // 130,000 + 50,000 − 2,550 − 65,000 = 112,450, rounded to a whole rupee.
+      total: money(112500),
+    };
+    const h = await named(c1, 2, { bill, content: held });
+    const { body } = await get<HeldBillView>(`/${h.id}`);
+    expect(body).toMatchObject({
+      lines: [{ unitPrice: 65000, rate: 70000, discount: 10000, amount: 130000 }],
+      labour: [{ amount: 50000 }],
+      figures: { subtotal: 180000, returned: -65000, discount: -2550, rounding: 50 },
+      total: 112500,
+    });
+
+    // A copy this server can't read, or one that says something else than its hold, shows as before: one line for all.
+    const old = await named(c1, 2, { content: held });
+    const odd = await named(c1, 2, { bill, content: { ...held, total: money(99900) } });
+    for (const [id, total] of [
+      [old.id, 112500],
+      [odd.id, 99900],
+    ] as const)
+      expect((await get<HeldBillView>(`/${id}`)).body).toMatchObject({
+        lines: [{ unitPrice: 65000, rate: 65000, discount: null, amount: 130000 }],
+        figures: null,
+        other: total - 180000,
+        total,
+      });
+  });
+
   it('one of them: its lines, its price now, and its story with what came off and by whom', async () => {
     const line = { id: 'l', list: 60000, unitPrice: 60000, itemId: shop.item, qty: 3000 };
     const tier = (await q<{ id: string }>("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'"))[0]!.id;
