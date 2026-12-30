@@ -1,14 +1,13 @@
 import { buildSaleDocument, type AnySaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
+import { BillPrint, type PrintJob } from '@erp/print/bill';
 import { cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import en from '../locales/en.json';
-import { BillPrint } from './BillPrint';
+import { en } from '../words';
 import { printBill } from './print-bill';
-import type { PrintJob } from './print-job';
 
 // The printed sale bill (POS spec §13, POS-09): what it shows, the REPRINT band, the page size and copies, and that
 // printing renders it before window.print() and clears it after.

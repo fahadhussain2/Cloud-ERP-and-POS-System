@@ -1,5 +1,6 @@
 import type {
   BillApprovalView,
+  BillCopyView,
   BillLineView,
   BillListRow,
   BillListView,
@@ -147,6 +148,7 @@ export async function billOf(
       item_id: string;
       code: string;
       name: string;
+      variant: string | null;
       location: string | null;
       unit: string;
       allows_fraction: boolean;
@@ -163,7 +165,7 @@ export async function billOf(
       cost: string | null;
       no_cost: boolean | null;
     }>(
-      `SELECT l.id, l.line_no, l.item_id, i.code, i.name, lo.code AS location, un.code AS unit,
+      `SELECT l.id, l.line_no, l.item_id, i.code, i.name, i.variant, lo.code AS location, un.code AS unit,
          un.allows_fraction,
          (l.qty * 1000)::bigint AS qty, l.list_price, l.unit_price, l.line_discount, l.bill_share, l.line_total,
          l.return_reason_code AS return_reason, l.return_condition, l.return_note, od.number AS original_number,
@@ -373,12 +375,16 @@ export async function billOf(
       phone: string | null;
       receipt_header: { lines?: unknown } | null;
       template_options: { headerLines?: unknown; policyText?: unknown } | null;
+      paper_format: BillView['sheet']['paperFormat'] | null;
     }>(
-      `SELECT t.name AS shop_name, b.address, b.phone, b.receipt_header,
-         (SELECT p.template_options FROM erp.print_profiles p
-          WHERE p.deleted_at IS NULL AND (p.id = $2 OR p.is_tenant_default)
-          ORDER BY (p.id = $2) IS TRUE DESC, p.id LIMIT 1) AS template_options
-       FROM erp.tenants t CROSS JOIN erp.branches b WHERE b.id = $1`,
+      `SELECT t.name AS shop_name, b.address, b.phone, b.receipt_header, pp.template_options, pp.paper_format
+       FROM erp.tenants t CROSS JOIN erp.branches b
+       LEFT JOIN LATERAL (
+         SELECT p.template_options, p.paper_format FROM erp.print_profiles p
+         WHERE p.deleted_at IS NULL AND (p.id = $2 OR p.is_tenant_default)
+         ORDER BY (p.id = $2) IS TRUE DESC, p.id LIMIT 1
+       ) pp ON true
+       WHERE b.id = $1`,
       [d.branch_id, d.print_profile_id],
     )
   ).rows[0];
@@ -395,6 +401,7 @@ export async function billOf(
       itemId: l.item_id,
       code: l.code,
       name: l.name,
+      variant: l.variant,
       location: l.location,
       unit: l.unit,
       qty,
@@ -456,6 +463,7 @@ export async function billOf(
         profileLines: strings(head?.template_options?.headerLines),
       }),
       policy: typeof policy === 'string' && policy.trim() !== '' ? policy : null,
+      paperFormat: head?.paper_format ?? 'a5',
     },
     handover: {
       status: d.handover_status,
@@ -840,6 +848,29 @@ export function registerBill(scope: FastifyInstance, { pool, now, requireAuth }:
           }),
       );
       return view ?? reply.code(404).send({ error: 'not_found' });
+    },
+  );
+  // A copy printed in the back office (W2-74, D-183): logged before it prints, as a counter's copy is (sync spec §6.2),
+  // so Find bill counts it with the others. Whoever may open the bill may print it; the bill itself never changes.
+  scope.post<{ Params: { number: string } }>(
+    '/sales/bills/:number/copies',
+    { preHandler: requirePermission(requireAuth, 'reports.view') },
+    async (req, reply) => {
+      const number = req.params.number.trim();
+      if (number === '' || number.length > 40) return reply.code(404).send({ error: 'not_found' });
+      const at = now();
+      const { tenantId, userId } = req.auth!;
+      const logged = await withTenant(pool, { tenantId, userId, requestId: req.id }, async (_db, c) => {
+        const { rowCount } = await c.query(
+          `INSERT INTO erp.audit_log (tenant_id, at, user_id, request_id, action, entity, entity_id, after, ip)
+           SELECT $1, $2, $3, $4, 'bill.reprinted', 'sales_documents', d.id, jsonb_build_object('number', d.number), $5
+           FROM erp.sales_documents d WHERE d.number = $6 AND d.deleted_at IS NULL ORDER BY d.received_at LIMIT 1`,
+          [tenantId, at, userId, req.id, req.ip, number],
+        );
+        return rowCount === 1;
+      });
+      if (!logged) return reply.code(404).send({ error: 'not_found' });
+      return reply.code(201).send({ at: at.toISOString() } satisfies BillCopyView);
     },
   );
 }

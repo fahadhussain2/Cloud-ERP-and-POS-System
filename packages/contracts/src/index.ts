@@ -154,6 +154,7 @@ export {
   type BillTraceView,
   type BillCorrectionView,
   type BillHandoverView,
+  type BillCopyView,
   type BillView,
   type CorrectionRow,
   type CounterBillView,

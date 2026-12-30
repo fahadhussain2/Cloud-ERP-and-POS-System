@@ -1,11 +1,10 @@
 import { money, qty, type AnySaleDocument } from '@erp/domain';
+import { BillPrint, type PrintJob } from '@erp/print/bill';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { i18n } from '../i18n';
-import { BillPrint } from './BillPrint';
-import type { PrintJob } from './print-job';
 
 // The counter's printed bill, recorded for every kind of bill (W2-74 plan part B). Taken from the bill as the counter
 // printed it before its code was shared with the back office, so the move can't change it by a dot (D-127). A recording

@@ -1,5 +1,6 @@
 import type { BillFigures } from '@erp/domain';
 import { code128Svg } from '@erp/print';
+import { BILL_BARS, pageStyle } from '@erp/print/bill';
 import { formatMoney, type MoneyFormat } from '@erp/ui';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -9,7 +10,6 @@ import { formatQty } from '../bill/bill-state';
 import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import { BILL_BARS, pageStyle } from './page-style';
 
 // The pick list (W2-28, D-140, POS spec §17): printed from a held bill for a fitting, so the shopkeeper brings each
 // part. Its barcode opens the held bill on any counter (W2-72, D-181): it holds the number of the step that printed this

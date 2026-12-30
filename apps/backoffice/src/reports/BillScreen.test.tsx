@@ -841,6 +841,13 @@ describe('Print gives the counter\u2019s bill', () => {
     expect(d.events).toEqual(['POST /api/sales/bills/C03-S000415/copies', 'print']);
     expect(plain(d.papers[0]!.textContent)).toContain(REPRINT());
     expect(fireEvent.keyDown(window, { key: 'p' })).toBe(true);
+    // An Urdu keyboard writes another letter with the P key; another key's letter is never P.
+    await act(async () => {
+      expect(fireEvent.keyDown(window, { key: 'پ', code: 'KeyP', ctrlKey: true })).toBe(false);
+      expect(fireEvent.keyDown(window, { key: 'l', code: 'KeyP', ctrlKey: true })).toBe(true);
+      await Promise.resolve();
+    });
+    expect(d.papers).toHaveLength(2);
     cleanup();
     // The page gone, so is its Ctrl+P.
     expect(ctrlP()).toBe(true);

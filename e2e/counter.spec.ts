@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { choose, field, menu, pick } from './backoffice';
 import { clearSaved, deleteHeld, expect, test } from './counter-test';
 import {
@@ -690,7 +691,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await expect(notice(page)).toHaveText(/^Bill C\d+-S000001 printed\s*Bring to the cash desk\s*Rs\s4,500$/);
   await expect(page.getByRole('combobox')).toBeFocused();
   const [bill] = await printed(page);
-  expect(bill).toContain(pos.print.saleBill);
+  expect(bill).toContain(billWords.print.saleBill);
   expect(bill).toContain('BRPD001');
   expect(bill).toContain(SALESMAN.fullName);
   expect(bill).toMatch(/C\d+-S000001 4500/);
@@ -947,7 +948,7 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   expect(raast).toContain('Raast · RST-5512');
   // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
   // print container is hidden on screen, so its text runs the cells together.
-  const h = pos.print.head;
+  const h = billWords.print.head;
   expect(raast).toContain(`${h.qty}${h.unit}${h.rate}${h.discount}${h.amount}`);
   expect(raast).toMatch(/BRPD001BRAKE PADS FRONT COROLLA FRONT1PCSRs\s4,500Rs\s300Rs\s4,200/);
 

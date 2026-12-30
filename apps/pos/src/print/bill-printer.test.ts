@@ -1,10 +1,10 @@
 import type { AnySaleDocument, Money } from '@erp/domain';
+import type { PrintJob } from '@erp/print/bill';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { billPrinter } from './bill-printer';
-import type { PrintJob } from './print-job';
 
 // A bill paid by a method that has been hidden since (W2-69, D-177) prints its name and its bank as before.
 

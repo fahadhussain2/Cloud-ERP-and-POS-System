@@ -1666,7 +1666,7 @@ describe('Bills corrected in the back office', { timeout: 15_000 }, () => {
           returnOfDate: null,
           noReceiptRef: null,
         },
-        sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+        sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
         handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
         void: null,
         lines: [],

@@ -1,4 +1,6 @@
 import type { AnySaleDocument, SaleVoidDocument } from '@erp/domain';
+import { itemName } from '@erp/print';
+import { printJobFromBillView, type PrintJob } from '@erp/print/bill';
 import type { MoneyFormat } from '@erp/ui';
 import type { TFunction } from 'i18next';
 
@@ -7,12 +9,6 @@ import type { Counter } from '../counter';
 import type { CheckoutSettings } from '../db/checkout';
 import type { CounterCustomer } from '../db/customers';
 import type { StaffUser } from '../unlock/unlock';
-import { printJobFromBillView } from './from-bill-view';
-import type { PrintJob } from './print-job';
-
-/** An item's name with its size, as every bill has it. */
-export const itemName = (i: { name: string; variant: string | null }) =>
-  [i.name, i.variant].filter(Boolean).join(' ');
 
 /**
  * How this device prints a bill (POS spec §13): a new one or a void from the counter, and the marked copy from Find bill,
