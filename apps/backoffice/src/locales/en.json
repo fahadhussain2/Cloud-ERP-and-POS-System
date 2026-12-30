@@ -1994,6 +1994,7 @@
       "itemOf": "Item of line {{row}}",
       "pick": "Pick an item",
       "searchHint": "Code, name, barcode or OEM number",
+      "onHand": "On hand",
       "qty": "Quantity",
       "qtyOf": "Quantity of line {{row}}",
       "unitCost": "Unit cost",

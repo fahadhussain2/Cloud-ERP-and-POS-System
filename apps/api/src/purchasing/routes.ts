@@ -52,6 +52,7 @@ import { dateRefusal, lockedOn, shopDay } from '../lock';
 import { SUPPLIER_DELETABLE } from '../parties';
 import { BadRequest } from '../reports/financial';
 import { moneyOf, sendCsv } from '../reports/routes';
+import { ON_HAND_KINDS } from '../reports/stock';
 import { listCsv, receiptList, returnList } from './lists';
 
 // Purchasing in the back office (W1-16 plan; PUR-01, PUR-02, PUR-03, PUR-09; owner answers 1–4). Suppliers, goods
@@ -190,15 +191,20 @@ async function branchOf(c: Client, locationId: string): Promise<string> {
   return r.branch_id;
 }
 
-/** Each item's unit rule, last cost and Retail price, for the checks and warnings. */
+/**
+ * Each item's unit rule, last cost and Retail price, for the checks and warnings, and what is on hand now in the Shop
+ * and the Godown together (W2-74), in thousandths: never damaged stock or stock on its way, as the reorder list counts.
+ */
 async function itemFacts(c: Client, itemIds: string[]) {
   const { rows } = await c.query<Row>(
     `SELECT i.id, i.code, i.name, u.code AS unit, u.allows_fraction, k.last_cost,
        (SELECT p.price FROM erp.item_prices p JOIN erp.price_tiers t ON t.id = p.tier_id
-        WHERE p.item_id = i.id AND p.deleted_at IS NULL AND t.code = 'RETAIL') AS retail
+        WHERE p.item_id = i.id AND p.deleted_at IS NULL AND t.code = 'RETAIL') AS retail,
+       (SELECT coalesce(sum(b.qty), 0) FROM erp.stock_balances b JOIN erp.locations o ON o.id = b.location_id
+        WHERE b.item_id = i.id AND o.kind = ANY($2::text[])) AS on_hand
      FROM erp.items i JOIN erp.units u ON u.id = i.unit_id LEFT JOIN erp.item_costs k ON k.item_id = i.id
      WHERE i.id = ANY($1::uuid[])`,
-    [itemIds],
+    [itemIds, ON_HAND_KINDS],
   );
   return new Map(
     rows.map((r) => [
@@ -210,6 +216,7 @@ async function itemFacts(c: Client, itemIds: string[]) {
         allowsFraction: r['allows_fraction'] as boolean,
         lastCost: num(r['last_cost']),
         retail: num(r['retail']),
+        onHand: thousandths(r['on_hand']),
       },
     ]),
   );
@@ -898,6 +905,8 @@ export function registerPurchasing(scope: FastifyInstance, { pool, now, requireA
         retail: f?.retail ?? null,
         returnable: left === null ? null : (left.get(r['id'] as string) ?? 0),
         unit: f?.unit ?? null,
+        // For a receipt still being typed: a posted one is a document, and the stock has moved on since (W2-74).
+        onHand: posted ? null : (f?.onHand ?? null),
       };
     });
     const check = checkReceipt({

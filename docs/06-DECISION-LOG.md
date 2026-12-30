@@ -1957,3 +1957,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** prices on every list (refused: the shopkeeper's copy doesn't need them); a separate *Estimate* print (refused: two papers for one job, and only one would have the barcode).
 - **Trade-off:** a paper with a total can still be taken for a bill by someone who doesn't read it; the cash desk refuses its barcode.
 - **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
+
+### D-183 The back office prints the counter's bill (2026-12-31)
+- **Context:** *Print* on Bill details printed the whole page on A4, with cost, profit, the cash handover and the history (D-125, D-150). The owner wants the bill alone, the same as the counter prints.
+- **Decision:**
+  - *Print* gives the counter's bill: one template in `packages/print`, used by the POS and the back office, on the paper of the shop's print setting (A5 landscape at Delux), with the barcode.
+  - It is marked **REPRINT** with who, when and *printed in the back office*, and **each copy goes to the audit log**, as a counter's copies do (D-093, D-158).
+  - **Cost and profit never print with it;** they stay on the screen.
+  - The old version of a corrected bill prints *NOT CURRENT* with the number that replaced it, and no barcode.
+- **Alternatives:** the back office's own copy of the template (refused: the two would drift apart); an A4 office print beside it (refused: the browser's own menu still prints the page).
+- **Trade-off:** a print cancelled in the print window is logged as a copy, because a page can't see the cancel.
+- **Status:** Accepted (owner, in chat, 2026-12-31). Amends D-125 and D-150. [Plan](modules/reports/plans/W2-74-bill-print-and-on-hand.md).

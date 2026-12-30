@@ -70,6 +70,7 @@ import {
 // supplier's bill is posted once: the bill number says which receipt already has it, or that another draft does.
 // W2-31 (D-143): a posted receipt is amended (a draft copy, posted as GR…-1 with a reason; the books take only the
 // difference) or cancelled; a replaced version says which one replaced it and takes no action.
+// W2-74 (the owner's mockup, 30 Dec): On hand after Item, what the Shop and the Godown have of it now, together.
 
 interface LineForm {
   item:
@@ -81,6 +82,7 @@ interface LineForm {
         allowsFraction: boolean;
         lastCost: number | null;
         retail: number | null;
+        onHand: number | null;
       };
   qty: string;
   unitCost: string;
@@ -91,11 +93,26 @@ interface LineForm {
 const ON_ACCOUNT = 'account';
 
 const blankLine = (): LineForm => ({
-  item: { id: null, code: null, name: null, allowsFraction: false, lastCost: null, retail: null },
+  item: {
+    id: null,
+    code: null,
+    name: null,
+    allowsFraction: false,
+    lastCost: null,
+    retail: null,
+    onHand: null,
+  },
   qty: '',
   unitCost: '',
   lineDiscount: '',
 });
+
+/** What is on hand of a line's item: grey while there is none or no item, red below zero. */
+function OnHand({ qty }: { qty: number | null }) {
+  if (qty === null || qty === 0)
+    return <span className="text-muted-foreground">{qty === null ? '—' : qtyText(qty)}</span>;
+  return <span className={qty < 0 ? 'font-semibold text-bad' : 'font-semibold'}>{qtyText(qty)}</span>;
+}
 
 export function ReceiptScreen({ api, id }: { api: Api; id: string }) {
   const { t } = useTranslation();
@@ -216,6 +233,7 @@ function ReceiptForm({
             allowsFraction: l.allowsFraction,
             lastCost: l.lastCost,
             retail: l.retail,
+            onHand: l.onHand,
           },
           qty: qtyText(l.qty),
           unitCost: moneyText(l.unitCost, m.minorUnits),
@@ -873,10 +891,11 @@ function ReceiptForm({
                 {t('purchasing.receipts.lines')}
               </h2>
             </TableBoxTop>
-            <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[980px] table-fixed">
+            <Table aria-label={t('purchasing.receipts.lines')} className="min-w-[1040px] table-fixed">
               <colgroup>
                 <col className="w-10" />
                 <col />
+                <col className="w-20" />
                 <col className="w-28" />
                 <col className="w-[148px]" />
                 <col className="w-[124px]" />
@@ -891,6 +910,7 @@ function ReceiptForm({
                     <span className="sr-only">{t('purchasing.line.number')}</span>
                   </TableHead>
                   <TableHead>{t('purchasing.line.item')}</TableHead>
+                  <TableHead className="text-end">{t('purchasing.line.onHand')}</TableHead>
                   <TableHead className="text-end">{t('purchasing.line.qty')}</TableHead>
                   <TableHead className="text-end">{t('purchasing.line.unitCost')}</TableHead>
                   <TableHead className="text-end">{t('purchasing.line.discount')}</TableHead>
@@ -934,6 +954,10 @@ function ReceiptForm({
                           });
                         }}
                       />
+                    </TableCell>
+                    {/* The stock before this receipt: what is typed beside it isn't added. */}
+                    <TableCell className="align-top text-end leading-9 tabular-nums">
+                      <OnHand qty={l.item.onHand} />
                     </TableCell>
                     <TableCell className="align-top">
                       <LineBox
