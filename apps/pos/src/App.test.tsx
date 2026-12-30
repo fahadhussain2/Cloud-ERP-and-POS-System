@@ -1747,8 +1747,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await printAgain('Civic');
         await waitFor(() => expect(lists).toHaveLength(2));
         expect(lists[1]!.prices?.figures.lines).toMatchObject([{ rate: 450000, discount: 30000 }]);
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         heldAt4200By('u1');
-        key('k', { altKey: true });
+        await printAgain('Civic');
         await waitFor(() => expect(lists).toHaveLength(3));
         expect(lists[2]!.prices).toBeNull();
       });

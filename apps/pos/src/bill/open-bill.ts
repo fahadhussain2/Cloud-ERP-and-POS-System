@@ -33,6 +33,11 @@ export interface OpenBill {
   reissueOf?: { id: string; number: string } | null;
   /** The fitters the bill's Labour Charges name, as they were when added (W2-39), by id; absent on bills before. */
   fitters?: Record<string, BillFitter>;
+  /**
+   * Whether its pick list shows prices, as chosen when one last printed with a hold (W2-73, D-182): it goes to the other
+   * counters with the bill, so Alt+K prints the list the same way on each. Absent = with prices.
+   */
+  pickListPrices?: boolean;
   /** The held bill this one was recalled from (W2-71); absent or null on every other bill, and never sent with it. */
   held?: HeldLink | null;
 }

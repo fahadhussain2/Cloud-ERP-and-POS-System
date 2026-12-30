@@ -5,7 +5,9 @@ import {
   LABOUR_REASONS,
   labourOf,
   labourRefundTotal,
+  billFigures,
   pendingLabour,
+  pricesApproved,
   removeLabour,
   money as toMoney,
   negate,
@@ -86,7 +88,7 @@ import {
   setCustomer,
   tryEdit,
 } from '../bill/bill-state';
-import type { BillCustomer } from '../bill/open-bill';
+import type { BillCustomer, OpenBill } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
 import { BillActions } from '../counter/BillActions';
@@ -100,6 +102,7 @@ import { boxId, useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { billPrinter, itemName } from '../print/bill-printer';
+import type { PickListJob } from '../print/PickListPrint';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';
 import type { HeldBill, JustHeld, ScannedHeld } from '../db/held';
@@ -391,6 +394,10 @@ export function CounterScreen({
   const amounts = openBill ? billAmounts(openBill.bill) : null;
   const pending = kept && maxDiscountBp !== null ? pendingApprovals(kept.bill, maxDiscountBp) : [];
   const total = openBill && settings ? saleTotal(openBill.bill, settings.increment) : null;
+  /** Its pick list can't show prices yet (W2-73, D-182). */
+  const pricesWait =
+    pending.length > 0 ||
+    (openBill !== null && settings !== null && pendingLabour(openBill.bill, settings.labourLimit).length > 0);
   /** What comes back on this bill (W1-13, POS spec §19). */
   const returns = openBill?.bill.returns ?? null;
   /** The pad pays, refunds or settles an even exchange (POS-17, D-053). */
@@ -1027,10 +1034,27 @@ export function CounterScreen({
     if (lineCount() === 0) return setMessage(t('hold.empty'));
     setDialog({ kind: 'hold' });
   };
+  /**
+   * What a held bill's list may say in money (W2-73, D-182): its own figures, unless whoever held it unticked them, or
+   * `waits`: a price past their limit still needs an approval, and no customer may hold a price nobody has allowed.
+   */
+  const pricesFor = async (held: OpenBill): Promise<{ prices: PickListJob['prices']; waits: boolean }> => {
+    if (held.pickListPrices === false) return { prices: null, waits: false };
+    const [now, grants] = await Promise.all([
+      settings ?? counter.checkout(),
+      counter.grants(held.bill.sellerId),
+    ]);
+    if (now === null) return { prices: null, waits: false };
+    const { maxDiscountBp } = effectiveLimits(grants, branchId);
+    if (!pricesApproved(held.bill, { maxDiscountBp, labourLimit: now.labourLimit }))
+      return { prices: null, waits: true };
+    return { prices: { figures: billFigures(held.bill, now.increment), money }, waits: false };
+  };
   /** A held bill's pick list (W2-28, D-140): the racks read now, from this counter's items; paper only, so a print that
-   * fails changes nothing and Alt+K in the recall list prints it again. */
-  const printPickList = async (held: Omit<JustHeld['held'], 'number'>, number: string) => {
+   * fails changes nothing and Alt+K in the recall list prints it again. True when its prices are still to be approved. */
+  const printPickList = async (held: Omit<JustHeld['held'], 'number'>, number: string): Promise<boolean> => {
     try {
+      const { prices, waits } = await pricesFor(held.bill);
       const ids = [...new Set(held.bill.bill.lines.map((l) => l.itemId))];
       const racks = Object.fromEntries(
         await Promise.all(
@@ -1045,18 +1069,25 @@ export function CounterScreen({
         deviceCode: held.heldOn,
         sellerName: nameOf(held.heldBy),
         racks,
+        prices,
         profile: settings?.printProfile ?? null,
         shopName,
         locale: money.locale,
         timeZone: tenantZone(),
       });
+      return waits;
     } catch (err) {
       void counter.log('bill.pick_list_failed', { sellerId: user.id, error: String(err) });
+      return false;
     }
   };
-  const holdNow = async (label: string | null, pickList: boolean): Promise<string | null> => {
+  const holdNow = async (
+    label: string | null,
+    pickList: boolean,
+    prices: boolean,
+  ): Promise<string | null> => {
     try {
-      const held = await counter.holdBill({ userId: user.id, label, pickList });
+      const held = await counter.holdBill({ userId: user.id, label, pickList, prices });
       await clear();
       setDialog(null);
       setMessage(null);
@@ -1220,8 +1251,7 @@ export function CounterScreen({
     const number = await counter.markPickListPrinted(held.id, user.id);
     if (number === null) return t('hold.error.not_found');
     heldChanged();
-    await printPickList(held, number);
-    return null;
+    return (await printPickList(held, number)) ? t('pickList.withoutPrices') : null;
   };
   const openRecall = (start?: { id: string; ask: RecallQuestion }) => {
     setDialog({ kind: 'recall', ...(start && { start }) });
@@ -2188,6 +2218,7 @@ export function CounterScreen({
           lineCount={openBill ? linesOf(openBill.bill) : 0}
           total={m(total?.total ?? 0)}
           name={openBill?.held?.label ?? null}
+          pricesWait={pricesWait}
           onHold={holdNow}
           onClose={() => setDialog(null)}
         />

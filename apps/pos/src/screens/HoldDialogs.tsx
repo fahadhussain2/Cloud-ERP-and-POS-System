@@ -1,7 +1,7 @@
 import { heldNumber, MAX_HOLD_LABEL_LENGTH, type PriceSince } from '@erp/domain';
 import { cn, moveSelection } from '@erp/ui';
 import { Printer, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { heldMatches, heldWhen, type HeldNames } from '../bill/held-list';
@@ -15,13 +15,14 @@ import { BarButton, Popup } from '../popup/Popup';
 // row. Del asks an owner's PIN. A bill held for a fitting can print a pick list with the hold, and again from the list. A
 // pick list scanned here opens its bill as in the search (W2-72, D-181), and one that needs a second word opens this list.
 
-/** `F8`: a name and *Print a pick list* (unticked on every hold, W2-28), then Enter holds the bill. `onHold` returns
- * the i18n key of what is wrong, or null. */
+/** `F8`: a name and *Print a pick list* (unticked on every hold, W2-28), with *Show prices* beside it once it is ticked
+ * (W2-73, D-182), then Enter holds the bill. `onHold` returns the i18n key of what is wrong, or null. */
 export function HoldDialog({
   customer,
   lineCount,
   total,
   name = null,
+  pricesWait = false,
   onHold,
   onClose,
 }: {
@@ -32,13 +33,16 @@ export function HoldDialog({
   total: string;
   /** What a recalled bill is called already. */
   name?: string | null;
-  onHold: (label: string | null, pickList: boolean) => Promise<string | null>;
+  /** A price on it still needs an approval: its pick list can't show prices yet. */
+  pricesWait?: boolean;
+  onHold: (label: string | null, pickList: boolean, prices: boolean) => Promise<string | null>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [label, setLabel] = useState(name ?? '');
   const [pickList, setPickList] = useState(false);
+  const [prices, setPrices] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -49,7 +53,7 @@ export function HoldDialog({
       onClose={onClose}
       onSubmit={() => {
         setBusy(true);
-        void onHold(label, pickList).then((problem) => {
+        void onHold(label, pickList, prices).then((problem) => {
           setBusy(false);
           setError(problem);
         });
@@ -73,34 +77,63 @@ export function HoldDialog({
           onChange={(e) => setLabel(e.target.value)}
         />
       </div>
-      <label
-        className={cn(
-          'flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 font-medium',
-          pickList ? 'border-focus bg-select' : 'border-box',
+      {/* Side by side: a pop-up keeps its size, so the second question can't come under the first (W2-59). */}
+      <div className="flex gap-2">
+        <Tick checked={pickList} onChange={setPickList}>
+          <Printer aria-hidden className="size-5 text-muted-foreground" />
+          {t('hold.pickList')}
+        </Tick>
+        {pickList && (
+          <Tick checked={prices && !pricesWait} disabled={pricesWait} onChange={setPrices}>
+            {t('hold.showPrices')}
+          </Tick>
         )}
-      >
-        <Printer aria-hidden className="size-5 text-muted-foreground" />
-        {t('hold.pickList')}
-        <input
-          type="checkbox"
-          className="ms-auto size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field"
-          checked={pickList}
-          onChange={(e) => setPickList(e.target.checked)}
-          // A tick box doesn't submit on Enter by itself: Enter holds from here too, as from the name.
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            e.currentTarget.form?.requestSubmit();
-          }}
-        />
-      </label>
+      </div>
       <p
         role={error === null ? undefined : 'alert'}
         className={cn('m-0 text-[15px]', error === null ? 'text-muted-foreground' : 'font-medium text-bad')}
       >
-        {t(error ?? 'hold.kept')}
+        {t(error ?? (pickList && pricesWait ? 'hold.pricesWait' : 'hold.kept'))}
       </p>
     </Popup>
+  );
+}
+
+/** A tick box in a row of its own size, its whole row the label. */
+function Tick({
+  checked,
+  disabled = false,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      className={cn(
+        'flex h-12 flex-1 items-center gap-2.5 rounded-xl border px-3.5 font-medium whitespace-nowrap',
+        checked ? 'border-focus bg-select' : 'border-box',
+        disabled ? 'cursor-default text-off-ink' : 'cursor-pointer',
+      )}
+    >
+      {children}
+      <input
+        type="checkbox"
+        className="ms-auto size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        // A tick box doesn't submit on Enter by itself: Enter holds from here too, as from the name.
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          e.currentTarget.form?.requestSubmit();
+        }}
+      />
+    </label>
   );
 }
 

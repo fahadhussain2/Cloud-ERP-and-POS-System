@@ -45,6 +45,8 @@ export interface HoldRequest extends Made {
   label: string | null;
   /** Its pick list prints right after the hold (W2-28): the hold's time is kept as when it was printed. */
   pickList?: boolean;
+  /** That list shows prices (W2-73): kept with the bill for the next one. Without a list the choice before stays. */
+  prices?: boolean;
 }
 
 /** A bill just held: what its message and its pick list say, and the step to sign. */
@@ -141,7 +143,8 @@ function holdOpen(db: SqlDb, req: HoldRequest): JustHeld {
   });
   if (!check.ok) throw new DomainError(check.problem, `the bill can't be held: ${check.problem}`);
   // checkHold has refused a missing or empty bill.
-  const bill = plainBill(open!);
+  const plain = plainBill(open!);
+  const bill = req.pickList ? { ...plain, pickListPrices: req.prices ?? true } : plain;
   const from = open!.held ?? null;
   const step = writeStep(
     db,
