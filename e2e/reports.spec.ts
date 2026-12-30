@@ -5,7 +5,16 @@ import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { chooseDates, chooseValue, dayFirst, menu, report } from './backoffice';
 import { expect, test } from './counter-test';
-import { BACKOFFICE_PORT, MANAGER, OWNER, OWNER_PASSWORD, POS_PORT, SALESMAN, SHOP } from './fixtures';
+import {
+  BACKOFFICE_PORT,
+  MANAGER,
+  OWN_PIN,
+  OWNER,
+  OWNER_PASSWORD,
+  POS_PORT,
+  SALESMAN,
+  SHOP,
+} from './fixtures';
 
 // W1-20 plan (D-110): a manager sends the counter's diagnostics after their PIN; the owner finds a counter bill in the
 // sales register, opens its details (W2-10) and finds it again under Sales → Bills (W2-11), traces it from the counter to the server, reviews an exception on it, and sees the diagnostics on
@@ -87,7 +96,8 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
     };
   });
   await page.getByRole('button', { name: bo.billDetails.print, exact: true }).click();
-  expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+  // The copy is logged first, then printed (W2-74).
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.getByRole('link', { name: bo.billDetails.trace }).click();
   await expect(page.getByText(/^Made on /)).toBeVisible();
 
@@ -158,5 +168,81 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
   await expect(page.getByRole('table', { name: bo.counters.diagnostics.title })).toContainText(
     MANAGER.fullName,
   );
+  await office.close();
+});
+
+// W2-74 part B (D-183): Print on Bill details prints the counter's own bill. Each kind of bill the counter made so far is
+// printed on the counter and in the back office: the two pages are the same but for the REPRINT line.
+test('the back office prints the bill the counter prints', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const recordPrints = (p: Page) =>
+    p.addInitScript(() => {
+      const w = window as unknown as { papers: string[] };
+      w.papers = [];
+      window.print = () =>
+        void w.papers.push(document.querySelector('body > div .bill-page')?.outerHTML ?? '');
+    });
+  const papers = (p: Page) => p.evaluate(() => (window as unknown as { papers: string[] }).papers);
+  const REPRINT = /<p class="bill-reprint"[^>]*>([^<]*)<\/p>/;
+
+  // One of each: a plain sale, one with a discount, a return, an exchange, a voided bill.
+  const bills = await sql<{ id: string; number: string; kind: string }>(
+    `SELECT DISTINCT ON (d.kind, d.status, off) d.id, d.number, d.kind,
+       d.bill_discount > 0 OR EXISTS (SELECT 1 FROM erp.sales_lines l
+         WHERE l.document_id = d.id AND l.line_discount > 0) AS off
+     FROM erp.sales_documents d JOIN erp.devices v ON v.id = d.device_id
+     WHERE v.code = 'C01' AND d.status IN ('finalized', 'voided') AND d.replaces_id IS NULL
+     ORDER BY d.kind, d.status, off, d.received_at`,
+  );
+  expect(new Set(bills.map((b) => b.kind))).toEqual(new Set(['sale', 'return', 'exchange']));
+
+  await recordPrints(page);
+  await page.goto(POS);
+  await page.getByRole('button', { name: new RegExp(SALESMAN.fullName) }).click();
+  await page.getByLabel(pos.unlock.pin).fill(OWN_PIN);
+  await page.getByRole('button', { name: pos.unlock.submit }).click();
+  await expect(page.getByRole('combobox')).toBeVisible();
+
+  const office = await browser.newContext();
+  const desk = await office.newPage();
+  await recordPrints(desk);
+  await signIn(desk);
+
+  for (const [i, bill] of bills.entries()) {
+    await page.keyboard.press('Alt+P');
+    const find = page.getByRole('dialog', { name: pos.findBill.title });
+    await find.getByLabel(pos.findBill.search).fill(bill.number);
+    await expect(find.getByRole('option')).toHaveCount(1);
+    await find.getByLabel(pos.findBill.search).press('Enter');
+    await expect(page.getByTestId('bill-sheet')).toContainText(bill.number);
+    await page.keyboard.press('p');
+    await expect.poll(async () => (await papers(page)).length).toBe(i + 1);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await desk.goto(`${BACKOFFICE}/#/sales/bills/${bill.number}`);
+    await expect(desk.getByRole('heading', { level: 1 })).toContainText(bill.number);
+    // The button for one, Ctrl+P for the next.
+    const print = desk.getByRole('button', { name: bo.billDetails.print, exact: true });
+    await expect(print).toBeEnabled();
+    if (i % 2 === 0) await print.click();
+    else await desk.keyboard.press('Control+p');
+    await expect.poll(async () => (await papers(desk)).length).toBe(i + 1);
+
+    const counter = (await papers(page))[i]!;
+    const backOffice = (await papers(desk))[i]!;
+    expect(counter).toMatch(REPRINT);
+    expect(REPRINT.exec(backOffice)?.[1]).toMatch(
+      new RegExp(`^REPRINT · .+ · ${OWNER.fullName} · printed in the back office$`),
+    );
+    expect(backOffice.replace(REPRINT, ''), bill.number).toBe(counter.replace(REPRINT, ''));
+    // Logged as the counter's copies are, with no counter on it.
+    const logged = await sql(
+      `SELECT 1 FROM erp.audit_log WHERE action = 'bill.reprinted' AND entity_id = $1 AND device_id IS NULL`,
+      [bill.id],
+    );
+    expect(logged).toHaveLength(1);
+  }
   await office.close();
 });

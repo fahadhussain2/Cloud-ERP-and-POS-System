@@ -8,7 +8,7 @@ import type { Api } from '../api';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { href, parseHash } from '../router';
-import { formatDate, formatDateTime } from '../ui';
+import { formatDate, formatDateTime, notify, Toaster } from '../ui';
 import { BillScreen } from './BillScreen';
 import { PrintProvider } from './frame/ReportFrame';
 
@@ -79,7 +79,12 @@ const BILL: BillView = {
     returnOfDate: null,
     noReceiptRef: null,
   },
-  sheet: { shopName: 'Delux Autos', headerLines: ['Shop 4, Test Road', '021 000 0000'], policy: null },
+  sheet: {
+    shopName: 'Delux Autos',
+    headerLines: ['Shop 4, Test Road', '021 000 0000'],
+    policy: null,
+    paperFormat: 'a5',
+  },
   handover: {
     status: 'received',
     number: 'D01-H000031',
@@ -94,6 +99,7 @@ const BILL: BillView = {
       itemId: 'i1',
       code: 'BPAD-CIV16',
       name: 'BRAKE PAD CIVIC 2016',
+      variant: null,
       location: 'SHOP',
       unit: 'PCS',
       qty: 2000,
@@ -122,6 +128,7 @@ const BILL: BillView = {
       itemId: 'i2',
       code: 'HOSE-FUEL8',
       name: 'FUEL HOSE 8MM',
+      variant: null,
       location: 'SHOP',
       unit: 'METER',
       qty: 1500,
@@ -143,6 +150,7 @@ const BILL: BillView = {
       itemId: 'i3',
       code: 'LAMP-H4',
       name: 'HEAD LAMP BULB H4',
+      variant: null,
       location: 'SHOP',
       unit: 'PCS',
       qty: 2000,
@@ -693,6 +701,247 @@ describe('a corrected return (W2-54 part B)', () => {
 function back(name: string) {
   return screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href');
 }
+
+// Print (W2-74 part B, D-183): the counter's own bill, from the same code (packages/print), marked REPRINT with who and
+// when, and logged before it prints. Cost, profit, the handover and the history stay on the screen.
+describe('Print gives the counter\u2019s bill', () => {
+  const COPIED = { status: 201, body: { at: '2027-01-04T10:20:00.000Z' } };
+  const word = (key: string, o: Record<string, unknown> = {}) => plain(i18n.t(`print.${key}`, o));
+  const REPRINT = () =>
+    word('reprintOffice', { at: formatDateTime('2027-01-04T10:20:00.000Z', SHOP), by: 'Alia' });
+
+  /** Bill details of `view`, what was asked of the API, and each paper as it was when the browser printed it. */
+  async function details(view: BillView, copy: { status: number; body: unknown } | Error = COPIED) {
+    const events: string[] = [];
+    const papers: (HTMLElement | null)[] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      events.push('print');
+      papers.push(
+        document.querySelector<HTMLElement>('body > .bill-host')?.cloneNode(true) as HTMLElement | null,
+      );
+    });
+    const api: Api = (method, path) => {
+      if (method === 'GET') return Promise.resolve({ status: 200, body: view });
+      events.push(`${method} ${path}`);
+      return copy instanceof Error ? Promise.reject(copy) : Promise.resolve(copy);
+    };
+    show(
+      <>
+        <BillScreen api={api} number={view.bill.number} />
+        <Toaster />
+      </>,
+    );
+    const sheet = await screen.findByRole('article');
+    const press = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: b.print }));
+        await Promise.resolve();
+      });
+    };
+    return { events, papers, sheet, press };
+  }
+  const paperOf = async (view: BillView) => {
+    const d = await details(view);
+    await d.press();
+    expect(d.papers).toHaveLength(1);
+    return { ...d, paper: d.papers[0]! };
+  };
+  const rowsOf = (paper: HTMLElement) =>
+    [...paper.querySelectorAll('.bill-lines tbody tr')].map((r) =>
+      [...r.querySelectorAll('td')].map((c) => plain(c.textContent)),
+    );
+  const pairs = (list: Element) =>
+    [...list.querySelectorAll(':scope > div')].map((d) => [
+      plain(d.querySelector('dt')!.textContent),
+      plain(d.querySelector('dd')!.textContent),
+    ]);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    notify.clear();
+  });
+
+  const REPLACED: BillView = {
+    ...BILL,
+    bill: { ...BILL.bill, status: 'replaced' },
+    correction: {
+      replaces: null,
+      replacedBy: { id: 'd2', number: 'C03-S000415-1' },
+      reason: null,
+      note: null,
+      by: null,
+      at: null,
+      paidBefore: null,
+      cashDue: 0,
+    },
+  };
+  const VOIDED: BillView = {
+    ...BILL,
+    bill: { ...BILL.bill, status: 'voided' },
+    void: {
+      number: 'C03-V000004',
+      at: '2026-11-12T10:05:00.000Z',
+      reason: 'wrong_item',
+      approvedBy: 'Asif Khan',
+      note: null,
+      by: 'Sara Ahmed',
+      reissue: null,
+    },
+  };
+
+  it('logs the copy, then prints one A5 bill: the shop, the lines, the totals, the barcode, REPRINT', async () => {
+    const { events, paper } = await paperOf(BILL);
+    expect(events).toEqual(['POST /api/sales/bills/C03-S000415/copies', 'print']);
+    const text = plain(paper.textContent);
+    for (const part of [
+      'Delux Autos',
+      'Shop 4, Test Road',
+      word('saleBill'),
+      REPRINT(),
+      `${word('counter')}C03`,
+      'Khan Motors (KHAN)',
+      `${word('total')}Rs 12,330`,
+      `${word('change')}Rs 0`,
+      'C03-S000415 8330',
+      word('policy'),
+    ])
+      expect(text).toContain(part);
+    expect(REPRINT()).toMatch(/^REPRINT · 0?4-Jan-2027, 3:20 pm · Alia · printed in the back office$/i);
+    expect(paper.querySelectorAll('.bill-page')).toHaveLength(1);
+    expect(paper.querySelector('[data-page]')!.getAttribute('data-page')).toBe('a5');
+    expect(paper.querySelector('style')!.textContent).toContain('A5 landscape');
+    expect(paper.querySelector('.bill-bars svg')).toBeTruthy();
+    expect(text).not.toMatch(/\b(print|return|billDetails)\.\w/);
+    // Gone after printing: a report printed next would be blank with it still there.
+    expect(document.querySelector('.bill-host')).toBeNull();
+  });
+
+  it('no cost, profit, approval or history on the paper, even while the screen shows them', async () => {
+    const d = await details(BILL);
+    await d.press();
+    fireEvent.click(screen.getByRole('button', { name: sh.withCost }));
+    expect(heads(within(d.sheet).getByRole('table', { name: sh.lines }))).toContain(sh.head.profit);
+    await d.press();
+    const [asPrinted, withCost] = d.papers;
+    expect(withCost!.innerHTML).toBe(asPrinted!.innerHTML);
+    const text = plain(withCost!.textContent);
+    for (const word of [sh.head.cost, sh.head.profit, sh.history, 'Tariq', 'Kashif', 'J000812'])
+      expect(text).not.toContain(word);
+  });
+
+  it('Ctrl+P prints the bill too, not the page; once, however often it is pressed meanwhile', async () => {
+    const d = await details(BILL);
+    const ctrlP = () => fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
+    await act(async () => {
+      // false: the browser's own print was kept from starting.
+      expect(ctrlP()).toBe(false);
+      expect(ctrlP()).toBe(false);
+      await Promise.resolve();
+    });
+    expect(d.events).toEqual(['POST /api/sales/bills/C03-S000415/copies', 'print']);
+    expect(plain(d.papers[0]!.textContent)).toContain(REPRINT());
+    expect(fireEvent.keyDown(window, { key: 'p' })).toBe(true);
+    cleanup();
+    // The page gone, so is its Ctrl+P.
+    expect(ctrlP()).toBe(true);
+  });
+
+  it.each([
+    ['the server says no', { status: 500, body: null }],
+    ['no connection', new Error('offline')],
+  ])('a copy that can\u2019t be logged doesn\u2019t print, and says so: %s', async (_, answer) => {
+    const d = await details(BILL, answer);
+    await d.press();
+    expect(d.papers).toEqual([]);
+    expect(await screen.findByText(b.notPrinted)).toBeTruthy();
+    // It can be tried again.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: b.print }).disabled).toBe(false);
+  });
+
+  it('a voided bill has its VOID line; the shop\u2019s A4 paper and policy are kept', async () => {
+    const { paper } = await paperOf({
+      ...VOIDED,
+      sheet: { ...BILL.sheet, paperFormat: 'a4', policy: 'No return on electrical parts.' },
+    });
+    const text = plain(paper.textContent);
+    expect(text).toContain(
+      word('void', {
+        number: 'C03-V000004',
+        at: formatDateTime('2026-11-12T10:05:00.000Z', SHOP),
+        by: 'Sara Ahmed',
+        approvedBy: 'Asif Khan',
+        reason: b.voidReasons.wrong_item,
+      }),
+    );
+    expect(paper.querySelector('[data-page]')!.getAttribute('data-page')).toBe('a4');
+    expect(text).toContain('No return on electrical parts.');
+  });
+
+  it('a corrected bill says what it replaces; the version it replaced says NOT CURRENT and has no barcode', async () => {
+    const now = await paperOf(CORRECTED);
+    expect(plain(now.paper.textContent)).toContain(word('corrected', { number: 'C03-S000415' }));
+    expect(now.paper.querySelector('.bill-bars')).toBeTruthy();
+    cleanup();
+    const old = await paperOf(REPLACED);
+    const text = plain(old.paper.textContent);
+    expect(text).toContain(word('notCurrent', { number: 'C03-S000415-1' }));
+    expect(word('notCurrent', { number: 'C03-S000415-1' })).toBe('NOT CURRENT · replaced by C03-S000415-1');
+    expect(old.paper.querySelector('.bill-bars')).toBeNull();
+    expect(text).not.toContain('C03-S000415 8330');
+  });
+
+  it('the item\u2019s size is on the screen and on the paper, after its name', async () => {
+    const { sheet, paper } = await paperOf({
+      ...BILL,
+      lines: BILL.lines.map((l, i) => (i === 0 ? { ...l, variant: 'STD 0.25' } : l)),
+    });
+    expect(cells(within(sheet).getByRole('table', { name: sh.lines }))[0]![2]).toBe(
+      'BRAKE PAD CIVIC 2016 STD 0.25',
+    );
+    expect(rowsOf(paper)[0]![2]).toBe('BRAKE PAD CIVIC 2016 STD 0.25');
+  });
+
+  // The bill on the screen keeps its own code (bill-sheet.ts), so the two are held together here: the same rows and the
+  // same totals, for every kind of bill.
+  const LABOUR: BillView = {
+    ...BILL,
+    labour: [
+      { lineNo: 4, fitterCode: 'F01', fitterName: 'Fitter One', amount: 250000 },
+      { lineNo: 5, fitterCode: null, fitterName: null, amount: 100000 },
+    ],
+    totals: { ...BILL.totals, labour: 350000, rounding: 50, total: BILL.totals.total + 350050 },
+  };
+  const EXCHANGE: BillView = {
+    ...RETURN,
+    bill: { ...RETURN.bill, kind: 'exchange', code: 'C03-S000416 8367' },
+    lines: [...RETURN.lines, { ...BILL.lines[0]!, lineNo: 2, billShare: 0, lineTotal: 840000 }],
+    totals: { lines: 806700, billDiscount: 0, rounding: 0, tax: 0, labour: 0, total: 806700 },
+    payments: [{ ...BILL.payments[0]!, amount: 806700, cashReceived: 900000, change: 93300 }],
+  };
+  const by = (method: string, name: string): BillView => ({
+    ...RETURN,
+    bill: { ...RETURN.bill, code: 'C03-S000416 0' },
+    payments: [{ ...RETURN.payments[0]!, method, name, bank: method === 'bank' ? 'Meezan 3' : null }],
+  });
+  it.each<[string, BillView]>([
+    ['a sale with discounts', BILL],
+    ['Labour Charges and rounding', LABOUR],
+    ['a voided bill', VOIDED],
+    ['a version that was replaced', REPLACED],
+    ['a return', RETURN],
+    ['a return credited to the account', by('on_account', 'On account')],
+    ['a return refunded into a bank', by('bank', 'Bank transfer')],
+    ['an exchange', EXCHANGE],
+  ])('the screen and the paper say the same: %s', async (_, view) => {
+    const { sheet, paper } = await paperOf(view);
+    const table = within(sheet).getByRole('table', { name: sh.lines });
+    expect(rowsOf(paper)).toEqual(cells(table));
+    expect([...paper.querySelectorAll('.bill-lines th')].map((c) => c.textContent)).toEqual(heads(table));
+    expect(pairs(paper.querySelector('.bill-totals')!)).toEqual(
+      pairs([...sheet.querySelectorAll('dl')].at(-1)!),
+    );
+  });
+});
 
 // Loading (W2-44 part B, D-153): the sheet's labels and line headings at once, the values grey, Print off; a server
 // error is a failure with Try again, and only an unknown number says "No bill … in this shop".

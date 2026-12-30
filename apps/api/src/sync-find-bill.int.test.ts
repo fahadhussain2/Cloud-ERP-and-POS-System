@@ -529,6 +529,19 @@ describe("a counter reads any counter's bill of its branch (W2-49, D-158)", () =
     expect(v.copies).toBe(0);
   });
 
+  it('counts a copy printed in the back office too (W2-74, D-183)', async () => {
+    const copies = async () => (await read(b, bills['a2']!)).json<CounterBillView>().copies;
+    const before = await copies();
+    const res = await app().inject({
+      method: 'POST',
+      url: `/api/sales/bills/${encodeURIComponent(bills['a2']!)}/copies`,
+      headers: { origin: ORIGIN, host: HOST },
+      cookies: { erp_session: await login('noor') },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(await copies()).toBe(before + 1);
+  });
+
   it('is 404 for another branch, another shop, an unknown or an over-long number', async () => {
     expect((await read(a, bills['c1']!)).statusCode).toBe(404);
     expect((await read(c, bills['a1']!)).statusCode).toBe(404);
