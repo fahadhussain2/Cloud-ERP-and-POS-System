@@ -1932,3 +1932,13 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** sending the held bill as one row that changes (refused: two counters could overwrite each other, and nothing would say who did what); a *Held bills* tab at the cash desk (owner: no); a back-office list that refreshes by itself (owner: a *Refresh* button instead); building it after the opening week (owner: release it as soon as it has passed on staging).
 - **Trade-off:** a salesman who never holds, hands parts over and presses Clear is not covered; the shop's rule is that no part leaves the shelf without a pick list or a bill. Two counters can still bill one held bill when one of them is offline: both sales are kept and the second is flagged `held_billed_twice`.
 - **Status:** Accepted (owner, in chat, 2026-12-29). Amends D-099 (held bills stay on the counter, per person, until the day closes) and D-140. [Plan](modules/pos/plans/W2-71-held-bills-everywhere.md).
+
+### D-181 The pick list has a barcode that opens its held bill (2026-12-30)
+- **Context:** a held bill is on every counter (D-180), but the salesman still looks for it in the recall list, where many are only *Walk-in*, while the customer stands there with its pick list in his hand. D-140 kept the pick list without a barcode.
+- **Decision:**
+  - The pick list gets a barcode. Scanned in the counter's search box, or in the *Recall* pop-up, it opens the held bill as it is now, by the same rules as *Recall*. At the cash desk it is refused as a held bill, not a finished one.
+  - The barcode holds **the number of the step that printed the list** (`C03-P000128`), so a list printed again has a new number and every paper of the bill works. A counter finds its own numbers itself and asks the server for the others. Nothing new is stored.
+  - **Still no prices and no total** (owner, 2026-12-30): the paper goes through many hands and must not look like a bill.
+- **Alternatives:** one number per held bill in its synced row (refused: a migration on the server and on every counter, for the same result); a code made from the bill's id (refused: nobody can read it out or type it).
+- **Trade-off:** without the internet a list printed on another counter can't be looked up; a counter may not open such a bill then anyway.
+- **Status:** Proposed. Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
