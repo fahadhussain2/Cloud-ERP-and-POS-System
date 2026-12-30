@@ -584,6 +584,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - Eight off-peak chances a night instead of two peak ones, for about 4 Actions minutes a night.
   - Docs committed straight to `main` gave it a different file tree from staging, so production rebuilt its images instead of reusing the ones staging tested (D-075).
 - **Status:** Accepted (owner, 2026-10-23)
+- **One repair past staging (owner, 2026-12-30):** *Find bill* opened another bill when a number was scanned with Enter. Staging held W2-72, which waits until 4 January (D-181), so the repair has its own branch from `main` and two pull requests, into `staging` and into `main`. The rule itself doesn't change.
 
 ### D-081 Back-office login, sessions, permissions and the audit log (2026-10-23)
 - **Decision:**
