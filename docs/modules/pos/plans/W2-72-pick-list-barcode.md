@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`print/PickListPrint.tsx`, `db/held.ts`, `screens/CounterScreen.tsx`, `HoldDialogs.tsx`, `CashDeskScreen.tsx`, `sync/`), one read in `apps/api/src/sync/held.ts` and its answer in `packages/contracts`, one small function in `packages/domain`. **Not** `packages/posting`, `packages/db`, `packages/ui`, the back office, or what the counters push and pull |
-| **Status** | **Accepted** (owner, in chat, 2026-12-30). In build |
+| **Status** | **Accepted** (owner, in chat, 2026-12-30). Built; in review |
 | **Refs** | POS-08, POS-09; D-181 (new; amends D-140: *no barcode* on the pick list); keeps D-180 (who may open a held bill, one counter at a time) and D-146 (how our barcodes print); POS spec §13, §17; cash desk spec §3; sync spec §6.2; CLAUDE.md rules 2, 5, 6, 10 |
 | **Mockup** | [canvas, page *Held bills*](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#page-heldBills), the three boards at the bottom (30 Dec) |
 | **Depends on** | W2-71, in production since 30 December. **No migration and no change to the counters' local database** |
@@ -92,6 +92,13 @@ A scan works in the search box, and in the *Recall* pop-up's box if that is open
 | A part's scan is taken for a held bill, or gets slower | Only a text that is exactly a held bill's number goes the new way; nothing is asked for any other. Tested, and checked against the catalog |
 | Someone takes the paper for a bill | *Not a bill · no payment taken* stays, no prices, and the cash desk refuses it |
 | The internet is down and the paper is another counter's | The rule since W2-71: without the internet a counter opens only what it held itself |
+
+## As built
+
+- **What is scanned while the bill opens waits for it** (the plan said that Enter waits): each part is added in its turn, and one that can't be is named, *Not added to this bill: … Scan again.* When the bill doesn't open, none is added.
+- **A bill this counter saw billed elsewhere** is asked for at the server once more, only to say the bill's number. Without an answer the message has no number.
+- **The server's row is kept only when the counter has none.** A pull may have brought a newer one while the answer was on its way.
+- **Open on this same counter, on somebody else's screen:** the list opens on that bill with *Take it over from …?*, as *Recall* asks.
 
 ## Decision
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, parts A (the frame) and B (the bill) merged into the branch `w2-59-counter`, part C (the pop-ups for selling) in review; released after the first full week of January; one row of payment buttons, and methods shown or hidden in the back office, with W2-69 (D-177, [plan](plans/W2-69-payment-methods-shown.md)): in review; light and dark, with a switch in the top bar, with W2-70 (D-178, [plan](../platform/plans/W2-70-pos-dark-theme.md)): in review |
+| **Status** | In progress: W1-02 (POS shell), W1-03 (catalog and search), W1-05 (bill building) and W1-06 (finalize and print) and W1-09 (customers and credit) merged; W1-12 (hold, void and reissue, D-099) and W1-13 (return and exchange, D-100) done and verified on staging, with W1-23's payment checks before a void (D-111); W1-22 (customers in the back office) done and verified on staging (D-109); the Stock position screen (`Alt+I`, spec §20) with the cost price behind `C` with W2-48 (D-157, [plan](plans/W2-48-stock-position.md)): part A merged, part B in review; Find bill (`Alt+P`: any counter's bill of the branch's last 90 days as an invoice, a marked copy) with W2-49 (D-158, [plan](plans/W2-49-find-bill.md)): done: parts A and B merged (#337, #338, #339); the owner's staging check left; the counter's new design with W2-59 (D-169, [plan](plans/W2-59-counter-redesign.md)): plan accepted 25 Dec, parts A (the frame) and B (the bill) merged into the branch `w2-59-counter`, part C (the pop-ups for selling) in review; released after the first full week of January; one row of payment buttons, and methods shown or hidden in the back office, with W2-69 (D-177, [plan](plans/W2-69-payment-methods-shown.md)): in review; light and dark, with a switch in the top bar, with W2-70 (D-178, [plan](../platform/plans/W2-70-pos-dark-theme.md)): in review; a barcode on the pick list that opens its held bill, with W2-72 (D-181, [plan](plans/W2-72-pick-list-barcode.md)): in review, released on or after 4 Jan 2027 |
 | **Requirements** | 17 (POS-01…POS-17) |
 | **Feature spec needed** | Yes: checkout screen and keyboard map; local DB and storage guardrails |
 
@@ -125,7 +125,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 
 ## Hold and recall (W1-12)
 
-[Plan](plans/W1-12-hold-void-reissue.md), [every counter (W2-71)](plans/W2-71-held-bills-everywhere.md), [spec §17](spec.md).
+[Plan](plans/W1-12-hold-void-reissue.md), [every counter (W2-71)](plans/W2-71-held-bills-everywhere.md), [the pick list's barcode (W2-72)](plans/W2-72-pick-list-barcode.md), [spec §17](spec.md).
 
 | Part | Where |
 |---|---|
@@ -133,6 +133,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | Holding, the list, the recall and its swap, putting back, deleting, the old held bills taken over (local schema 21) | `apps/pos/src/db/held.ts` |
 | The steps (`P`): written with their outbox row, laid over the pulled rows until the server has them | `apps/pos/src/db/held-steps.ts` |
 | Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
+| The pick list's barcode (W2-72): what is a held bill's number, whose it is, and the scan on the counter | `heldNumber` in `packages/domain/src/held.ts` (`golden/held-number.json`); `heldAtNumber` in `apps/pos/src/db/held.ts`, `apps/pos/src/sync/held-number.ts`; `openScanned` in `CounterScreen.tsx` |
 | Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
 | Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |
 | The back office's list, a held bill's page and the owner's delete | `apps/api/src/reports/held.ts`; `HeldBillsScreen.tsx`, `HeldBillScreen.tsx`, `HeldDeleteDialog.tsx` in `apps/backoffice/src/reports/` |

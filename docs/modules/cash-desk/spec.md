@@ -64,6 +64,7 @@ The scanner types the bill code (`C03-S000412 4320`, POS spec §13) and Enter in
 - **Not in the queue** (its counter hasn't synced, or the desk is offline): it shows on the right as *Not in the list yet* with the amount of its code. Enter records it from the code's number and amount, with no sale id (owner answer 2 to W1-10). Esc drops it. When it arrives meanwhile, it is picked in the list.
 - **Already handed over here:** refused with *Already handed over: D01-H000031 by Ali at 10:16*; nothing is written.
 - **A voided bill** (the queue says so, or this desk voided it): refused with *C03-S000412 was voided: don't take cash for it* (`handover.bill_voided`, W1-12). Offline the desk can't know; the server flags it (`cash_received_for_void`, §13).
+- **A pick list** (W2-72, POS spec §17): *This is a held bill, not a finished one. It has to be billed at a counter first.*
 - **Not a bill code** (an item label, a typo): *That isn't a bill code*.
 
 **Offline** the queue stays on screen but stops updating; a line on it says since when, and to scan each bill. Handovers keep being written and wait in the outbox (PRD W15).
