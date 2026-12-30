@@ -2111,8 +2111,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
 
       it('a part that looks almost like one is a part, asked for nowhere else', async () => {
         const { f, box } = await withOwner();
-        const ask = vi.fn(f.counter.heldByNumber);
-        f.counter.heldByNumber = ask;
+        const ask = vi.spyOn(f.counter, 'heldByNumber');
         for (const text of ['C01-S000001', 'C01-P00001', `2*${PAPER}`]) scan(text);
         await add(box, 'brpd');
         expect(total()).toBe('Rs 4,500');
