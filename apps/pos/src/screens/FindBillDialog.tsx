@@ -1,5 +1,5 @@
 import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isWhole, useBillView, type BillReading } from '../bill/bill-view';
@@ -73,6 +73,7 @@ export function FindBillDialog({
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
+  /** What does it once the list is back. */
   const act = useRef<(what: Act, row: FindBillRow | undefined) => void>(() => {});
   /**
    * Where the focus goes once the next view is drawn: the list and the search box come and go with the open bill, so a
@@ -152,16 +153,18 @@ export function FindBillDialog({
     view.forget();
     setWhy(reason);
   };
-  useEffect(() => {
-    act.current = (what, row) => {
-      if (what === 'open') void open(row);
-      else if (what === 'print') void print(row);
-      else startReturn(opened?.sheet ?? row);
-    };
+  const run = (what: Act, row: FindBillRow | undefined) => {
+    if (what === 'open') void open(row);
+    else if (what === 'print') void print(row);
+    else startReturn(opened?.sheet ?? row);
+  };
+  useLayoutEffect(() => {
+    act.current = run;
   });
   /** Does it with the open bill, or the selected one of the list for what is typed now, once that list is back. */
   const ask = (what: Act) => {
-    if (opened || listedFor === text) act.current(what, list[selected]);
+    // At once: `act` is only for later, and may still be the last drawing's.
+    if (opened || listedFor === text) run(what, list[selected]);
     else asked.current = what;
   };
   const step = (by: -1 | 1) => {
