@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | **Part A:** purchasing (`apps/backoffice/src/purchasing/`, `apps/api/src/purchasing/routes.ts`). **Part B:** reports (*Bill details*: `apps/backoffice/src/reports/BillScreen.tsx`, `apps/api/src/reports/bill.ts`) and the counter's bill print, which moves from `apps/pos/src/print/` to `packages/print`. **Not** `packages/domain`, `packages/posting`, `packages/db`, `packages/ui` or the cash desk's slips |
-| **Status** | **Accepted** (owner, in chat, 2026-12-31), with the three points confirmed as recommended |
+| **Status** | **Accepted** (owner, in chat, 2026-12-31), with the three points confirmed as recommended. **Built** the same day; part A in [PR 413](https://github.com/fahadhussain2/Cloud-ERP-and-POS-System/pull/413) |
 | **Refs** | PUR-02, POS-09, RPT-01; D-183 (new; amends D-125 and D-150: *Print prints the page on A4*); follows D-093 and D-158 (a copy is marked REPRINT and logged), D-146 (the barcode); D-127 (the counter keeps its look); CLAUDE.md rules 1, 3, 5, 10 |
 | **Mockup** | The column: [light](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#artboard-GoodsReceiptOnHand) and [dark](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#artboard-GoodsReceiptOnHandDark) (30 Dec). The bill needs none: it is the bill the counter prints today |
 | **Depends on** | nothing. **No migration, no change to the counters' local database or to what they push and pull** |
@@ -121,3 +121,16 @@ On 30 December the counter's bill came out with about 35 mm of empty paper on ea
 ## Decision
 
 **[D-183](../../../06-DECISION-LOG.md): the back office prints the counter's bill.** *Print* on Bill details gives the same A5 bill from the same code, marked REPRINT and logged; cost, profit and history stay on the screen. Amends D-125 and D-150. Part A needs no decision: it follows the mockup of 30 December.
+
+## As built (31 Dec)
+
+**Part A** is as planned.
+
+**Part B** is as planned, with these differences:
+
+- **The counter's own code changed in one more place than its imports.** Printing the same bill from both apps showed that the counter named the bank on a payment whose method has only one bank, once another method took money into that bank too (*Raast · Bank: HBL*, after *Bank transfer* got three banks). W2-23's rule is that the bill names the bank only where the cashier chose it, and the back office kept to it. The counter now does too (`bill-printer.ts`), with its test first.
+- **A copy of another counter's bill now shows the item's size** on the counter too: it is made from the server's answer, which had no size until now.
+- **`Ctrl+P` goes by the letter,** and by the key's place on a keyboard set to a script without a P, such as Urdu.
+- **The flow that compares the two apps** (`e2e/z-print-a-bill.spec.ts`) takes one of each kind of bill the counter has made, among them returns, an exchange, Labour Charges and corrected bills, and compares the whole page, not only its text.
+
+**The papers (Verify, 2):** the same bill as a PDF from the counter and from the back office, laid over each other: a plain sale, a discount paid by Raast, Labour Charges, a return, an exchange, a voided bill and a corrected one. Each pair is A5 and differs only in the *REPRINT* line, and the barcodes read back. A bill of 25 lines takes two pages in both, a dark back office prints the same paper, and a page of the back office printed afterwards is A4 and not blank. The shop's own printer is still to be tried (Verify, 3).

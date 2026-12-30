@@ -71,7 +71,7 @@ test('the back office prints the bill the counter prints', async ({ page, browse
     await find.getByLabel(pos.findBill.search).fill(bill.number);
     await expect(find.getByRole('option')).toHaveCount(1);
     await find.getByLabel(pos.findBill.search).press('Enter');
-    await expect(page.getByTestId('bill-sheet')).toContainText(bill.number);
+    await expect(page.getByTestId('bill-sheet')).toHaveAccessibleName(bill.number);
     await page.keyboard.press('p');
     await expect.poll(async () => (await papers(page)).length).toBe(i + 1);
     await page.keyboard.press('Escape');
