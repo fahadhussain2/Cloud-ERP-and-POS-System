@@ -256,11 +256,17 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
   await expect(page.locator('.status-bar .online')).toBeVisible();
   await add(page, '2*brpd001');
   await add(page, 'fnbl001');
-  // Rs 100 off the last one, and Labour Charges for the fitter of the till's flow.
+  // Rs 100 off the last one, which the manager allows: once approved it prints. Then Labour Charges for the fitter of the
+  // till's flow.
   const price = lines(page).last().getByRole('textbox').nth(1);
   const list = Number((await price.inputValue()).replace(/,/g, ''));
   await price.fill(String(list - 100));
   await price.press('Enter');
+  await expect(dialog(page)).toContainText(pos.approval.below_floor);
+  await dialog(page).getByRole('button', { name: MANAGER.fullName }).click();
+  await dialog(page).getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toHaveCount(0);
   await page.keyboard.press('Alt+B');
   const fitter = dialog(page).getByRole('option', { name: /^Akram · F\d+$/ });
   await expect(fitter).toBeAttached();
@@ -353,9 +359,11 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
       [pos.print.total, onScreen],
     ]);
 
-    // The office's sheet is over: a total, no estimate.
-    await bop.getByRole('button', { name: w.refresh }).click();
-    await expect(sheet).toContainText(w.sheet.billedAs, { timeout: 15_000 });
+    // The office's sheet is over: a total, no estimate. It changes on Refresh only, once the bill has reached the server.
+    await expect(async () => {
+      await bop.getByRole('button', { name: w.refresh }).click();
+      await expect(sheet).toContainText(w.sheet.billedAs, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
     await expect(sheet).not.toContainText(w.sheet.estimated);
   } finally {
     await office.close();
