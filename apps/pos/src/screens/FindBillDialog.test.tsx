@@ -1,6 +1,6 @@
 import type { CounterBillView } from '@erp/contracts';
 import { money, qty } from '@erp/domain';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -122,10 +122,13 @@ const VIEW = {
   copies: 2,
 } as unknown as CounterBillView;
 
+const atOnce: (text: string) => Promise<void> = () => Promise.resolve();
 function show({
   offline = false,
   view = VIEW,
   print = (): Promise<CopyOutcome> => Promise.resolve('printed'),
+  /** What the counter's list waits for, by what is typed: nothing, unless a test holds it back. */
+  held = atOnce,
 } = {}) {
   const asked: string[] = [];
   const fetched: string[] = [];
@@ -136,12 +139,12 @@ function show({
     <I18nextProvider i18n={i18n}>
       <FindBillDialog
         counter={{
-          findBillList: (q) => {
+          findBillList: async (q) => {
             asked.push(q);
+            await held(q);
             // W2-50: a bill corrected in the back office, asked for by its old number.
-            if (q.trim() === 'C02-S000612')
-              return Promise.resolve([row('C02-S000612-1', { replacedNumber: 'C02-S000612' })]);
-            return Promise.resolve(q.trim() === '' ? ROWS : ROWS.filter((r) => r.number.includes(q.trim())));
+            if (q.trim() === 'C02-S000612') return [row('C02-S000612-1', { replacedNumber: 'C02-S000612' })];
+            return q.trim() === '' ? ROWS : ROWS.filter((r) => r.number.includes(q.trim()));
           },
           findBillDetail: (id) => {
             const r = ROWS.find((x) => x.id === id);
@@ -356,6 +359,108 @@ describe('Find bill: the copy and the return', () => {
     key(dialog.getAllByRole('option')[2]!, 'F3');
     expect(returned).toEqual([]);
     expect(dialog.getByText(en.findBill.voidedNoReturn)).toBeTruthy();
+  });
+});
+
+// CI, 30 Dec (till.spec.ts): a bill's number and Enter opened another bill, the first of the list still on the screen. A
+// scanner's Enter comes right after the number, before the counter has listed what was scanned.
+describe('Find bill: Enter before the list is back', () => {
+  /** The list of today is there; the one of what is typed comes only when the test lets it. */
+  const slowly = async (over: Parameters<typeof show>[0] = {}) => {
+    const answers = new Map<string, () => void>();
+    const shown = show({
+      ...over,
+      held: (text) => (text === '' ? Promise.resolve() : new Promise((go) => answers.set(text, go))),
+    });
+    await shown.dialog.findAllByRole('option');
+    const scan = (text: string, k = 'Enter') => {
+      fireEvent.change(shown.box, { target: { value: text } });
+      key(shown.box, k);
+    };
+    const answer = (text: string) =>
+      act(async () => {
+        answers.get(text)!();
+        await Promise.resolve();
+      });
+    return { ...shown, scan, answer };
+  };
+  const button = (dialog: ReturnType<typeof show>['dialog'], name: string) =>
+    dialog.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  it('a scanned number opens its own bill, once it is found', async () => {
+    const { dialog, scan, answer } = await slowly();
+    scan('C02-S000412');
+    expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+    await answer('C02-S000412');
+    const sheet = await dialog.findByTestId('bill-sheet');
+    expect(sheet.getAttribute('aria-label')).toBe('C02-S000412');
+    // One bill was found, and it is this one: nothing before or after it.
+    for (const name of [en.findBill.previous, en.findBill.next])
+      expect(button(dialog, name).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('so do F3 and Print copy: never the first bill of the old list', async () => {
+    const back = await slowly();
+    back.scan('C02-S000412', 'F3');
+    expect(back.returned).toEqual([]);
+    await back.answer('C02-S000412');
+    expect(back.returned).toEqual(['id-C02-S000412']);
+    cleanup();
+
+    const copy = await slowly();
+    fireEvent.change(copy.box, { target: { value: 'C02-S000412' } });
+    fireEvent.click(button(copy.dialog, en.findBill.print));
+    await copy.answer('C02-S000412');
+    await copy.dialog.findByText('Copy of C02-S000412 printed');
+    expect(copy.printed.map((b) => b.detail.row.id)).toEqual(['id-C02-S000412']);
+  });
+
+  it('a voided bill scanned for a return says why it has none', async () => {
+    const { dialog, returned, scan, answer } = await slowly();
+    scan('C01-S000100', 'F3');
+    await answer('C01-S000100');
+    expect(await dialog.findByText(en.findBill.voidedNoReturn)).toBeTruthy();
+    expect(returned).toEqual([]);
+  });
+
+  it('a number nobody has opens nothing', async () => {
+    const { dialog, fetched, scan, answer } = await slowly();
+    scan('C09-S999999');
+    await answer('C09-S999999');
+    expect(await dialog.findByText(en.findBill.none)).toBeTruthy();
+    expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+    expect(fetched).toEqual([]);
+  });
+
+  it('typed on after Enter: it waits for a new Enter', async () => {
+    const { dialog, box, scan, answer } = await slowly();
+    scan('C02');
+    fireEvent.change(box, { target: { value: 'C02-S000412' } });
+    await answer('C02');
+    await answer('C02-S000412');
+    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
+    expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+    key(box, 'Enter');
+    expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C02-S000412');
+  });
+
+  it('closed before the list is back: no return starts after it', async () => {
+    const { returned, scan, answer } = await slowly();
+    scan('C02-S000412', 'F3');
+    cleanup();
+    await answer('C02-S000412');
+    expect(returned).toEqual([]);
+  });
+
+  it('scanned as soon as the screen opens, before its first list', async () => {
+    let first = () => {};
+    const { dialog, box } = show({
+      held: (text) => (text === '' ? new Promise((go) => (first = go)) : Promise.resolve()),
+    });
+    fireEvent.change(box, { target: { value: 'C02-S000412' } });
+    key(box, 'Enter');
+    first();
+    expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C02-S000412');
   });
 });
 
