@@ -443,7 +443,7 @@ describe('One held bill', () => {
 
   // The figures of the counter's list with prices (W2-73, D-182), on the screen and on paper.
   const totalsOf = () =>
-    [...screen.getByRole('article').querySelectorAll('dl:last-of-type > div')].map((d) =>
+    [...[...screen.getByRole('article').querySelectorAll('dl')].at(-1)!.children].map((d) =>
       [...d.children].map((c) => plain(c.textContent)),
     );
   const cellsOf = () =>

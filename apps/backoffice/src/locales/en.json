@@ -3352,6 +3352,11 @@
       "itemsTotal": "Items",
       "labourOf": "Labour Charges, {{fitter}}",
       "other": "Discounts and returns",
+      "subtotal": "Subtotal",
+      "returned": "Returned",
+      "discount": "Discount",
+      "rounding": "Rounding",
+      "estimated": "Estimated total",
       "billedAs": "Paid as bill",
       "notSold": "Nothing is sold yet: no stock has moved, and it is in no report. It becomes a bill when a counter recalls it and takes the payment.",
       "wasDeleted": "An owner deleted it. Nothing was sold and no stock moved.",
@@ -3375,6 +3380,7 @@
         "qty": "Qty",
         "unit": "Unit",
         "rate": "Rate",
+        "discount": "Disc",
         "amount": "Amount"
       }
     }

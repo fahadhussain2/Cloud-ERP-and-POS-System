@@ -12,6 +12,7 @@ import {
 } from '@erp/contracts';
 import { withTenant } from '@erp/db';
 import {
+  billFigures,
   businessDate,
   checkHeldDelete,
   heldState,
@@ -21,6 +22,7 @@ import {
   sum,
   takenOff,
   type Bill,
+  type BillFigures,
   type HeldContent,
   type Money,
   type TakenOff,
@@ -243,6 +245,26 @@ const heldBill = (step: StepRow | undefined): Bill | null => {
   return open?.bill && Array.isArray(open.bill.lines) ? open.bill : null;
 };
 
+/**
+ * The figures of the counter's list with prices (W2-73, D-182), from its own copy of the bill. Null when that can't be
+ * read, or says another bill than the hold did: the page then shows what the hold itself said.
+ */
+function figuresOf(bill: Bill | null, content: HeldContent, increment: Money): BillFigures | null {
+  if (bill === null) return null;
+  try {
+    const f = billFigures(bill, increment);
+    const same =
+      f.total === content.total &&
+      f.lines.length === content.lines.length &&
+      content.lines.every((l, i) => mulQty(l.qty, l.unitPrice) === f.lines[i]!.amount) &&
+      f.labour.length === content.labour.length &&
+      content.labour.every((l, i) => l.amount === f.labour[i]!.amount);
+    return same ? f : null;
+  } catch {
+    return null;
+  }
+}
+
 async function viewOf(c: Client, id: string, now: Date): Promise<HeldBillView | null> {
   const row = (await c.query<Row>(`${SELECT} WHERE h.id = $1`, [id])).rows[0];
   if (!row) return null;
@@ -375,7 +397,13 @@ async function viewOf(c: Client, id: string, now: Date): Promise<HeldBillView | 
     .sort((a, b) => a.at.localeCompare(b.at));
   const last = history.findLast((e) => e.kind === 'recalled');
 
-  const lines = content.lines.map((l) => {
+  const tenant = (
+    await c.query<{ name: string; increment: string }>(
+      'SELECT name, cash_rounding_increment AS increment FROM erp.tenants',
+    )
+  ).rows[0]!;
+  const figures = figuresOf(bill, content, Number(tenant.increment) as Money);
+  const lines = content.lines.map((l, n) => {
     const i = items.get(l.itemId);
     return {
       itemId: l.itemId,
@@ -385,19 +413,27 @@ async function viewOf(c: Client, id: string, now: Date): Promise<HeldBillView | 
       unit: i?.unit ?? '',
       qty: l.qty,
       unitPrice: l.unitPrice,
+      rate: figures?.lines[n]?.rate ?? l.unitPrice,
+      discount: figures?.lines[n]?.discount ?? null,
       amount: mulQty(l.qty, l.unitPrice),
     };
   });
   const labour = content.labour.map((l) => ({ fitter: fitters.get(l.fitterId) ?? '', amount: l.amount }));
   return {
     money: await moneyOf(c),
-    shopName: (await c.query<{ name: string }>('SELECT name FROM erp.tenants')).rows[0]!.name,
+    shopName: tenant.name,
     at: now.toISOString(),
     bill: rowOf(row),
     tier: tier?.name ?? null,
     lastRecalled: last ? { at: last.at, by: last.by, on: last.on ?? '' } : null,
     lines,
     labour,
+    figures: figures && {
+      subtotal: figures.subtotal,
+      returned: figures.returned,
+      discount: figures.discount,
+      rounding: figures.rounding,
+    },
     other: content.total - sum([...lines, ...labour].map((l) => l.amount)),
     total: content.total,
     prices:

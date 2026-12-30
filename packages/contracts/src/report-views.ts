@@ -654,10 +654,18 @@ export interface HeldBillView {
     unit: string;
     qty: number;
     unitPrice: number;
+    /** As the counter's paper has it (W2-73, D-182): the list price of a part sold below it, with what came off. */
+    rate: number;
+    discount: number | null;
     amount: number;
   }[];
   labour: { fitter: string; amount: number }[];
-  /** The bill discount, the rounding and what comes back on an exchange: total less lines and charges. */
+  /**
+   * The counter's figures (W2-73, D-182): lines and charges together, then, 0 or below, what comes back on an exchange
+   * and the bill's discount. Null when the server can't read the counter's copy of the bill.
+   */
+  figures: { subtotal: number; returned: number; discount: number; rounding: number } | null;
+  /** All of it in one: total less lines and charges. */
   other: number;
   total: number;
   /** Lines still at their list price, whose list price is another now (none once it is over). */
