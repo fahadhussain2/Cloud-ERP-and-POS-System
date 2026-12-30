@@ -66,11 +66,15 @@ export function billPrinter({
         fitters,
         sellerName: nameOf(document.sellerId),
         methodNames: Object.fromEntries((using?.known ?? []).map((x) => [x.code, x.name])),
-        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
+        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before, also when another
+        // method takes money into that bank too (W2-74: the back office's copy says the same).
         bankNames: Object.fromEntries(
-          (using?.known ?? [])
-            .filter((x) => x.bankOptions.length > 1)
-            .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
+          document.payments.flatMap((p) => {
+            const options = (using?.known ?? []).find((x) => x.code === p.method)?.bankOptions ?? [];
+            return options.length > 1
+              ? options.filter((b) => b.id === p.bankAccountId).map((b) => [b.id, b.name])
+              : [];
+          }),
         ),
         money,
         timeZone: using?.timeZone ?? timeZone,
