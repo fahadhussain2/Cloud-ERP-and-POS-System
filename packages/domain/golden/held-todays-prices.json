@@ -1,0 +1,156 @@
+{
+  "description": "A recalled bill at today's prices (W2-71): only the lines whose list price changed take it, with their approval gone; the others keep their price, a typed one with its approval. A change of the lines drops the bill discount's approval, and a discount that no longer fits.",
+  "cases": [
+    {
+      "name": "one line went up; the typed price beside it keeps its approval",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 485000,
+            "unitPrice": 485000,
+            "approval": null
+          },
+          {
+            "id": "l2",
+            "list": 500000,
+            "unitPrice": 440000,
+            "approval": {
+              "approvedBy": "a2",
+              "reason": "customer_bargain",
+              "note": null,
+              "at": "2027-01-14T10:00:00.000Z",
+              "values": {
+                "price": 440000
+              }
+            }
+          }
+        ],
+        "since": [
+          {
+            "lineId": "l1",
+            "itemId": "i-l1",
+            "was": 485000,
+            "now": 510000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 510000,
+            "unitPrice": 510000,
+            "approval": null
+          },
+          {
+            "id": "l2",
+            "list": 500000,
+            "unitPrice": 440000,
+            "approval": {
+              "approvedBy": "a2",
+              "reason": "customer_bargain",
+              "note": null,
+              "at": "2027-01-14T10:00:00.000Z",
+              "values": {
+                "price": 440000
+              }
+            }
+          }
+        ],
+        "billDiscount": 0
+      }
+    },
+    {
+      "name": "nothing changed",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 485000,
+            "unitPrice": 485000,
+            "approval": null
+          }
+        ],
+        "since": []
+      },
+      "expected": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 485000,
+            "unitPrice": 485000,
+            "approval": null
+          }
+        ],
+        "billDiscount": 0
+      }
+    },
+    {
+      "name": "a discount bigger than the bill is now goes",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 485000,
+            "unitPrice": 485000,
+            "approval": null
+          }
+        ],
+        "since": [
+          {
+            "lineId": "l1",
+            "itemId": "i-l1",
+            "was": 485000,
+            "now": 40000
+          }
+        ],
+        "billDiscount": 50000
+      },
+      "expected": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 40000,
+            "unitPrice": 40000,
+            "approval": null
+          }
+        ],
+        "billDiscount": 0
+      }
+    },
+    {
+      "name": "a discount that still fits stays",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 485000,
+            "unitPrice": 485000,
+            "approval": null
+          }
+        ],
+        "since": [
+          {
+            "lineId": "l1",
+            "itemId": "i-l1",
+            "was": 485000,
+            "now": 460000
+          }
+        ],
+        "billDiscount": 5000
+      },
+      "expected": {
+        "lines": [
+          {
+            "id": "l1",
+            "list": 460000,
+            "unitPrice": 460000,
+            "approval": null
+          }
+        ],
+        "billDiscount": 5000
+      }
+    }
+  ]
+}

@@ -11,6 +11,8 @@ const apiUrl = `http://127.0.0.1:${API_PORT}`;
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
+  // The counter's browser profile, for the whole run: a failed flow does not take it along.
+  globalSetup: './counter-profile.ts',
   // The flows share one database and build on each other.
   workers: 1,
   fullyParallel: false,

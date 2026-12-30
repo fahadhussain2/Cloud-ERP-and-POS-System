@@ -37,6 +37,9 @@ export const DOCUMENT_TABLES = [
   // A bill's Labour Charges (W2-39), refunds and originals together.
   'sales_labour_lines',
   'sales_documents',
+  // Held bills (W2-71) and the steps they are written from.
+  'held_bills',
+  'held_bill_steps',
   'sync_inbox',
   'sequence_gaps',
   'device_series',
@@ -141,6 +144,7 @@ const SYNCED = new Set([
   'payments',
   'cash_movements',
   'sales_voids',
+  'held_bills',
 ]);
 
 export interface WipeReport {

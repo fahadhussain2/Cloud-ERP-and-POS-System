@@ -6,6 +6,8 @@ export const PERMISSIONS = [
   // POS selling
   'pos.sale.create',
   'pos.sale.hold',
+  // Deletes a held bill, or takes one that is open on a counter with no contact (W2-71, D-180): the owner's only.
+  'pos.held.delete',
   'pos.price.below_floor',
   'pos.credit.sell',
   'pos.credit.over_limit',

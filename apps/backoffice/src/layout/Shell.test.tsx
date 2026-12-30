@@ -86,6 +86,8 @@ const ENTRIES: Record<string, { href: string; needs: string[] }> = {
   fitters: { href: href.fitters, needs: ['fitters.edit'] },
   // The sales documents as lists (W2-11, D-126): Sales is Customers, Bills and Returns.
   bills: { href: href.bills, needs: ['reports.view'] },
+  // Bills set aside on the counters (W2-71, D-180).
+  heldBills: { href: href.heldBills, needs: ['reports.view'] },
   returns: { href: href.returns, needs: ['reports.view'] },
   suppliers: { href: href.suppliers, needs: ['pur.receive', 'acc.payment.create'] },
   receipts: { href: href.receipts, needs: ['pur.receive'] },

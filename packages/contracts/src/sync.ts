@@ -260,6 +260,79 @@ export type CostDataset = keyof typeof COST_COLUMNS;
 export const COST_DATASETS = Object.keys(COST_COLUMNS) as CostDataset[];
 
 /**
+ * The branch's held bills on every counter (W2-71, D-180), one row per held bill: who held it, where, who has it open
+ * now, and `bill`, the open bill as its counter saved it. One that is billed or deleted keeps its row, with no `bill`,
+ * so a counter that was away learns it is gone. `held_*` is the first hold; `content_*` the hold it has now.
+ */
+export const HELD_COLUMNS = {
+  held_bills: {
+    id: 'text',
+    status: 'text',
+    label: 'text',
+    held_at: 'text',
+    held_by_user_id: 'text',
+    held_device_code: 'text',
+    content_step_id: 'text',
+    content_device_id: 'text',
+    content_device_code: 'text',
+    customer_party_id: 'text',
+    line_count: 'int',
+    total: 'money',
+    pick_list_at: 'text',
+    opening_id: 'text',
+    open_device_id: 'text',
+    open_device_code: 'text',
+    open_by_user_id: 'text',
+    opened_at: 'text',
+    bill: 'json',
+  },
+} as const satisfies Record<string, Record<string, ColumnType>>;
+
+export type HeldDataset = keyof typeof HELD_COLUMNS;
+export const HELD_DATASETS = Object.keys(HELD_COLUMNS) as HeldDataset[];
+/** How long a held bill that is over is still sent (days since it changed). */
+export const HELD_OVER_DAYS = 90;
+
+/**
+ * A counter asks to open a held bill (W2-71): `POST /api/sync/held/:id/open` (device token). The server lets one counter
+ * have it at a time. `openingId` is made on the counter; asking again with it gets the same answer.
+ */
+export const OpenHeldRequest = z.strictObject({
+  openingId: z.uuid(),
+  userId: z.uuid(),
+  /** Whose PIN takes it over from a counter with no contact. */
+  approvedBy: z.uuid().nullable(),
+  /** The person has seen that the counter it is held on is offline. */
+  warned: z.boolean(),
+});
+export type OpenHeldRequest = z.infer<typeof OpenHeldRequest>;
+
+export const OpenHeldResponseSchema = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    /** The opening this one took over, or null. */
+    takesOver: z.uuid().nullable(),
+    /** The held bill as it is now, in the dataset's columns. */
+    held: z.record(z.string(), z.unknown()),
+  }),
+  z.strictObject({
+    ok: z.literal(false),
+    problem: z.enum([
+      'not_permitted',
+      'billed',
+      'deleted',
+      'open_elsewhere',
+      'needs_owner',
+      'approver_not_permitted',
+      'holder_offline',
+    ]),
+    /** The held bill as it is now: who has it open, or that it is over. */
+    held: z.record(z.string(), z.unknown()),
+  }),
+]);
+export type OpenHeldResponse = z.infer<typeof OpenHeldResponseSchema>;
+
+/**
  * What devices pull. A device ignores a dataset it has no table for while its cursor moves on, so it would never get
  * those rows once it learns them: a dataset joins here only with the device code that stores it.
  */
@@ -277,6 +350,7 @@ export const PULL_DATASETS = [
   ...(Object.keys(STOCK_COLUMNS) as StockDataset[]),
   ...COUNTER_LABOUR_DATASETS,
   ...(Object.keys(COST_COLUMNS) as CostDataset[]),
+  ...HELD_DATASETS,
 ] as const;
 
 /**
@@ -286,7 +360,9 @@ export const PULL_DATASETS = [
 export const DESK_LABOUR_DATASETS = ['fitter_balances'] as const satisfies readonly LabourDataset[];
 export type DeskLabourDataset = (typeof DESK_LABOUR_DATASETS)[number];
 
-/** What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them. */
+/**
+ * What the server serves: every device dataset, and the fitters' balances (W2-39) for whoever asks for them.
+ */
 export const SERVED_DATASETS = [...PULL_DATASETS, ...DESK_LABOUR_DATASETS] as const;
 export type PullDataset =
   | 'tenant'
@@ -301,7 +377,8 @@ export type PullDataset =
   | ReturnDataset
   | StockDataset
   | LabourDataset
-  | CostDataset;
+  | CostDataset
+  | HeldDataset;
 
 export const PULL_LIMIT_DEFAULT = 500;
 export const PULL_LIMIT_MAX = 1000;

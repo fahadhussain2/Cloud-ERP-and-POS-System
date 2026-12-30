@@ -101,6 +101,28 @@ describe('shortcuts', () => {
     rerender(both('open'));
     expect(seen).toEqual(['open']);
   });
+
+  it('a key pressed as soon as a screen first shows runs its action too', () => {
+    // Alt+L just after unlocking did nothing: the keys were listened for a moment after the screen showed.
+    const run = vi.fn();
+    function Screen() {
+      useShortcuts({ F2: run });
+      return null;
+    }
+    function PressAtOnce() {
+      useLayoutEffect(() => {
+        press('F2');
+      }, []);
+      return null;
+    }
+    render(
+      <>
+        <Screen />
+        <PressAtOnce />
+      </>,
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the key bar', () => {

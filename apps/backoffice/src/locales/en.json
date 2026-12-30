@@ -156,6 +156,7 @@
     "userActivity": "User activity",
     "cashFlow": "Cash flow",
     "bills": "Bills",
+    "heldBills": "Held bills",
     "returns": "Returns",
     "aiConnections": "AI connections"
   },
@@ -655,7 +656,9 @@
         "fitter_overpaid": "Fitter paid more than he was owed",
         "void_of_corrected_bill": "Counter voided a bill already corrected in the back office",
         "return_of_corrected_bill": "Return of a bill already corrected in the back office",
-        "refund_paid_for_void": "Refund paid out for a voided return"
+        "refund_paid_for_void": "Refund paid out for a voided return",
+        "held_delete_not_permitted": "Held bill deleted without an owner’s PIN: not deleted",
+        "held_billed_twice": "Held bill sold on two counters"
       },
       "done": {
         "reviewed": "{{what}}: marked reviewed.",
@@ -3092,6 +3095,8 @@
         "businessDate": "Business date"
       },
       "counterTier": "{{device}} · {{tier}} price",
+      "heldBy": "Held by {{name}}",
+      "billedBy": "billed by {{name}}",
       "lines": "The bill’s lines",
       "head": {
         "no": "#",
@@ -3220,6 +3225,159 @@
     "replacedBy": "Not current: this bill was corrected as",
     "returnReplacedBy": "Not current: this return was corrected as",
     "replacedByRest": "The reports count this version on its own day and the correction on its day as the difference."
+  },
+  "heldBills": {
+    "help": {
+      "held": "Bills set aside on the counters, not sold yet. Only a counter can change or bill one.",
+      "billed": "Held bills that were paid, with what was taken off before.",
+      "deleted": "Held bills an owner deleted. Nothing was sold."
+    },
+    "views": { "held": "Held now", "billed": "Billed", "deleted": "Deleted" },
+    "status": { "billed": "Billed", "deleted": "Deleted" },
+    "updated": "Updated {{at}}",
+    "refresh": "Refresh",
+    "search": "Name, customer or phone",
+    "any": "All",
+    "walkIn": "Walk-in",
+    "walkInPhone": "Walk-in, {{phone}}",
+    "backOffice": "Back office",
+    "printed": "Printed",
+    "openOn": "Open on {{counter}}",
+    "waiting": {
+      "minutes": "Waiting {{count}} min",
+      "hours_one": "Waiting {{count}} hour",
+      "hours_other": "Waiting {{count}} hours",
+      "days_one": "Waiting {{count}} day",
+      "days_other": "Waiting {{count}} days"
+    },
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "parts_one": "{{count}} part, {{value}}",
+    "parts_other": "{{count}} parts, {{value}}",
+    "truncated": "Only the first 2,000 are listed. The totals and the CSV count them all.",
+    "none": {
+      "held": "No bill is held.",
+      "billed": "No held bill was billed in these dates.",
+      "deleted": "No held bill was deleted in these dates."
+    },
+    "filter": {
+      "status": "Status",
+      "counter": "Counter",
+      "heldBy": "Held by",
+      "pickList": "Pick list",
+      "takenOff": "Taken off"
+    },
+    "pickLists": { "printed": "Printed", "none": "Not printed" },
+    "takenOffs": { "some": "Some parts", "none": "Nothing" },
+    "figures": { "held": "Held bills", "billed": "Billed", "deleted": "Deleted" },
+    "col": {
+      "name": "Held bill",
+      "customer": "Customer",
+      "heldAt": "Held at",
+      "heldBy": "Held by",
+      "items": "Items",
+      "total": "Total",
+      "totalHeld": "Total held",
+      "pickList": "Pick list",
+      "status": "Status",
+      "takenOff": "Taken off",
+      "totalBilled": "Total billed",
+      "bill": "Bill",
+      "billedAt": "Billed at",
+      "deletedAt": "Deleted at",
+      "deletedBy": "Deleted by",
+      "reason": "Reason"
+    },
+    "reasons": {
+      "customer_did_not_return": "Customer didn’t come back",
+      "parts_did_not_fit": "Parts didn’t fit",
+      "held_by_mistake": "Held by mistake",
+      "other": "Other"
+    },
+    "delete": {
+      "title": "Delete this held bill?",
+      "of": "Delete {{name}}",
+      "action": "Delete",
+      "held": "Held {{at}} by {{by}}, {{counter}}",
+      "pickList": "A pick list was printed, so parts may be off the shelf. Check that they are back first.",
+      "reason": "Reason",
+      "reasonPick": "Choose a reason",
+      "reasonRequired": "Choose a reason.",
+      "note": "Note",
+      "noteRequired": "Say why in a few words.",
+      "after": "No counter can recall it afterwards. It stays in this list under Deleted.",
+      "done": "{{name}} deleted. It is under Status: Deleted.",
+      "failed": "It couldn’t be deleted. Try again.",
+      "refused": {
+        "held_open": "Not deleted: it is open on {{counter}} ({{by}}).",
+        "held_billed": "Not deleted: it has been billed, {{number}}.",
+        "held_deleted": "It was deleted already."
+      }
+    },
+    "event": {
+      "held": "Held",
+      "heldAgain": "Held again",
+      "recalled": "Recalled on {{counter}}",
+      "takenOver": "Taken over on {{counter}}",
+      "put_back": "Put back as it was",
+      "pick_list": "Pick list printed",
+      "billed": "Billed, {{number}}",
+      "billedAgain": "Billed a second time, {{number}}",
+      "deleted": "Deleted",
+      "deleteRefused": "Delete refused: not an owner’s PIN",
+      "takenOff_one": "{{count}} part taken off",
+      "takenOff_other": "{{count}} parts taken off",
+      "approvedBy": "Approved by {{name}}"
+    },
+    "off": {
+      "item": "{{name}}: {{before}} {{unit}}, now {{after}}",
+      "itemGone": "{{name}}: {{before}} {{unit}}",
+      "labour": "Labour Charges, {{fitter}}: {{before}}, now {{after}}",
+      "labourGone": "Labour Charges, {{fitter}}: {{before}}"
+    },
+    "sheet": {
+      "title": "Held bill",
+      "label": "Held bill, {{name}}",
+      "printTitle": "Held bill: {{name}}",
+      "notFound": "This held bill was not found.",
+      "band": "Held bill",
+      "notABill": "Not a bill · no payment taken",
+      "counterTier": "{{counter}} · {{tier}} price",
+      "printedAt": "Printed {{at}}",
+      "notPrinted": "Not printed",
+      "recalledAt": "{{at}}, {{by}} on {{counter}}",
+      "never": "Never",
+      "noRack": "no rack",
+      "lines": "Items",
+      "itemsTotal": "Items",
+      "labourOf": "Labour Charges, {{fitter}}",
+      "other": "Discounts and returns",
+      "billedAs": "Paid as bill",
+      "notSold": "Nothing is sold yet: no stock has moved, and it is in no report. It becomes a bill when a counter recalls it and takes the payment.",
+      "wasDeleted": "An owner deleted it. Nothing was sold and no stock moved.",
+      "prices": "Price changed since",
+      "pricesNote": "The counter says so when the bill is recalled, before it is paid.",
+      "history": "History",
+      "checkShelf": "After the pick list was printed, a part was taken off. Check that it is back on the shelf.",
+      "facts": {
+        "customer": "Customer",
+        "heldBy": "Held by",
+        "counter": "Counter",
+        "heldAt": "Held at",
+        "pickList": "Pick list",
+        "lastRecalled": "Last recalled"
+      },
+      "head": {
+        "no": "#",
+        "code": "Code",
+        "description": "Description",
+        "rack": "Rack",
+        "qty": "Qty",
+        "unit": "Unit",
+        "rate": "Rate",
+        "amount": "Amount"
+      }
+    }
   },
   "salesDocuments": {
     "help": {

@@ -453,13 +453,34 @@ export {
   type QueueGroup,
 } from './handover';
 export {
-  checkHold,
-  heldExpired,
-  MAX_HELD_BILLS,
-  MAX_HOLD_LABEL_LENGTH,
-  type HoldCheck,
-  type HoldProblem,
-} from './hold';
+  buildHeldStep,
+  canDeleteHeld,
+  canOpenHeld,
+  checkHeldDelete,
+  HELD_CONTACT_MS,
+  HELD_DELETE_REASONS,
+  heldContentOf,
+  heldOfflineProblem,
+  heldOpenProblem,
+  heldState,
+  lastHeldLine,
+  pricesSince,
+  takenOff,
+  withTodaysPrices,
+  type HeldContent,
+  type HeldDeleteCheck,
+  type HeldDeleteReason,
+  type HeldNow,
+  type HeldOpenProblem,
+  type HeldState,
+  type HeldStatus,
+  type HeldStep,
+  type HeldStepBody,
+  type HeldStepDocument,
+  type PriceSince,
+  type TakenOff,
+} from './held';
+export { checkHold, MAX_HOLD_LABEL_LENGTH, type HoldCheck, type HoldProblem } from './hold';
 export { normalizeIdentifier } from './identifier';
 export { add, money, mulBp, mulQty, negate, parseMoney, sub, sum, type Money } from './money';
 export {

@@ -11,6 +11,8 @@ import {
   DESK_LABOUR_DATASETS,
   CUSTOMER_COLUMNS,
   CUSTOMER_DATASETS,
+  HELD_COLUMNS,
+  HELD_DATASETS,
   LABOUR_COLUMNS,
   RETURN_COLUMNS,
   RETURN_DATASETS,
@@ -25,6 +27,7 @@ import {
   type DeskLabourDataset,
   type CustomerDataset,
   type ColumnType,
+  type HeldDataset,
   type ReturnDataset,
   type PullResponse,
   type StockDataset,
@@ -33,6 +36,7 @@ import { money, parseQty, type PinState, type RoleGrant, type RoleLimits } from 
 
 import { parseOpenBill, type OpenBill } from '../bill/open-bill';
 import type { StaffUser } from '../unlock/unlock';
+import { reapplyOwnSteps } from './held-steps';
 import type { SqlDb } from './sql';
 
 // The counter's data access (POS spec §1, §5, sync spec §3–§4, D-089). Runs in the database worker.
@@ -131,7 +135,8 @@ type TypedDataset =
   | StockDataset
   | CounterLabourDataset
   | DeskLabourDataset
-  | CostDataset;
+  | CostDataset
+  | HeldDataset;
 
 /**
  * Pulled datasets stored with exactly their typed columns: the catalog (W1-03), checkout (W1-06), customers (W1-09),
@@ -151,6 +156,8 @@ const TYPED_COLUMNS: Record<TypedDataset, Record<string, ColumnType>> = {
   fitter_balances: LABOUR_COLUMNS.fitter_balances,
   // W2-48: the cost price on the counter, one row per item.
   ...COST_COLUMNS,
+  // W2-71: the branch's held bills.
+  ...HELD_COLUMNS,
 };
 const TYPED_DATASETS: TypedDataset[] = [
   ...CATALOG_DATASETS,
@@ -162,6 +169,7 @@ const TYPED_DATASETS: TypedDataset[] = [
   ...COUNTER_LABOUR_DATASETS,
   ...DESK_LABOUR_DATASETS,
   ...COST_DATASETS,
+  ...HELD_DATASETS,
 ];
 /**
  * Each row's key: `id`, except a customer's or supplier's balance (one per party), an item's floor (W1-14) or cost
@@ -209,7 +217,17 @@ function applyTyped(db: SqlDb, changes: PullResponse['changes']): void {
       ]);
     }
   }
+  // The server doesn't know this counter's own steps still on their way (W2-71).
+  reapplyOwnSteps(
+    db,
+    (changes.held_bills ?? []).map((r) => required(r, 'id')),
+  );
 }
+
+/** A held bill as the server just sent it with an opening, stored like a pulled row, in the caller's transaction. */
+export const storeHeld = (db: SqlDb, row: Record<string, unknown>): void =>
+  // The answer has no version: the next pull brings the row again with its own.
+  applyTyped(db, { held_bills: [{ row_version: '0', ...row }] });
 
 /** The whole local catalog, typed as pulled, for the search index (worker start-up). */
 export function loadCatalog(db: SqlDb): Record<CatalogDataset, Record<string, unknown>[]> {

@@ -29,12 +29,14 @@ function show({
   expected = 5000,
   float = 5000,
   pin = '1234',
+  held = null,
   answer = () => null,
 }: {
   approvers?: StaffUser[];
   expected?: number;
   float?: number;
   pin?: string;
+  held?: { count: number; total: number } | null;
   answer?: (input: CloseInput) => string | null;
 } = {}) {
   const closes: CloseInput[] = [];
@@ -46,6 +48,7 @@ function show({
         denominations={denominations('PKR')}
         expected={money(expected * 100)}
         float={money(float * 100)}
+        held={held && { count: held.count, total: money(held.total * 100) }}
         money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
         approvers={() => Promise.resolve(approvers)}
         onConfirm={(who, typed) => {
@@ -136,6 +139,32 @@ describe('The count (W2-66 part E)', () => {
       ]),
     );
     expect(f.asked).toEqual([]);
+  });
+
+  it('warns of held bills with a pick list that are not billed, and closes all the same (W2-71)', async () => {
+    const f = show({ held: { count: 3, total: 31000 } });
+    type(count('5,000'), '1');
+    next();
+    expect(plain(within(dialog()).getByRole('note'))).toBe(
+      '3 held bills with a pick list are not billed, Rs 31,000.',
+    );
+    expect(document.activeElement).toBe(stays());
+    enter(stays());
+    await waitFor(() => expect(f.closes).toHaveLength(1));
+  });
+
+  it('says one held bill as one, and nothing when there is none', () => {
+    show({ held: { count: 1, total: 4500 } });
+    type(count('5,000'), '1');
+    next();
+    expect(plain(within(dialog()).getByRole('note'))).toBe(
+      '1 held bill with a pick list is not billed, Rs 4,500.',
+    );
+    cleanup();
+    show();
+    type(count('5,000'), '1');
+    next();
+    expect(within(dialog()).queryByRole('note')).toBeNull();
   });
 
   it('Esc leaves the count without closing anything', () => {

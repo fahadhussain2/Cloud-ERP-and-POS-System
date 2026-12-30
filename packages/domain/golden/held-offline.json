@@ -1,0 +1,59 @@
+{
+  "description": "Opening a held bill without the server (W2-71, owner 2026-12-29): only what this counter, C02, held itself or has open.",
+  "cases": [
+    {
+      "name": "its own",
+      "input": {
+        "status": "held",
+        "heldOnDeviceId": "C02",
+        "openOnDeviceId": null
+      },
+      "expected": null
+    },
+    {
+      "name": "another counter's",
+      "input": {
+        "status": "held",
+        "heldOnDeviceId": "C01",
+        "openOnDeviceId": null
+      },
+      "expected": "needs_internet"
+    },
+    {
+      "name": "its own, open elsewhere when it last heard",
+      "input": {
+        "status": "open",
+        "heldOnDeviceId": "C02",
+        "openOnDeviceId": "C01"
+      },
+      "expected": "open_elsewhere"
+    },
+    {
+      "name": "another counter's, open here",
+      "input": {
+        "status": "open",
+        "heldOnDeviceId": "C01",
+        "openOnDeviceId": "C02"
+      },
+      "expected": null
+    },
+    {
+      "name": "billed",
+      "input": {
+        "status": "billed",
+        "heldOnDeviceId": "C02",
+        "openOnDeviceId": null
+      },
+      "expected": "billed"
+    },
+    {
+      "name": "deleted",
+      "input": {
+        "status": "deleted",
+        "heldOnDeviceId": "C02",
+        "openOnDeviceId": null
+      },
+      "expected": "deleted"
+    }
+  ]
+}

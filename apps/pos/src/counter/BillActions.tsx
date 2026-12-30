@@ -21,6 +21,7 @@ const Small = ({ className, ...props }: ComponentProps<'button'>) => (
 export function BillActions({
   noItems,
   empty,
+  recalled,
   onDiscount,
   onLabour,
   onHold,
@@ -30,6 +31,8 @@ export function BillActions({
   noItems: boolean;
   /** Nothing on the bill at all, not even a return. */
   empty: boolean;
+  /** A recalled bill: Clear puts it back with the held ones (W2-71). */
+  recalled: boolean;
   onDiscount: () => void;
   onLabour: () => void;
   onHold: () => void;
@@ -56,10 +59,11 @@ export function BillActions({
         disabled={empty}
         onClick={onClear}
         aria-keyshortcuts="Alt+C"
-        title={t('bill.clearHelp')}
+        title={t(recalled ? 'bill.putBackHelp' : 'bill.clearHelp')}
         className="border-bad-line text-bad enabled:hover:border-bad"
       >
-        {t('bill.clearAction')} <Key className="bg-bad-soft text-bad">Alt+C</Key>
+        {t(recalled ? 'bill.putBackAction' : 'bill.clearAction')}{' '}
+        <Key className="bg-bad-soft text-bad">Alt+C</Key>
       </Small>
     </div>
   );

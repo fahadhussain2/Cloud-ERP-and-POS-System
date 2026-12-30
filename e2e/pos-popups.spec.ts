@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
-import { expect, test } from './counter-test';
+import { deleteHeld, expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 import { dialog, popupStays, SCREENS } from './popup-size';
 
@@ -129,7 +129,7 @@ for (const size of SCREENS)
       'a name': type(pos.hold.label, 'Blue Suzuki, waiting for old part'),
       'a pick list': () => dialog(page).getByRole('checkbox', { name: pos.hold.pickList }).check(),
     });
-    // Two bills held, a third open: Recall says that one is held first, and asks in the row before it deletes.
+    // Two bills held, a third open: Recall says that one is held first; an owner's PIN deletes them.
     const add = async (text: string) => {
       await search.fill(text);
       await expect(
@@ -147,14 +147,14 @@ for (const size of SCREENS)
     await stays(page, 'Recall', key('Shift+F8'), {
       'both bills': () => expect(dialog(page).getByRole('option')).toHaveCount(2),
       down: key('ArrowDown'),
-      'delete asked': key('Delete'),
-      kept: key('Escape'),
+      'one found': type(pos.recall.search, 'fan'),
+      'none found': type(pos.recall.search, 'nobody'),
+      both: type(pos.recall.search, ''),
     });
     await page.keyboard.press('Shift+F8');
     await expect(dialog(page).getByRole('option')).toHaveCount(2);
     for (const left of [1, 0]) {
-      await page.keyboard.press('Delete');
-      await page.keyboard.press('Delete');
+      await deleteHeld(page);
       await expect(dialog(page).getByRole('option')).toHaveCount(left);
     }
     await page.keyboard.press('Escape');

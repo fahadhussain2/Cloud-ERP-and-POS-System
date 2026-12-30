@@ -4,6 +4,7 @@ import { businessDate, money, type Money } from '@erp/domain';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 
 import type { OpenBill } from '../bill/open-bill';
+import { CLIENT_VERSION } from '../version';
 import { SearchIndex, type SearchOptions } from '../search/search-index';
 import type { Sort } from '../search/sort';
 import * as checkout from './checkout';
@@ -54,6 +55,12 @@ const ops = {
       outboxCount = null;
     }
     repo.log(db, 'storage.checked', { schemaVersion, quickCheck, outboxCount });
+    try {
+      held.adoptHeld(db, CLIENT_VERSION);
+    } catch (err) {
+      // They stay where they are, and selling goes on: the next start tries again.
+      repo.log(db, 'held.adopt_failed', { error: String(err) });
+    }
     if (!indexLoaded) {
       const started = performance.now();
       index.apply(repo.loadCatalog(db));
@@ -93,16 +100,16 @@ const ops = {
   tierPrices: (itemIds: string[], tierId: string) => index.tierPrices(itemIds, tierId),
   loadOpenBill: (userId: string) => repo.loadOpenBill(open(), userId),
   saveOpenBill: (userId: string, bill: OpenBill) => repo.saveOpenBill(open(), userId, bill),
-  clearOpenBill: (userId: string) => repo.clearOpenBill(open(), userId),
-  /** Held bills (POS spec §17, W1-12): set aside and recalled by the person who held them, swept at 04:00. */
+  /** Held bills (POS spec §17, W2-71, D-180): each change is one transaction with its step, signed after it. */
+  clearOpenBill: (req: Parameters<typeof held.clearOpenBill>[1]) => held.clearOpenBill(open(), req),
   holdBill: (req: held.HoldRequest) => held.holdBill(open(), req),
-  heldBills: (userId: string) => held.heldBills(open(), userId, Date.now()),
-  recallBill: (req: held.RecallRequest) => held.recallBill(open(), req),
+  heldBills: () => held.heldBills(open()),
+  openHeld: (req: held.OpenHeldRequest) => held.openHeld(open(), req),
+  giveBackLost: (made: Parameters<typeof held.giveBackLost>[1]) => held.giveBackLost(open(), made),
   openOver: (req: held.OpenOverRequest) => held.openOver(open(), req),
-  clearHeld: (id: string, userId: string) => held.clearHeld(open(), id, userId),
-  /** A held bill's pick list printed again from the recall list (W2-28, D-140). */
-  markPickListPrinted: (id: string, userId: string, atMs: number) =>
-    held.markPickListPrinted(open(), id, userId, atMs),
+  deleteHeld: (req: held.DeleteHeldRequest) => held.deleteHeld(open(), req),
+  markPickListPrinted: (req: Parameters<typeof held.markPickListPrinted>[1]) =>
+    held.markPickListPrinted(open(), req),
   /** Voiding a bill of this counter (POS spec §18, W1-12): one transaction with its outbox row. */
   voidableBills: (filter: string) => voids.voidableBills(open(), Date.now(), filter),
   localDeskStatus: (billNumber: string) => voids.localDeskStatus(open(), billNumber),

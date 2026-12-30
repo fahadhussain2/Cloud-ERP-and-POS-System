@@ -43,6 +43,7 @@ export function CloseDay({
   denominations,
   expected,
   float,
+  held,
   money: fmt,
   approvers,
   onConfirm,
@@ -54,6 +55,8 @@ export function CloseDay({
   expected: Money;
   /** What this session opened with: as much stays, unless the cashier types another figure (owner's answer, D-174). */
   float: Money;
+  /** Held bills whose pick list was printed, not billed (W2-71): parts may be off the shelf. Said, and it stops nothing. */
+  held: { count: number; total: Money } | null;
   money: MoneyFormat;
   /** Who may confirm this session's variance (`varianceApprovers`, W2-22): only they are offered. */
   approvers: () => Promise<StaffUser[]>;
@@ -303,6 +306,11 @@ export function CloseDay({
       onClose={countAgain}
       onSubmit={() => void close()}
     >
+      {held && (
+        <p role="note" className="m-0 rounded-[10px] bg-warn-soft px-3.5 py-2 font-medium text-warn-ink">
+          {t('desk.count.held', { count: held.count, amount: m(held.total) })}
+        </p>
+      )}
       <div>
         <LabelRow htmlFor={fields.id('stays')} label={t('desk.count.left')} note={fields.noteOf('stays')} />
         <MoneyBox

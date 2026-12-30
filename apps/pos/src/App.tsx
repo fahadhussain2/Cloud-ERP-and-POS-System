@@ -537,6 +537,7 @@ export function App({ counter }: { counter: Counter }) {
             deviceCode={device?.code ?? null}
             offline={connection.state !== 'online'}
             syncTick={syncTick}
+            onRefresh={sync}
             onLock={() => setPhase({ name: 'locked' })}
             onOpenHealth={() => void openHealth()}
             onSaved={() => {

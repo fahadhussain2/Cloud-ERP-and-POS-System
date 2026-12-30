@@ -6,6 +6,7 @@ import {
   CHECKOUT_COLUMNS,
   CUSTOMER_COLUMNS,
   COST_COLUMNS,
+  HELD_COLUMNS,
   LABOUR_COLUMNS,
   RETURN_COLUMNS,
 } from '@erp/contracts';
@@ -336,8 +337,8 @@ describe('migrations', () => {
       { id: 'd1', status: 'quarantined' },
       { id: 'd2', status: 'pending' },
     ]);
-    const columns = db.selectObjects('PRAGMA table_info(held_bills)').map((r) => String(r['name']));
-    // Schema 16 adds when the pick list was printed (W2-28).
+    const columns = db.selectObjects('PRAGMA table_info(held_bills_before)').map((r) => String(r['name']));
+    // Schema 16 adds when the pick list was printed (W2-28); schema 21 keeps the table under another name (W2-71).
     expect(columns).toEqual([
       'id',
       'user_id',
@@ -386,7 +387,7 @@ describe('migrations', () => {
     expect(LATEST_VERSION).toBeGreaterThanOrEqual(16);
     expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
     // A bill held before the change has no pick list printed.
-    expect(db.selectObjects('SELECT id, label, pick_list_printed_at FROM held_bills')).toEqual([
+    expect(db.selectObjects('SELECT id, label, pick_list_printed_at FROM held_bills_before')).toEqual([
       { id: 'h1', label: 'White Corolla, bay 2', pick_list_printed_at: null },
     ]);
   });
@@ -436,6 +437,33 @@ describe('migrations', () => {
     expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
     const columns = db.selectObjects('PRAGMA table_info(bills)').map((r) => String(r['name']));
     expect(columns).toEqual(expect.arrayContaining([...Object.keys(RETURN_COLUMNS.bills), 'row_version']));
+  });
+
+  it("schema 21 makes room for the branch's held bills (W2-71), and keeps a W2-50 counter's open, held and unsynced bills", () => {
+    const db = fresh();
+    migrate(db, MIGRATIONS.slice(0, 20));
+    db.exec(`INSERT INTO open_bills (user_id, bill, updated_at) VALUES ('sara', '{"version":1}', 'now')`);
+    db.exec(
+      `INSERT INTO held_bills (id, user_id, held_at, business_date, label, bill, pick_list_printed_at)
+       VALUES ('h1', 'sara', '2026-12-28T09:35:00.000Z', '2026-12-28', 'White Corolla', '{}', null)`,
+    );
+    db.exec(
+      `INSERT INTO outbox (id, family, seq, payload, signature, status, attempts, created_at)
+       VALUES ('d1', 'S', 1, '{}', 'sig', 'pending', 0, 'now')`,
+    );
+    migrate(db);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(21);
+    expect(db.selectValue('SELECT bill FROM open_bills')).toBe('{"version":1}');
+    expect(db.selectObjects('SELECT id, status FROM outbox')).toEqual([{ id: 'd1', status: 'pending' }]);
+    // The bills held here wait to be told to the server (db/held.ts, adoptHeld).
+    expect(db.selectObjects('SELECT id, label FROM held_bills_before')).toEqual([
+      { id: 'h1', label: 'White Corolla' },
+    ]);
+    expect(db.selectValue('SELECT count(*) FROM held_bills')).toBe(0);
+    const columns = db.selectObjects('PRAGMA table_info(held_bills)').map((r) => String(r['name']));
+    expect(new Set(columns)).toEqual(
+      new Set([...Object.keys(HELD_COLUMNS.held_bills), 'row_version', 'deleted_at']),
+    );
   });
 
   it('roll back a migration that fails and leave the previous schema', () => {

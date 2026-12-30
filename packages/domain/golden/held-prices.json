@@ -1,0 +1,127 @@
+{
+  "description": "The prices that changed since a bill was held (W2-71): only a line still at the list price it was added at. A typed price, and an item with no price now, are left alone.",
+  "cases": [
+    {
+      "name": "a price went up",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 485000,
+            "unitPrice": 485000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000001": 510000
+        }
+      },
+      "expected": [
+        {
+          "lineId": "l1",
+          "itemId": "019a4000-0000-7000-8000-000000000001",
+          "was": 485000,
+          "now": 510000
+        }
+      ]
+    },
+    {
+      "name": "a price went down",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 485000,
+            "unitPrice": 485000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000001": 460000
+        }
+      },
+      "expected": [
+        {
+          "lineId": "l1",
+          "itemId": "019a4000-0000-7000-8000-000000000001",
+          "was": 485000,
+          "now": 460000
+        }
+      ]
+    },
+    {
+      "name": "the same price",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 485000,
+            "unitPrice": 485000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000001": 485000
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "a typed price",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 485000,
+            "unitPrice": 470000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000001": 510000
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "no price in this tier now, and one of 0",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 485000,
+            "unitPrice": 485000
+          },
+          {
+            "id": "l2",
+            "itemId": "019a4000-0000-7000-8000-000000000002",
+            "list": 65000,
+            "unitPrice": 65000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000002": 0
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "an item that had no price",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000003",
+            "list": null,
+            "unitPrice": 78000
+          }
+        ],
+        "prices": {
+          "019a4000-0000-7000-8000-000000000003": 80000
+        }
+      },
+      "expected": []
+    }
+  ]
+}

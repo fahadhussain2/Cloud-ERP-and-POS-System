@@ -29,7 +29,7 @@ import type {
   VoidCashRequest,
 } from './db/desk';
 import type { FindBillDetail, FindBillRow } from './db/find-bill';
-import type { HeldBill } from './db/held';
+import type { DeleteHeldRequest, HeldBill, JustHeld, OpenedHeld } from './db/held';
 import type { FoundBill, ReturnableBill } from './db/returns';
 import type { CounterFitter } from './db/labour';
 import type { LocalHealth, QuarantinedRow } from './db/outbox';
@@ -122,17 +122,29 @@ export interface Counter {
   /** A person's open bill on this counter, kept across lock and reload (POS spec §10). */
   openBill(userId: string): Promise<OpenBill | null>;
   saveOpenBill(userId: string, bill: OpenBill): Promise<void>;
+  /** Takes the person's open bill away; a recalled one goes back to the held bills as it was (W2-71). */
   clearOpenBill(userId: string): Promise<void>;
   /** Holds the person's open bill and leaves an empty one (POS spec §17); refused with checkHold's problem. */
-  holdBill(req: { userId: string; label: string | null; pickList?: boolean }): Promise<HeldBill>;
-  /** The person's held bills, newest first; the expired ones are swept first. */
-  heldBills(userId: string): Promise<HeldBill[]>;
-  /** Makes a held bill the open bill again; `swap` holds the open bill first when it has lines. */
-  recallBill(req: { id: string; userId: string; swap: { label: string | null } | null }): Promise<OpenBill>;
+  holdBill(req: { userId: string; label: string | null; pickList?: boolean }): Promise<JustHeld['held']>;
+  /** The branch's held bills, newest first; one that is open somewhere stays in the list (W2-71). */
+  heldBills(): Promise<HeldBill[]>;
+  /**
+   * Opens a held bill as the person's open bill, once the server agrees (at most 5 seconds; without its answer only one
+   * this counter held itself). `swap` holds the open bill first when it has lines; `warned`: the person has seen that
+   * the counter it is held on is offline; `approvedBy`: the owner who took it over from one with no contact.
+   */
+  openHeld(req: {
+    id: string;
+    userId: string;
+    swap: boolean;
+    warned: boolean;
+    approvedBy: string | null;
+  }): Promise<OpenedHeld>;
   /** Opens a reissue; `swap` holds the open bill first when it has lines, in the same transaction (W2-59 part D). */
-  openOver(req: { userId: string; bill: OpenBill; swap: { label: string | null } | null }): Promise<void>;
-  clearHeld(id: string, userId: string): Promise<boolean>;
-  /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when it isn't the person's own. */
+  openOver(req: { userId: string; bill: OpenBill; swap: boolean }): Promise<void>;
+  /** Deletes a held bill for every counter, with an owner's approval; refused as a DomainError. */
+  deleteHeld(req: Omit<DeleteHeldRequest, 'atMs' | 'clientVersion'>): Promise<void>;
+  /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when the bill is over. */
   markPickListPrinted(id: string, userId: string): Promise<boolean>;
   /** This counter's bills of today that aren't voided, newest first, for the Void dialog (POS spec §18). */
   voidableBills(filter: string): Promise<VoidListBill[]>;

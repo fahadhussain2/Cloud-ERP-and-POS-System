@@ -283,7 +283,11 @@ test('offline for 2 days, both pictures of the background are there and the warn
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
+  // First without the internet, then two days on: the answer to a push still on its way would be stamped by the new
+  // clock, as if the counter had just been in contact (29 and 30 Dec).
   await counter.setOffline(true);
+  await page.reload();
+  await expect(salesman(page)).toBeVisible();
   await page.clock.setFixedTime(Date.now() + 50 * 3_600_000);
   await page.reload();
   await expect(salesman(page)).toBeVisible();

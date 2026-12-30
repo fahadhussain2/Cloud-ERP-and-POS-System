@@ -7,6 +7,7 @@ import {
   effectiveLimits,
   money,
   type CashHandoverDocument,
+  type HeldStepDocument,
   type CreditApproval,
   type Money,
   type PaymentMethodCode,
@@ -21,6 +22,7 @@ import { billHeaderLines } from '@erp/print';
 import { parseOpenBill } from '../bill/open-bill';
 import { creditFigures } from './customers';
 import { autoHandover } from './desk';
+import { contentNow, writeStep } from './held-steps';
 import { getDevice, grantsFor, log } from './repo';
 import { recheckReturn } from './returns';
 import type { SqlDb } from './sql';
@@ -98,6 +100,8 @@ export interface Finalized {
   repeated: boolean;
   /** On a cash desk with an open session, the bill's automatic handover (W1-10), written in the same transaction. */
   handover: CashHandoverDocument | null;
+  /** A recalled bill is over: its step, written in the same transaction (W2-71). */
+  heldStep: HeldStepDocument | null;
 }
 
 export interface Reprint {
@@ -231,7 +235,7 @@ export function finalizeSale(db: SqlDb, req: FinalizeRequest): Finalized {
       // A second Enter, or a click and an Enter: the bill is already finalized (POS spec §12, step 1).
       const last = lastDocumentOf(db, req.userId);
       if (last === null) throw new DomainError('empty_bill', 'there is no open bill to finalize');
-      return { document: last, repeated: true, handover: null };
+      return { document: last, repeated: true, handover: null, heldStep: null };
     }
     const seq = Number(db.selectValue("SELECT next_seq FROM local_series WHERE family = 'S'") ?? 1);
     db.exec(
@@ -284,7 +288,27 @@ export function finalizeSale(db: SqlDb, req: FinalizeRequest): Finalized {
     );
     db.exec('DELETE FROM open_bills WHERE user_id = ?', [req.userId]);
     const handover = autoHandover(db, document, req);
-    return { document, repeated: false, handover };
+    const heldStep =
+      (open.held ?? null) === null
+        ? null
+        : writeStep(
+            db,
+            { device, settings },
+            {
+              heldBillId: open.held!.id,
+              userId: req.userId,
+              body: {
+                kind: 'billed',
+                openingId: open.held!.openingId,
+                baseId: open.held!.baseId,
+                saleId: document.id,
+                saleNumber: document.number,
+                content: contentNow(open, settings.increment),
+              },
+            },
+            { atMs: req.createdAtMs, clientVersion: req.clientVersion },
+          );
+    return { document, repeated: false, handover, heldStep };
   });
 }
 

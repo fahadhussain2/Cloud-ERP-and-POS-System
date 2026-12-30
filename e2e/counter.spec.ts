@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { choose, field, menu, pick } from './backoffice';
-import { clearSaved, expect, test } from './counter-test';
+import { clearSaved, deleteHeld, expect, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
   MANAGER,
@@ -12,6 +12,8 @@ import {
   OWNER,
   OWNER_FIRST_PASSWORD,
   OWNER_PASSWORD,
+  OWNER_PIN,
+  OWNER_TEMPORARY_PIN,
   POS_PORT,
   SALESMAN,
   SHOP,
@@ -104,6 +106,8 @@ test('the owner signs in, adds a manager and a salesman, gives temporary PINs an
   await giveTemporaryPin(page, SALESMAN.fullName, TEMPORARY_PIN);
   await giveTemporaryPin(page, MANAGER.fullName, MANAGER.temporaryPin);
   await giveTemporaryPin(page, NEWCOMER.fullName, NEWCOMER.temporaryPin);
+  // An owner's PIN deletes held bills at a counter (W2-71).
+  await giveTemporaryPin(page, OWNER.fullName, OWNER_TEMPORARY_PIN);
 
   await menu(page, bo.nav.counters);
   await page.getByRole('button', { name: bo.counters.create }).click();
@@ -127,6 +131,16 @@ test('the counter is set up, and the salesman chooses their own PIN at first unl
   await expect(page.locator('.status-bar')).toContainText(SALESMAN.fullName);
   await expect(page.locator('.status-bar')).toContainText('C01');
   await expect(page.locator('.status-bar')).toContainText(pos.status.online);
+});
+
+test('the owner chooses their own PIN at the counter too', async ({ page }) => {
+  await page.goto(POS);
+  await page.getByRole('button', { name: new RegExp(OWNER.fullName) }).click();
+  await enterPin(page, OWNER_TEMPORARY_PIN);
+  await page.getByLabel(pos.choosePin.newPin, { exact: true }).fill(OWNER_PIN);
+  await page.getByLabel(pos.choosePin.repeat).fill(OWNER_PIN);
+  await page.getByRole('button', { name: pos.choosePin.submit }).click();
+  await expect(page.locator('.status-bar')).toContainText(OWNER.fullName);
 });
 
 const searchFor = async (page: Page, text: string) => {
@@ -552,17 +566,20 @@ test('F8 holds the bill and Shift+F8 recalls it; recalling over a bill with line
   await expect(total(page)).toHaveText(/Rs\s3,975/);
   await expect(billPanel(page)).toContainText('Mechanic prices');
 
-  // The bill set aside by the swap waits for the same person after a lock; Del asks, and a second Del
-  // deletes it.
+  // The bill set aside by the swap waits after a lock; Del asks for an owner's PIN, which deletes it (W2-71).
   await page.keyboard.press('Alt+L');
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   await expect(page.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible();
   await page.keyboard.press('Shift+F8');
-  await expect(dialog.getByRole('listbox')).toContainText(/Rs\s4,500/);
-  await page.keyboard.press('Delete');
-  await expect(dialog.getByRole('alert')).toContainText(pos.recall.goneForGood);
-  await page.keyboard.press('Delete');
-  await expect(dialog).toContainText(pos.recall.empty);
+  // The recalled bill is there too, marked as the one on the screen.
+  const waiting = dialog.getByRole('option').filter({ hasText: /Rs\s4,500/ });
+  await expect(waiting).toHaveCount(1);
+  await expect(dialog.getByRole('option').filter({ hasText: 'Blue Suzuki' })).toContainText(
+    pos.recall.onScreen,
+  );
+  // The newest is chosen first.
+  await deleteHeld(page);
+  await expect(waiting).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(total(page)).toHaveText(/Rs\s3,975/);
 });
@@ -643,11 +660,20 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await expect(actions(page).getByRole('alert')).toHaveText(pos.pay.approveFirst);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // It was recalled, so Clear puts it back with the held ones (W2-71); an owner deletes it there.
   await page.keyboard.press('Alt+C');
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: new RegExp(`^${pos.clear.action}`) })
+    .getByRole('dialog', { name: pos.clear.putBack.title })
+    .getByRole('button', { name: new RegExp(`^${pos.clear.putBack.action}`) })
     .click();
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  await page.keyboard.press('Shift+F8');
+  await expect(page.getByRole('dialog').getByRole('option')).toContainText('White Corolla, bay 2');
+  await deleteHeld(page);
+  await expect(page.getByRole('dialog')).toContainText(pos.recall.empty);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await addToBill(page, 'brpd001');
   await page.keyboard.press('F9');
   await expect(payDialog(page).getByTestId('pay-total')).toHaveText(/Rs\s4,500/);

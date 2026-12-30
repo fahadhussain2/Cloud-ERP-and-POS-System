@@ -47,6 +47,8 @@ import {
 } from './reports/ReportViews';
 import { CorrectBillScreen } from './reports/CorrectBillScreen';
 import { BillScreen } from './reports/BillScreen';
+import { HeldBillScreen } from './reports/HeldBillScreen';
+import { HeldBillsScreen } from './reports/HeldBillsScreen';
 import { BillsScreen, SalesReturnsScreen } from './reports/SalesDocumentScreens';
 import {
   BalanceSheetScreen,
@@ -324,6 +326,10 @@ export function App({ api: rawApi }: { api: Api }) {
               />
             ) : shown.screen === 'bills' ? (
               <BillsScreen api={api} />
+            ) : shown.screen === 'heldBills' ? (
+              <HeldBillsScreen api={api} permissions={me.permissions} />
+            ) : shown.screen === 'heldBill' ? (
+              <HeldBillScreen key={shown.id} api={api} id={shown.id} permissions={me.permissions} />
             ) : shown.screen === 'returns' ? (
               <SalesReturnsScreen api={api} />
             ) : shown.screen === 'bill' ? (

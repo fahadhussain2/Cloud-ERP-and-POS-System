@@ -1,0 +1,341 @@
+{
+  "description": "The document a counter signs for each step of a held bill (family P, W2-71, D-180): on C03 at 03:30 in Karachi, so still the business day before.",
+  "cases": [
+    {
+      "name": "held for the first time, with a pick list",
+      "input": {
+        "kind": "held",
+        "openingId": null,
+        "baseId": null,
+        "label": "Bay 2",
+        "pickList": true,
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        },
+        "bill": {
+          "version": 1
+        }
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "held",
+        "openingId": null,
+        "baseId": null,
+        "label": "Bay 2",
+        "pickList": true,
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        },
+        "bill": {
+          "version": 1
+        }
+      }
+    },
+    {
+      "name": "held again",
+      "input": {
+        "kind": "held",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "label": null,
+        "pickList": false,
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        },
+        "bill": {
+          "version": 1
+        }
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "held",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "label": null,
+        "pickList": false,
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        },
+        "bill": {
+          "version": 1
+        }
+      }
+    },
+    {
+      "name": "recalled",
+      "input": {
+        "kind": "recalled",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "takesOver": null,
+        "approvedBy": null
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "recalled",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "takesOver": null,
+        "approvedBy": null
+      }
+    },
+    {
+      "name": "taken over with an owner's PIN",
+      "input": {
+        "kind": "recalled",
+        "openingId": "019a9000-0000-7000-8000-0000000000b2",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "takesOver": "019a9000-0000-7000-8000-0000000000b1",
+        "approvedBy": "019a0000-0000-7000-8000-0000000000a7"
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "recalled",
+        "openingId": "019a9000-0000-7000-8000-0000000000b2",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "takesOver": "019a9000-0000-7000-8000-0000000000b1",
+        "approvedBy": "019a0000-0000-7000-8000-0000000000a7"
+      }
+    },
+    {
+      "name": "put back",
+      "input": {
+        "kind": "put_back",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1"
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "put_back",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1"
+      }
+    },
+    {
+      "name": "its pick list printed again",
+      "input": {
+        "kind": "pick_list"
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "pick_list"
+      }
+    },
+    {
+      "name": "billed",
+      "input": {
+        "kind": "billed",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "saleId": "019a5000-0000-7000-8000-000000000412",
+        "saleNumber": "C03-S000412",
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        }
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "billed",
+        "openingId": "019a9000-0000-7000-8000-0000000000b1",
+        "baseId": "019a9000-0000-7000-8000-0000000000c1",
+        "saleId": "019a5000-0000-7000-8000-000000000412",
+        "saleNumber": "C03-S000412",
+        "content": {
+          "customerId": null,
+          "walkinPhone": "03001234567",
+          "lines": [
+            {
+              "itemId": "019a4000-0000-7000-8000-000000000001",
+              "qty": 1000,
+              "unitPrice": 485000
+            }
+          ],
+          "labour": [
+            {
+              "fitterId": "019a4000-0000-7000-8000-0000000000f1",
+              "amount": 150000
+            }
+          ],
+          "total": 635000
+        }
+      }
+    },
+    {
+      "name": "deleted at the counter",
+      "input": {
+        "kind": "deleted",
+        "approvedBy": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "other",
+        "note": "Sold at the other shop"
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a8000-0000-7000-8000-000000000081",
+        "family": "P",
+        "seq": 12,
+        "number": "C03-P000012",
+        "heldBillId": "019a9000-0000-7000-8000-000000000001",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "userId": "019a0000-0000-7000-8000-0000000000a1",
+        "createdAt": "2027-01-14T22:30:00.000Z",
+        "businessDate": "2027-01-14",
+        "clientVersion": "0.9.0",
+        "kind": "deleted",
+        "approvedBy": "019a0000-0000-7000-8000-0000000000a7",
+        "reason": "other",
+        "note": "Sold at the other shop"
+      }
+    }
+  ]
+}

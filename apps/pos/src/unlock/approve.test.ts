@@ -5,9 +5,11 @@ import {
   approversAmong,
   checkApprover,
   checkCreditApprover,
+  checkHeldApprover,
   checkManager,
   checkVarianceApprover,
   creditApprovers,
+  heldOwners,
   pinManagers,
   priceApprovers,
   returnApprovers,
@@ -157,6 +159,29 @@ describe('going over a credit limit or the offline cap (POS spec §15, W1-09)', 
   });
 });
 
+describe('deleting a held bill, or taking one over from a counter with no contact (POS spec §17, W2-71)', () => {
+  const held = (over: Partial<Parameters<typeof checkHeldApprover>[0]> = {}) =>
+    checkHeldApprover({
+      approver: person(),
+      approverState: open,
+      approverGrants: [role('owner')],
+      branchId: 'b1',
+      pin: '4321',
+      verify,
+      ...over,
+    });
+
+  it('an owner (pos.held.delete) may; a manager, a salesman or a cashier may not', async () => {
+    expect((await held()).result).toBe('approved');
+    for (const other of ['manager', 'salesman', 'cashier'] as const)
+      expect((await held({ approverGrants: [role(other)] })).result).toBe('not_allowed');
+  });
+
+  it('a wrong PIN counts towards the owner’s own lock', async () => {
+    expect((await held({ pin: '0000' })).approverState).toEqual({ failures: 1, locked: false });
+  });
+});
+
 // W2-22: each approval offers only who may approve it, by the same rule as its PIN check.
 describe('who an approval offers (W2-22)', () => {
   const OWNER = person({ id: 'o1', fullName: 'Owner' });
@@ -183,6 +208,10 @@ describe('who an approval offers (W2-22)', () => {
       pinManagers('b1'),
     ])
       expect(await offered(rule)).toEqual(['Manager', 'Owner']);
+  });
+
+  it('a held bill: the owner only (W2-71)', async () => {
+    expect(await offered(heldOwners('b1'))).toEqual(['Owner']);
   });
 
   it('past the seller’s limit: whoever has pos.override.approve and a limit that covers it, the seller too', async () => {

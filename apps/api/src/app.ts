@@ -26,9 +26,11 @@ import { registerReports } from './reports/routes';
 import { registerDashboard } from './reports/dashboard';
 import { registerPartnerReports } from './reports/partners';
 import { registerBill } from './reports/bill';
+import { registerHeldBills } from './reports/held';
 import { registerSalesReports } from './reports/sales';
 import { registerStockReports } from './reports/stock';
 import { registerReportViews } from './reports/views';
+import { registerHeld } from './sync/held';
 import { registerPush } from './sync/push';
 import { registerSync } from './sync/routes';
 import { registerSupport } from './support/routes';
@@ -114,6 +116,7 @@ export function buildApp({
         const requireDevice = registerDevices(api, { pool, now, requireAuth });
         registerSync(api, { pool, now, requireAuth, requireDevice });
         registerPush(api, { pool, now, requireDevice });
+        registerHeld(api, { pool, now, requireDevice });
         registerFindBill(api, { pool, requireDevice });
         // One LISTEN connection for every counter's SSE stream, opened by the first one (SYN-04).
         const feed = createChangeFeed(pool, { onError: (err) => api.log.warn({ err }, 'sync change feed') });
@@ -127,6 +130,7 @@ export function buildApp({
         registerStockReports(api, { pool, now, requireAuth });
         registerSalesReports(api, { pool, now, requireAuth });
         registerBill(api, { pool, now, requireAuth });
+        registerHeldBills(api, { pool, now, requireAuth });
         registerPartnerReports(api, { pool, now, requireAuth });
         registerDashboard(api, { pool, now, requireAuth });
         registerSupport(api, { pool, now, requireAuth, requireDevice });

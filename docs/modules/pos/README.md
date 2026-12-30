@@ -23,7 +23,7 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 | POS-05 | Customer selection: walk-in by default, fast search by name, phone or code. | 1 |
 | POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. | 1 |
 | POS-07 | Credit control: limit check (synced balance + local unsynced) and offline daily cap per customer. | 1 |
-| POS-08 | Hold / park bills and resume them on the same device. | 1 |
+| POS-08 | Hold / park bills and resume them on any counter; only an owner deletes one (D-180, W2-71). | 1 |
 | POS-09 | Finalize → print the bill silently to the device's default printer (local or shared network printer) using its print profile (POS-16). | 1 |
 | POS-10 | Reprint (marked REPRINT, logged). | 1 |
 | POS-11 | Void with permission, PIN and reason within the void window; optional linked reissue. | 1 |
@@ -125,12 +125,17 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 
 ## Hold and recall (W1-12)
 
-[Plan](plans/W1-12-hold-void-reissue.md), [spec §17](spec.md).
+[Plan](plans/W1-12-hold-void-reissue.md), [every counter (W2-71)](plans/W2-71-held-bills-everywhere.md), [spec §17](spec.md).
 
 | Part | Where |
 |---|---|
-| The hold check, the cap and the label, when a held bill expires (golden cases in `golden/hold.json`, `held-expiry.json`) | `packages/domain/src/hold.ts` |
-| Local schema 10, holding, the list and its sweep, the recall and its swap, a reissue over an open bill, clearing | `apps/pos/src/db/held.ts` |
+| The hold check and the label (golden cases in `golden/hold.json`); what a held bill's steps say, what came off, the last line, the prices since (`golden/held-*.json`) | `packages/domain/src/hold.ts`, `held.ts` |
+| Holding, the list, the recall and its swap, putting back, deleting, the old held bills taken over (local schema 21) | `apps/pos/src/db/held.ts` |
+| The steps (`P`): written with their outbox row, laid over the pulled rows until the server has them | `apps/pos/src/db/held-steps.ts` |
+| Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
+| Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
+| Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |
+| The back office's list, a held bill's page and the owner's delete | `apps/api/src/reports/held.ts`; `HeldBillsScreen.tsx`, `HeldBillScreen.tsx`, `HeldDeleteDialog.tsx` in `apps/backoffice/src/reports/` |
 | The Hold and Recall dialogs (`F8`, `Shift+F8`) | `apps/pos/src/screens/HoldDialogs.tsx`, `CounterScreen.tsx` |
 
 ## Void and reissue (W1-12)
