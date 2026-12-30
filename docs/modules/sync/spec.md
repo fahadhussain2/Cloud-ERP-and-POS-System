@@ -291,6 +291,17 @@ POST /api/sync/held/:id/open   { openingId, userId, approvedBy, warned }   (devi
 - `problem`, the first of: `not_permitted` (`pos.sale.hold`), `billed`, `deleted`, `open_elsewhere`, `needs_owner` (open on a counter with **no contact for 3 minutes**: `approvedBy` must hold `pos.held.delete`), `approver_not_permitted`, `holder_offline` (held on a counter with no contact, which may have opened it since: asked again with `warned: true`). Contact is `device_status.last_seen_at`; every open counter pushes once a minute.
 - A bill the same counter has open already is given again, and takes over the opening before (a counter that never heard the answer, or another person on it).
 
+**The bill of a scanned pick list** (W2-72, D-181): the paper's barcode is the number of a step, which only the counter that made it can look up by itself.
+
+```
+GET /api/sync/held/by-number/:number   (device token)
+→ 200 { held, saleNumber } | 400 not a step's number | 404
+```
+
+- Found by the step's device code and `seq`, among the held bills of the device's own branch. It opens nothing: the counter asks for that above.
+- `held` is the bill's row in the dataset's columns, whatever its status; `saleNumber` is the bill it became, or null.
+- 404 also for a step that hasn't arrived yet. The counter keeps a row it didn't have, and never writes over one it has.
+
 Prices and floors are judged on the **document's own snapshot**: a price changed in the back office during an outage is expected and not flagged (architecture §4.7). Approvals are judged against the roles the server holds now.
 
 **Audit events** are written to `audit_log` with their device-made id as the row's id (`ON CONFLICT DO NOTHING`, so a re-send is stored once), the counter's time as `at`, and the device: `pin.locked` (entity `users`, the person), `pin.unlocked_by_manager` (`users`, the person; `user_id` the manager), `bill.reprinted` (`sales_documents`, the bill; `after` the number). The answer lists every id now stored; the counter marks them pushed.

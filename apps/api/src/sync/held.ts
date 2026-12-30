@@ -2,6 +2,7 @@ import {
   fromBase64Url,
   HELD_COLUMNS,
   OpenHeldRequest,
+  type HeldByNumber,
   type HeldStepV1,
   type OpenHeldResponse,
   type PushDocument,
@@ -12,6 +13,7 @@ import {
   businessDate,
   canDeleteHeld,
   HELD_CONTACT_MS,
+  heldNumber,
   heldOpenProblem,
   heldState,
   type HeldState,
@@ -254,9 +256,39 @@ export async function acceptHeldStep(
   return [];
 }
 
-const ROW = `SELECT ${Object.keys(HELD_COLUMNS.held_bills).join(', ')} FROM erp.held_bills`;
+const COLUMNS = Object.keys(HELD_COLUMNS.held_bills).join(', ');
+const ROW = `SELECT ${COLUMNS} FROM erp.held_bills`;
 
 export function registerHeld(scope: FastifyInstance, { pool, now, requireDevice }: Deps) {
+  // Which held bill is a printed pick list of (W2-72, D-181)? Its barcode has the number of the step that printed it. Only
+  // the counter's own branch; looking opens nothing. The counter's code and the sequence find the step by its index.
+  scope.get<{ Params: { number: string } }>(
+    '/sync/held/by-number/:number',
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const number = heldNumber(req.params.number);
+      if (number === null) return reply.code(400).send({ error: 'invalid_request' });
+      const d = req.device!;
+      const [code, seq] = number.split('-P') as [string, string];
+      const found = await withTenant(
+        pool,
+        { tenantId: d.tenantId, deviceId: d.deviceId, requestId: req.id },
+        async (_db, c): Promise<HeldByNumber | null> => {
+          const { rows } = await c.query<Record<string, unknown> & { sale_number: string | null }>(
+            `SELECT ${COLUMNS}, sale_number FROM erp.held_bills WHERE branch_id = $1 AND id =
+               (SELECT s.held_bill_id FROM erp.held_bill_steps s JOIN erp.devices v ON v.id = s.device_id
+                WHERE v.code = $2 AND s.seq = $3 AND s.number = $4)`,
+            [d.branchId, code, Number(seq), number],
+          );
+          if (rows[0] === undefined) return null;
+          const { sale_number: saleNumber, ...held } = rows[0];
+          return { held, saleNumber };
+        },
+      );
+      return found ?? reply.code(404).send({ error: 'not_found' });
+    },
+  );
+
   // May this counter open a held bill (POS spec §17)? Agreed under the bill's lock, so of two that ask at once one gets
   // it. The opening is a step of its own, kept before the answer goes: a counter that never hears it asks again.
   scope.post<{ Params: { id: string } }>(

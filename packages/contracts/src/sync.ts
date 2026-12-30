@@ -333,6 +333,17 @@ export const OpenHeldResponseSchema = z.union([
 export type OpenHeldResponse = z.infer<typeof OpenHeldResponseSchema>;
 
 /**
+ * The held bill a printed pick list is of (W2-72, D-181): `GET /api/sync/held/by-number/:number` (device token), with the
+ * number in the paper's barcode. It opens nothing; the counter asks to open the bill as from its list.
+ */
+export interface HeldByNumber {
+  /** The held bill as it is now, in the dataset's columns. */
+  held: Record<string, unknown>;
+  /** The bill it was billed on; null unless it is billed. */
+  saleNumber: string | null;
+}
+
+/**
  * What devices pull. A device ignores a dataset it has no table for while its cursor moves on, so it would never get
  * those rows once it learns them: a dataset joins here only with the device code that stores it.
  */

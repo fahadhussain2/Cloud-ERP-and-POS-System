@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import deleteCases from '../golden/held-delete.json';
+import numberCases from '../golden/held-number.json';
 import offlineCases from '../golden/held-offline.json';
 import openCases from '../golden/held-open.json';
 import priceCases from '../golden/held-prices.json';
@@ -13,6 +14,7 @@ import {
   buildHeldStep,
   checkHeldDelete,
   heldContentOf,
+  heldNumber,
   heldOfflineProblem,
   heldOpenProblem,
   heldState,
@@ -246,3 +248,5 @@ describe("a held bill's content", () => {
     expect(lastHeldLine(billOf([line]))).toBe(true);
   });
 });
+
+runGolden(numberCases as GoldenFile<string>, heldNumber);

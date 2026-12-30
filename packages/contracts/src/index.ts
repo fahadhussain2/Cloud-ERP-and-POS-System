@@ -102,6 +102,7 @@ export {
   OpenHeldRequest,
   OpenHeldResponseSchema,
   type OpenHeldResponse,
+  type HeldByNumber,
   PULL_DATASETS,
   SERVED_DATASETS,
   PULL_LIMIT_DEFAULT,

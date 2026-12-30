@@ -50,6 +50,7 @@ const open = (
   const onRecall = vi.fn(() => Promise.resolve<RecallAnswer>(null));
   const onDelete = vi.fn();
   const onPickList = vi.fn(() => Promise.resolve<string | null>(null));
+  const onScan = vi.fn();
   const onClose = vi.fn();
   const ui = (more: Partial<Parameters<typeof RecallDialog>[0]> = {}) => (
     <I18nextProvider i18n={i18n}>
@@ -66,6 +67,7 @@ const open = (
         onRecall={onRecall}
         onDelete={onDelete}
         onPickList={onPickList}
+        onScan={onScan}
         onClose={onClose}
         {...over}
         {...more}
@@ -73,7 +75,7 @@ const open = (
     </I18nextProvider>
   );
   const { rerender } = render(ui());
-  return { list, onRecall, onDelete, onPickList, onClose, again: (m = {}) => rerender(ui(m)) };
+  return { list, onRecall, onDelete, onPickList, onScan, onClose, again: (m = {}) => rerender(ui(m)) };
 };
 const rows = () => screen.findAllByRole('option');
 const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: en.recall.search });
@@ -214,6 +216,44 @@ describe('RecallDialog', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(en.hold.error.return_open);
     expect(screen.queryByText(en.recall.help)).toBeNull();
     expect(screen.getAllByRole('option')).toHaveLength(2);
+  });
+
+  it('a pick list scanned here goes to who opens it, whatever is in the list (W2-72)', async () => {
+    const { onScan, onRecall } = open();
+    await rows();
+    type(' c03-p000128');
+    enter();
+    expect(onScan).toHaveBeenCalledWith('C03-P000128');
+    expect(onRecall).not.toHaveBeenCalled();
+  });
+
+  it('opened by a scan it starts on that bill with its question; Enter answers it, Esc keeps it (W2-72)', async () => {
+    const bills = [held('h1', 'Blue Suzuki'), held('h2', 'Asked for', { contentOn: 'C02' })];
+    const { onRecall } = open({ start: { id: 'h2', ask: 'holderOffline' } }, bills);
+    const [, second] = await rows();
+    expect(within(second!).getByRole('alert').textContent).toContain('C02');
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' }), true));
+    cleanup();
+    open({ start: { id: 'h2', ask: 'holderOffline' } }, bills);
+    await rows();
+    key('Escape');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await rows())[1]!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a question never moves to another bill when its own is gone from the list (W2-72)', async () => {
+    const { list, onRecall, again } = open({ start: { id: 'h2', ask: 'holderOffline' } }, [
+      held('h1', 'Blue Suzuki'),
+      held('h2', 'Asked for'),
+    ]);
+    await screen.findByRole('alert');
+    list.mockResolvedValue([held('h1', 'Blue Suzuki')]);
+    again({ tick: 1 });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), false));
   });
 
   it('says so when nothing is held', async () => {

@@ -1,4 +1,5 @@
 import type { Bill, Money, Qty } from '@erp/domain';
+import { code128Svg } from '@erp/print';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,10 +8,11 @@ import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
+import { BILL_BARS } from './page-style';
 import { PickListPrint, pickListRows, printPickList, type PickListJob } from './PickListPrint';
 
 // The pick list printed from a held bill (W2-28, D-140, POS spec §17): the parts to fetch for a fitting, sorted by rack,
-// paper only. No price, amount, total, bill number or barcode; never the walk-in's phone.
+// with a barcode that opens the bill (W2-72, D-181). No price, amount, total or bill number; never the walk-in's phone.
 
 const line = (id: string, itemId: string, qty: number, unitPrice: number) => ({
   id,
@@ -54,6 +56,7 @@ const open: OpenBill = {
 };
 
 const job = (over: Partial<PickListJob> = {}): PickListJob => ({
+  number: 'C03-P000128',
   bill: open,
   label: 'White Corolla, bay 2',
   heldAt: '2026-12-05T09:35:00.000Z',
@@ -152,14 +155,26 @@ describe('the printed pick list', () => {
     ]);
   });
 
-  it('never shows a price, an amount, a total, a bill number, a barcode or the walk-in phone', () => {
+  it('has one barcode, of exactly the number under it, with the bill’s own bars, and says what it is for (W2-72)', () => {
+    const { container } = show(job());
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+    const code = container.querySelector('.pick-code')!;
+    const drawn = document.createElement('div');
+    drawn.innerHTML = code128Svg('C03-P000128', BILL_BARS);
+    expect(code.querySelector('.bill-bars')!.innerHTML).toBe(drawn.innerHTML);
+    expect(text(code)).toBe(`C03-P000128${en.pickList.scan}`);
+    // Beside the name, in the head: a long name wraps in its own column and can't reach it.
+    expect(code.parentElement!.className).toContain('pick-head');
+    expect(code.previousElementSibling!.contains(container.querySelector('.pick-label'))).toBe(true);
+  });
+
+  it('never shows a price, an amount, a total, a bill number or the walk-in phone', () => {
     const { container } = show(job());
     const all = text(container);
     expect(all).not.toMatch(/Rs|PKR/);
     for (const price of ['600', '350', '2,450', '333']) expect(all).not.toContain(price);
     expect(all).not.toContain(en.print.total);
     expect(all).not.toMatch(/S0000/);
-    expect(container.querySelector('svg')).toBeNull();
     expect(all).not.toContain('03001234567');
     expect(all).not.toContain('4567');
   });

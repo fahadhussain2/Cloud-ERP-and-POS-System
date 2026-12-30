@@ -1,0 +1,24 @@
+{
+  "description": "Whether a scanned text is a held bill's number, the one its pick list prints as a barcode (W2-72, D-181, POS spec §17)",
+  "cases": [
+    { "name": "the number of a step of a held bill", "input": "C03-P000128", "expected": "C03-P000128" },
+    { "name": "typed in small letters", "input": "c03-p000128", "expected": "C03-P000128" },
+    { "name": "with spaces around it", "input": "  C03-P000128 ", "expected": "C03-P000128" },
+    {
+      "name": "past a million, and the 100th counter",
+      "input": "C100-P1000000",
+      "expected": "C100-P1000000"
+    },
+    { "name": "a bill's number is not", "input": "C03-S000412", "expected": null },
+    { "name": "a bill's code is not", "input": "C03-S000412 4320", "expected": null },
+    { "name": "nor the number with an amount after it", "input": "C03-P000128 4320", "expected": null },
+    { "name": "nor with a version", "input": "C03-P000128-1", "expected": null },
+    { "name": "nor with a quantity before it", "input": "2*C03-P000128", "expected": null },
+    { "name": "too few digits", "input": "C03-P00128", "expected": null },
+    { "name": "a part's code", "input": "BRPD001", "expected": null },
+    { "name": "a part's code with a dash", "input": "BPS-114F", "expected": null },
+    { "name": "a maker's number", "input": "04465-02220", "expected": null },
+    { "name": "two scans run together", "input": "C03-P000128C03-P000129", "expected": null },
+    { "name": "nothing", "input": "", "expected": null }
+  ]
+}

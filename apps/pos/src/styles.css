@@ -429,6 +429,30 @@ tr[data-lit='b'] > td {
   max-inline-size: 70mm;
 }
 /* The pick list (W2-28, D-140): the label large, a box to tick per part, the rack bold, lines to sign. */
+/* The barcode has the end of the head, and the same room at the start keeps the name in the middle (W2-72). */
+.pick-head {
+  display: grid;
+  grid-template-columns: 46mm minmax(0, 1fr) 46mm;
+}
+.pick-head > :first-child {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.pick-code {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.bill-head .pick-code p {
+  font:
+    600 10pt/1.4 ui-monospace,
+    monospace;
+}
+.pick-code small {
+  font-size: 8.5pt;
+  line-height: 1.25;
+  text-wrap: balance;
+}
 .bill-head .pick-label {
   margin-block: 2mm 1mm;
   font-size: 16pt;

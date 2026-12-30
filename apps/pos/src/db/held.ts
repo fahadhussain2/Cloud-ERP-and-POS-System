@@ -1,4 +1,4 @@
-import { uuidv7, type OpenHeldResponse } from '@erp/contracts';
+import { uuidv7, type HeldByNumber, type OpenHeldResponse } from '@erp/contracts';
 import {
   billLineCount,
   checkHeldDelete,
@@ -49,9 +49,27 @@ export interface HoldRequest extends Made {
 
 /** A bill just held: what its message and its pick list say, and the step to sign. */
 export interface JustHeld {
-  held: Pick<HeldBill, 'id' | 'label' | 'heldAt' | 'heldBy' | 'heldOn' | 'bill'>;
+  held: Pick<HeldBill, 'id' | 'label' | 'heldAt' | 'heldBy' | 'heldOn' | 'bill'> & {
+    /** The hold's own number: the barcode of the pick list that prints with it (W2-72). */
+    number: string;
+  };
   step: HeldStepDocument;
 }
+
+/** The bill a pick list's number is of, as this counter knows it (W2-72, D-181). */
+export type HeldAtNumber =
+  /** Held, or open somewhere. */
+  | { status: 'held'; held: HeldBill }
+  /** `saleNumber`: null when it was billed on another counter and only the server knows. */
+  | { status: 'billed'; saleNumber: string | null }
+  | { status: 'deleted' };
+/** What came of a scanned pick list. */
+export type ScannedHeld =
+  | HeldAtNumber
+  /** No held bill of this branch has the number, or its hold hasn't reached the server. */
+  | { status: 'unknown' }
+  /** Another counter printed it, and the server gave no answer. */
+  | { status: 'no_answer'; printedOn: string };
 
 export interface OpenHeldRequest extends Made {
   id: string;
@@ -147,6 +165,7 @@ function holdOpen(db: SqlDb, req: HoldRequest): JustHeld {
   const row = readHeld(db, step.heldBillId);
   return {
     held: {
+      number: step.number,
       id: step.heldBillId,
       label: check.label,
       heldAt: row?.heldAt ?? step.createdAt,
@@ -199,6 +218,46 @@ export const heldBills = (db: SqlDb): HeldBill[] =>
 function readHeld(db: SqlDb, id: string): HeldBill | null {
   const [row] = db.selectObjects(`${LIVE} AND h.id = ?`, [id]);
   return row === undefined ? null : rowToHeld(row);
+}
+
+/**
+ * The bill of a scanned pick list (W2-72, D-181): the number is that of the step that printed it. This counter's own
+ * numbers are in its documents; any other comes with the server's `answer`, whose bill is kept here if this counter
+ * hasn't pulled it yet. Null: this counter doesn't know the number.
+ */
+export function heldAtNumber(db: SqlDb, number: string, answer: HeldByNumber | null): HeldAtNumber | null {
+  return db.transaction((): HeldAtNumber | null => {
+    let id: string | null;
+    if (answer === null)
+      id = text(
+        db.selectValue(
+          `SELECT json_extract(payload, '$.heldBillId') FROM local_documents
+           WHERE family = 'P' AND seq = ? AND number = ?`,
+          [Number(number.split('-P')[1]), number],
+        ),
+      );
+    else {
+      const { status } = answer.held;
+      if (status === 'billed') return { status, saleNumber: answer.saleNumber };
+      if (status === 'deleted') return { status };
+      id = String(answer.held['id']);
+      // Never over a row it has: a pull may have brought a newer one while the answer was on its way.
+      if (db.selectValue('SELECT 1 FROM held_bills WHERE id = ?', [id]) === undefined)
+        storeHeld(db, answer.held);
+    }
+    const status = db.selectValue('SELECT status FROM held_bills WHERE id = ?', [id]);
+    if (status === 'deleted') return { status };
+    if (status === 'billed') {
+      const sale = db.selectValue(
+        `SELECT json_extract(payload, '$.saleNumber') FROM local_documents
+         WHERE family = 'P' AND kind = 'billed' AND json_extract(payload, '$.heldBillId') = ?`,
+        [id],
+      );
+      return { status, saleNumber: text(sale) };
+    }
+    const held = id === null ? null : readHeld(db, id);
+    return held === null ? null : { status: 'held', held };
+  });
 }
 
 /**
@@ -367,7 +426,10 @@ export function deleteHeld(db: SqlDb, req: DeleteHeldRequest): HeldStepDocument 
   });
 }
 
-/** Its pick list was printed again from the recall list (`Alt+K`, W2-28); null when the bill is over. */
+/**
+ * Its pick list prints again from the recall list (`Alt+K`, W2-28): the step comes first, because its number is the paper's
+ * barcode (W2-72). Null when the bill is over.
+ */
 export const markPickListPrinted = (
   db: SqlDb,
   req: { id: string; userId: string } & Made,

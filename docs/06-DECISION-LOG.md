@@ -1472,6 +1472,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
 - **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall), §11 (keys) and §13 (printing). [Plan](modules/pos/plans/W2-28-pick-list.md).
 - **As built (W2-28):** local schema 16 adds `held_bills.pick_list_printed_at`; `print/PickListPrint.tsx` prints the list; the rack comes from the item's `bin_location` through `billItem` when it prints. `Alt+K` and its hint live in the recall list only: the counter's key bar doesn't change.
+- **Amended by D-181 (W2-72):** the pick list has a barcode, which opens its held bill. Still no prices.
 
 ### D-141 Back-office dates read day first: the shop's locale, and our own DD/MM/YYYY date box (2026-12-05)
 - **Context:** the owner (2026-12-05, #274). Back-office dates showed month first (*12/5/2026*) wherever they followed the browser's language, and the 12 date fields are the browser's own date box, which shows *mm/dd/yyyy* when Chrome is in English (US). *05-Dec-2026* is fine; only month-first dates must go.
@@ -1932,3 +1933,13 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** sending the held bill as one row that changes (refused: two counters could overwrite each other, and nothing would say who did what); a *Held bills* tab at the cash desk (owner: no); a back-office list that refreshes by itself (owner: a *Refresh* button instead); building it after the opening week (owner: release it as soon as it has passed on staging).
 - **Trade-off:** a salesman who never holds, hands parts over and presses Clear is not covered; the shop's rule is that no part leaves the shelf without a pick list or a bill. Two counters can still bill one held bill when one of them is offline: both sales are kept and the second is flagged `held_billed_twice`.
 - **Status:** Accepted (owner, in chat, 2026-12-29). Amends D-099 (held bills stay on the counter, per person, until the day closes) and D-140. [Plan](modules/pos/plans/W2-71-held-bills-everywhere.md).
+
+### D-181 The pick list has a barcode that opens its held bill (2026-12-30)
+- **Context:** a held bill is on every counter (D-180), but the salesman still looks for it in the recall list, where many are only *Walk-in*, while the customer stands there with its pick list in his hand. D-140 kept the pick list without a barcode.
+- **Decision:**
+  - The pick list gets a barcode. Scanned in the counter's search box, or in the *Recall* pop-up, it opens the held bill as it is now, by the same rules as *Recall*. At the cash desk it is refused as a held bill, not a finished one.
+  - The barcode holds **the number of the step that printed the list** (`C03-P000128`), so a list printed again has a new number and every paper of the bill works. A counter finds its own numbers itself and asks the server for the others. Nothing new is stored.
+  - **Still no prices and no total** (owner, 2026-12-30): the paper goes through many hands and must not look like a bill.
+- **Alternatives:** one number per held bill in its synced row (refused: a migration on the server and on every counter, for the same result); a code made from the bill's id (refused: nobody can read it out or type it).
+- **Trade-off:** without the internet a list printed on another counter can't be looked up; a counter may not open such a bill then anyway.
+- **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
