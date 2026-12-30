@@ -469,6 +469,10 @@ tr[data-lit='b'] > td {
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
+/* A code with a dash keeps to one line, so the list of a usual job stays on one A5 page; a very long one still breaks. */
+.pick-lines .pick-item {
+  min-inline-size: 26mm;
+}
 .pick-foot {
   /* The totals, what they are not, and the lines to sign stay together on one page. */
   break-inside: avoid;

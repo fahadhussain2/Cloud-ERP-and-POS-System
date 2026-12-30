@@ -91,7 +91,12 @@ export function HoldDialog({
       </div>
       <p
         role={error === null ? undefined : 'alert'}
-        className={cn('m-0 text-[15px]', error === null ? 'text-muted-foreground' : 'font-medium text-bad')}
+        className={cn(
+          'm-0 text-[15px] leading-[21px]',
+          // Why the prices wait takes two lines: their room is there from the start, so the pop-up keeps its size.
+          pricesWait && 'min-h-[42px]',
+          error === null ? 'text-muted-foreground' : 'font-medium text-bad',
+        )}
       >
         {t(error ?? (pickList && pricesWait ? 'hold.pricesWait' : 'hold.kept'))}
       </p>

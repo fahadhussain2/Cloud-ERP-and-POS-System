@@ -162,7 +162,7 @@ function PickListPage({ job }: { job: PickListJob }) {
                   <span className="pick-tick" />
                 </td>
                 <td className="pick-rack">{r.rack ?? t('pickList.noRack')}</td>
-                <td>{r.code}</td>
+                <td className={figures ? 'pick-item' : undefined}>{r.code}</td>
                 <td className="bill-wide">{r.part}</td>
                 <td className="bill-num">{r.unit ? `${r.qty} ${r.unit}` : r.qty}</td>
                 {cost && <td className="bill-num">{m(cost.rate)}</td>}
