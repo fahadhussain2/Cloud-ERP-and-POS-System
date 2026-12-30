@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`print/PickListPrint.tsx`, `db/held.ts`, `screens/CounterScreen.tsx`, `HoldDialogs.tsx`, `CashDeskScreen.tsx`, `sync/`), one read in `apps/api/src/sync/held.ts` and its answer in `packages/contracts`, one small function in `packages/domain`. **Not** `packages/posting`, `packages/db`, `packages/ui`, the back office, or what the counters push and pull |
-| **Status** | **Proposed**, waiting for the owner. No code before it is accepted |
+| **Status** | **Accepted** (owner, in chat, 2026-12-30). In build |
 | **Refs** | POS-08, POS-09; D-181 (new; amends D-140: *no barcode* on the pick list); keeps D-180 (who may open a held bill, one counter at a time) and D-146 (how our barcodes print); POS spec §13, §17; cash desk spec §3; sync spec §6.2; CLAUDE.md rules 2, 5, 6, 10 |
 | **Mockup** | [canvas, page *Held bills*](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#page-heldBills), the three boards at the bottom (30 Dec) |
 | **Depends on** | W2-71, in production since 30 December. **No migration and no change to the counters' local database** |

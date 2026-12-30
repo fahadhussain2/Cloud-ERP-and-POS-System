@@ -1941,4 +1941,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Still no prices and no total** (owner, 2026-12-30): the paper goes through many hands and must not look like a bill.
 - **Alternatives:** one number per held bill in its synced row (refused: a migration on the server and on every counter, for the same result); a code made from the bill's id (refused: nobody can read it out or type it).
 - **Trade-off:** without the internet a list printed on another counter can't be looked up; a counter may not open such a bill then anyway.
-- **Status:** Proposed. Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
+- **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
