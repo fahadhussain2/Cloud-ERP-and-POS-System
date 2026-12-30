@@ -4,12 +4,34 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./bill": "./src/bill/index.ts",
+    "./bill.css": "./src/bill/bill.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@erp/contracts": "workspace:*",
+    "@erp/domain": "workspace:*",
+    "@erp/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-i18next": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-i18next": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "react-i18next": "catalog:",
     "typescript": "catalog:"
   }
 }

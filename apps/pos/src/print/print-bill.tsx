@@ -1,10 +1,9 @@
+import { BillPrint, type PrintJob } from '@erp/print/bill';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 
 import { i18n } from '../i18n';
-import { BillPrint } from './BillPrint';
-import type { PrintJob } from './print-job';
 
 // Printing (POS spec §13, architecture §8): the bill is rendered into a print-only container and printed with
 // window.print(). The counter's browser runs with --kiosk-printing, so it goes to the default Windows printer with no

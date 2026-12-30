@@ -1,4 +1,5 @@
 import { DomainError, replacedNumber, type DeskSession, type Money } from '@erp/domain';
+import { printJobFromBillView } from '@erp/print/bill';
 import { formatMoney, type MoneyFormat } from '@erp/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import type { useMessages } from '../counter/use-messages';
 import type { DeskLookups, VoidCashRow } from '../db/desk';
 import type { DeskSlip } from '../print/DeskSlipPrint';
-import { printJobFromBillView } from '../print/from-bill-view';
 import type { ApprovalAttempt } from '../screens/ApprovalDialog';
 import type { CashDeskCounter } from '../screens/CashDeskScreen';
 import {

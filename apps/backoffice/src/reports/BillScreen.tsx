@@ -1,5 +1,5 @@
-import type { BillApprovalView, BillView } from '@erp/contracts';
-import { code128Svg } from '@erp/print';
+import type { BillApprovalView, BillCopyView, BillView } from '@erp/contracts';
+import { code128Svg, itemName } from '@erp/print';
 import {
   Alert,
   AlertDescription,
@@ -15,24 +15,26 @@ import {
 } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Activity, Ban, FileText, PencilLine, Printer, TrendingUp } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
 import { qtyText } from '../catalog/data';
 import { href } from '../router';
-import { Button, LoadError, LoadingNote, Skeleton, useDates, useLoad } from '../ui';
+import { Button, LoadError, LoadingNote, notify, Skeleton, useDates, useLoad } from '../ui';
 import { Timeline, TimelineEvent } from '../ui/Timeline';
 import { cashOf, discountOf, hasDisc, methodLabel, rateOf, refundOf, sheetTotals } from './bill-sheet';
 import { usePrintInfo } from './frame/ReportFrame';
+import { printCopy } from './print-copy';
 
 // Bill details (W2-10 plan D-125; W2-40 plan D-150, the owner's mockup): one bill, read only, for anyone with
 // reports.view, shown as the bill the counter printed — its head, lines, totals, payments, code and policy, in the
 // counter's order and words (bill-sheet.ts) — with the back office's facts beside it: cost and profit (cost.view, which
 // the API already leaves out), the cash handover, the approvals and the history. With cost.view a switch adds Cost and
-// Profit to the lines. Print prints this page on A4 with who printed it and when, never the counter's A5 bill, and
-// leaves the bars out (D-125). Strings are i18n keys (rule 10), money and dates in the shop's format, CSS logical
-// properties; the sheet's paper colours are styles.css's `--paper*` tokens.
+// Profit to the lines. Print, and Ctrl+P, print the counter's own bill marked REPRINT, logged first (W2-74, D-183;
+// print-copy.tsx): never the cost, the profit or the history. Only the browser's own menu still prints this page, on A4
+// with who printed it and when, without the bars (D-125). Strings are i18n keys (rule 10), money and dates in the
+// shop's format, CSS logical properties; the sheet's paper colours are styles.css's `--paper*` tokens.
 
 const s = (t: TFunction, key: string, o?: Record<string, unknown>) => t(`billDetails.${key}`, o ?? {});
 
@@ -65,6 +67,40 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
     const stamp = () => setPrintedAt(new Date());
     window.addEventListener('beforeprint', stamp);
     return () => window.removeEventListener('beforeprint', stamp);
+  }, []);
+  const [printing, setPrinting] = useState(false);
+  // At once, where the state waits for the next drawing: a second press meanwhile is the same copy.
+  const busy = useRef(false);
+  const print = async () => {
+    if (bill === null || busy.current) return;
+    busy.current = true;
+    setPrinting(true);
+    try {
+      const path = `/api/sales/bills/${encodeURIComponent(bill.bill.number)}/copies`;
+      const logged = await api('POST', path).catch(() => null);
+      if (logged?.status === 201)
+        printCopy(bill, {
+          at: (logged.body as BillCopyView).at,
+          by: who.userName,
+          timeZone: dates.timeZone,
+        });
+      else notify.problem(s(t, 'notPrinted'));
+    } finally {
+      busy.current = false;
+      setPrinting(false);
+    }
+  };
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    // By its letter; with an Urdu keyboard, whose P key writes another one, by its place.
+    const p = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'p' : e.code === 'KeyP';
+    if (bill === null || !p || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void print();
+  });
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
   }, []);
   const back =
     // Back to the list it belongs to (W2-11, D-126): Bills for a sale, Returns for a return or exchange.
@@ -131,8 +167,7 @@ export function BillScreen({ api, number }: { api: Api; number: string }) {
                 </Button>
               )}
               {bill && <CorrectButton view={bill} />}
-              <Button onClick={() => window.print()} disabled={bill === null}>
-                <Printer aria-hidden="true" className="size-4" />
+              <Button icon={Printer} busy={printing} onClick={() => void print()} disabled={bill === null}>
                 {s(t, 'print')}
               </Button>
             </>
@@ -327,7 +362,7 @@ const Total = ({ label, value, className }: { label: ReactNode; value: string; c
   </div>
 );
 
-/** The bill as the counter printed it (POS spec §13, BillPrint.tsx). */
+/** The bill as the counter printed it (POS spec §13, packages/print's BillPrint.tsx). */
 function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
   const dates = useDates();
   const day = useDay();
@@ -468,7 +503,7 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
                   </a>
                 </td>
                 <td className={cell}>
-                  {l.name}
+                  {itemName(l)}
                   {l.returned && (
                     <span className="text-paper-muted">
                       {' · '}

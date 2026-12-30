@@ -24,6 +24,14 @@ Bills print with no dialog to the PC's **default Windows printer** (Delux: the s
 3. **Silent printing:** right-click the POS icon (on the desktop or the taskbar) → *Properties* → in *Target*, add ` --kiosk-printing` after the existing text, then *OK*. Always start the POS from this icon.
 4. Check: unlock, sell one item for cash, and the bill should come out of the printer without a dialog. If a print is lost or jammed, **Alt+P** reprints any bill of the last 30 days, marked REPRINT.
 
+### A back-office PC that prints bills (W2-74)
+
+*Print* on a bill in the back office prints the same A5 bill, through the browser's print window. One time per PC:
+
+1. Choose the bill printer in the print window. Its paper must be **A5 landscape** (step 2 above): with another paper, such as Letter, the browser puts the bill in the middle of it with wide empty edges.
+2. In the print window, *More settings*: **Margins** *Default*, **Scale** *Default*, **Headers and footers** off. Chrome keeps these for the next print.
+3. Check: print one bill and lay it on the same bill from the counter. Only the *REPRINT* line differs.
+
 ## Keep the browser from deleting data
 
 - Do not use *Clear browsing data*, cleaner tools (for example CCleaner) or "clear on exit" settings on a counter PC.

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { cashOf, discountOf, hasDisc, methodLabel, rateOf, refundOf, sheetTotals } from './bill-sheet';
 
-// The sheet's rules are the counter's printed bill's (apps/pos/src/print/BillPrint.tsx; W2-27 D-139, W2-39 D-149,
+// The sheet's rules are the counter's printed bill's (packages/print/src/bill/BillPrint.tsx; W2-27 D-139, W2-39 D-149,
 // W2-23 D-131), tested on the same cases as BillPrint.test.tsx (W2-40, D-150).
 
 const line = (o: Partial<BillLineView>): BillLineView => ({
@@ -11,6 +11,7 @@ const line = (o: Partial<BillLineView>): BillLineView => ({
   itemId: 'i1',
   code: 'BRPD001',
   name: 'BRAKE PADS FRONT COROLLA',
+  variant: null,
   location: 'SHOP',
   unit: 'PCS',
   qty: 1000,

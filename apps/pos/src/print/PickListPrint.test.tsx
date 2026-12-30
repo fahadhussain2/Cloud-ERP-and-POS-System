@@ -1,5 +1,6 @@
 import { billFigures, buildSaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
 import { code128Svg } from '@erp/print';
+import { BILL_BARS, BillPrint } from '@erp/print/bill';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import en from '../locales/en.json';
-import { BillPrint } from './BillPrint';
-import { BILL_BARS } from './page-style';
+import { en } from '../words';
 import { PickListPrint, pickListRows, printPickList, type PickListJob } from './PickListPrint';
 
 // The pick list printed from a held bill (W2-28, D-140, POS spec §17): the parts to fetch for a fitting, sorted by rack,

@@ -6,6 +6,7 @@ import { chromium, type Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { choose, menu, signInAsOwner } from './backoffice';
 import { deleteHeld, expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
@@ -297,7 +298,7 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
   expect(paper.lines.map((l) => l[1])).toContain('Rs 100');
   expect(paper.lines.at(-1)).toEqual(['', '', 'Rs 1,500']);
   expect(paper.totals).toEqual([
-    [pos.print.subtotal, onScreen],
+    [billWords.print.subtotal, onScreen],
     [pos.pickList.total, onScreen],
   ]);
   expect(paper.text.split(pos.pickList.notABill)).toHaveLength(3);
@@ -355,8 +356,8 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
     expect(bill.text).toMatch(/-S\d{6}/);
     expect(sorted(bill.lines)).toEqual(sorted(paper.lines));
     expect(bill.totals.slice(0, 2)).toEqual([
-      [pos.print.subtotal, onScreen],
-      [pos.print.total, onScreen],
+      [billWords.print.subtotal, onScreen],
+      [billWords.print.total, onScreen],
     ]);
 
     // The office's sheet is over: a total, no estimate. It changes on Refresh only, once the bill has reached the server.

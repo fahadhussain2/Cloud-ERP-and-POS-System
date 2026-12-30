@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { deleteHeld, expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 import { dialog, popupStays, SCREENS } from './popup-size';
@@ -195,7 +196,7 @@ for (const size of SCREENS)
         refused: key('Enter'),
         'all of it': () => dialog(page).getByRole('button', { name: pos.return.everything }).click(),
         'another reason': async () => {
-          await dialog(page).getByRole('combobox').first().selectOption(pos.return.reason.other);
+          await dialog(page).getByRole('combobox').first().selectOption(billWords.return.reason.other);
         },
         'no note': key('Enter'),
       },

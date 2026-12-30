@@ -7,7 +7,7 @@ import { money, qty, type BillReturn, type Money, type Qty } from '@erp/domain';
 
 import type { FoundBill, ReturnableBill, ReturnableLine } from '../db/returns';
 import { i18n } from '../i18n';
-import en from '../locales/en.json';
+import { en } from '../words';
 import type { BillItem, SearchResult } from '../search/search-index';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
 

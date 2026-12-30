@@ -1583,6 +1583,7 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
       shopName: `${SHOP} shop`,
       headerLines: [],
       policy: null,
+      paperFormat: 'a5',
     });
 
     const saved = await app().inject({
@@ -1609,6 +1610,7 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
       shopName: 'Test Autos',
       headerLines: [...header, 'Default line'],
       policy: 'No return on electrical parts.',
+      paperFormat: 'a5',
     });
 
     // The counter's own profile, as the counter prints with it: its lines, and its policy (none: the default words).
@@ -1622,9 +1624,64 @@ describe('bill details as the printed sheet (W2-40, D-150)', () => {
       shopName: 'Test Autos',
       headerLines: [...header, 'Counter line'],
       policy: null,
+      paperFormat: 'a4',
     });
     // Anyone who may open a bill sees its head, though Shop settings is the owner's.
     expect((await bill(bills['b2']!, 'noor')).sheet.shopName).toBe('Test Autos');
+  });
+
+  it("each line has its item's size, as the counter prints it after the name (W2-74)", async () => {
+    await q("UPDATE erp.items SET variant = 'STD 0.25' WHERE code = 'OIL001'");
+    expect((await bill(bills['b2']!)).lines.map((l) => [l.code, l.variant])).toEqual([
+      ['OIL001', 'STD 0.25'],
+      ['BELT001', null],
+    ]);
+  });
+});
+
+// W2-74 part B (D-183): the back office prints the counter's bill, and each copy is logged as a counter's is.
+describe('a copy printed in the back office (POST /api/sales/bills/:number/copies)', () => {
+  const url = (number: string) => `/api/sales/bills/${encodeURIComponent(number)}`;
+  const copy = (number: string, who: string, shop?: string) =>
+    send('POST', `${url(number)}/copies`, who, undefined, shop);
+  const logged = (number: string) =>
+    q<{ at: Date; username: string; device_id: string | null; after: unknown }>(
+      `SELECT a.at, u.username, a.device_id, a.after FROM erp.audit_log a
+       JOIN erp.users u ON u.id = a.user_id JOIN erp.sales_documents d ON d.id = a.entity_id
+       WHERE a.action = 'bill.reprinted' AND a.entity = 'sales_documents' AND d.number = $1 ORDER BY a.at`,
+      [number],
+    );
+
+  it('writes who and when to the audit log, and answers with the time that prints', async () => {
+    const number = bills['b2']!;
+    expect(await logged(number)).toEqual([]);
+    const first = await copy(number, 'fahad');
+    expect(first.statusCode, first.body).toBe(201);
+    // Whoever may open the bill may print it.
+    const second = await copy(number, 'noor');
+    expect(second.statusCode, second.body).toBe(201);
+    const rows = await logged(number);
+    expect(rows.map((r) => [r.username, r.device_id, r.after])).toEqual([
+      ['fahad', null, { number }],
+      ['noor', null, { number }],
+    ]);
+    expect(first.json()).toEqual({ at: rows[0]!.at.toISOString() });
+    // The bill itself is as it was (rule 3).
+    expect((await view<BillView>(url(number))).bill.status).toBe('finalized');
+  });
+
+  it('refused without reports.view or a sign-in; not found for an unknown bill or in another shop', async () => {
+    const number = bills['b3']!;
+    expect((await copy(number, 'kashif')).statusCode).toBe(403);
+    const anonymous = await app().inject({
+      method: 'POST',
+      url: `${url(number)}/copies`,
+      headers: { origin: ORIGIN, host: HOST },
+    });
+    expect(anonymous.statusCode).toBe(401);
+    expect((await copy('C99-S999999', 'fahad')).statusCode).toBe(404);
+    expect((await copy(number, 'fahad', OTHER)).statusCode).toBe(404);
+    expect(await logged(number)).toEqual([]);
   });
 });
 

@@ -1,4 +1,6 @@
 import type { AnySaleDocument, SaleVoidDocument } from '@erp/domain';
+import { itemName } from '@erp/print';
+import { printJobFromBillView, type PrintJob } from '@erp/print/bill';
 import type { MoneyFormat } from '@erp/ui';
 import type { TFunction } from 'i18next';
 
@@ -7,12 +9,6 @@ import type { Counter } from '../counter';
 import type { CheckoutSettings } from '../db/checkout';
 import type { CounterCustomer } from '../db/customers';
 import type { StaffUser } from '../unlock/unlock';
-import { printJobFromBillView } from './from-bill-view';
-import type { PrintJob } from './print-job';
-
-/** An item's name with its size, as every bill has it. */
-export const itemName = (i: { name: string; variant: string | null }) =>
-  [i.name, i.variant].filter(Boolean).join(' ');
 
 /**
  * How this device prints a bill (POS spec §13): a new one or a void from the counter, and the marked copy from Find bill,
@@ -70,11 +66,15 @@ export function billPrinter({
         fitters,
         sellerName: nameOf(document.sellerId),
         methodNames: Object.fromEntries((using?.known ?? []).map((x) => [x.code, x.name])),
-        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before.
+        // Only where the cashier chose the bank (W2-23): a method with one bank prints as before, also when another
+        // method takes money into that bank too (W2-74: the back office's copy says the same).
         bankNames: Object.fromEntries(
-          (using?.known ?? [])
-            .filter((x) => x.bankOptions.length > 1)
-            .flatMap((x) => x.bankOptions.map((b) => [b.id, b.name])),
+          document.payments.flatMap((p) => {
+            const options = (using?.known ?? []).find((x) => x.code === p.method)?.bankOptions ?? [];
+            return options.length > 1
+              ? options.filter((b) => b.id === p.bankAccountId).map((b) => [b.id, b.name])
+              : [];
+          }),
         ),
         money,
         timeZone: using?.timeZone ?? timeZone,

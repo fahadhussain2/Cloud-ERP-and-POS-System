@@ -3039,6 +3039,7 @@
     "notFound": "No bill {{number}} in this shop.",
     "trace": "Trace this bill",
     "print": "Print",
+    "notPrinted": "Nothing was printed: the copy could not be recorded. Try again.",
     "printTitle": "Bill {{number}}",
     "status": {
       "finalized": "Finalized",

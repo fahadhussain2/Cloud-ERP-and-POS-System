@@ -1,3 +1,4 @@
+import type { PrintJob } from '@erp/print/bill';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { act } from 'react';
@@ -16,8 +17,7 @@ import type { DeviceInfo } from './db/repo';
 import { i18n } from './i18n';
 import type { PickListJob } from './print/PickListPrint';
 import type { FindBillRow } from './db/find-bill';
-import type { PrintJob } from './print/print-job';
-import en from './locales/en.json';
+import { en } from './words';
 import {
   qty as toQty,
   buildReturnDocument,
@@ -3962,7 +3962,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             returnOfDate: null,
             noReceiptRef: null,
           },
-          sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+          sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
           handover: { status: 'received', number: null, desk: null, cashier: null, at: null },
           void: null,
           lines: [
@@ -3971,6 +3971,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               itemId: 'BRPD001',
               code: 'BRPD001',
               name: 'BRAKE PADS',
+              variant: null,
               location: 'SHOP',
               unit: 'PCS',
               qty: 1000,

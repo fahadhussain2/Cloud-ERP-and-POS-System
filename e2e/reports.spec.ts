@@ -87,7 +87,8 @@ test('the owner finds a counter bill in the register, traces it, reviews an exce
     };
   });
   await page.getByRole('button', { name: bo.billDetails.print, exact: true }).click();
-  expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+  // The copy is logged first, then printed (W2-74).
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.getByRole('link', { name: bo.billDetails.trace }).click();
   await expect(page.getByText(/^Made on /)).toBeVisible();
 

@@ -1,15 +1,20 @@
 import type { AnySaleDocument, Money } from '@erp/domain';
 import type { MoneyFormat } from '@erp/ui';
 
-import type { PrintProfile } from '../db/checkout';
-
 // What a printed bill needs besides the document itself (POS spec §13): the document carries ids, the paper shows
-// names. Made by the counter screen at finalize and at reprint.
+// names. Made by the counter at finalize and at reprint, and by the back office for a copy (W2-74).
+
+/** What the print reads of a print profile (POS spec §13). */
+export interface BillProfile {
+  paperFormat: 'a4' | 'a5' | 'thermal_80' | 'thermal_58';
+  copies: 1 | 2;
+  policyText: string | null;
+}
 
 export interface PrintJob {
   document: AnySaleDocument;
   /** null before the first pull: the A5 layout, one copy. */
-  profile: PrintProfile | null;
+  profile: BillProfile | null;
   shopName: string;
   /** The branch's header lines, then the profile's. */
   headerLines: string[];
@@ -34,9 +39,10 @@ export interface PrintJob {
   timeZone: string;
   /**
    * A reprint carries a band with when and who (owner answer 3 to W1-06), and the counter it was printed on: every
-   * copy, of this counter's bill or another's (W2-49, D-158, question 3).
+   * copy, of this counter's bill or another's (W2-49, D-158, question 3). Its counter is null for a copy printed in the
+   * back office (W2-74, D-183).
    */
-  reprint: { at: string; by: string; counter: string } | null;
+  reprint: { at: string; by: string; counter: string | null } | null;
   /**
    * A voided bill prints with a VOID band (PRD W5, POS spec §18, W1-12): its void's number, when, who asked, who
    * approved, the reason (already in words). Absent or null on a bill that isn't voided.
@@ -49,4 +55,9 @@ export interface PrintJob {
    * the old version, and what the desk collected back or paid out.
    */
   corrected?: { replaces: string; paidBefore: Money; cashDue: Money; isReturn?: boolean } | null;
+  /**
+   * The number of the version that replaced this one, on a copy of a bill corrected since (W2-74, D-183): it says so, and
+   * has no barcode the cash desk could scan. Only the back office opens such a version.
+   */
+  replacedBy?: string | null;
 }

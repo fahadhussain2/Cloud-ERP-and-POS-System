@@ -74,6 +74,7 @@ import {
   type PaymentMethodCode,
   type PaymentPart,
 } from '@erp/domain';
+import { itemName } from '@erp/print';
 import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -101,7 +102,7 @@ import { SearchPanel } from '../counter/SearchPanel';
 import { boxId, useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
-import { billPrinter, itemName } from '../print/bill-printer';
+import { billPrinter } from '../print/bill-printer';
 import type { PickListJob } from '../print/PickListPrint';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';

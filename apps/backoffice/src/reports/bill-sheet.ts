@@ -1,9 +1,9 @@
 import type { BillLineView, BillPaymentView, BillView } from '@erp/contracts';
 
 // The bill sheet's rules (W2-40, D-150): Bill details draws the bill as the counter printed it, so these copy the
-// counter's printed bill (apps/pos/src/print/BillPrint.tsx; W2-27 D-139, W2-39 D-149, W2-23 D-131), on the API's
-// BillView instead of the counter's document. The counter's code isn't changed (D-127); joining the two copies is for
-// the task that prints the counter's bill from the back office. Money is integer minor units (rule 1).
+// printed bill (packages/print/src/bill/BillPrint.tsx; W2-27 D-139, W2-39 D-149, W2-23 D-131), on the API's BillView
+// instead of the counter's document. The two stay apart (W2-74, D-183): BillScreen.test.tsx compares the screen with the
+// paper, for every kind of bill. Money is integer minor units (rule 1).
 
 /**
  * What came off a line's list price (D-139): only a sold line below its list. A line above its list, with no list

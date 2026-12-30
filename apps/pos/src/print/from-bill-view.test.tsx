@@ -15,14 +15,12 @@ import {
   type Qty,
   type SaleDocument,
 } from '@erp/domain';
+import { BillPrint, printJobFromBillView, type CopyBase, type PrintJob } from '@erp/print/bill';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { i18n } from '../i18n';
-import { BillPrint } from './BillPrint';
-import { printJobFromBillView, type CopyBase } from './from-bill-view';
-import type { PrintJob } from './print-job';
 
 // A copy of another counter's bill (W2-49 plan part B, D-158): built from the server's Bill details, it prints the same
 // page as the bill printed from its own document (owner answer 5): the golden comparison, on a sale with a line below
@@ -173,7 +171,7 @@ function viewOf(d: AnySaleDocument, over: Partial<BillView> = {}): BillView {
       returnOfDate: d.version === 2 ? (d.returnOf?.businessDate ?? null) : null,
       noReceiptRef: d.version === 2 ? (d.noReceipt?.ref ?? null) : null,
     },
-    sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+    sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
     handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
     void: null,
     lines: d.lines.map((l, i) => ({
@@ -181,6 +179,7 @@ function viewOf(d: AnySaleDocument, over: Partial<BillView> = {}): BillView {
       itemId: l.itemId,
       code: ITEMS[l.itemId as keyof typeof ITEMS].code,
       name: ITEMS[l.itemId as keyof typeof ITEMS].name,
+      variant: null,
       location: 'SHOP',
       unit: ITEMS[l.itemId as keyof typeof ITEMS].unit,
       qty: l.qty,
@@ -276,6 +275,17 @@ describe("a copy of another counter's bill from the server's answer (golden)", (
     expect(copy).toBe(html(own(sale)));
     for (const text of ['Khan Motors (C0042)', 'Rafiq', 'JC-1', 'printed on C02', sale.number])
       expect(copy).toContain(text);
+  });
+
+  it("has the item's size after its name, as the counter's own bill does; none from an older server (W2-74)", () => {
+    const items = { ...ITEMS, 'i-hose': { ...ITEMS['i-hose'], name: 'FUEL HOSE 8MM' } };
+    const view = viewOf(sale);
+    const sized = (variant?: string) => ({
+      ...view,
+      lines: view.lines.map((l) => (l.itemId === 'i-hose' ? { ...l, variant } : l)) as BillView['lines'],
+    });
+    expect(html(printJobFromBillView(sized('8MM'), BASE, reason))).toBe(html(own(sale, { items })));
+    expect(html(printJobFromBillView(sized(), BASE, reason))).toBe(html(own(sale)));
   });
 
   it('prints the same page as a return printed from its own document', () => {

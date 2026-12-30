@@ -88,7 +88,7 @@ const VIEW = {
     walkinPhone: '03219876543',
     returnOfDate: null,
   },
-  sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+  sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
   void: null,
   lines: [
     {

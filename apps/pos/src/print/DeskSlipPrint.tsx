@@ -1,4 +1,5 @@
 import type { CashMovementDocument, CashSessionDocument, CustomerCollectionDocument } from '@erp/domain';
+import { pageStyle } from '@erp/print/bill';
 import { formatMoney, type MoneyFormat } from '@erp/ui';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -6,7 +7,6 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import { pageStyle } from './page-style';
 
 // The desk's printed slips (CSH-05, CSH-06, CSH-07, owner answer 5 to W1-11): the collection receipt handed to the
 // customer, the cash-out voucher the receiver signs, and the close slip the cashier and manager sign. Black on white

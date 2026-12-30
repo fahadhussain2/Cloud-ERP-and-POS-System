@@ -12,6 +12,7 @@ import type {
   ItemPolicy,
   SaleVoidDocument,
 } from '@erp/domain';
+import type { PrintJob } from '@erp/print/bill';
 
 import type { OpenBill } from './bill/open-bill';
 import type { CheckoutSettings, FinalizeRequest, Finalized, Reprint } from './db/checkout';
@@ -39,7 +40,6 @@ import type { DeviceInfo, PinEvent, TenantSettings } from './db/repo';
 import type { EnrollResult } from './device/session';
 import type { DeskPrintJob } from './print/DeskSlipPrint';
 import type { PickListJob } from './print/PickListPrint';
-import type { PrintJob } from './print/print-job';
 import type { BillItem, Position, SearchOptions, SearchResult, Tier } from './search/search-index';
 import type { Sort } from './search/sort';
 import type { CheckResult } from './storage/checks';
