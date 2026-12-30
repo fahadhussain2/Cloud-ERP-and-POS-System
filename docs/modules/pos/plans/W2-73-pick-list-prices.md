@@ -63,6 +63,16 @@ Two things print there. Only the first changes:
 2. The real print page as a PDF, on A5 and A4: 1, 7 and 20 parts, long names, six-digit amounts. Nothing is cut, the totals stay together on one page, and the barcode still reads back.
 3. **By the owner, on staging, from a shop PC:** print one with prices and one without; print the same held bill from the back office and compare; compare the total with the bill after paying. The barcode's own check (POS-240 to POS-246) can use the same papers.
 
+## As built (30 Dec)
+
+As planned, with these details:
+
+- ***Show prices* stands beside *Print a pick list***, not under it: a pop-up on the counter never changes its size (W2-59, D-169), and the browser tests check it.
+- **Whose limit counts for *needs approval*:** the person who held the bill, whoever prints the list again.
+- **The code column is 26 mm wide** on a list with prices. On paper, codes with a dash broke in two and a job of five parts went on to a second page. A list without prices prints as before.
+- **The page printed as a PDF:** 1, 5, 7 and 20 parts on A5, 1, 7 and 20 on A4, with long names and seven-digit totals. Nothing is cut, the totals stay on one page with the lines to sign, and the barcode reads back. Five parts with a Labour Charge and a discount take 139 of an A5 page's 148 mm, so one more line fits.
+- **The server checks its own reading:** when the counter's copy of the bill gives other amounts than the hold itself, the back office shows the hold's, as before.
+
 ## Release
 
 **Not before Monday 4 January, after 20:00,** together with the barcode, and only after step 3. Both are on the same paper, so one try at the shop covers them. If anything is wrong, the version before can come back: no database changes.

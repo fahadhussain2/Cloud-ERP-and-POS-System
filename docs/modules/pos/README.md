@@ -125,7 +125,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 
 ## Hold and recall (W1-12)
 
-[Plan](plans/W1-12-hold-void-reissue.md), [every counter (W2-71)](plans/W2-71-held-bills-everywhere.md), [the pick list's barcode (W2-72)](plans/W2-72-pick-list-barcode.md), [spec §17](spec.md).
+[Plan](plans/W1-12-hold-void-reissue.md), [every counter (W2-71)](plans/W2-71-held-bills-everywhere.md), [the pick list's barcode (W2-72)](plans/W2-72-pick-list-barcode.md), [the pick list with prices (W2-73)](plans/W2-73-pick-list-prices.md), [spec §17](spec.md).
 
 | Part | Where |
 |---|---|
@@ -134,6 +134,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The steps (`P`): written with their outbox row, laid over the pulled rows until the server has them | `apps/pos/src/db/held-steps.ts` |
 | Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
 | The pick list's barcode (W2-72): what is a held bill's number, whose it is, and the scan on the counter | `heldNumber` in `packages/domain/src/held.ts` (`golden/held-number.json`); `heldAtNumber` in `apps/pos/src/db/held.ts`, `apps/pos/src/sync/held-number.ts`; `openScanned` in `CounterScreen.tsx` |
+| The figures of a bill before it is paid (W2-73): the pick list with prices, the back office's held bill, and when prices may print | `billFigures`, `pricesApproved` in `packages/domain/src/bill-figures.ts` (`golden/bill-figures.json`, `golden/bill-prices-approved.json`); `pricesFor` in `CounterScreen.tsx`; `figuresOf` in `apps/api/src/reports/held.ts` |
 | Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
 | Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |
 | The back office's list, a held bill's page and the owner's delete | `apps/api/src/reports/held.ts`; `HeldBillsScreen.tsx`, `HeldBillScreen.tsx`, `HeldDeleteDialog.tsx` in `apps/backoffice/src/reports/` |
