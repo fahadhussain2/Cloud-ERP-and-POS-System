@@ -1,3 +1,4 @@
+import { code128Svg } from '@erp/print';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider, useTranslation } from 'react-i18next';
@@ -6,15 +7,18 @@ import { formatQty } from '../bill/bill-state';
 import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import { pageStyle } from './page-style';
+import { BILL_BARS, pageStyle } from './page-style';
 
 // The pick list (W2-28, D-140, POS spec §17): printed from a held bill for a fitting, so the shopkeeper brings each
-// part. Paper only: no document, no number, nothing synced. It never shows a price, an amount, a bill number, a
-// barcode or the walk-in's phone (owner answer 3). Sorted by rack so the shop is walked once; parts with no rack come
-// last. One copy on the bill's printer and paper, black on white like the bill. Text through i18n keys, logical CSS
-// (rule 10).
+// part. Its barcode opens the held bill on any counter (W2-72, D-181): it holds the number of the step that printed this
+// paper, so a list printed again has another, and every one works. It never shows a price, an amount, a bill number or
+// the walk-in's phone (owner answer 3, and again 2026-12-30). Sorted by rack so the shop is walked once; parts with no
+// rack come last. One copy on the bill's printer and paper, black on white like the bill. Text through i18n keys, logical
+// CSS (rule 10).
 
 export interface PickListJob {
+  /** The number of the step that prints it (`C03-P000128`): its barcode. */
+  number: string;
   /** The held bill, as it was held. */
   bill: OpenBill;
   label: string | null;
@@ -78,11 +82,21 @@ function PickListPage({ job }: { job: PickListJob }) {
   const name = job.label ?? job.bill.customer?.name ?? t('print.walkIn');
   return (
     <article className="bill-page">
-      <header className="bill-head">
-        <h1>{job.shopName}</h1>
-        <h2>{t('pickList.title')}</h2>
-        <p>{t('pickList.notABill')}</p>
-        <p className="pick-label">{name}</p>
+      <header className="bill-head pick-head">
+        <div>
+          <h1>{job.shopName}</h1>
+          <h2>{t('pickList.title')}</h2>
+          <p>{t('pickList.notABill')}</p>
+          <p className="pick-label">{name}</p>
+        </div>
+        <div className="pick-code">
+          <div
+            className="bill-bars"
+            dangerouslySetInnerHTML={{ __html: code128Svg(job.number, BILL_BARS) }}
+          />
+          <p>{job.number}</p>
+          <small>{t('pickList.scan')}</small>
+        </div>
       </header>
       <dl className="bill-meta">
         <div>

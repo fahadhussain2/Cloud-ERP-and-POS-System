@@ -755,6 +755,7 @@
     "paid": "Paid out {{amount}} for {{number}}",
     "correctedNoPrint": "The corrected bill {{number}} didn’t print here: print it from the back office.",
     "invalidCode": "That isn’t a bill code: {{text}}",
+    "heldBill": "This is a held bill, not a finished one. It has to be billed at a counter first.",
     "open": {
       "title": "Open a session",
       "label": "Cash in the drawer now",
@@ -1121,11 +1122,21 @@
       "not_permitted": "Your role can’t recall held bills.",
       "approver_not_permitted": "Only an owner can take this bill over."
     },
-    "lastLine": "The last line stays. Put the bill back (Alt+C), or ask an owner to delete it."
+    "lastLine": "The last line stays. Put the bill back (Alt+C), or ask an owner to delete it.",
+    "scan": {
+      "opening": "Opening the held bill…",
+      "opened": "Held bill opened: {{name}}",
+      "onScreen": "This bill is on your screen.",
+      "billed": "This bill has been billed already: {{number}}.",
+      "noAnswer": "Without the internet this pick list can only be looked up on {{counter}}, which printed it.",
+      "unknown": "No held bill has this number. If it was just printed, scan it again in a moment.",
+      "notAdded": "Not added to this bill: {{codes}}. Scan again."
+    }
   },
   "pickList": {
     "title": "PICK LIST",
     "notABill": "Not a bill · no payment taken",
+    "scan": "Scan at any counter to open this bill",
     "held": "Held",
     "head": {
       "got": "✓",

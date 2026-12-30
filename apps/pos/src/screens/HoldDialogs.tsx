@@ -1,4 +1,4 @@
-import { MAX_HOLD_LABEL_LENGTH, type PriceSince } from '@erp/domain';
+import { heldNumber, MAX_HOLD_LABEL_LENGTH, type PriceSince } from '@erp/domain';
 import { cn, moveSelection } from '@erp/ui';
 import { Printer, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -12,7 +12,8 @@ import { BarButton, Popup } from '../popup/Popup';
 // Hold and recall (POS-08, POS spec §17, W1-12; W2-59 part D, D-169; W2-71, D-180). `F8` sets the open bill aside, with a
 // name if one is typed; `Shift+F8` lists the branch's held bills, newest first, whoever held them and wherever. One Enter
 // or a click opens one: the bill that is open is held first, and the pop-up says so. What needs a second word asks in the
-// row. Del asks an owner's PIN. A bill held for a fitting can print a pick list with the hold, and again from the list.
+// row. Del asks an owner's PIN. A bill held for a fitting can print a pick list with the hold, and again from the list. A
+// pick list scanned here opens its bill as in the search (W2-72, D-181), and one that needs a second word opens this list.
 
 /** `F8`: a name and *Print a pick list* (unticked on every hold, W2-28), then Enter holds the bill. `onHold` returns
  * the i18n key of what is wrong, or null. */
@@ -111,7 +112,7 @@ export type RecallAnswer =
   /** The counter it is held on has no contact and may have opened it since: asked in the row. */
   | { ask: 'holderOffline' };
 
-type Question = 'holderOffline' | 'take';
+export type RecallQuestion = 'holderOffline' | 'take';
 
 /** `Shift+F8`: the branch's held bills. */
 export function RecallDialog({
@@ -120,6 +121,7 @@ export function RecallDialog({
   tick,
   billOpen,
   current,
+  start = null,
   names,
   locale,
   timeZone,
@@ -127,6 +129,7 @@ export function RecallDialog({
   onRecall,
   onDelete,
   onPickList,
+  onScan,
   onClose,
 }: {
   list: () => Promise<HeldBill[]>;
@@ -138,6 +141,8 @@ export function RecallDialog({
   billOpen: boolean;
   /** The held bill on this person's screen now, or null. */
   current: string | null;
+  /** Opened by a scanned pick list: its bill, and what its row asks first. */
+  start?: { id: string; ask: RecallQuestion | null } | null;
   names: HeldNames;
   locale: string;
   timeZone: string;
@@ -149,14 +154,16 @@ export function RecallDialog({
   onDelete: (bill: HeldBill) => void;
   /** `Alt+K`: prints the bill's pick list again; it stays held (W2-28). */
   onPickList: (bill: HeldBill) => Promise<string | null>;
+  /** The number of a pick list scanned here. */
+  onScan: (number: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [bills, setBills] = useState<HeldBill[] | null>(null);
   const [filter, setFilter] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** What the selected bill's row asks. */
-  const [asking, setAsking] = useState<Question | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(start?.id ?? null);
+  /** What the row of the bill `selectedId` asks. */
+  const [question, setAsking] = useState<RecallQuestion | null>(start?.ask ?? null);
   /** What went wrong, already in words. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,6 +196,8 @@ export function RecallDialog({
     0,
   );
   const bill = shown[selected];
+  // Gone from the list meanwhile, its question goes too: never on to the bill that takes its place.
+  const asking = bill?.id === selectedId ? question : null;
   useEffect(() => {
     rows.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [bill?.id]);
@@ -267,7 +276,9 @@ export function RecallDialog({
       }}
       onClose={onClose}
       onSubmit={() => {
-        if (bill) void recall(bill, asking !== null);
+        const number = heldNumber(filter);
+        if (number !== null) onScan(number);
+        else if (bill) void recall(bill, asking !== null);
       }}
     >
       <SearchBox

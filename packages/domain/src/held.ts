@@ -34,6 +34,18 @@ export const heldContentOf = (
   total: of.total,
 });
 
+/** At most 9 digits, as the server keeps a sequence. */
+const HELD_NUMBER = /^[A-Z]\d{2,}-P\d{6,9}$/;
+
+/**
+ * A held bill's number, as the barcode of its pick list has it (`C03-P000128`: the step that printed it, W2-72, D-181), or
+ * null. The whole text and nothing else, in capital or small letters, so a part's code is never taken for one.
+ */
+export function heldNumber(scanned: string): string | null {
+  const number = scanned.trim().toUpperCase();
+  return HELD_NUMBER.test(number) ? number : null;
+}
+
 /** Why an owner deleted a held bill; the labels are i18n keys `held.reason.<code>`. */
 export const HELD_DELETE_REASONS = [
   'customer_did_not_return',

@@ -460,6 +460,7 @@ export {
   HELD_CONTACT_MS,
   HELD_DELETE_REASONS,
   heldContentOf,
+  heldNumber,
   heldOfflineProblem,
   heldOpenProblem,
   heldState,

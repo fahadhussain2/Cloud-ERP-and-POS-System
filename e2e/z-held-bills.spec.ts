@@ -43,11 +43,26 @@ const hold = async (page: Page, name: string) => {
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText(`Bill held: ${name}`);
 };
-/** Holds it and prints its pick list: the number under the barcode, as it was on the paper. */
+/**
+ * Holds it and prints its pick list: the number under the barcode, as it was on the paper. The paper is measured as wide
+ * as it is, A5 landscape and A4 portrait alike: the bars at their real size, and the name clear of them.
+ */
 const holdAndPrint = async (page: Page, name: string): Promise<string> => {
   await page.evaluate(() => {
-    window.print = () =>
-      document.body.setAttribute('data-paper', document.querySelector('.pick-code p')?.textContent ?? '');
+    window.print = () => {
+      const root = document.getElementById('print-root')!;
+      root.style.cssText = 'display:block;width:210mm';
+      const code = root.querySelector('.pick-code')!.getBoundingClientRect();
+      const label = document.createRange();
+      label.selectNodeContents(root.querySelector('.pick-label')!);
+      const mm = (px: number) => String(Math.round((px / 96) * 25.4));
+      document.body.dataset['paper'] = root.querySelector('.pick-code p')!.textContent;
+      document.body.dataset['bars'] = mm(root.querySelector('.bill-bars svg')!.getBoundingClientRect().width);
+      document.body.dataset['clear'] = String(
+        [...label.getClientRects()].every((r) => r.right <= code.left && r.left >= 0),
+      );
+      root.style.cssText = '';
+    };
   });
   await page.keyboard.press('F8');
   await dialog(page).getByLabel(pos.hold.label).fill(name);
@@ -55,6 +70,9 @@ const holdAndPrint = async (page: Page, name: string): Promise<string> => {
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText(`Bill held: ${name}`);
   await expect(page.locator('body')).toHaveAttribute('data-paper', /^C\d+-P\d{6}$/);
+  // 134 modules of 10 mil and the quiet zones.
+  await expect(page.locator('body')).toHaveAttribute('data-bars', '39');
+  await expect(page.locator('body')).toHaveAttribute('data-clear', 'true');
   return (await page.locator('body').getAttribute('data-paper'))!;
 };
 /** A scanner: its keys one after another into whatever has the keys, then Enter. */
@@ -151,7 +169,8 @@ test('a bill held on one counter is opened, changed and paid on another; only an
 
     // The other counter loses the internet: it sees a held bill, and opens only its own.
     await add(first, 'aflt001');
-    const red = await holdAndPrint(first, 'Red Mehran');
+    // The longest name there is.
+    const red = await holdAndPrint(first, 'Red Mehran, waits for its old gear box..');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await other.setOffline(true);
     await expect(second.locator('.status-bar .online')).toHaveCount(0);

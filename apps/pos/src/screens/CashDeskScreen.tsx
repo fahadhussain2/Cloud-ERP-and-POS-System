@@ -1,4 +1,4 @@
-import { denominations, money, parseBillCode, sum, type Money } from '@erp/domain';
+import { denominations, heldNumber, money, parseBillCode, sum, type Money } from '@erp/domain';
 import { formatMoney, Panel, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { Check, FileText, LockOpen, Search, UserRound, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -304,13 +304,13 @@ export function CashDeskScreen({
     setCash(null);
   };
 
-  /** A scan (PRD W4, CSH-03): its bill is picked; one not in the list shows on the right. */
+  /** A scan (PRD W4, CSH-03): its bill is picked; one not in the list shows on the right. A pick list is no bill (W2-72). */
   const onScan = (raw: string) => {
     let code;
     try {
       code = parseBillCode(raw, unit);
     } catch {
-      return bad(t('desk.invalidCode', { text: raw.trim() }));
+      return bad(heldNumber(raw) === null ? t('desk.invalidCode', { text: raw.trim() }) : t('desk.heldBill'));
     }
     goTab('bills');
     const i = bills.findIndex((b) => b.number === code.number);

@@ -29,7 +29,7 @@ import type {
   VoidCashRequest,
 } from './db/desk';
 import type { FindBillDetail, FindBillRow } from './db/find-bill';
-import type { DeleteHeldRequest, HeldBill, JustHeld, OpenedHeld } from './db/held';
+import type { DeleteHeldRequest, HeldBill, JustHeld, OpenedHeld, ScannedHeld } from './db/held';
 import type { FoundBill, ReturnableBill } from './db/returns';
 import type { CounterFitter } from './db/labour';
 import type { LocalHealth, QuarantinedRow } from './db/outbox';
@@ -128,6 +128,8 @@ export interface Counter {
   holdBill(req: { userId: string; label: string | null; pickList?: boolean }): Promise<JustHeld['held']>;
   /** The branch's held bills, newest first; one that is open somewhere stays in the list (W2-71). */
   heldBills(): Promise<HeldBill[]>;
+  /** The held bill of a printed pick list, by the number in its barcode (W2-72, D-181); it opens nothing. */
+  heldByNumber(number: string): Promise<ScannedHeld>;
   /**
    * Opens a held bill as the person's open bill, once the server agrees (at most 5 seconds; without its answer only one
    * this counter held itself). `swap` holds the open bill first when it has lines; `warned`: the person has seen that
@@ -144,8 +146,11 @@ export interface Counter {
   openOver(req: { userId: string; bill: OpenBill; swap: boolean }): Promise<void>;
   /** Deletes a held bill for every counter, with an owner's approval; refused as a DomainError. */
   deleteHeld(req: Omit<DeleteHeldRequest, 'atMs' | 'clientVersion'>): Promise<void>;
-  /** Notes that a held bill's pick list was printed again (W2-28, D-140); false when the bill is over. */
-  markPickListPrinted(id: string, userId: string): Promise<boolean>;
+  /**
+   * Notes that a held bill's pick list prints again (W2-28, D-140), before it does: the note's number is the paper's
+   * barcode (W2-72). Null when the bill is over.
+   */
+  markPickListPrinted(id: string, userId: string): Promise<string | null>;
   /** This counter's bills of today that aren't voided, newest first, for the Void dialog (POS spec §18). */
   voidableBills(filter: string): Promise<VoidListBill[]>;
   /** Has the cash desk taken this bill's cash? What this device knows itself, else the live check (unknown offline). */

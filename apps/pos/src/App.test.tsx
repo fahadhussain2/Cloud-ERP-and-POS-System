@@ -1887,7 +1887,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await waitFor(() => expect(total()).toBe('Rs 4,500'));
         expect(await screen.findByText('Held bill opened: Blue Suzuki')).toBeDefined();
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(box.value).toBe('');
+        expect(search().value).toBe('');
         expect(document.activeElement).toBe(box);
         expect(f.waiting()).toEqual([]);
         // Every paper of the bill, on its own screen now: it stays.
@@ -1913,7 +1913,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await screen.findByText(/This bill is open on C02 \(Tariq Manager\)/)).toBeDefined();
         expect(total()).toBe('Rs 200');
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(box.value).toBe('');
+        expect(search().value).toBe('');
         // The next part goes on the bill that is there.
         await add(box, 'brpd');
         expect(total()).toBe('Rs 4,700');
@@ -2008,7 +2008,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(await screen.findByText(en.recall.scan.opening)).toBeDefined();
         scan('hose');
         scan('2*brpd');
-        expect(box.value).toBe('');
+        expect(search().value).toBe('');
         // No other action meanwhile, and Tab keeps the keys in the search.
         key('F9');
         key('F8');
@@ -2020,10 +2020,28 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         fireEvent.change(box, { target: { value: 'hos' } });
         await answer();
         await waitFor(() => expect(total()).toBe('Rs 13,700'));
-        expect(box.value).toBe('hos');
+        expect(search().value).toBe('hos');
         expect(f.waiting().map((h) => h.lineCount)).toEqual([1]);
         scan('hose');
         await waitFor(() => expect(total()).toBe('Rs 13,900'));
+      });
+
+      it('a part that waited and has no price, isn’t found or can’t be read is named: nothing is lost unseen', async () => {
+        const { f } = await withOwner();
+        const answer = slowly(f);
+        scan(PAPER);
+        for (const text of ['bulb', 'zzz', 'broken', 'hose']) scan(text);
+        const find = f.counter.search.bind(f.counter);
+        f.counter.search = (text, opts) =>
+          text === 'broken' ? Promise.reject(new Error('disk')) : find(text, opts);
+        await answer();
+        expect(
+          await screen.findByText('Not added to this bill: bulb, zzz, broken. Scan again.'),
+        ).toBeDefined();
+        expect(total()).toBe('Rs 4,700');
+        // The search is itself again.
+        scan('hose');
+        await waitFor(() => expect(total()).toBe('Rs 4,900'));
       });
 
       it('one that does not open takes nothing with it: the parts scanned meanwhile are on no bill', async () => {
@@ -2064,6 +2082,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await waitFor(() => expect(total()).toBe('Rs 4,500'));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(await screen.findByText('Held bill opened: Blue Suzuki')).toBeDefined();
+        await waitFor(() => expect(document.activeElement).toBe(search()));
       });
 
       it('in the recall list, what can’t be opened is said below, and the list is gone', async () => {
@@ -2084,7 +2103,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         act(() => price.focus());
         // The first letter is a scan: the search has the keys from here.
         fireEvent.keyDown(price, { key: 'C' });
-        expect(box.value).toBe('C');
+        expect(search().value).toBe('C');
         expect(document.activeElement).toBe(box);
         scan(PAPER);
         await waitFor(() => expect(total()).toBe('Rs 4,500'));
