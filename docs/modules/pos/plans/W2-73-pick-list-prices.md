@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Module** | pos (`print/PickListPrint.tsx`, `screens/HoldDialogs.tsx`, `CounterScreen.tsx`, `bill/open-bill.ts`), one small function in `packages/domain`. **Not** the server, `packages/db`, `packages/contracts`, `packages/posting`, `packages/ui`, the back office or the cash desk |
+| **Module** | pos (`print/PickListPrint.tsx`, `screens/HoldDialogs.tsx`, `CounterScreen.tsx`, `bill/open-bill.ts`), one small function in `packages/domain`; the held bill's page in the back office (`reports/HeldBillScreen.tsx`) with its read in `apps/api/src/reports/held.ts` and its answer in `packages/contracts`. **Not** `packages/db`, `packages/posting`, `packages/ui`, the cash desk, or what the counters push and pull |
 | **Status** | **Proposed**, waiting for the owner |
 | **Refs** | POS-08; D-182 (new; amends D-140 and D-181: *no price* on the pick list); keeps D-139 (*Rate* and *Disc* on the bill) and D-149 (Labour Charges); POS spec §12, §13, §17; CLAUDE.md rules 1, 2, 10 |
 | **Mockup** | [canvas, *The pick list with prices (A5)*](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#artboard-PickListPrices) (30 Dec) |
 | **Depends on** | W2-72 (the barcode), on staging. **No migration, no change to the counters' local database or to what they push and pull** |
-| **Size** | one part, one branch, one pull request; small. About an hour of Claude's working time, test and CI runs included |
+| **Size** | one part, one branch, one pull request; small. About an hour and a half of Claude's working time, test and CI runs included |
 | **Test-first** | Yes: the tests are committed before the code |
 
 ## The problem
@@ -28,31 +28,40 @@ The client wants the pick list to show what the job will cost: prices, labour ch
 - **`Alt+K` in the recall list** prints the list the way it was chosen when the bill was held. A bill held without a pick list prints with prices.
 - **A price or labour charge that still needs a manager's PIN** doesn't print, because a customer would hold a price nobody has allowed. *Show prices* is then off and says *A price on this bill still needs approval, so the list prints without prices.* The bill can still be held. `Alt+K` does the same and says so.
 
+## What changes in the back office (owner, 30 Dec)
+
+Two things print there. Only the first changes:
+
+- **A held bill** (*Sales → Held bills*, open one, *Print*) already shows *Rate*, *Amount*, Labour Charges, the total and *Not a bill · no payment taken*. It lacks the discounts: a part's rate is the price after its discount, and the bill's discount hides in *Discounts and returns*. It gets the counter's *Disc* column and the same *Subtotal*, *Discount*, *Rounding*, *Returned* and *Estimated total*, on the screen and on paper. It stays an office copy: no boxes to tick, no lines to sign, no barcode. A held bill that is billed or deleted keeps the word *Total*.
+- **A paid bill** (*Bill details*, *Print*) shows all of this already.
+
 ## How
 
 | Choice | Why |
 |---|---|
 | **One function in `packages/domain`** gives the paper its figures from the held bill, using `billAmounts` and `saleTotal` | Rule 2. It is tested against the sale document of the same bill, so the pick list and the bill can't differ |
-| **The choice travels inside the held bill's own copy** (an optional field of `OpenBill`), which the server only passes on | Every counter then prints it the same way, with no change on the server. A counter still on the version before ignores it |
+| **The *Show prices* choice travels inside the held bill's own copy** (an optional field of `OpenBill`), which the server only passes on | Every counter then prints it the same way, with no change on the server. A counter still on the version before ignores it |
+| **The back office uses the same function,** on the copy of the bill that came with the hold | The server has it already, so bills held before this version show their discounts too. When that copy can't be read, the page shows what it shows today |
 | **The prices are those of the held bill,** not today's | The paper matches the bill it opens. When prices changed since, *Recall* asks, as today; that is why the total is called *estimated* |
 
 ## Scope
 
-- **In:** the above; i18n texts (en); POS spec §13 and §17; D-182; the POS README; the rows of the ERP Test Suite sheet.
-- **Out:** a PIN when parts come off a recalled bill (set aside by the owner, 30 Dec); a separate *Estimate* or quotation; prices in the back office's held bill, which shows them already.
+- **In:** the above; i18n texts (en); POS spec §13 and §17 (with the back office's page); D-182; the POS README; the rows of the ERP Test Suite sheet.
+- **Out:** a PIN when parts come off a recalled bill (set aside by the owner, 30 Dec); a separate *Estimate* or quotation; printing a pick list from the back office.
 
 ## Tests written first
 
 - **`packages/domain`** (golden): the figures of a held bill equal those of the sale made from it: plain, with a line discount, a bill discount, both, a price above list, labour from two fitters, labour only, rounding, a part sold by the metre, an exchange.
 - **The print:** every figure of the mockup; no *Disc* column and no *Discount* row without one; the words *Not a bill* at the top and under the total; without prices no amount anywhere, as today; no phone and no bill number.
 - **Counter:** *Show prices* appears with the first tick, ticked; Enter holds from it; a pending approval turns it off and says why; `Alt+K` follows the choice made at hold, also on another counter.
+- **API (integration) and back office:** a held bill's discounts, rounding and exchange come out as on the counter's list; a hold without a readable copy shows as today; the page prints the same figures.
 - **e2e:** hold with prices, compare the paper's total with the counter's, recall by its number, pay, and compare with the bill; hold again without prices and find no amount.
 
 ## Verify
 
 1. `pnpm check`, `pnpm test:integration` and the whole `pnpm e2e`, with their output shown.
 2. The real print page as a PDF, on A5 and A4: 1, 7 and 20 parts, long names, six-digit amounts. Nothing is cut, the totals stay together on one page, and the barcode still reads back.
-3. **By the owner, on staging, from a shop PC:** print one with prices and one without; compare the total with the bill after paying. The barcode's own check (POS-240 to POS-246) can use the same papers.
+3. **By the owner, on staging, from a shop PC:** print one with prices and one without; print the same held bill from the back office and compare; compare the total with the bill after paying. The barcode's own check (POS-240 to POS-246) can use the same papers.
 
 ## Release
 

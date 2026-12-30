@@ -1952,6 +1952,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - *Not a bill · no payment taken* is larger, in a box, and stands again under the total.
   - **Show prices** is a tick box when holding, ticked. Without it the list prints as before. `Alt+K` prints it the way it was chosen.
   - **A price that still needs a manager's approval doesn't print:** the list then prints without prices.
+  - **The back office's held bill** shows and prints the same figures, discounts included. It stays an office copy, without boxes, lines to sign or a barcode.
 - **Alternatives:** prices on every list (refused: the shopkeeper's copy doesn't need them); a separate *Estimate* print (refused: two papers for one job, and only one would have the barcode).
 - **Trade-off:** a paper with a total can still be taken for a bill by someone who doesn't read it; the cash desk refuses its barcode.
 - **Status:** Proposed. Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
