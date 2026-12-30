@@ -1,5 +1,5 @@
 import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isWhole, useBillView, type BillReading } from '../bill/bill-view';
@@ -26,6 +26,9 @@ import { maskPhone } from '../search/customer-search';
 // most), else the pulled summary (*Offline · summary only*). P prints a marked copy: offline, only this counter's own
 // bills. F3 starts a return of it. Anyone unlocked may look, without a PIN (owner answer 1). Read only (rule 3).
 // The cash desk has it too (W2-66 part C, D-174): without Return, with *Waiting* on the bills whose cash is to move.
+
+/** What Enter, F3 and Print copy do with a bill. */
+type Act = 'open' | 'return' | 'print';
 
 const COLUMNS = 'gap-[22px] grid-cols-[172px_176px_minmax(0,1fr)_52px_112px_112px_112px]';
 
@@ -60,12 +63,18 @@ export function FindBillDialog({
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<FindBillRow[] | null>(null);
+  // The text `rows` are for. A scanner types a number and Enter faster than its list comes back: what is asked for then
+  // waits for that list (`asked`) instead of taking a bill of the one on screen (CI, 30 Dec; as `F3` and Void, W2-37).
+  const [listedFor, setListedFor] = useState<string | null>(null);
+  const asked = useRef<Act | null>(null);
   const [selected, setSelected] = useState(0);
   /** Why nothing of this bill can come back. */
   const [why, setWhy] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
+  /** What does it once the list is back. */
+  const act = useRef<(what: Act, row: FindBillRow | undefined) => void>(() => {});
   /**
    * Where the focus goes once the next view is drawn: the list and the search box come and go with the open bill, so a
    * focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
@@ -87,8 +96,16 @@ export function FindBillDialog({
     void counter.findBillList(text).then((found) => {
       if (request !== latest.current) return;
       setRows(found);
+      setListedFor(text);
       setSelected(0);
+      const wanted = asked.current;
+      asked.current = null;
+      if (wanted !== null) act.current(wanted, found[0]);
     });
+    // Typed on, or closed: what was asked for the text before is off.
+    return () => {
+      asked.current = null;
+    };
   }, [counter, text]);
 
   const list = rows ?? [];
@@ -105,19 +122,21 @@ export function FindBillDialog({
     view.forget();
   };
 
-  const open = async (row = list[selected]) => {
+  const open = async (row: FindBillRow | undefined) => {
     if (row === undefined || busy) return;
     setWhy(null);
-    if (await view.open(row)) setSelected(list.indexOf(row));
+    const at = list.indexOf(row);
+    // Not there: it was asked for before its list was, which has it first.
+    if ((await view.open(row)) && at >= 0) setSelected(at);
   };
   const back = () => {
     focusNext.current = 'table';
     setWhy(null);
     view.close();
   };
-  const print = () => {
+  const print = (row: FindBillRow | undefined) => {
     setWhy(null);
-    return view.print(list[selected]);
+    return view.print(row);
   };
   /** Why nothing of this bill can come back: it is voided, or a return itself; null: Return opens it. */
   const here = opened?.sheet ?? list[selected];
@@ -127,12 +146,26 @@ export function FindBillDialog({
       : b.kind === 'return'
         ? t('findBill.returnNoReturn')
         : null;
-  const startReturn = () => {
-    if (here === undefined || onReturn === undefined) return;
-    const reason = noReturn(here);
-    if (reason === null) return onReturn(here.id);
+  const startReturn = (bill: typeof here) => {
+    if (bill === undefined || onReturn === undefined) return;
+    const reason = noReturn(bill);
+    if (reason === null) return onReturn(bill.id);
     view.forget();
     setWhy(reason);
+  };
+  const run = (what: Act, row: FindBillRow | undefined) => {
+    if (what === 'open') void open(row);
+    else if (what === 'print') void print(row);
+    else startReturn(opened?.sheet ?? row);
+  };
+  useLayoutEffect(() => {
+    act.current = run;
+  });
+  /** Does it with the open bill, or the selected one of the list for what is typed now, once that list is back. */
+  const ask = (what: Act) => {
+    // At once: `act` is only for later, and may still be the last drawing's.
+    if (opened || listedFor === text) run(what, list[selected]);
+    else asked.current = what;
   };
   const step = (by: -1 | 1) => {
     const row = view.neighbour(by);
@@ -168,12 +201,12 @@ export function FindBillDialog({
     }
     if (e.key === 'F3') {
       e.preventDefault();
-      return startReturn();
+      return ask('return');
     }
     const inSearch = e.target === box.current;
     if (!inSearch && (e.key === 'p' || e.key === 'P')) {
       e.preventDefault();
-      return void print();
+      return ask('print');
     }
     if (opened) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -184,7 +217,7 @@ export function FindBillDialog({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      return void open();
+      return ask('open');
     }
     const next = moveSelection(selected, e.key, list.length);
     if (next === null) return;
@@ -207,13 +240,13 @@ export function FindBillDialog({
       keys="F3"
       aria-keyshortcuts="F3"
       off={here === undefined || noReturn(here) !== null}
-      onClick={startReturn}
+      onClick={() => ask('return')}
     >
       {t('findBill.return')}
     </FullButton>
   );
   const printButton = (
-    <CopyButton main={opened !== null} off={here === undefined || !copyHere} onClick={() => void print()} />
+    <CopyButton main={opened !== null} off={here === undefined || !copyHere} onClick={() => ask('print')} />
   );
 
   return (
@@ -266,7 +299,7 @@ export function FindBillDialog({
           <>
             {returnButton}
             {printButton}
-            <FullButton main keys="Enter" off={here === undefined} onClick={() => void open()}>
+            <FullButton main keys="Enter" off={here === undefined} onClick={() => ask('open')}>
               {t('findBill.open')}
             </FullButton>
           </>
