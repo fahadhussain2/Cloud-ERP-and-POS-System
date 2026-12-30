@@ -1070,7 +1070,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     };
     /** Held and on nobody's screen. */
     const waiting = () => held.filter((h) => h.open === null);
-    const put = (userId: string, open: OpenBill, label: string | null, pickList = false) => {
+    const put = (userId: string, open: OpenBill, label: string | null, pickList = false, prices = true) => {
       const at = new Date().toISOString();
       const { held: from, ...bill } = open;
       const before = held.find((h) => h.id === from?.id);
@@ -1085,7 +1085,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         total: saleTotal(bill.bill, 100 as Money).total,
         pickListAt: pickList ? at : (before?.pickListAt ?? null),
         open: null,
-        bill,
+        bill: pickList ? { ...bill, pickListPrices: prices } : bill,
       };
       if (before) held[held.indexOf(before)] = h;
       else held.unshift(h);
@@ -1153,11 +1153,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         return Promise.resolve();
       },
       // Held bills as the worker keeps them (db/held.ts): the branch's, newest first; an open one stays in the list.
-      holdBill: ({ userId, label, pickList }) => {
+      holdBill: ({ userId, label, pickList, prices }) => {
         const bill = bills.get(userId);
         if (!bill || billLineCount(bill.bill) === 0)
           return Promise.reject(new DomainError('empty_bill', 'nothing to hold'));
-        const h = put(userId, bill, label, pickList);
+        const h = put(userId, bill, label, pickList, prices);
         return Promise.resolve({ ...h, number: paperOf(h.id) });
       },
       heldByNumber: (number) => {
@@ -1625,6 +1625,135 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       // Still held: printing the list recalls nothing.
       expect(f.held).toHaveLength(1);
       expect(f.bills.has('u1')).toBe(false);
+    });
+
+    // The pick list with prices (W2-73, D-182).
+    describe('prices on the pick list', () => {
+      const counterOf = (over: Partial<Counter> = {}) => {
+        const f = billCounter({
+          checkout: () =>
+            Promise.resolve({ increment: 100, methods: [], known: [], labourLimit: 1000000 } as never),
+          ...over,
+        });
+        const lists: PickListJob[] = [];
+        f.counter.printPickList = (job) => void lists.push(job);
+        show(f.counter);
+        return { f, lists };
+      };
+      const tick = async (label: string) =>
+        fireEvent.click(await screen.findByRole('checkbox', { name: label }));
+      /** Holds what is on screen under a name, with a pick list. */
+      const holdWithList = async (label: string, prices = true) => {
+        key('F8');
+        await tick(en.hold.pickList);
+        if (!prices) await tick(en.hold.showPrices);
+        fireEvent.change(screen.getByLabelText(en.hold.label), { target: { value: label } });
+        fireEvent.click(action(en.hold.actionPickList));
+        await screen.findByText(en.bill.empty);
+      };
+      const printAgain = async (label: string) => {
+        key('F8', { shiftKey: true });
+        await waitFor(() => expect(plainText(recallList())).toContain(label));
+        key('k', { altKey: true });
+      };
+
+      it('the list gets the bill’s own figures, and Alt+K prints them again', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, '2*brpd');
+        await holdWithList('White Corolla');
+        expect(lists).toHaveLength(1);
+        expect(lists[0]!.prices).toMatchObject({
+          figures: {
+            lines: [{ rate: 450000, discount: null, amount: 900000 }],
+            subtotal: 900000,
+            total: 900000,
+          },
+          money: { currency: 'PKR' },
+        });
+        await printAgain('White Corolla');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices).toEqual(lists[0]!.prices);
+      });
+
+      it('without Show prices it has none, and Alt+K prints it the same way', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        await holdWithList('White Corolla', false);
+        expect(lists.map((l) => l.prices)).toEqual([null]);
+        await printAgain('White Corolla');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices).toBeNull();
+        // Chosen so, not refused: nothing is said about it.
+        expect(screen.queryByText(en.pickList.withoutPrices)).toBeNull();
+      });
+
+      it('a bill held without a pick list prints one with prices', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        key('F8');
+        fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Civic' } });
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(1));
+        expect(lists[0]!.prices?.figures.total).toBe(450000);
+      });
+
+      it('a price nobody has approved never prints: Show prices is off, and Alt+K says why', async () => {
+        const { f, lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        fireEvent.keyDown(box, { key: 'Tab' });
+        await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+        byKey('p', '3500');
+        await approval();
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        key('F8');
+        await tick(en.hold.pickList);
+        expect(screen.getByText(en.hold.pricesWait)).toBeDefined();
+        fireEvent.change(screen.getByLabelText(en.hold.label), { target: { value: 'Civic' } });
+        fireEvent.click(action(en.hold.actionPickList));
+        await screen.findByText(en.bill.empty);
+        expect(f.held).toHaveLength(1);
+        expect(lists.map((l) => l.prices)).toEqual([null]);
+        await printAgain('Civic');
+        expect(await screen.findByText(en.pickList.withoutPrices)).toBeDefined();
+        expect(lists.map((l) => l.prices)).toEqual([null, null]);
+      });
+
+      it('goes by the limit of who held it, whoever prints the list', async () => {
+        const { f, lists } = counterOf({
+          grants: (id) =>
+            Promise.resolve([
+              id === 'm1'
+                ? role('manager')
+                : { ...role('salesman'), limits: { maxDiscountBp: 500, voidWindow: 'none' } },
+            ]),
+        });
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        await holdWithList('Civic');
+        // Rs 300 off Rs 4,500: more than the salesman may give, not more than the manager may.
+        const heldAt4200By = (sellerId: string) => {
+          const h = f.held[0]!;
+          const lines = h.bill.bill.lines.map((l) => ({ ...l, unitPrice: 420000 as Money }));
+          f.held[0] = { ...h, bill: { ...h.bill, bill: { ...h.bill.bill, sellerId, lines } } };
+        };
+        heldAt4200By('m1');
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices?.figures.lines).toMatchObject([{ rate: 450000, discount: 30000 }]);
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        heldAt4200By('u1');
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(3));
+        expect(lists[2]!.prices).toBeNull();
+      });
     });
 
     // Bug (staging CI, 2026-12-05): Enter pressed right after Alt+K, while the list was still being marked printed,

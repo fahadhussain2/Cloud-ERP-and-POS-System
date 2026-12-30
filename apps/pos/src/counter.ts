@@ -125,7 +125,13 @@ export interface Counter {
   /** Takes the person's open bill away; a recalled one goes back to the held bills as it was (W2-71). */
   clearOpenBill(userId: string): Promise<void>;
   /** Holds the person's open bill and leaves an empty one (POS spec §17); refused with checkHold's problem. */
-  holdBill(req: { userId: string; label: string | null; pickList?: boolean }): Promise<JustHeld['held']>;
+  holdBill(req: {
+    userId: string;
+    label: string | null;
+    pickList?: boolean;
+    /** The list shows prices (W2-73). */
+    prices?: boolean;
+  }): Promise<JustHeld['held']>;
   /** The branch's held bills, newest first; one that is open somewhere stays in the list (W2-71). */
   heldBills(): Promise<HeldBill[]>;
   /** The held bill of a printed pick list, by the number in its barcode (W2-72, D-181); it opens nothing. */

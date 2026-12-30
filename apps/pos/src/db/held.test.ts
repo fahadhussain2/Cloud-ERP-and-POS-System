@@ -695,6 +695,27 @@ describe('the pick list (W2-28, D-140)', () => {
     expect(heldBills(db)[0]!.pickListAt).toBe('2026-11-03T09:30:00.000Z');
     expect(markPickListPrinted(db, { id: ID('99'), userId: ALI, ...made(31) })).toBeNull();
   });
+
+  // The choice of W2-73 (D-182) is the held bill's own, so Alt+K prints the list the same way on every counter.
+  it('keeps whether it shows prices, through a recall, until a list is printed the other way', () => {
+    const chosen = () => heldBills(db)[0]!.bill.pickListPrices;
+    const h = holding(1, { pickList: true, prices: false });
+    expect(chosen()).toBe(false);
+    recall(h.id, { userId: ALI });
+    holdBill(db, { userId: ALI, label: null, ...made(3) });
+    expect(chosen()).toBe(false);
+    recall(h.id, { userId: ALI });
+    holdBill(db, { userId: ALI, label: null, pickList: true, prices: true, ...made(5) });
+    expect(chosen()).toBe(true);
+  });
+
+  it('goes to the other counters with the bill; a bill held with no list has no choice yet', () => {
+    saveOpenBill(db, SARA, bill(SARA, 140000));
+    const { step } = holdBill(db, { userId: SARA, label: null, pickList: true, prices: false, ...made(1) });
+    expect(HeldStepV1.parse(step)).toMatchObject({ kind: 'held', bill: { pickListPrices: false } });
+    const h = holding(2);
+    expect(heldBills(db).find((x) => x.id === h.id)!.bill).not.toHaveProperty('pickListPrices');
+  });
 });
 
 // The barcode of the pick list holds the number of the step that printed it (W2-72, D-181).

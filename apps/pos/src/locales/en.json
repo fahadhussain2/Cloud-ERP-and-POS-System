@@ -1064,6 +1064,8 @@
     "labelHint": "e.g. Blue Suzuki, waiting for old part",
     "action": "Hold bill",
     "pickList": "Print a pick list",
+    "showPrices": "Show prices",
+    "pricesWait": "A price on this bill still needs approval, so the list prints without prices.",
     "actionPickList": "Hold & print",
     "done": "Bill held: {{name}} · Shift+F8 to recall",
     "donePickList": "Bill held: {{name}} · pick list printed · Shift+F8 to recall",
@@ -1150,7 +1152,9 @@
     "lines_other": "{{count}} lines",
     "collectedBy": "Collected by ____________",
     "fittedBy": "Fitted by ____________",
-    "bringBack": "After fitting, bring this list to the counter."
+    "bringBack": "After fitting, bring this list to the counter.",
+    "total": "Estimated total",
+    "withoutPrices": "Printed without prices: a price on this bill still needs approval."
   },
   "void": {
     "title": "Void a bill",

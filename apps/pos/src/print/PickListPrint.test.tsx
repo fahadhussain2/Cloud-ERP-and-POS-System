@@ -1,4 +1,4 @@
-import type { Bill, Money, Qty } from '@erp/domain';
+import { billFigures, buildSaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
 import { code128Svg } from '@erp/print';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -8,11 +8,13 @@ import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
+import { BillPrint } from './BillPrint';
 import { BILL_BARS } from './page-style';
 import { PickListPrint, pickListRows, printPickList, type PickListJob } from './PickListPrint';
 
 // The pick list printed from a held bill (W2-28, D-140, POS spec §17): the parts to fetch for a fitting, sorted by rack,
-// with a barcode that opens the bill (W2-72, D-181). No price, amount, total or bill number; never the walk-in's phone.
+// with a barcode that opens the bill (W2-72, D-181), and its prices unless they are left out (W2-73, D-182). Never a
+// bill number or the walk-in's phone.
 
 const line = (id: string, itemId: string, qty: number, unitPrice: number) => ({
   id,
@@ -65,6 +67,7 @@ const job = (over: Partial<PickListJob> = {}): PickListJob => ({
   // Read when it prints, from the counter's items: some have no rack.
   racks: { 'i-wiper': 'C-07', 'i-bulb': null, 'i-brake': '12', 'i-filter': '9', 'i-hose': 'GODOWN 479' },
   profile: null,
+  prices: null,
   shopName: 'Delux Autos',
   locale: 'en-PK',
   timeZone: 'Asia/Karachi',
@@ -168,12 +171,16 @@ describe('the printed pick list', () => {
     expect(code.previousElementSibling!.contains(container.querySelector('.pick-label'))).toBe(true);
   });
 
-  it('never shows a price, an amount, a total, a bill number or the walk-in phone', () => {
+  it('without prices shows no price, amount or total, and never a bill number or the walk-in phone', () => {
     const { container } = show(job());
     const all = text(container);
     expect(all).not.toMatch(/Rs|PKR/);
     for (const price of ['600', '350', '2,450', '333']) expect(all).not.toContain(price);
-    expect(all).not.toContain(en.print.total);
+    expect(all).not.toContain(en.pickList.total);
+    expect(container.querySelector('.bill-totals')).toBeNull();
+    // As it was before it could have prices: the words once, not in a box.
+    expect(all.split(en.pickList.notABill)).toHaveLength(2);
+    expect(container.querySelector('.pick-band')).toBeNull();
     expect(all).not.toMatch(/S0000/);
     expect(all).not.toContain('03001234567');
     expect(all).not.toContain('4567');
@@ -204,6 +211,172 @@ describe('the printed pick list', () => {
     expect(container.querySelector('.bill-print')?.getAttribute('data-page')).toBe('a4');
     cleanup();
     expect(show(job()).container.querySelector('.bill-print')?.getAttribute('data-page')).toBe('a5');
+  });
+});
+
+// The mockup of D-182: two discs Rs 150 off each, Labour Charges of Rs 1,500 and Rs 340 off the bill.
+const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
+const FITTER = '019a0000-0000-7000-8000-000000000f01';
+const at = (l: ReturnType<typeof line>, list: number) => ({ ...l, list: list as Money });
+const FULL: Bill = {
+  ...bill,
+  lines: [
+    line('l1', 'i-wiper', 1000, 450000),
+    at(line('l2', 'i-brake', 2000, 350000), 365000),
+    line('l3', 'i-bulb', 2000, 62000),
+    line('l4', 'i-filter', 4000, 9000),
+    line('l5', 'i-hose', 1000, 124000),
+  ],
+  billDiscount: 34000 as Money,
+  labour: [{ id: 'k1', fitterId: FITTER, amount: 150000 as Money, approval: null }],
+};
+const priced = (of: Bill, over: Partial<OpenBill> = {}): PickListJob =>
+  job({
+    bill: { ...open, bill: of, fitters: { [FITTER]: { code: 'F1', name: 'Akram' } }, ...over },
+    prices: { figures: billFigures(of, 100 as Money), money: MONEY },
+  });
+const cells = (row: Element) => [...row.querySelectorAll('td, dt, dd')].map((c) => text(c));
+const rowsOf = (root: Element) => [...root.querySelectorAll('tbody tr')].map(cells);
+const totalsOf = (root: Element) => [...root.querySelectorAll('.bill-totals > div')].map(cells);
+
+describe('the pick list with prices (W2-73, D-182)', () => {
+  it('adds each part’s rate, what came off and its amount, then the Labour Charges with no box to tick', () => {
+    const { container } = show(priced(FULL));
+    expect([...container.querySelectorAll('th')].map((th) => text(th)).slice(4)).toEqual([
+      en.pickList.head.qty,
+      en.print.head.rate,
+      en.print.head.discount,
+      en.print.head.amount,
+    ]);
+    expect(rowsOf(container)).toEqual([
+      ['', '9', 'OF-2201', 'OIL FILTER', '4 PCS', 'Rs 90', '', 'Rs 360'],
+      ['', '12', 'BPS-114F', 'BRAKE PAD SET · FRONT', '2 SET', 'Rs 3,650', 'Rs 300', 'Rs 7,000'],
+      ['', 'C-07', 'WB-022', 'WIPER BLADE 22"', '1 PCS', 'Rs 4,500', '', 'Rs 4,500'],
+      ['', 'GODOWN 479', 'HOSE001', 'FUEL HOSE', '1', 'Rs 1,240', '', 'Rs 1,240'],
+      ['', en.pickList.noRack, 'BULB009', 'BULB · H4', '2 PCS', 'Rs 620', '', 'Rs 1,240'],
+      ['', '', '', 'Labour Charges · Akram', '', '', '', 'Rs 1,500'],
+    ]);
+    expect(container.querySelectorAll('.pick-tick')).toHaveLength(5);
+    // The lines counted are the parts to fetch.
+    expect(text(container)).toContain('5 lines');
+  });
+
+  it('ends with the subtotal, the discount and an estimated total', () => {
+    const { container } = show(priced(FULL));
+    expect(totalsOf(container)).toEqual([
+      [en.print.subtotal, 'Rs 15,840'],
+      [en.print.discount, '-Rs 340'],
+      ['Estimated total', 'Rs 15,500'],
+    ]);
+  });
+
+  it('says that it is no bill twice: in a box at the top, and under the total, wherever the page ends', () => {
+    const { container } = show(priced(FULL));
+    expect(text(container.querySelector('.pick-band'))).toBe(en.pickList.notABill);
+    const foot = container.querySelector('.pick-foot')!;
+    expect(foot.contains(container.querySelector('.bill-totals'))).toBe(true);
+    expect(text(foot)).toContain(en.pickList.notABill);
+    expect(text(container)).not.toMatch(/S0000|03001234567|4567/);
+  });
+
+  it('has no Disc column and no Discount row when nothing was taken off', () => {
+    const plain = { ...FULL, billDiscount: 0 as Money, lines: [FULL.lines[0]!], labour: [] };
+    const { container } = show(priced(plain));
+    const heads = [...container.querySelectorAll('th')].map((th) => text(th));
+    expect(heads).not.toContain(en.print.head.discount);
+    expect(heads).toHaveLength(7);
+    expect(rowsOf(container)).toEqual([
+      ['', 'C-07', 'WB-022', 'WIPER BLADE 22"', '1 PCS', 'Rs 4,500', 'Rs 4,500'],
+    ]);
+    expect(totalsOf(container)).toEqual([
+      [en.print.subtotal, 'Rs 4,500'],
+      ['Estimated total', 'Rs 4,500'],
+    ]);
+  });
+
+  it('names the rounding, and what comes back on an exchange', () => {
+    const refund = 62000 as Money;
+    const exchange = {
+      ...FULL,
+      billDiscount: 0 as Money,
+      labour: [],
+      lines: [line('l1', 'i-wiper', 1000, 450000), line('l2', 'i-hose', 1500, 33300)],
+      returns: {
+        source: { kind: 'none', ref: null },
+        lines: [{ id: 'r1', itemId: 'i-bulb', qty: 1000 as Qty, refund, unitPrice: refund }],
+        approval: null,
+      },
+    } as unknown as Bill;
+    const { container } = show(priced(exchange));
+    expect(rowsOf(container)).toHaveLength(2);
+    expect(totalsOf(container)).toEqual([
+      [en.print.subtotal, 'Rs 4,999.50'],
+      [en.print.returned, '-Rs 620'],
+      [en.print.rounding, 'Rs 0.50'],
+      ['Estimated total', 'Rs 4,380'],
+    ]);
+  });
+
+  it('a fitter this counter doesn’t know prints without a name', () => {
+    const { container } = show(priced(FULL, { fitters: {} }));
+    expect(rowsOf(container).at(-1)![3]).toBe(en.print.labour);
+  });
+
+  // The promise of D-182: the customer compares the two papers.
+  it('shows the figures its bill prints once it is paid', () => {
+    const { container: list } = show(priced(FULL));
+    const figuresOf = (rows: string[][]) =>
+      rows.map((r) => r.slice(-3)).sort((a, b) => a.join().localeCompare(b.join()));
+    const [parts, totals] = [figuresOf(rowsOf(list)), totalsOf(list)];
+    cleanup();
+    const document = buildSaleDocument({
+      // Nothing is below its floor: no approval is needed.
+      bill: { ...FULL, lines: FULL.lines.map((l) => ({ ...l, floor: 0 as Money })) },
+      tender: {
+        payments: [{ method: 'cash', amount: 1550000 as Money, reference: null }],
+        cashReceived: 1550000 as Money,
+      },
+      methods: [{ code: 'cash', isCash: true, requiresReference: false }],
+      sellerMaxDiscountBp: 10_000,
+      customer: { id: null, walkinPhone: null },
+      credit: null,
+      creditApproval: null,
+      context: {
+        id: '019a3f6e-7b10-7c3a-9d2e-5b8f1a2c3d4e',
+        seq: 412,
+        deviceId: '019a0000-0000-7000-8000-0000000000d1',
+        deviceCode: 'C03',
+        branchId: '019a0000-0000-7000-8000-0000000000e1',
+        createdAtMs: Date.parse('2027-01-14T11:50:00.000Z'),
+        timeZone: 'Asia/Karachi',
+        cutoffHour: 4,
+        increment: 100 as Money,
+        clientVersion: '0.9.0',
+      },
+    });
+    const { container: paid } = render(
+      <I18nextProvider i18n={i18n}>
+        <BillPrint
+          job={{
+            document,
+            profile: null,
+            shopName: 'Delux Autos',
+            headerLines: [],
+            items: {},
+            sellerName: 'Ali',
+            customer: null,
+            methodNames: {},
+            money: MONEY,
+            timeZone: 'Asia/Karachi',
+            reprint: null,
+          }}
+        />
+      </I18nextProvider>,
+    );
+    expect(figuresOf(rowsOf(paid))).toEqual(parts);
+    const [estimate, total] = [totals.pop()!, totalsOf(paid)[totals.length]!];
+    expect(totalsOf(paid).slice(0, totals.length)).toEqual(totals);
+    expect(total).toEqual([en.print.total, estimate[1]]);
   });
 });
 

@@ -128,6 +128,7 @@ for (const size of SCREENS)
     await stays(page, 'Hold', key('F8'), {
       'a name': type(pos.hold.label, 'Blue Suzuki, waiting for old part'),
       'a pick list': () => dialog(page).getByRole('checkbox', { name: pos.hold.pickList }).check(),
+      'no prices': () => dialog(page).getByRole('checkbox', { name: pos.hold.showPrices }).uncheck(),
     });
     // Two bills held, a third open: Recall says that one is held first; an owner's PIN deletes them.
     const add = async (text: string) => {

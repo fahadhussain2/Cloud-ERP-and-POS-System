@@ -597,10 +597,11 @@ const printed = (page: Page) => page.evaluate(() => (window as unknown as { prin
 const notice = (page: Page) => billPanel(page).getByRole('status');
 const payDialog = (page: Page) => page.getByRole('dialog');
 
-// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity,
-// no price. The recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the
-// next flow.
-test('F8 with Print a pick list prints the parts by rack, no price; the recall list shows it and Alt+K reprints', async ({
+// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity. The
+// recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the next flow. Its
+// discount still waits for an approval, so no price prints and the counter says why (W2-73, D-182); the list with prices
+// is in z-held-bills.spec.ts.
+test('F8 with Print a pick list prints the parts by rack, without a price nobody approved; Alt+K reprints it', async ({
   page,
 }) => {
   await recordPrints(page);
@@ -614,9 +615,14 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   await dialog.getByLabel(pos.hold.label).fill('White Corolla, bay 2');
   await dialog.getByLabel(pos.hold.label).press('Tab');
   await expect(tick).toBeFocused();
+  await expect(dialog).toContainText(pos.hold.kept);
   await page.keyboard.press('Space');
   await expect(tick).toBeChecked();
   await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.hold.actionPickList}`) })).toBeVisible();
+  const prices = dialog.getByRole('checkbox', { name: pos.hold.showPrices });
+  await expect(prices).toBeDisabled();
+  await expect(prices).not.toBeChecked();
+  await expect(dialog).toContainText(pos.hold.pricesWait);
   await page.keyboard.press('Enter');
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
   await expect(actions(page)).toContainText('White Corolla, bay 2 · pick list printed');
@@ -634,8 +640,10 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   await expect(dialog.getByRole('listbox')).toContainText('White Corolla, bay 2');
   await expect(dialog.getByRole('listbox')).toContainText(/Pick list \d/);
   await page.keyboard.press('Alt+K');
+  await expect(dialog).toContainText(pos.pickList.withoutPrices);
   await expect.poll(async () => (await printed(page)).length).toBe(2);
   expect((await printed(page))[1]).toContain('R3-B2');
+  expect((await printed(page))[1]).not.toMatch(/Rs|4,275|3,975/);
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(total(page)).toHaveText(/Rs\s3,975/);

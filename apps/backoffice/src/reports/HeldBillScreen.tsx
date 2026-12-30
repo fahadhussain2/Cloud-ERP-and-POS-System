@@ -188,6 +188,8 @@ function Sheet({ view }: { view: HeldBillView }) {
         : s(t, 'sheet.never'),
     ],
   ];
+  // What came off, as on the counter's list with prices and on the bill (W2-73, D-182, D-139): only when something did.
+  const withDisc = view.lines.some((l) => l.discount !== null);
   const columns: [string, boolean][] = [
     ['no', false],
     ['code', false],
@@ -196,14 +198,27 @@ function Sheet({ view }: { view: HeldBillView }) {
     ['qty', true],
     ['unit', false],
     ['rate', true],
+    ...(withDisc ? [['discount', true] as [string, boolean]] : []),
     ['amount', true],
   ];
-  const items = view.lines.reduce((n, l) => n + l.amount, 0);
-  const totals: [string, number][] = [
-    [s(t, 'sheet.itemsTotal'), items],
-    ...view.labour.map((l): [string, number] => [s(t, 'sheet.labourOf', { fitter: l.fitter }), l.amount]),
-    ...(view.other === 0 ? [] : [[s(t, 'sheet.other'), view.other] as [string, number]]),
-  ];
+  const f = view.figures;
+  const labour = view.labour.map((l): [string, number] => [
+    s(t, 'sheet.labourOf', { fitter: l.fitter }),
+    l.amount,
+  ]);
+  const totals: [string, number][] = f
+    ? [
+        ...labour,
+        [s(t, 'sheet.subtotal'), f.subtotal],
+        ...(['returned', 'discount', 'rounding'] as const).flatMap((row): [string, number][] =>
+          f[row] === 0 ? [] : [[s(t, `sheet.${row}`), f[row]]],
+        ),
+      ]
+    : [
+        [s(t, 'sheet.itemsTotal'), view.lines.reduce((n, l) => n + l.amount, 0)],
+        ...labour,
+        ...(view.other === 0 ? [] : [[s(t, 'sheet.other'), view.other] as [string, number]]),
+      ];
   return (
     <article
       aria-label={s(t, 'sheet.label', { name: heldName(t, b) })}
@@ -253,7 +268,8 @@ function Sheet({ view }: { view: HeldBillView }) {
               </td>
               <td className={cn(cell, num)}>{qtyText(l.qty)}</td>
               <td className={cn(cell, 'text-[12.5px] text-paper-muted')}>{l.unit}</td>
-              <td className={cn(cell, num)}>{money(l.unitPrice)}</td>
+              <td className={cn(cell, num)}>{money(l.rate)}</td>
+              {withDisc && <td className={cn(cell, num)}>{l.discount === null ? '' : money(l.discount)}</td>}
               <td className={cn(cell, num, 'font-semibold')}>{money(l.amount)}</td>
             </tr>
           ))}
@@ -281,7 +297,8 @@ function Sheet({ view }: { view: HeldBillView }) {
             </div>
           ))}
           <div className="mt-1 flex justify-between gap-3 border-t-2 border-paper-rule pt-2 text-lg font-bold tabular-nums">
-            <dt>{s(t, 'col.total')}</dt>
+            {/* Nothing is paid while it waits; once it is over, its last total is what it was. */}
+            <dt>{s(t, b.billed || b.deleted ? 'col.total' : 'sheet.estimated')}</dt>
             <dd className="m-0 text-end whitespace-nowrap">{money(view.total)}</dd>
           </div>
         </dl>
