@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`print/PickListPrint.tsx`, `screens/HoldDialogs.tsx`, `CounterScreen.tsx`, `bill/open-bill.ts`), one small function in `packages/domain`; the held bill's page in the back office (`reports/HeldBillScreen.tsx`) with its read in `apps/api/src/reports/held.ts` and its answer in `packages/contracts`. **Not** `packages/db`, `packages/posting`, `packages/ui`, the cash desk, or what the counters push and pull |
-| **Status** | **Proposed**, waiting for the owner |
+| **Status** | **Accepted** (owner, in chat, 2026-12-30), with the three recommendations and the back office included |
 | **Refs** | POS-08; D-182 (new; amends D-140 and D-181: *no price* on the pick list); keeps D-139 (*Rate* and *Disc* on the bill) and D-149 (Labour Charges); POS spec §12, §13, §17; CLAUDE.md rules 1, 2, 10 |
 | **Mockup** | [canvas, *The pick list with prices (A5)*](https://claude.ai/artifact/4TCNKN5Cu5JpYfDp6B5p5k#artboard-PickListPrices) (30 Dec) |
 | **Depends on** | W2-72 (the barcode), on staging. **No migration, no change to the counters' local database or to what they push and pull** |
@@ -75,11 +75,11 @@ Two things print there. Only the first changes:
 | The customer pays a different amount than the paper says | The figures come from the bill's own rules, and unapproved prices don't print. A bill changed after printing differs: *Recall* opens it as it is now, and the screen is right |
 | Paper with prices lies about in the shop | *Show prices* can be unticked for the shopkeeper's copy |
 
-## Questions for the owner
+## What the owner decided (30 Dec, in chat)
 
-1. **The total's name:** *Estimated total* (recommended), or *Total*?
-2. **Show prices ticked at the start** (recommended, as the client asked for prices), or unticked?
-3. **Prices still waiting for a manager's PIN:** print the list without prices (recommended), or print them anyway?
+1. The total is called *Estimated total*.
+2. *Show prices* starts ticked.
+3. While a price still waits for a manager's PIN, the list prints without prices and says why.
 
 ## Decision
 

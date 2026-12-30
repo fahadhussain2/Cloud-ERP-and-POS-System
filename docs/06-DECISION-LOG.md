@@ -1955,4 +1955,4 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **The back office's held bill** shows and prints the same figures, discounts included. It stays an office copy, without boxes, lines to sign or a barcode.
 - **Alternatives:** prices on every list (refused: the shopkeeper's copy doesn't need them); a separate *Estimate* print (refused: two papers for one job, and only one would have the barcode).
 - **Trade-off:** a paper with a total can still be taken for a bill by someone who doesn't read it; the cash desk refuses its barcode.
-- **Status:** Proposed. Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
+- **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
