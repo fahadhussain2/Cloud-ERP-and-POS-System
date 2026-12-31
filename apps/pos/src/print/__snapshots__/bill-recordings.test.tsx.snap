@@ -1984,7 +1984,9 @@ exports[`the counter’s printed bill, as recorded > a bill with a note (W2-75) 
       data-testid="bill-note"
       dir="auto"
     >
-      <strong>
+      <strong
+        dir="ltr"
+      >
         Note:
       </strong>
        
@@ -9185,7 +9187,9 @@ exports[`the counter’s printed bill, as recorded > a return with a note (W2-75
       data-testid="bill-note"
       dir="auto"
     >
-      <strong>
+      <strong
+        dir="ltr"
+      >
         Note:
       </strong>
        

@@ -592,6 +592,8 @@ describe('the note on the bill (W2-75, D-184)', () => {
     const note = within(sheet).getByText('Call before coming').closest('p')!;
     expect(plain(note.textContent)).toBe(`${sh.note} Call before coming`);
     expect(note.getAttribute('dir')).toBe('auto');
+    // An Urdu note reads from the right: the word before it, with its own `dir`, doesn't count.
+    expect(note.querySelector('strong')!.hasAttribute('dir')).toBe(true);
     expect(
       within(sheet).getAllByRole('table')[0]!.compareDocumentPosition(note) &
         Node.DOCUMENT_POSITION_FOLLOWING,

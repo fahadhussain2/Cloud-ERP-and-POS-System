@@ -474,6 +474,9 @@ describe('the note on the printed bill (W2-75, D-184)', () => {
     const { container } = show(job({ document: { ...document, note } }));
     const at = screen.getByTestId('bill-note');
     expect(plain(at.textContent)).toBe(`${en.print.note} ${note}`);
+    // The browser takes the direction from the note itself, an Urdu one too: a word with its own `dir` doesn't count.
+    expect(at.getAttribute('dir')).toBe('auto');
+    expect(at.querySelector('strong')!.hasAttribute('dir')).toBe(true);
     expect(at.getAttribute('dir')).toBe('auto');
     expect(at.previousElementSibling).toBe(container.querySelector('.bill-lines'));
     expect(at.nextElementSibling).toBe(container.querySelector('.bill-foot'));

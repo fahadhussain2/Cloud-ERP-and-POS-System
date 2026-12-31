@@ -61,7 +61,7 @@ The reports are designed the modern way: one frame for all of them (one row of f
 | Dead and slow stock | Items with no sale in N days and their value | none | RPT-08 | W2-02 | Built |
 | Inventory analysis | ABC by sales and by profit, turnover, days of cover | none | RPT-14 | W2-02 (last) | Built |
 | **Sales and purchases** | | | | | |
-| Sales register | Every bill of a day or range, totals by salesman, counter and tender | Daily Sales Register (bill-wise) | RPT-01 | W1-20 | Built, on the frame (W2-04 answer 8) |
+| Sales register | Every bill of a day or range, totals by salesman, counter and tender | Daily Sales Register (bill-wise) | RPT-01 | W1-20 | Built, on the frame (W2-04 answer 8); a bill opens as printed, with its note (W2-75, D-184), and *Correct a bill* changes that note apart from the correction's own *Details* |
 | Sales and gross profit | Sales, cost and profit by item, category, brand, salesman, customer or period | Daily Sales Register (item list, bill-wise P&L) | RPT-07 | W2-03 | Built; equals net sales and cost of goods sold in the books, with the cost corrections for stock sold before it arrived on a line of their own (D-124, W2-09) |
 | Purchase register | Every goods receipt and return in a range, by supplier | none | RPT-09 | W2-03 | Built |
 | Purchase and sale rates | For an item or a party: every purchase and sale with its rate, and the spread | Item Purchase and Sale Rate Analysis (four variants become one report) | RPT-09 | W2-03 | Built; up to a year (W2-03 answer 4) |

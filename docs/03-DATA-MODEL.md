@@ -168,6 +168,7 @@ This keeps the one-screen exchange (D-006) to one document, one number, one rece
 | `business_date, created_at_device, received_at` | |
 | `salesperson_user_id` | from PIN unlock |
 | `customer_party_id` (nullable), `walkin_phone` | |
+| `note` (nullable, W2-75, migration 0041) | what prints under the lines, 1 to 200 characters, from the document or a correction; none = null. Not `correct_note`, which says why a bill was corrected (*Details* in the back office) and never prints |
 | `price_tier_id` | tier applied |
 | `subtotal, line_discount_total, bill_discount, rounding, tax_total, total` | `total` may be negative (net refund) |
 | `cash_due` | positive = cash to collect at the desk, negative = cash to pay out |

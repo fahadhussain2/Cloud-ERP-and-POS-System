@@ -170,6 +170,7 @@ What a counter writes to `local_documents` and the `outbox` when a bill is final
 | `overrides[]` | each approval on the bill (POS spec §10, §15): `kind` (`below_list` \| `below_floor` \| `credit_limit` \| `offline_cap`), `lineNo` (null for the bill discount and for credit), `requestedBy`, `approvedBy`, `reason`, `note`, `at`, `values` (a line: `list`, `floor`, `price`; the bill: `billDiscount` and `lines` as `lineNo`, `qty`, `unitPrice`; `credit_limit`: `limit`, `balance`, `unsynced`, `amount`; `offline_cap`: `cap`, `offlineToday`, `amount`) |
 | `credit` | optional, only on a bill with an on-account payment (W1-09): `offline`, `balance`, `balanceAsOf`, `unsynced`, `offlineToday`, what the counter saw when it decided (POS spec §15) |
 | `reissueOf` | optional, only on a reissue (W1-12): the voided bill's `id` and `number` (POS spec §18) |
+| `note` | optional (W2-75, D-184): the note printed on the bill, 1 to 200 characters, tidied by `billNote`; left out when there is none. On version 2 too. **The API goes out before the counters:** an older server refuses a document that has it, and the bill then waits on its counter under *Needs attention* |
 | `clientVersion` | the app version |
 
 **`SaleDocumentV2`** (W1-13, POS spec §19, D-100): a return or exchange, written only for a bill with returned lines (a plain sale stays V1, and push takes both). As V1, plus:
@@ -321,7 +322,7 @@ Prices and floors are judged on the **document's own snapshot**: a price changed
 
 D-158, [plan](../pos/plans/W2-49-find-bill.md). The one read a counter makes outside the pull: **`GET /api/sync/bills/:number`** with its device token, for Find bill (POS spec §21) to show another counter's bill whole and print a marked copy of it.
 
-- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
+- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, the bill's note (W2-75), lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
 - **Only the device's own branch:** another branch's bill, another shop's (RLS, rule 5), an unknown number or one over 40 characters is **404**. Without a device token, or with a back-office sign-in, **401**.
 - Nothing is written; the counter keeps nothing of the answer. A bill not yet pushed by its counter isn't there: the counter shows what its pull has (the branch's bills, §3).
 
