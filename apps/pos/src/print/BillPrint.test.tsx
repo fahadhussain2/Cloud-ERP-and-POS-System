@@ -1,14 +1,13 @@
 import { buildSaleDocument, type AnySaleDocument, type Bill, type Money, type Qty } from '@erp/domain';
+import { BillPrint, type PrintJob } from '@erp/print/bill';
 import { cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import en from '../locales/en.json';
-import { BillPrint } from './BillPrint';
+import { en } from '../words';
 import { printBill } from './print-bill';
-import type { PrintJob } from './print-job';
 
 // The printed sale bill (POS spec §13, POS-09): what it shows, the REPRINT band, the page size and copies, and that
 // printing renders it before window.print() and clears it after.
@@ -465,5 +464,35 @@ describe('printBill', () => {
     expect(printed).toContain('C03-S000412');
     expect(window.document.getElementById('print-root')?.textContent).toBe('');
     print.mockRestore();
+  });
+});
+
+describe('the note on the printed bill (W2-75, D-184)', () => {
+  const note = 'Deliver to House 14-B, Block 5. Call before coming.';
+
+  it('is under the lines and over the totals, in the direction it was written in; none, and nothing is there', () => {
+    const { container } = show(job({ document: { ...document, note } }));
+    const at = screen.getByTestId('bill-note');
+    expect(plain(at.textContent)).toBe(`${en.print.note} ${note}`);
+    // The browser takes the direction from the note itself, an Urdu one too: a word with its own `dir` doesn't count.
+    expect(at.getAttribute('dir')).toBe('auto');
+    expect(at.querySelector('strong')!.hasAttribute('dir')).toBe(true);
+    expect(at.getAttribute('dir')).toBe('auto');
+    expect(at.previousElementSibling).toBe(container.querySelector('.bill-lines'));
+    expect(at.nextElementSibling).toBe(container.querySelector('.bill-foot'));
+    cleanup();
+    show(job());
+    expect(screen.queryByTestId('bill-note')).toBeNull();
+  });
+
+  it('is on every copy, on a reprint and on a VOID bill', () => {
+    show(
+      job({
+        document: { ...document, note },
+        profile: A4,
+        reprint: { at: '2026-11-03T06:00:00.000Z', by: 'Sara', counter: 'C03' },
+      }),
+    );
+    expect(screen.getAllByTestId('bill-note')).toHaveLength(2);
   });
 });

@@ -35,6 +35,7 @@ import {
   UUID,
   loadBill,
   lookupsOf,
+  noteAfter,
   paymentMethodsOf,
   pricesOf,
   problemsOf,
@@ -178,6 +179,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             handoverStatus: bill.handoverStatus,
             handoverAt,
             replacedBy: bill.replacedBy,
+            note: bill.note,
           },
           problems,
           lookups: await lookupsOf(
@@ -451,6 +453,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
         if (tenders.reduce((t, p) => t + p.amount, 0) !== total)
           throw new Refusal(400, { error: 'payments_mismatch' });
 
+        const note = noteAfter(body.billNote, bill.note);
         const before = versionOf(bill);
         const after = versionOf({
           customerId: body.customerId,
@@ -459,6 +462,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           labour: body.labour,
           payments: tenders,
           total,
+          note,
         });
         const changes = saleVersionChanges(before, after);
         if (changes.unchanged) throw new Refusal(400, { error: 'unchanged' });
@@ -535,9 +539,9 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
              created_at_device, received_at, salesperson_user_id, customer_party_id, walkin_phone, price_tier_id,
              subtotal, line_discount_total, bill_discount, rounding, tax_total, total, cash_due, handover_status, payload,
              payload_hash, signature, client_version, exception_count, no_receipt, labour_total, replaces_id, version,
-             origin, correct_reason, correct_note, corrected_by_user_id)
+             origin, correct_reason, correct_note, corrected_by_user_id, note)
            VALUES ($1, $2, $3, $4, $5, NULL, 'sale', $6, $7, $7, $8, $9, $10, $11, $12, $13, $14, 0, 0, $15, $16, $17,
-             $18, NULL, NULL, 'backoffice', 0, false, $19, $20, $21, 'backoffice', $22, $23, $24)`,
+             $18, NULL, NULL, 'backoffice', 0, false, $19, $20, $21, 'backoffice', $22, $23, $24, $25)`,
           [
             id,
             req.auth!.tenantId,
@@ -557,13 +561,17 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             total,
             cashDue,
             cashDue !== 0 ? 'pending' : 'not_applicable',
-            JSON.stringify({ correction: body, replaces: { id: bill.id, number: bill.number } }),
+            JSON.stringify({
+              correction: { ...body, billNote: note },
+              replaces: { id: bill.id, number: bill.number },
+            }),
             labourTotal,
             bill.id,
             version,
             body.reason,
             body.note,
             userId,
+            note,
           ],
         );
         for (const [i, l] of draft.lines.entries()) {

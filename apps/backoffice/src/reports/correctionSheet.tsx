@@ -1,9 +1,9 @@
 import type { CorrectionItem, SaleCorrectionView } from '@erp/contracts';
-import { money, mulQty, qty } from '@erp/domain';
-import { cn, formatMoney, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@erp/ui';
+import { MAX_BILL_NOTE, money, mulQty, qty } from '@erp/domain';
+import { cn, formatMoney, Label, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@erp/ui';
 import type { TFunction } from 'i18next';
 import { Plus, Trash2 } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Api } from '../api';
@@ -12,6 +12,8 @@ import { ItemPicker } from '../purchasing/ItemPicker';
 import { LineBox, useFocusNewLine, type useShownProblems } from '../purchasing/lineFields';
 import {
   Button,
+  FIELD_BOX,
+  FIELD_LABEL,
   IconButton,
   Select,
   Table,
@@ -61,6 +63,55 @@ export function SectionLabel({ title, children }: { title: string; children?: Re
       {children}
     </div>
   );
+}
+
+/**
+ * The document's own note (W2-75, D-184), printed on it, apart from the correction's Details: its box when it has one,
+ * else a button that opens the box with the cursor in it. A bill's button stands beside Add a line, a return's in the
+ * box's place.
+ */
+export function useBillNote(value: string | null, onText: (text: string) => void) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [opened, setOpened] = useState(false);
+  const button = value === null && (
+    <Button
+      size="sm"
+      variant="outline"
+      icon={Plus}
+      onClick={() => {
+        setOpened(true);
+        onText('');
+      }}
+    >
+      {s(t, 'addNote')}
+    </Button>
+  );
+  const box = value !== null && (
+    <div className="mt-5 flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-2.5">
+        <Label htmlFor={id} className={FIELD_LABEL}>
+          {s(t, 'billNote')}
+        </Label>
+        <span id={`${id}-hint`} className="text-[13px] text-muted-foreground">
+          {s(t, 'billNoteHint')}
+        </span>
+      </div>
+      <textarea
+        id={id}
+        dir="auto"
+        rows={2}
+        autoFocus={opened}
+        maxLength={MAX_BILL_NOTE}
+        aria-describedby={`${id}-hint`}
+        value={value}
+        // One paragraph, as on the counter.
+        onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+        className={cn(FIELD_BOX, 'h-auto w-full resize-none py-2 leading-5 outline-none')}
+      />
+    </div>
+  );
+  return { button, box };
 }
 
 export type Problems = ReturnType<typeof useShownProblems>;
@@ -136,12 +187,15 @@ export function LinesPart({
   worked,
   problems,
   title,
+  more,
 }: PanelProps & {
   api: Api;
   worked: { fields: Readonly<Record<string, string>> };
   problems: Problems;
   /** The section's name: Lines on a bill, Sold in exchange on an exchange (W2-54). */
   title?: string;
+  /** Another button under the lines: Add a note on a bill without one (W2-75). */
+  more?: ReactNode;
 }) {
   const { t } = useTranslation();
   const money = (minor: number) => formatMoney(minor, view.money);
@@ -391,6 +445,7 @@ export function LinesPart({
             {s(t, 'addLabour')}
           </Button>
         )}
+        {more}
       </div>
     </section>
   );

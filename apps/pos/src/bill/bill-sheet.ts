@@ -77,6 +77,8 @@ export interface BillSheetModel {
   payments: { name: string; amount: Money; reference: string | null }[];
   /** The cash part: received and change (null when not known here); null without cash. */
   cash: { received: Money | null; change: Money | null } | null;
+  /** The note printed on it (W2-75, D-184); null without one, and when not known here. */
+  note: string | null;
   /** The returns made against it. */
   returns: FindBillDetail['returns'];
   /** Copies printed: every counter's from the server, else this counter's own. */
@@ -154,6 +156,7 @@ export function sheetFromDocument(
       reference: p.reference,
     })),
     cash: cash ? { received: cash.cashReceived ?? cash.amount, change: cash.changeDue ?? money(0) } : null,
+    note: d.note ?? null,
     returns: detail.returns,
     copies: detail.copiesHere,
     void:
@@ -222,6 +225,7 @@ export function sheetFromView(detail: FindBillDetail, view: CounterBillView): Bi
     cash: cash
       ? { received: money(cash.cashReceived ?? cash.amount), change: money(cash.change ?? 0) }
       : null,
+    note: view.bill.note ?? null,
     returns: view.related.returns.map((r) => ({
       number: r.number,
       date: r.date,
@@ -281,6 +285,7 @@ export function sheetFromSummary(
     total: s.total,
     payments: s.payments.map((p) => ({ name: names.method(p.method), amount: p.amount, reference: null })),
     cash: s.payments.some((p) => p.method === 'cash') ? { received: null, change: null } : null,
+    note: null,
     returns: detail.returns,
     copies: detail.copiesHere,
     void: detail.row.status === 'voided' ? { number: null, at: null } : null,

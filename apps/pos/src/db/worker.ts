@@ -104,6 +104,8 @@ const ops = {
   clearOpenBill: (req: Parameters<typeof held.clearOpenBill>[1]) => held.clearOpenBill(open(), req),
   holdBill: (req: held.HoldRequest) => held.holdBill(open(), req),
   heldBills: () => held.heldBills(open()),
+  heldAtNumber: (number: string, answer: Parameters<typeof held.heldAtNumber>[2]) =>
+    held.heldAtNumber(open(), number, answer),
   openHeld: (req: held.OpenHeldRequest) => held.openHeld(open(), req),
   giveBackLost: (made: Parameters<typeof held.giveBackLost>[1]) => held.giveBackLost(open(), made),
   openOver: (req: held.OpenOverRequest) => held.openOver(open(), req),

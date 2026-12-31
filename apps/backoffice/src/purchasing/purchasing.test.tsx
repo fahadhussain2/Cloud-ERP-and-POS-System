@@ -79,6 +79,7 @@ const DRAFT: ReceiptView = {
       retail: 160000,
       returnable: null,
       unit: 'PCS',
+      onHand: 14000,
     },
     {
       id: 'l2',
@@ -96,6 +97,7 @@ const DRAFT: ReceiptView = {
       retail: null,
       returnable: null,
       unit: 'PCS',
+      onHand: -3000,
     },
   ],
   changes: null,
@@ -448,6 +450,85 @@ describe('a receipt line (owner review)', () => {
     expect(within(rows[1]!).getAllByText(/Rs\s?12,500/).length).toBe(1);
   });
 
+  // W2-74 (owner, 30 Dec): what the shop has of the item, to read beside what the bill brings.
+  describe('On hand', () => {
+    const found = (over: Record<string, unknown>) => ({
+      'GET /api/purchasing/items': {
+        status: 200,
+        body: {
+          items: [
+            {
+              id: 'i3',
+              code: 'OIL050',
+              name: 'ENGINE OIL',
+              allowsFraction: true,
+              lastCost: null,
+              retail: null,
+              onHand: 0,
+              ...over,
+            },
+          ],
+        },
+      },
+    });
+    const table = () => screen.findByRole('table', { name: en.purchasing.receipts.lines });
+    const cells = async () =>
+      within(await table())
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[2]!);
+    const pick = async (line: number) => {
+      const name = `Item of line ${line}`;
+      fireEvent.click(await screen.findByRole('button', { name }));
+      fireEvent.change(screen.getByRole('combobox', { name }), { target: { value: 'oil' } });
+      fireEvent.click(await screen.findByRole('option', { name: /OIL050/ }));
+    };
+
+    it('stands between Item and Quantity, a figure below zero in red, and is no box to type in', async () => {
+      show(<ReceiptScreen api={fakeApi(lookups()).api} id="r1" />);
+      const heads = within(await table())
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent);
+      expect(heads.slice(1, 4)).toEqual([
+        en.purchasing.line.item,
+        en.purchasing.line.onHand,
+        en.purchasing.line.qty,
+      ]);
+      const [some, below] = await cells();
+      expect(some!.textContent).toBe('14');
+      expect(some!.querySelector('.text-bad')).toBeNull();
+      expect(below!.textContent).toBe('-3');
+      expect(below!.querySelector('.text-bad')).not.toBeNull();
+      expect(some!.querySelector('input, button')).toBeNull();
+    });
+
+    it('is a dash before an item is picked, then the item picked, 0 too, and changes with it', async () => {
+      const f = fakeApi(lookups(), found({ onHand: 0 }));
+      show(<ReceiptScreen api={f.api} id="r1" />);
+      fireEvent.click(await screen.findByRole('button', { name: en.purchasing.line.add }));
+      expect((await cells())[2]!.textContent).toBe('—');
+      await pick(3);
+      expect((await cells())[2]!.textContent).toBe('0');
+      await pick(1);
+      expect((await cells())[0]!.textContent).toBe('0');
+    });
+
+    it('shows part of a unit, and never adds what is typed beside it', async () => {
+      show(<ReceiptScreen api={fakeApi(lookups(), found({ onHand: 2500 })).api} id="r1" />);
+      await pick(1);
+      fireEvent.change(screen.getByLabelText('Quantity of line 1'), { target: { value: '100' } });
+      expect((await cells())[0]!.textContent).toBe('2.5');
+    });
+
+    it('is only shown: what is saved has no trace of it', async () => {
+      const f = fakeApi(lookups());
+      show(<ReceiptScreen api={f.api} id="r1" />);
+      fireEvent.click(await screen.findByRole('button', { name: en.purchasing.saveDraft }));
+      await waitFor(() => expect(f.calls.some((c) => c.method === 'PUT')).toBe(true));
+      expect(JSON.stringify(f.calls.find((c) => c.method === 'PUT')!.body)).not.toContain('onHand');
+    });
+  });
+
   it('picking an item fills in its last purchase cost, which stays editable', async () => {
     const f = fakeApi(lookups(), {
       'GET /api/purchasing/items': {
@@ -461,6 +542,7 @@ describe('a receipt line (owner review)', () => {
               allowsFraction: true,
               lastCost: 245000,
               retail: 300000,
+              onHand: 0,
             },
           ],
         },
@@ -779,6 +861,7 @@ describe('a purchase return from a receipt (W2-16)', () => {
       ...l,
       netUnitCost: l.unitCost,
       returnable: n === 0 ? 6000 : 2000,
+      onHand: null,
     })),
   };
 
@@ -944,6 +1027,7 @@ describe('the fixes from the staging test (W2-17)', () => {
               allowsFraction: true,
               lastCost: null,
               retail: null,
+              onHand: 0,
             },
           ],
         },
@@ -1063,6 +1147,7 @@ describe("changing a line's item", () => {
           allowsFraction: true,
           lastCost: 245000,
           retail: 300000,
+          onHand: 0,
         },
         {
           id: 'i4',
@@ -1071,6 +1156,7 @@ describe("changing a line's item", () => {
           allowsFraction: false,
           lastCost: null,
           retail: null,
+          onHand: 0,
         },
         {
           id: 'i5',
@@ -1079,6 +1165,7 @@ describe("changing a line's item", () => {
           allowsFraction: false,
           lastCost: 68600,
           retail: null,
+          onHand: 0,
         },
       ],
     },

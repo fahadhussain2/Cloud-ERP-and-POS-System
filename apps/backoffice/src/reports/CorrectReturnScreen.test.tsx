@@ -97,6 +97,7 @@ function viewOf(
       cashDue: -240000,
       handoverStatus: 'paid_out',
       replacedBy: null,
+      note: null,
       ...over,
     },
     problems: [],
@@ -300,5 +301,35 @@ describe('correcting a return', () => {
     show(fakeApi(viewOf({}, { problems: ['cash_waiting'] })).api);
     expect(await screen.findByText(r.problems.cash_waiting)).toBeTruthy();
     expect(screen.queryByRole('button', { name: r.save })).toBeNull();
+  });
+});
+
+describe('the return’s own note (W2-75, D-184)', () => {
+  it('has the same two names: Details for the correction, Note for what prints', async () => {
+    const { api, sent } = fakeApi(viewOf({ note: 'Pads did not fit' }), {
+      status: 201,
+      body: { id: 'ret-2', number: 'C05-S000031-1', cashDue: 0 },
+    });
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C05-S000031/ });
+    expect(screen.getByRole('textbox', { name: 'Details (optional)' })).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' }).value).toBe('Pads did not fit');
+    type('Note', 'Pads did not fit the 2016 model');
+    await chooseOption(c.reason, en.correctBill.reasons.other);
+    type('Details', 'The model was missing');
+    fireEvent.click(save());
+    await waitFor(() => expect(window.location.hash).toBe(href.bill('C05-S000031-1')));
+    expect(sent.find((x) => x.method === 'POST')!.body).toMatchObject({
+      billNote: 'Pads did not fit the 2016 model',
+      note: 'The model was missing',
+    });
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('one without a note has the button for it', async () => {
+    show(fakeApi(viewOf()).api);
+    await screen.findByRole('heading', { name: /Correct C05-S000031/ });
+    fireEvent.click(screen.getByRole('button', { name: c.addNote }));
+    expect(await screen.findByRole('textbox', { name: 'Note' })).toBeTruthy();
   });
 });

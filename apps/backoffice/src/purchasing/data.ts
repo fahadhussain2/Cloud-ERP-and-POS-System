@@ -135,4 +135,6 @@ export interface PickedItem {
   allowsFraction: boolean;
   lastCost: number | null;
   retail: number | null;
+  /** In the Shop and the Godown together, in thousandths (W2-74). */
+  onHand: number;
 }

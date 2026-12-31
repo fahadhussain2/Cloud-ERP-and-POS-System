@@ -1,7 +1,7 @@
-import { MAX_HOLD_LABEL_LENGTH, type PriceSince } from '@erp/domain';
+import { heldNumber, MAX_HOLD_LABEL_LENGTH, type PriceSince } from '@erp/domain';
 import { cn, moveSelection } from '@erp/ui';
 import { Printer, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { heldMatches, heldWhen, type HeldNames } from '../bill/held-list';
@@ -12,15 +12,17 @@ import { BarButton, Popup } from '../popup/Popup';
 // Hold and recall (POS-08, POS spec §17, W1-12; W2-59 part D, D-169; W2-71, D-180). `F8` sets the open bill aside, with a
 // name if one is typed; `Shift+F8` lists the branch's held bills, newest first, whoever held them and wherever. One Enter
 // or a click opens one: the bill that is open is held first, and the pop-up says so. What needs a second word asks in the
-// row. Del asks an owner's PIN. A bill held for a fitting can print a pick list with the hold, and again from the list.
+// row. Del asks an owner's PIN. A bill held for a fitting can print a pick list with the hold, and again from the list. A
+// pick list scanned here opens its bill as in the search (W2-72, D-181), and one that needs a second word opens this list.
 
-/** `F8`: a name and *Print a pick list* (unticked on every hold, W2-28), then Enter holds the bill. `onHold` returns
- * the i18n key of what is wrong, or null. */
+/** `F8`: a name and *Print a pick list* (unticked on every hold, W2-28), with *Show prices* beside it once it is ticked
+ * (W2-73, D-182), then Enter holds the bill. `onHold` returns the i18n key of what is wrong, or null. */
 export function HoldDialog({
   customer,
   lineCount,
   total,
   name = null,
+  pricesWait = false,
   onHold,
   onClose,
 }: {
@@ -31,13 +33,16 @@ export function HoldDialog({
   total: string;
   /** What a recalled bill is called already. */
   name?: string | null;
-  onHold: (label: string | null, pickList: boolean) => Promise<string | null>;
+  /** A price on it still needs an approval: its pick list can't show prices yet. */
+  pricesWait?: boolean;
+  onHold: (label: string | null, pickList: boolean, prices: boolean) => Promise<string | null>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [label, setLabel] = useState(name ?? '');
   const [pickList, setPickList] = useState(false);
+  const [prices, setPrices] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -48,7 +53,7 @@ export function HoldDialog({
       onClose={onClose}
       onSubmit={() => {
         setBusy(true);
-        void onHold(label, pickList).then((problem) => {
+        void onHold(label, pickList, prices).then((problem) => {
           setBusy(false);
           setError(problem);
         });
@@ -72,34 +77,68 @@ export function HoldDialog({
           onChange={(e) => setLabel(e.target.value)}
         />
       </div>
-      <label
-        className={cn(
-          'flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 font-medium',
-          pickList ? 'border-focus bg-select' : 'border-box',
+      {/* Side by side: a pop-up keeps its size, so the second question can't come under the first (W2-59). */}
+      <div className="flex gap-2">
+        <Tick checked={pickList} onChange={setPickList}>
+          <Printer aria-hidden className="size-5 text-muted-foreground" />
+          {t('hold.pickList')}
+        </Tick>
+        {pickList && (
+          <Tick checked={prices && !pricesWait} disabled={pricesWait} onChange={setPrices}>
+            {t('hold.showPrices')}
+          </Tick>
         )}
-      >
-        <Printer aria-hidden className="size-5 text-muted-foreground" />
-        {t('hold.pickList')}
-        <input
-          type="checkbox"
-          className="ms-auto size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field"
-          checked={pickList}
-          onChange={(e) => setPickList(e.target.checked)}
-          // A tick box doesn't submit on Enter by itself: Enter holds from here too, as from the name.
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            e.currentTarget.form?.requestSubmit();
-          }}
-        />
-      </label>
+      </div>
       <p
         role={error === null ? undefined : 'alert'}
-        className={cn('m-0 text-[15px]', error === null ? 'text-muted-foreground' : 'font-medium text-bad')}
+        className={cn(
+          'm-0 text-[15px] leading-[21px]',
+          // Why the prices wait takes two lines: their room is there from the start, so the pop-up keeps its size.
+          pricesWait && 'min-h-[42px]',
+          error === null ? 'text-muted-foreground' : 'font-medium text-bad',
+        )}
       >
-        {t(error ?? 'hold.kept')}
+        {t(error ?? (pickList && pricesWait ? 'hold.pricesWait' : 'hold.kept'))}
       </p>
     </Popup>
+  );
+}
+
+/** A tick box in a row of its own size, its whole row the label. */
+function Tick({
+  checked,
+  disabled = false,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      className={cn(
+        'flex h-12 flex-1 items-center gap-2.5 rounded-xl border px-3.5 font-medium whitespace-nowrap',
+        checked ? 'border-focus bg-select' : 'border-box',
+        disabled ? 'cursor-default text-off-ink' : 'cursor-pointer',
+      )}
+    >
+      {children}
+      <input
+        type="checkbox"
+        className="ms-auto size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        // A tick box doesn't submit on Enter by itself: Enter holds from here too, as from the name.
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          e.currentTarget.form?.requestSubmit();
+        }}
+      />
+    </label>
   );
 }
 
@@ -111,7 +150,7 @@ export type RecallAnswer =
   /** The counter it is held on has no contact and may have opened it since: asked in the row. */
   | { ask: 'holderOffline' };
 
-type Question = 'holderOffline' | 'take';
+export type RecallQuestion = 'holderOffline' | 'take';
 
 /** `Shift+F8`: the branch's held bills. */
 export function RecallDialog({
@@ -120,6 +159,7 @@ export function RecallDialog({
   tick,
   billOpen,
   current,
+  start = null,
   names,
   locale,
   timeZone,
@@ -127,6 +167,7 @@ export function RecallDialog({
   onRecall,
   onDelete,
   onPickList,
+  onScan,
   onClose,
 }: {
   list: () => Promise<HeldBill[]>;
@@ -138,6 +179,8 @@ export function RecallDialog({
   billOpen: boolean;
   /** The held bill on this person's screen now, or null. */
   current: string | null;
+  /** Opened by a scanned pick list: its bill, and what its row asks first. */
+  start?: { id: string; ask: RecallQuestion | null } | null;
   names: HeldNames;
   locale: string;
   timeZone: string;
@@ -149,14 +192,16 @@ export function RecallDialog({
   onDelete: (bill: HeldBill) => void;
   /** `Alt+K`: prints the bill's pick list again; it stays held (W2-28). */
   onPickList: (bill: HeldBill) => Promise<string | null>;
+  /** The number of a pick list scanned here. */
+  onScan: (number: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [bills, setBills] = useState<HeldBill[] | null>(null);
   const [filter, setFilter] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** What the selected bill's row asks. */
-  const [asking, setAsking] = useState<Question | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(start?.id ?? null);
+  /** What the row of the bill `selectedId` asks. */
+  const [question, setAsking] = useState<RecallQuestion | null>(start?.ask ?? null);
   /** What went wrong, already in words. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,6 +234,8 @@ export function RecallDialog({
     0,
   );
   const bill = shown[selected];
+  // Gone from the list meanwhile, its question goes too: never on to the bill that takes its place.
+  const asking = bill?.id === selectedId ? question : null;
   useEffect(() => {
     rows.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [bill?.id]);
@@ -267,7 +314,9 @@ export function RecallDialog({
       }}
       onClose={onClose}
       onSubmit={() => {
-        if (bill) void recall(bill, asking !== null);
+        const number = heldNumber(filter);
+        if (number !== null) onScan(number);
+        else if (bill) void recall(bill, asking !== null);
       }}
     >
       <SearchBox

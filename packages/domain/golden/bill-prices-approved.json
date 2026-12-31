@@ -1,0 +1,74 @@
+{
+  "description": "May this bill's prices be printed before it is paid (W2-73, D-182)? Not while a price, a bill discount or a Labour Charge still waits for an approval. One part of Rs 1,000 list and Rs 800 floor, sold by somebody who may give up to 10% off; the shop's limit for a Labour Charge is Rs 2,000.",
+  "cases": [
+    {
+      "name": "at its list price",
+      "input": {
+        "price": 100000
+      },
+      "expected": true
+    },
+    {
+      "name": "within the seller’s limit",
+      "input": {
+        "price": 90000
+      },
+      "expected": true
+    },
+    {
+      "name": "past the seller’s limit",
+      "input": {
+        "price": 89900
+      },
+      "expected": false
+    },
+    {
+      "name": "past the limit, approved",
+      "input": {
+        "price": 85000,
+        "approved": true
+      },
+      "expected": true
+    },
+    {
+      "name": "below the floor",
+      "input": {
+        "price": 79900
+      },
+      "expected": false
+    },
+    {
+      "name": "a bill discount past the seller’s limit",
+      "input": {
+        "price": 100000,
+        "billDiscount": 15000
+      },
+      "expected": false
+    },
+    {
+      "name": "a Labour Charge at the shop’s limit",
+      "input": {
+        "price": 100000,
+        "labour": 200000
+      },
+      "expected": true
+    },
+    {
+      "name": "a Labour Charge above the shop’s limit",
+      "input": {
+        "price": 100000,
+        "labour": 200100
+      },
+      "expected": false
+    },
+    {
+      "name": "a Labour Charge above the limit, approved",
+      "input": {
+        "price": 100000,
+        "labour": 200100,
+        "approved": true
+      },
+      "expected": true
+    }
+  ]
+}

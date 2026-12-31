@@ -11,6 +11,7 @@ import { printBill } from './print/print-bill';
 import { printPickList } from './print/PickListPrint';
 import { checkDesk } from './sync/bills';
 import { fetchBill } from './sync/find-bill';
+import { findHeldNumber } from './sync/held-number';
 import { askToOpen } from './sync/open-held';
 import { browserStorage, runStorageChecks } from './storage/checks';
 import { openEventStream } from './sync/events';
@@ -226,6 +227,16 @@ export function browserCounter(): Counter {
       return held;
     },
     heldBills: () => db.heldBills(),
+    heldByNumber: (number) =>
+      findHeldNumber(
+        {
+          api,
+          tokens,
+          local: (n, answer) => db.heldAtNumber(n, answer),
+          deviceCode: async () => (await db.getDevice())?.code ?? null,
+        },
+        number,
+      ),
     openHeld: async ({ id, userId, swap, warned, approvedBy }) => {
       const openingId = uuidv7();
       opening++;
@@ -243,7 +254,7 @@ export function browserCounter(): Counter {
     markPickListPrinted: async (id, userId) => {
       const step = await db.markPickListPrinted({ id, userId, ...stamp() });
       if (step) await signStored(step);
-      return step !== null;
+      return step?.number ?? null;
     },
     checkout: () => db.checkoutSettings(),
     finalize: async (req) => {

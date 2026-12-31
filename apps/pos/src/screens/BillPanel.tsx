@@ -8,6 +8,7 @@ import { BillLines } from '../counter/BillLines';
 import { BillTotals } from '../counter/BillTotals';
 import { CustomerStrip } from '../counter/CustomerStrip';
 import { EmptyBill, PrintedBillPanel } from '../counter/EmptyBill';
+import { NoteBox } from '../counter/NoteBox';
 import type { PrintedBill } from '../counter/printed-bill';
 
 // The bill on the counter screen (POS spec §10, W2-59): who it is for, its lines, the small buttons, the totals and the
@@ -28,6 +29,7 @@ export function BillPanel({
   printed,
   money,
   nameOf,
+  note,
   actions,
   pad,
   panelRef,
@@ -54,6 +56,8 @@ export function BillPanel({
   money: MoneyFormat;
   /** A person's name, for "Approved by". */
   nameOf: (userId: string) => string;
+  /** The note printed on it (W2-75). */
+  note: ComponentProps<typeof NoteBox>;
   /** The small buttons under the lines (W2-59). */
   actions: ReactNode;
   /** The payment block, under the total. */
@@ -115,6 +119,7 @@ export function BillPanel({
         billNeedsApproval={pending.some((p) => p.target === 'bill')}
         nameOf={nameOf}
         money={money}
+        note={<NoteBox {...note} />}
         onNeedsApproval={() => onNeedsApproval('bill')}
       />
       {pad}

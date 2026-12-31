@@ -5,6 +5,8 @@
 /* shadcn/ui's enter and exit animations (dialogs). */
 @import 'tw-animate-css';
 @import '@erp/ui/theme.css';
+/* The printed bill (W2-74, D-183). */
+@import '@erp/print/bill.css';
 @source './';
 @source '../../../packages/ui/src';
 
@@ -277,9 +279,8 @@ tr[data-lit='b'] > td {
   background-color: rgb(10 16 22 / 0.45);
 }
 
-/* The printed bill (POS spec §13): only #print-root prints, black on white, no shading. Sizes in mm and pt for paper;
-   logical properties throughout (rule 10). The page size, its margin and its white background come with the print
-   (page-style.ts, W2-19). */
+/* Printing (POS spec §13): only #print-root prints. The bill's own look, which the desk's slips and the pick list build
+   on, is shared with the back office (@erp/print/bill.css, W2-74). */
 #print-root {
   display: none;
 }
@@ -290,132 +291,6 @@ tr[data-lit='b'] > td {
   #print-root {
     display: block;
   }
-}
-.bill-print {
-  color: #000;
-  background: #fff;
-  font:
-    9.5pt/1.3 system-ui,
-    sans-serif;
-}
-.bill-page + .bill-page {
-  break-before: page;
-}
-.bill-head {
-  text-align: center;
-}
-.bill-head h1 {
-  margin: 0;
-  font-size: 15pt;
-}
-.bill-head h2 {
-  margin-block: 1.5mm;
-  font-size: 11pt;
-  letter-spacing: 0.1em;
-}
-.bill-head p {
-  margin: 0;
-}
-.bill-void {
-  margin-block: 1mm;
-  padding-block: 1.2mm;
-  border-block: 0.8mm solid #000;
-  font-size: 1.4em;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-.bill-reissue {
-  font-weight: 700;
-}
-
-.bill-reprint {
-  margin-block: 1mm;
-  padding-block: 0.8mm;
-  border-block: 0.4mm solid #000;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-.bill-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1mm 6mm;
-  margin-block: 2mm;
-}
-.bill-meta div {
-  display: flex;
-  gap: 1.5mm;
-}
-.bill-meta dt {
-  font-weight: 400;
-}
-.bill-meta dd {
-  margin: 0;
-  font-weight: 700;
-}
-.bill-lines {
-  inline-size: 100%;
-  border-collapse: collapse;
-}
-.bill-lines th,
-.bill-lines td {
-  padding-block: 0.6mm;
-  padding-inline: 1mm;
-  text-align: start;
-  vertical-align: top;
-}
-.bill-lines thead th {
-  border-block-end: 0.3mm solid #000;
-}
-.bill-lines tbody tr:last-child td {
-  border-block-end: 0.3mm solid #000;
-}
-.bill-lines .bill-num {
-  text-align: end;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.bill-lines .bill-wide {
-  inline-size: 100%;
-}
-/* The unit's code after Qty (W2-27, D-139): PCS, SET, METER on one line. */
-.bill-lines .bill-unit {
-  white-space: nowrap;
-}
-.bill-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 6mm;
-  margin-block-start: 2mm;
-}
-.bill-code p {
-  margin: 0;
-  font-family: ui-monospace, monospace;
-}
-.bill-bars svg {
-  /* Its real size is on the drawing (W2-19, W2-35): Code 128, bars of 10 mil, as wide as the code needs. */
-  display: block;
-}
-.bill-policy {
-  margin-block-start: 1.5mm !important;
-  font-family: inherit !important;
-}
-.bill-totals {
-  min-inline-size: 62mm;
-  margin: 0;
-}
-.bill-totals div {
-  display: flex;
-  justify-content: space-between;
-  gap: 4mm;
-}
-.bill-totals dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.bill-totals .bill-total {
-  font-size: 11pt;
-  font-weight: 700;
 }
 /* The desk's slips (W1-11): one column of figures, and a line to sign under. */
 .desk-slip {
@@ -429,10 +304,74 @@ tr[data-lit='b'] > td {
   max-inline-size: 70mm;
 }
 /* The pick list (W2-28, D-140): the label large, a box to tick per part, the rack bold, lines to sign. */
+/* The barcode has the end of the head, and the same room at the start keeps the name in the middle (W2-72). */
+.pick-head {
+  display: grid;
+  grid-template-columns: 46mm minmax(0, 1fr) 46mm;
+}
+.pick-head > :first-child {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.pick-code {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.bill-head .pick-code p {
+  font:
+    600 10pt/1.4 ui-monospace,
+    monospace;
+}
+.pick-code small {
+  font-size: 8.5pt;
+  line-height: 1.25;
+  text-wrap: balance;
+}
 .bill-head .pick-label {
   margin-block: 2mm 1mm;
   font-size: 16pt;
   font-weight: 800;
+}
+/* The list with prices (W2-73, D-182): boxed at the top and again under the total, so it can't pass for a bill. */
+.pick-band {
+  display: inline-block;
+  padding: 0.8mm 3mm;
+  border: 0.5mm solid #000;
+  font-size: 12pt;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+/* A code with a dash keeps to one line, so the list of a usual job stays on one A5 page; a very long one still breaks. */
+.pick-lines .pick-item {
+  min-inline-size: 26mm;
+}
+.pick-foot {
+  /* The totals, what they are not, and the lines to sign stay together on one page. */
+  break-inside: avoid;
+}
+.pick-foot .pick-count {
+  margin-block-start: 0;
+}
+.pick-foot .pick-sign {
+  gap: 9mm;
+}
+.pick-foot .bill-totals {
+  min-inline-size: 66mm;
+  font-size: 10.5pt;
+}
+.pick-foot .bill-totals .bill-total {
+  margin-block-start: 0.8mm;
+  padding-block-start: 1mm;
+  border-block-start: 0.3mm solid #000;
+  font-size: 13pt;
+  font-weight: 800;
+}
+.pick-foot .pick-band {
+  margin-block: 1.5mm 0;
+  font-size: 9.5pt;
 }
 .pick-lines tbody td {
   padding-block: 1.4mm;

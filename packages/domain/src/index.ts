@@ -69,6 +69,7 @@ export {
   type PendingApproval,
   type PriceCheck,
 } from './bill';
+export { billFigures, pricesApproved, type BillFigures, type LineFigures } from './bill-figures';
 export {
   KEPT_ROLES,
   checkDocumentDate,
@@ -460,6 +461,7 @@ export {
   HELD_CONTACT_MS,
   HELD_DELETE_REASONS,
   heldContentOf,
+  heldNumber,
   heldOfflineProblem,
   heldOpenProblem,
   heldState,
@@ -553,6 +555,7 @@ export {
   type ReviewContext,
   type SaleFinding,
 } from './review-sale';
+export { billNote, MAX_BILL_NOTE } from './bill-note';
 export {
   billCode,
   buildSaleDocument,

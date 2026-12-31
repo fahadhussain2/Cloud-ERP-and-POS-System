@@ -1,0 +1,462 @@
+{
+  "description": "What a bill's paper says in figures before it is paid (W2-73, D-182): the pick list with prices and the back office's held bill. Quantities in thousandths, amounts in paisa, rounded to Rs 1. `back` and `backLabour` are what an exchange gives back, above 0. Expected, by the bill's own rules (D-139, D-149): each sold line's rate, what came off it (null: nothing) and its amount; the Labour Charges; the subtotal with them; and, 0 or below, what comes back and the bill discount.",
+  "cases": [
+    {
+      "name": "one part at its list price",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          }
+        ],
+        "labour": [],
+        "subtotal": 450000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 450000
+      }
+    },
+    {
+      "name": "a part sold below its list price: the list price and what came off",
+      "input": {
+        "lines": [
+          {
+            "qty": 2000,
+            "list": 365000,
+            "price": 350000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 365000,
+            "discount": 30000,
+            "amount": 700000
+          }
+        ],
+        "labour": [],
+        "subtotal": 700000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 700000
+      }
+    },
+    {
+      "name": "a part sold above its list price: the price charged, and no discount",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 400000,
+            "price": 450000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          }
+        ],
+        "labour": [],
+        "subtotal": 450000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 450000
+      }
+    },
+    {
+      "name": "a part with no list price: the price charged",
+      "input": {
+        "lines": [
+          {
+            "qty": 3000,
+            "list": null,
+            "price": 50000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 50000,
+            "discount": null,
+            "amount": 150000
+          }
+        ],
+        "labour": [],
+        "subtotal": 150000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 150000
+      }
+    },
+    {
+      "name": "a discount on the bill stands on its own row, not on a part",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          },
+          {
+            "qty": 2000,
+            "list": 62000,
+            "price": 62000
+          }
+        ],
+        "billDiscount": 24000
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          },
+          {
+            "rate": 62000,
+            "discount": null,
+            "amount": 124000
+          }
+        ],
+        "labour": [],
+        "subtotal": 574000,
+        "returned": 0,
+        "discount": -24000,
+        "rounding": 0,
+        "total": 550000
+      }
+    },
+    {
+      "name": "the mockup of D-182: parts, a line discount, Labour Charges and a bill discount",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          },
+          {
+            "qty": 2000,
+            "list": 365000,
+            "price": 350000
+          },
+          {
+            "qty": 2000,
+            "list": 62000,
+            "price": 62000
+          },
+          {
+            "qty": 4000,
+            "list": 9000,
+            "price": 9000
+          },
+          {
+            "qty": 1000,
+            "list": 124000,
+            "price": 124000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 150000
+          }
+        ],
+        "billDiscount": 34000
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          },
+          {
+            "rate": 365000,
+            "discount": 30000,
+            "amount": 700000
+          },
+          {
+            "rate": 62000,
+            "discount": null,
+            "amount": 124000
+          },
+          {
+            "rate": 9000,
+            "discount": null,
+            "amount": 36000
+          },
+          {
+            "rate": 124000,
+            "discount": null,
+            "amount": 124000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 150000
+          }
+        ],
+        "subtotal": 1584000,
+        "returned": 0,
+        "discount": -34000,
+        "rounding": 0,
+        "total": 1550000
+      }
+    },
+    {
+      "name": "Labour Charges of two fitters, both in the subtotal",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 120000
+          },
+          {
+            "fitter": "f2",
+            "amount": 80000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 120000
+          },
+          {
+            "fitter": "f2",
+            "amount": 80000
+          }
+        ],
+        "subtotal": 650000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 650000
+      }
+    },
+    {
+      "name": "Labour Charges only",
+      "input": {
+        "lines": [],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 200000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [],
+        "labour": [
+          {
+            "fitter": "f1",
+            "amount": 200000
+          }
+        ],
+        "subtotal": 200000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 200000
+      }
+    },
+    {
+      "name": "rounded up to a whole rupee: Rs 4,999.50",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          },
+          {
+            "qty": 1500,
+            "list": 33300,
+            "price": 33300
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          },
+          {
+            "rate": 33300,
+            "discount": null,
+            "amount": 49950
+          }
+        ],
+        "labour": [],
+        "subtotal": 499950,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 50,
+        "total": 500000
+      }
+    },
+    {
+      "name": "sold by the metre below its list price: 1.5 m, Rs 333 at Rs 300",
+      "input": {
+        "lines": [
+          {
+            "qty": 1500,
+            "list": 33300,
+            "price": 30000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 33300,
+            "discount": 4950,
+            "amount": 45000
+          }
+        ],
+        "labour": [],
+        "subtotal": 45000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 45000
+      }
+    },
+    {
+      "name": "an exchange: what comes back has its own row",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          }
+        ],
+        "back": [62000]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          }
+        ],
+        "labour": [],
+        "subtotal": 450000,
+        "returned": -62000,
+        "discount": 0,
+        "rounding": 0,
+        "total": 388000
+      }
+    },
+    {
+      "name": "an exchange that gives Labour Charges back too, with a new charge",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 450000,
+            "price": 450000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f2",
+            "amount": 50000
+          }
+        ],
+        "back": [62000],
+        "backLabour": [150000]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 450000,
+            "discount": null,
+            "amount": 450000
+          }
+        ],
+        "labour": [
+          {
+            "fitter": "f2",
+            "amount": 50000
+          }
+        ],
+        "subtotal": 500000,
+        "returned": -212000,
+        "discount": 0,
+        "rounding": 0,
+        "total": 288000
+      }
+    },
+    {
+      "name": "an exchange where more comes back than is sold",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 62000,
+            "price": 62000
+          }
+        ],
+        "back": [450000]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 62000,
+            "discount": null,
+            "amount": 62000
+          }
+        ],
+        "labour": [],
+        "subtotal": 62000,
+        "returned": -450000,
+        "discount": 0,
+        "rounding": 0,
+        "total": -388000
+      }
+    }
+  ]
+}

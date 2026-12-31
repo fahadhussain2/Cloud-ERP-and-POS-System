@@ -12,14 +12,15 @@ import {
   type SettledPayment,
 } from '@erp/domain';
 
+import { itemName } from '../bill-text';
 import type { PrintJob } from './print-job';
 
 // A copy of another counter's bill (W2-49 plan part B, D-158): the server's Bill details made into the document today's
 // print reads, so the copy is today's bill (owner answer 5) with its REPRINT band. Only the fields the print reads are
 // real; ids the print never shows are empty. Built only from the server's whole bill: never from the pulled summary,
-// which hasn't the discounts, the salesman or cash received.
+// which hasn't the discounts, the salesman or cash received. The back office prints its copies with it too (W2-74, D-183).
 
-/** What the counter adds: its own print profile, header, money, time zone and the band. */
+/** What the counter (or the back office) adds: its print profile, header, money, time zone and the band. */
 export type CopyBase = Pick<
   PrintJob,
   'profile' | 'shopName' | 'headerLines' | 'money' | 'timeZone' | 'reprint'
@@ -115,6 +116,7 @@ export function printJobFromBillView(
     cashDue,
     handoverStatus: 'not_applicable' as const,
     overrides: [],
+    ...((b.note ?? null) === null ? {} : { note: b.note! }),
     clientVersion: '',
   };
   const document: AnySaleDocument =
@@ -151,7 +153,7 @@ export function printJobFromBillView(
     ...base,
     document,
     items: Object.fromEntries(
-      view.lines.map((l) => [l.itemId, { code: l.code, name: l.name, unit: l.unit }]),
+      view.lines.map((l) => [l.itemId, { code: l.code, name: itemName(l), unit: l.unit }]),
     ),
     fitters,
     sellerName: b.salesman,
@@ -178,5 +180,6 @@ export function printJobFromBillView(
             cashDue: money(c.cashDue),
             ...(b.kind !== 'sale' && { isReturn: true }),
           },
+    replacedBy: c?.replacedBy?.number ?? null,
   };
 }

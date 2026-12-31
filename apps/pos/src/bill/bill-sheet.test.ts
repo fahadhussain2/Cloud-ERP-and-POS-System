@@ -107,6 +107,14 @@ const detail = (over: Partial<FindBillDetail> = {}): FindBillDetail => ({
 });
 
 describe("Find bill's invoice", () => {
+  it('has the note of the bill from its document and from the server; offline it is not known (W2-75, D-184)', () => {
+    const noted = { ...sale, note: 'Call before coming' };
+    expect(sheetFromDocument(detail({ document: noted }), noted, HEAD, NAMES).note).toBe(
+      'Call before coming',
+    );
+    expect(sheetFromDocument(detail({ document: sale }), sale, HEAD, NAMES).note).toBeNull();
+  });
+
   it("from this counter's own document: whole, with the list price and Disc, the cash, and the copies here", () => {
     const s = sheetFromDocument(detail({ document: sale }), sale, HEAD, NAMES);
     expect(s).toMatchObject({
@@ -224,7 +232,12 @@ describe("Find bill's invoice", () => {
       cash: { received: 1000000, change: 400000 },
       returns: [{ number: 'C01-S002110', date: '2026-12-15', total: -430000, voided: false }],
       copies: 4,
+      // An answer from before the note has none (W2-75).
+      note: null,
     });
+    expect(sheetFromView(detail(), { ...view, bill: { ...view.bill, note: 'Call first' } }).note).toBe(
+      'Call first',
+    );
     // The name as this counter has it (with the size), the part number and rack from its catalog.
     expect(s.lines[0]).toMatchObject({
       name: 'BRAKE PADS CIVIC',

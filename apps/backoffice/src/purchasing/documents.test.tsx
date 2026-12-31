@@ -77,6 +77,7 @@ const RECEIPT: ReceiptView = {
       retail: 160000,
       returnable: 7000,
       unit: 'PCS',
+      onHand: null,
     },
     {
       id: 'l2',
@@ -94,6 +95,7 @@ const RECEIPT: ReceiptView = {
       retail: 60000,
       returnable: 2000,
       unit: 'PCS',
+      onHand: null,
     },
   ],
   changes: null,

@@ -5,6 +5,8 @@
 /* shadcn/ui's enter and exit animations (dialogs, selects). */
 @import 'tw-animate-css';
 @import '@erp/ui/theme.css';
+/* The counter's printed bill (W2-74, D-183). */
+@import '@erp/print/bill.css';
 @source './';
 @source '../../../packages/ui/src';
 
@@ -316,6 +318,29 @@ input[type='checkbox']:not(:disabled) {
   }
   td.text-end {
     white-space: nowrap;
+  }
+}
+
+/*
+ * A copy of a bill (W2-74, D-183): the counter's page, alone on the paper while it prints (print-copy.tsx). The reports'
+ * smaller tables and whole rows above don't reach it, or it would differ from the counter's; its page size and margin
+ * come with it.
+ */
+.bill-host {
+  display: none;
+}
+@media print {
+  body:has(> .bill-host) > :not(.bill-host) {
+    display: none !important;
+  }
+  .bill-host {
+    display: block;
+  }
+  .bill-host table {
+    font-size: inherit;
+  }
+  .bill-host tr {
+    break-inside: auto;
   }
 }
 

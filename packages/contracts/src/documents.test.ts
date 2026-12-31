@@ -229,6 +229,16 @@ describe('SaleDocumentV1', () => {
     expect(accepts({ ...onAccount(), overrides: [{ ...limit!, reason: 'customer_bargain' }] })).toBe(false);
   });
 
+  it('accepts a note of 1 to 200 characters, and a bill without one as before (W2-75, D-184)', () => {
+    expect(accepts({ ...sale(), note: 'Call before coming' })).toBe(true);
+    expect(accepts({ ...sale(), note: 'x'.repeat(200) })).toBe(true);
+    expect(accepts({ ...sale(), note: '' })).toBe(false);
+    expect(accepts({ ...sale(), note: 'x'.repeat(201) })).toBe(false);
+    // No note is no field, never null: the counter that sends one is on this version.
+    expect(accepts({ ...sale(), note: null })).toBe(false);
+    expect('note' in SaleDocumentV1.parse(sale())).toBe(false);
+  });
+
   it('refuses a credit view with unknown fields or negative totals (W1-09)', () => {
     const credit = onAccount().credit;
     expect(accepts({ ...onAccount(), credit: { ...credit, limit: 1 } })).toBe(false);

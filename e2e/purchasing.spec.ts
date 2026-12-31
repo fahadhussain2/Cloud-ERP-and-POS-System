@@ -88,6 +88,15 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await expect(page.getByRole('listbox', { name: bo.purchasing.line.results })).toContainText('ENOL001');
   await page.getByRole('combobox', { name: 'Item of line 1' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Item of line 1' })).toContainText('ENOL001');
+  // What the shop has of it, before this receipt (W2-74).
+  const onHand = page
+    .getByRole('table', { name: bo.purchasing.receipts.lines })
+    .getByRole('row')
+    .nth(1)
+    .getByRole('cell')
+    .nth(2);
+  await expect(onHand).toHaveText(/^-?[\d.]+$/);
+  const had = Number(await onHand.textContent());
 
   // A problem under the quantity leaves the line's boxes in line, and typing moves no column (W2-16).
   const boxes = ['Item of line 1', 'Quantity of line 1', 'Unit cost of line 1', 'Discount of line 1'];
@@ -201,6 +210,11 @@ test('the owner records a supplier bill with a bill discount, returns part of it
   await again.press('Tab');
   await expect(page.getByRole('main').getByRole('link', { name: 'GR000001' })).toBeVisible();
   await expect(again).toHaveAttribute('aria-invalid', 'true');
+  // The 10 of GR000001 came in and 2 went back: On hand says so for the next receipt of the item (W2-74).
+  await page.getByRole('button', { name: 'Item of line 1' }).click();
+  await page.getByRole('combobox', { name: 'Item of line 1' }).fill('enol001');
+  await page.getByRole('option', { name: /ENOL001/ }).click();
+  await expect(onHand).toHaveText(String(had + 8));
   await page.getByRole('button', { name: bo.purchasing.post }).click();
   await expect(again).toBeFocused();
   await expect(page).toHaveURL(/#\/purchasing\/receipts\/new$/);

@@ -284,6 +284,8 @@ export interface BillLineView {
   itemId: string;
   code: string;
   name: string;
+  /** The item's size, printed after its name (W2-74); null when it has none. */
+  variant: string | null;
   /** The location's code, e.g. SHOP. */
   location: string | null;
   /** The item's unit's code, e.g. PCS, METER: printed after Qty (W2-40, D-150). */
@@ -350,13 +352,20 @@ export interface BillView {
     returnOfDate: string | null;
     /** A return without a receipt: the old bill's number typed at the counter, if any. */
     noReceiptRef: string | null;
+    /** The note printed on it (W2-75, D-184); null for none, left out by a server from before it. */
+    note?: string | null;
   };
   /**
    * The printed sheet's head (W2-40, D-150), as set now: the shop's name; the bill's branch's address, phone and lines,
    * then its counter's print profile's lines (else the shop's default profile's); the profile's policy line, null when
-   * none is set (the counter prints its default words).
+   * none is set (the counter prints its default words); and its paper, A5 when the shop has no profile (W2-74).
    */
-  sheet: { shopName: string; headerLines: string[]; policy: string | null };
+  sheet: {
+    shopName: string;
+    headerLines: string[];
+    policy: string | null;
+    paperFormat: 'a4' | 'a5' | 'thermal_80' | 'thermal_58';
+  };
   /** The cash handover at the desk, or null when none (paid without cash, or not yet). */
   handover: {
     status: 'not_applicable' | 'pending' | 'received' | 'paid_out';
@@ -457,6 +466,11 @@ export interface SalesDocumentCustomer {
   id: string;
   code: string;
   name: string;
+}
+
+/** A copy printed in the back office, logged (POST /api/sales/bills/:number/copies, W2-74): when, as it prints. */
+export interface BillCopyView {
+  at: string;
 }
 
 export interface BillListRow {
@@ -654,10 +668,18 @@ export interface HeldBillView {
     unit: string;
     qty: number;
     unitPrice: number;
+    /** As the counter's paper has it (W2-73, D-182): the list price of a part sold below it, with what came off. */
+    rate: number;
+    discount: number | null;
     amount: number;
   }[];
   labour: { fitter: string; amount: number }[];
-  /** The bill discount, the rounding and what comes back on an exchange: total less lines and charges. */
+  /**
+   * The counter's figures (W2-73, D-182): lines and charges together, then, 0 or below, what comes back on an exchange
+   * and the bill's discount. Null when the server can't read the counter's copy of the bill.
+   */
+  figures: { subtotal: number; returned: number; discount: number; rounding: number } | null;
+  /** All of it in one: total less lines and charges. */
   other: number;
   total: number;
   /** Lines still at their list price, whose list price is another now (none once it is over). */

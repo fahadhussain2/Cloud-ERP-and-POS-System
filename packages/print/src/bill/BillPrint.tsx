@@ -1,9 +1,9 @@
 import { billCode, isReturnedLine, money as toMoney, sub, sum } from '@erp/domain';
-import { code128Svg } from '@erp/print';
 import { formatMoney } from '@erp/ui';
 import { useTranslation } from 'react-i18next';
 
-import { formatQty } from '../bill/bill-state';
+import { formatQty } from '../bill-text';
+import { code128Svg } from '../code128';
 import type { PrintJob } from './print-job';
 import { BILL_BARS, pageStyle } from './page-style';
 
@@ -11,7 +11,8 @@ import { BILL_BARS, pageStyle } from './page-style';
 // (Delux, owner answer 1) or A4 portrait. Thermal formats print the A4 layout until their templates are built
 // (owner answer 2). A return or exchange (W1-13, POS spec §19) prints as RETURN or EXCHANGE, its returned lines first
 // with their reason and condition, and what happens to the refund. Each line's unit after Qty, and a Disc column on a
-// bill with a line sold below its list (W2-27, D-139). Text through i18n keys, logical CSS (rule 10).
+// bill with a line sold below its list (W2-27, D-139). Text through i18n keys, logical CSS (rule 10). The counter and the
+// back office print this same page (W2-74, D-183).
 
 /** The page a profile prints on. */
 export const pageOf = (job: PrintJob): 'a5' | 'a4' =>
@@ -74,7 +75,8 @@ function BillPage({ job }: { job: PrintJob }) {
       : d.kind === 'exchange'
         ? 'print.exchangeBill'
         : 'print.saleBill';
-  const code = codeText(job);
+  const replacedBy = job.replacedBy ?? null;
+  const code = replacedBy === null ? codeText(job) : null;
   const policy = job.profile?.policyText ?? t('print.policy');
 
   return (
@@ -118,16 +120,23 @@ function BillPage({ job }: { job: PrintJob }) {
             })}
           </p>
         )}
+        {replacedBy !== null && (
+          <p className="bill-reissue" data-testid="not-current-band">
+            {t('print.notCurrent', { number: replacedBy })}
+          </p>
+        )}
         {d.version === 1 && d.reissueOf && (
           <p className="bill-reissue">{t('print.reissueOf', { number: d.reissueOf.number })}</p>
         )}
         {job.reprint && (
           <p className="bill-reprint" data-testid="reprint-band">
-            {t('print.reprint', {
-              at: time(job.reprint.at),
-              by: job.reprint.by,
-              counter: job.reprint.counter,
-            })}
+            {job.reprint.counter === null
+              ? t('print.reprintOffice', { at: time(job.reprint.at), by: job.reprint.by })
+              : t('print.reprint', {
+                  at: time(job.reprint.at),
+                  by: job.reprint.by,
+                  counter: job.reprint.counter,
+                })}
           </p>
         )}
       </header>
@@ -211,11 +220,17 @@ function BillPage({ job }: { job: PrintJob }) {
           ))}
         </tbody>
       </table>
+      {/* What the counter wrote on it (W2-75, D-184), in its own direction: `auto` passes over the word before it. */}
+      {(d.note ?? null) !== null && (
+        <p className="bill-note" dir="auto" data-testid="bill-note">
+          <strong dir="ltr">{t('print.note')}</strong> {d.note}
+        </p>
+      )}
       <div className="bill-foot">
         <div className="bill-code">
           {code !== null && (
             <>
-              {/* Bars drawn by packages/print: no barcode font is needed on the counter. */}
+              {/* Bars drawn here: no barcode font is needed on the PC that prints. */}
               <div
                 className="bill-bars"
                 dangerouslySetInnerHTML={{

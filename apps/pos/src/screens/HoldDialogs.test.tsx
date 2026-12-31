@@ -50,6 +50,7 @@ const open = (
   const onRecall = vi.fn(() => Promise.resolve<RecallAnswer>(null));
   const onDelete = vi.fn();
   const onPickList = vi.fn(() => Promise.resolve<string | null>(null));
+  const onScan = vi.fn();
   const onClose = vi.fn();
   const ui = (more: Partial<Parameters<typeof RecallDialog>[0]> = {}) => (
     <I18nextProvider i18n={i18n}>
@@ -66,6 +67,7 @@ const open = (
         onRecall={onRecall}
         onDelete={onDelete}
         onPickList={onPickList}
+        onScan={onScan}
         onClose={onClose}
         {...over}
         {...more}
@@ -73,7 +75,7 @@ const open = (
     </I18nextProvider>
   );
   const { rerender } = render(ui());
-  return { list, onRecall, onDelete, onPickList, onClose, again: (m = {}) => rerender(ui(m)) };
+  return { list, onRecall, onDelete, onPickList, onScan, onClose, again: (m = {}) => rerender(ui(m)) };
 };
 const rows = () => screen.findAllByRole('option');
 const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: en.recall.search });
@@ -216,6 +218,44 @@ describe('RecallDialog', () => {
     expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 
+  it('a pick list scanned here goes to who opens it, whatever is in the list (W2-72)', async () => {
+    const { onScan, onRecall } = open();
+    await rows();
+    type(' c03-p000128');
+    enter();
+    expect(onScan).toHaveBeenCalledWith('C03-P000128');
+    expect(onRecall).not.toHaveBeenCalled();
+  });
+
+  it('opened by a scan it starts on that bill with its question; Enter answers it, Esc keeps it (W2-72)', async () => {
+    const bills = [held('h1', 'Blue Suzuki'), held('h2', 'Asked for', { contentOn: 'C02' })];
+    const { onRecall } = open({ start: { id: 'h2', ask: 'holderOffline' } }, bills);
+    const [, second] = await rows();
+    expect(within(second!).getByRole('alert').textContent).toContain('C02');
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h2' }), true));
+    cleanup();
+    open({ start: { id: 'h2', ask: 'holderOffline' } }, bills);
+    await rows();
+    key('Escape');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await rows())[1]!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a question never moves to another bill when its own is gone from the list (W2-72)', async () => {
+    const { list, onRecall, again } = open({ start: { id: 'h2', ask: 'holderOffline' } }, [
+      held('h1', 'Blue Suzuki'),
+      held('h2', 'Asked for'),
+    ]);
+    await screen.findByRole('alert');
+    list.mockResolvedValue([held('h1', 'Blue Suzuki')]);
+    again({ tick: 1 });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    enter();
+    await waitFor(() => expect(onRecall).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), false));
+  });
+
   it('says so when nothing is held', async () => {
     open({}, []);
     expect(await screen.findByText(en.recall.empty)).toBeDefined();
@@ -255,7 +295,44 @@ describe('HoldDialog', () => {
     const onHold = show({ name: 'Blue Suzuki' });
     expect(name().value).toBe('Blue Suzuki');
     fireEvent.submit(name().closest('form')!);
-    await waitFor(() => expect(onHold).toHaveBeenCalledWith('Blue Suzuki', false));
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('Blue Suzuki', false, true));
+  });
+
+  // The pick list with prices (W2-73, D-182).
+  const box = (label: string) => screen.queryByRole<HTMLInputElement>('checkbox', { name: label });
+
+  it('asks about prices only once a pick list prints, and starts with them', async () => {
+    const onHold = show();
+    expect(box(en.hold.showPrices)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(true);
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    // Enter holds from here too, as from the name and the tick box before it.
+    fireEvent.keyDown(box(en.hold.showPrices)!, { key: 'Enter' });
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, true));
+  });
+
+  it('prints without prices once Show prices is unticked', async () => {
+    const onHold = show();
+    fireEvent.click(box(en.hold.pickList)!);
+    fireEvent.click(box(en.hold.showPrices)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(false);
+    fireEvent.submit(name().closest('form')!);
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, false));
+  });
+
+  it('while a price waits for an approval, Show prices is off and says why; the bill can be held', async () => {
+    const onHold = show({ pricesWait: true });
+    expect(screen.queryByText(en.hold.pricesWait)).toBeNull();
+    fireEvent.click(box(en.hold.pickList)!);
+    expect(box(en.hold.showPrices)!.checked).toBe(false);
+    expect(box(en.hold.showPrices)!.disabled).toBe(true);
+    expect(screen.getByText(en.hold.pricesWait)).toBeDefined();
+    fireEvent.submit(name().closest('form')!);
+    // Printed again once the price is approved, it has them: nobody unticked it.
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith('', true, true));
   });
 });
 

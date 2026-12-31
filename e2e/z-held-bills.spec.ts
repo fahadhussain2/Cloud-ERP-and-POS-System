@@ -6,13 +6,16 @@ import { chromium, type Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { choose, menu, signInAsOwner } from './backoffice';
 import { deleteHeld, expect, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
 // Held bills on every counter (POS-08, W2-71, D-180), on two real counters: held on one, it is on the other within 5
 // seconds, opened there by somebody else, and not on the first meanwhile; parts may come off, never the last one; paid,
-// it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes.
+// it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes. The barcode
+// on its pick list opens it on any counter, and says what became of it later (W2-72, D-181). Its note goes with it and
+// prints on the bill, never on the pick list (W2-75, D-184).
 
 const POS = `http://localhost:${POS_PORT}`;
 
@@ -42,6 +45,51 @@ const hold = async (page: Page, name: string) => {
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText(`Bill held: ${name}`);
 };
+/**
+ * Holds it and prints its pick list: the number under the barcode, as it was on the paper. The paper is measured as wide
+ * as it is, A5 landscape and A4 portrait alike: the bars at their real size, and the name clear of them. Its prices are
+ * the counter's: the estimated total is what the screen says (W2-73, D-182).
+ */
+const holdAndPrint = async (page: Page, name: string): Promise<string> => {
+  const onScreen = await total(page).innerText();
+  await page.evaluate(() => {
+    window.print = () => {
+      const root = document.getElementById('print-root')!;
+      root.style.cssText = 'display:block;width:210mm';
+      const code = root.querySelector('.pick-code')!.getBoundingClientRect();
+      const label = document.createRange();
+      label.selectNodeContents(root.querySelector('.pick-label')!);
+      const mm = (px: number) => String(Math.round((px / 96) * 25.4));
+      document.body.dataset['paper'] = root.querySelector('.pick-code p')!.textContent;
+      document.body.dataset['note'] = String(root.textContent.includes('Call before coming'));
+      document.body.dataset['total'] = root.querySelector('.bill-totals')!.textContent;
+      document.body.dataset['bars'] = mm(root.querySelector('.bill-bars svg')!.getBoundingClientRect().width);
+      document.body.dataset['clear'] = String(
+        [...label.getClientRects()].every((r) => r.right <= code.left && r.left >= 0),
+      );
+      root.style.cssText = '';
+    };
+  });
+  await page.keyboard.press('F8');
+  await dialog(page).getByLabel(pos.hold.label).fill(name);
+  await dialog(page).getByRole('checkbox', { name: pos.hold.pickList }).check();
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText(`Bill held: ${name}`);
+  await expect(page.locator('body')).toHaveAttribute('data-paper', /^C\d+-P\d{6}$/);
+  // 134 modules of 10 mil and the quiet zones.
+  await expect(page.locator('body')).toHaveAttribute('data-bars', '39');
+  await expect(page.locator('body')).toHaveAttribute('data-clear', 'true');
+  await expect(page.locator('body')).toHaveAttribute('data-note', 'false');
+  expect(
+    (await page.locator('body').getAttribute('data-total'))!.endsWith(`${pos.pickList.total}${onScreen}`),
+  ).toBe(true);
+  return (await page.locator('body').getAttribute('data-paper'))!;
+};
+/** A scanner: its keys one after another into whatever has the keys, then Enter. */
+const scan = async (page: Page, text: string) => {
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+};
 const row = (page: Page, name: string) => dialog(page).getByRole('option').filter({ hasText: name });
 
 test('a bill held on one counter is opened, changed and paid on another; only an owner deletes one', async ({
@@ -67,7 +115,11 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await other.addInitScript(() => {
       navigator.storage.persisted = () => Promise.resolve(true);
       navigator.storage.persist = () => Promise.resolve(true);
-      window.print = () => undefined;
+      window.print = () =>
+        document.body.setAttribute(
+          'data-note',
+          document.querySelector('#print-root .bill-note')?.textContent ?? '',
+        );
     });
     const second = await other.newPage();
     await second.goto(POS);
@@ -84,12 +136,21 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await add(first, 'brpd001');
     await add(first, 'fnbl001');
     await expect(total(first)).toHaveText(/Rs\s5,800/);
-    await hold(first, 'Silver Vitz');
+    const note = (page: Page) => page.getByRole('textbox', { name: pos.bill.note });
+    await first.keyboard.press('Alt+n');
+    await note(first).fill('Call before coming');
+    const paper = await holdAndPrint(first, 'Silver Vitz');
+    await expect(note(first)).toHaveValue('');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await second.keyboard.press('Shift+F8');
     await expect(row(second, 'Silver Vitz')).toContainText(`${SALESMAN.fullName} · C01`);
-    await second.keyboard.press('Enter');
+    await second.keyboard.press('Escape');
+    // Its pick list, scanned there, opens it at once.
+    await scan(second, paper);
     await expect(total(second)).toHaveText(/Rs\s5,800/);
+    await expect(bar(second)).toContainText('Held bill opened: Silver Vitz');
+    await expect(second.getByRole('combobox')).toHaveValue('');
+    await expect(note(second)).toHaveValue('Call before coming');
 
     // Open there, so not here.
     await first.keyboard.press('Shift+F8');
@@ -97,6 +158,12 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await first.keyboard.press('Enter');
     await expect(dialog(first).getByRole('alert')).toContainText(`(${MANAGER.fullName})`);
     await expect(first.getByText(pos.bill.empty)).toBeVisible();
+    // The same paper here, into the list that is open: it says where it is open too.
+    await scan(first, paper);
+    await expect(dialog(first)).toHaveCount(0);
+    await expect(bar(first)).toContainText(`(${MANAGER.fullName})`);
+    await first.keyboard.press('Shift+F8');
+    await expect(row(first, 'Silver Vitz')).toBeVisible();
 
     // A part didn't fit: it comes off, and the last one stays.
     await second.keyboard.press('Tab');
@@ -113,12 +180,20 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await expect(
       second.getByRole('region', { name: pos.bill.title }).getByRole('status').filter({ hasText: 'printed' }),
     ).toBeVisible();
+    await expect(second.locator('body')).toHaveAttribute(
+      'data-note',
+      `${billWords.print.note} Call before coming`,
+    );
     await expect(dialog(first)).toContainText(pos.recall.empty, { timeout: 5000 });
     await first.keyboard.press('Escape');
+    // An old paper says on which bill it was paid.
+    await scan(first, paper);
+    await expect(bar(first)).toContainText(/billed already: C\d+-S\d{6}\./);
 
     // The other counter loses the internet: it sees a held bill, and opens only its own.
     await add(first, 'aflt001');
-    await hold(first, 'Red Mehran');
+    // The longest name there is.
+    const red = await holdAndPrint(first, 'Red Mehran, waits for its old gear box..');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await other.setOffline(true);
     await expect(second.locator('.status-bar .online')).toHaveCount(0);
@@ -127,6 +202,8 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await second.keyboard.press('Enter');
     await expect(dialog(second).getByRole('alert')).toContainText('Without the internet');
     await second.keyboard.press('Escape');
+    await scan(second, red);
+    await expect(bar(second)).toContainText(`can only be looked up on ${red.split('-')[0]}`);
     await add(second, 'enol001');
     // Its price is what the flows before left it at.
     const asHeld = await total(second).innerText();
@@ -156,6 +233,157 @@ test('a bill held on one counter is opened, changed and paid on another; only an
   } finally {
     await other.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** What a printed page says in money: each line's last cells (its rate, what came off, its amount), then its totals. */
+type Figures = { lines: string[][]; totals: string[][]; text: string };
+const recordFigures = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { figures: Figures[] };
+    w.figures = [];
+    const say = (e: Element) => (e.textContent ?? '').replace(/\s/g, ' ').trim();
+    const rows = (all: NodeListOf<Element>) => [...all].map((r) => [...r.children].map(say));
+    window.print = () => {
+      const root = document.getElementById('print-root')!;
+      w.figures.push({
+        lines: rows(root.querySelectorAll('.bill-lines tbody tr')).map((r) => r.slice(-3)),
+        totals: rows(root.querySelectorAll('.bill-totals > div')),
+        text: say(root),
+      });
+    };
+  });
+const figures = async (page: Page, count: number): Promise<Figures> => {
+  const read = () => page.evaluate(() => (window as unknown as { figures: Figures[] }).figures);
+  await expect.poll(async () => (await read()).length).toBe(count);
+  return (await read())[count - 1]!;
+};
+/** The two papers have their lines in another order: by rack, and as sold. */
+const sorted = (lines: string[][]) => [...lines].sort((a, b) => a.join().localeCompare(b.join()));
+
+// The pick list with prices (W2-73, D-182): what the customer is shown before the fitting is what the bill says after it,
+// and what the back office shows meanwhile. Without Show prices, no amount anywhere.
+test('the pick list’s prices are the ones on its bill, and in the back office; unticked, it has none', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await recordFigures(page);
+  await unlock(page, SALESMAN.fullName, OWN_PIN);
+  await expect(page.locator('.status-bar .online')).toBeVisible();
+  await add(page, '2*brpd001');
+  await add(page, 'fnbl001');
+  // Rs 100 off the last one, which the manager allows: once approved it prints. Then Labour Charges for the fitter of the
+  // till's flow.
+  const price = lines(page).last().getByRole('textbox').nth(1);
+  const list = Number((await price.inputValue()).replace(/,/g, ''));
+  await price.fill(String(list - 100));
+  await price.press('Enter');
+  await expect(dialog(page)).toContainText(pos.approval.below_floor);
+  await dialog(page).getByRole('button', { name: MANAGER.fullName }).click();
+  await dialog(page).getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toHaveCount(0);
+  await page.keyboard.press('Alt+B');
+  const fitter = dialog(page).getByRole('option', { name: /^Akram · F\d+$/ });
+  await expect(fitter).toBeAttached();
+  await dialog(page)
+    .getByLabel(pos.labour.fitter)
+    .selectOption({ label: (await fitter.textContent())! });
+  await dialog(page).getByLabel(pos.labour.charge).fill('1500');
+  await dialog(page).getByRole('button', { name: pos.labour.add }).click();
+  await expect(lines(page)).toHaveCount(3);
+  const onScreen = (await total(page).innerText()).replace(/\s/g, ' ');
+
+  const holdWithList = async () => {
+    await page.keyboard.press('F8');
+    await dialog(page).getByLabel(pos.hold.label).fill('Green Cultus');
+    await dialog(page).getByLabel(pos.hold.label).press('Tab');
+    await page.keyboard.press('Space');
+    const prices = dialog(page).getByRole('checkbox', { name: pos.hold.showPrices });
+    await expect(prices).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(prices).toBeFocused();
+    return prices;
+  };
+  await holdWithList();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  const paper = await figures(page, 1);
+  expect(paper.lines).toHaveLength(3);
+  expect(paper.lines.map((l) => l[1])).toContain('Rs 100');
+  expect(paper.lines.at(-1)).toEqual(['', '', 'Rs 1,500']);
+  expect(paper.totals).toEqual([
+    [billWords.print.subtotal, onScreen],
+    [pos.pickList.total, onScreen],
+  ]);
+  expect(paper.text.split(pos.pickList.notABill)).toHaveLength(3);
+  expect(paper.text).not.toMatch(/-S\d{6}/);
+
+  // Printed again from the recall list, the same.
+  await page.keyboard.press('Shift+F8');
+  await expect(row(page, 'Green Cultus')).toBeVisible();
+  await page.keyboard.press('Alt+K');
+  expect({ ...(await figures(page, 2)), text: '' }).toEqual({ ...paper, text: '' });
+  await page.keyboard.press('Enter');
+  await expect(lines(page)).toHaveCount(3);
+
+  // For a shopkeeper who should not see them.
+  const prices = await holdWithList();
+  await page.keyboard.press('Space');
+  await expect(prices).not.toBeChecked();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(pos.bill.empty)).toBeVisible();
+  const plain = await figures(page, 3);
+  expect(plain.lines).toHaveLength(2);
+  expect(plain.totals).toEqual([]);
+  expect(plain.text).not.toMatch(/Rs|\d,\d{3}/);
+  await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
+
+  const office = await browser.newContext();
+  try {
+    // The office has the same figures, whatever the paper showed.
+    const bop = await office.newPage();
+    await signInAsOwner(bop);
+    await menu(bop, bo.nav.heldBills);
+    const w = bo.heldBills;
+    await bop
+      .getByRole('table', { name: bo.nav.heldBills })
+      .getByRole('link', { name: 'Green Cultus' })
+      .click();
+    const sheet = bop.getByRole('article');
+    await expect(sheet).toContainText(w.sheet.estimated);
+    const say = (s: string) => s.replace(/\s/g, ' ').trim();
+    const rows = await sheet
+      .locator('tbody tr')
+      .evaluateAll((all) => all.map((r) => [...r.children].slice(-3).map((c) => c.textContent ?? '')));
+    expect(sorted(rows.map((r) => r.map(say)))).toEqual(sorted(paper.lines.slice(0, 2)));
+    expect(say(await sheet.innerText())).toContain(`${w.sheet.estimated} ${onScreen}`);
+
+    // Paid: the bill has the figures the customer was shown.
+    await page.keyboard.press('Shift+F8');
+    await expect(row(page, 'Green Cultus')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(lines(page)).toHaveCount(3);
+    await page.keyboard.press('F9');
+    await expect(dialog(page).getByLabel(pos.pay.cashReceived)).toBeFocused();
+    await page.keyboard.press('Enter');
+    const bill = await figures(page, 4);
+    expect(bill.text).toMatch(/-S\d{6}/);
+    expect(sorted(bill.lines)).toEqual(sorted(paper.lines));
+    expect(bill.totals.slice(0, 2)).toEqual([
+      [billWords.print.subtotal, onScreen],
+      [billWords.print.total, onScreen],
+    ]);
+
+    // The office's sheet is over: a total, no estimate. It changes on Refresh only, once the bill has reached the server.
+    await expect(async () => {
+      await bop.getByRole('button', { name: w.refresh }).click();
+      await expect(sheet).toContainText(w.sheet.billedAs, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(sheet).not.toContainText(w.sheet.estimated);
+  } finally {
+    await office.close();
   }
 });
 

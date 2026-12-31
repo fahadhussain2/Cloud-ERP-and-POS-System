@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
+import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { choose, field, menu, pick } from './backoffice';
 import { clearSaved, deleteHeld, expect, test } from './counter-test';
 import {
@@ -597,10 +598,11 @@ const printed = (page: Page) => page.evaluate(() => (window as unknown as { prin
 const notice = (page: Page) => billPanel(page).getByRole('status');
 const payDialog = (page: Page) => page.getByRole('dialog');
 
-// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity,
-// no price. The recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the
-// next flow.
-test('F8 with Print a pick list prints the parts by rack, no price; the recall list shows it and Alt+K reprints', async ({
+// W2-28 (D-140): a bill held for a fitting prints a pick list for the shopkeeper: the rack, code, part and quantity. The
+// recall list says it was printed and Alt+K prints it again. The bill is recalled as it was, for the next flow. Its
+// discount still waits for an approval, so no price prints and the counter says why (W2-73, D-182); the list with prices
+// is in z-held-bills.spec.ts.
+test('F8 with Print a pick list prints the parts by rack, without a price nobody approved; Alt+K reprints it', async ({
   page,
 }) => {
   await recordPrints(page);
@@ -614,9 +616,14 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   await dialog.getByLabel(pos.hold.label).fill('White Corolla, bay 2');
   await dialog.getByLabel(pos.hold.label).press('Tab');
   await expect(tick).toBeFocused();
+  await expect(dialog).toContainText(pos.hold.kept);
   await page.keyboard.press('Space');
   await expect(tick).toBeChecked();
   await expect(dialog.getByRole('button', { name: new RegExp(`^${pos.hold.actionPickList}`) })).toBeVisible();
+  const prices = dialog.getByRole('checkbox', { name: pos.hold.showPrices });
+  await expect(prices).toBeDisabled();
+  await expect(prices).not.toBeChecked();
+  await expect(dialog).toContainText(pos.hold.pricesWait);
   await page.keyboard.press('Enter');
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
   await expect(actions(page)).toContainText('White Corolla, bay 2 · pick list printed');
@@ -634,8 +641,10 @@ test('F8 with Print a pick list prints the parts by rack, no price; the recall l
   await expect(dialog.getByRole('listbox')).toContainText('White Corolla, bay 2');
   await expect(dialog.getByRole('listbox')).toContainText(/Pick list \d/);
   await page.keyboard.press('Alt+K');
+  await expect(dialog).toContainText(pos.pickList.withoutPrices);
   await expect.poll(async () => (await printed(page)).length).toBe(2);
   expect((await printed(page))[1]).toContain('R3-B2');
+  expect((await printed(page))[1]).not.toMatch(/Rs|4,275|3,975/);
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(total(page)).toHaveText(/Rs\s3,975/);
@@ -682,7 +691,7 @@ test('pay is refused while a price waits for an approval; exact cash prints S000
   await expect(notice(page)).toHaveText(/^Bill C\d+-S000001 printed\s*Bring to the cash desk\s*Rs\s4,500$/);
   await expect(page.getByRole('combobox')).toBeFocused();
   const [bill] = await printed(page);
-  expect(bill).toContain(pos.print.saleBill);
+  expect(bill).toContain(billWords.print.saleBill);
   expect(bill).toContain('BRPD001');
   expect(bill).toContain(SALESMAN.fullName);
   expect(bill).toMatch(/C\d+-S000001 4500/);
@@ -939,7 +948,7 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   expect(raast).toContain('Raast · RST-5512');
   // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
   // print container is hidden on screen, so its text runs the cells together.
-  const h = pos.print.head;
+  const h = billWords.print.head;
   expect(raast).toContain(`${h.qty}${h.unit}${h.rate}${h.discount}${h.amount}`);
   expect(raast).toMatch(/BRPD001BRAKE PADS FRONT COROLLA FRONT1PCSRs\s4,500Rs\s300Rs\s4,200/);
 

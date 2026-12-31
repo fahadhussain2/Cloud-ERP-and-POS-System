@@ -170,6 +170,7 @@ What a counter writes to `local_documents` and the `outbox` when a bill is final
 | `overrides[]` | each approval on the bill (POS spec §10, §15): `kind` (`below_list` \| `below_floor` \| `credit_limit` \| `offline_cap`), `lineNo` (null for the bill discount and for credit), `requestedBy`, `approvedBy`, `reason`, `note`, `at`, `values` (a line: `list`, `floor`, `price`; the bill: `billDiscount` and `lines` as `lineNo`, `qty`, `unitPrice`; `credit_limit`: `limit`, `balance`, `unsynced`, `amount`; `offline_cap`: `cap`, `offlineToday`, `amount`) |
 | `credit` | optional, only on a bill with an on-account payment (W1-09): `offline`, `balance`, `balanceAsOf`, `unsynced`, `offlineToday`, what the counter saw when it decided (POS spec §15) |
 | `reissueOf` | optional, only on a reissue (W1-12): the voided bill's `id` and `number` (POS spec §18) |
+| `note` | optional (W2-75, D-184): the note printed on the bill, 1 to 200 characters, tidied by `billNote`; left out when there is none. On version 2 too. **The API goes out before the counters:** an older server refuses a document that has it, and the bill then waits on its counter under *Needs attention* |
 | `clientVersion` | the app version |
 
 **`SaleDocumentV2`** (W1-13, POS spec §19, D-100): a return or exchange, written only for a bill with returned lines (a plain sale stays V1, and push takes both). As V1, plus:
@@ -200,7 +201,7 @@ POST /api/sync/push   (device token, body up to 5 MB)
 **The request.**
 
 - `documents`: at most **100**, unique ids, in ascending `seq` within each family (`S`, `H`, `R`, `M`, `Z`, `V`, `P`). Any device sends the steps of its held bills (`P`, `HeldStepV1`, W2-71, below) and its voids (`V`, `SaleVoidV1`, W1-12). A cash desk also sends its handovers (`H`, `CashHandoverV1`) and its sessions' open and close (`Z`, `CashSessionV2`; a W1-10 `CashSessionV1` close is still taken), its collections (`R`, `CustomerCollectionV1`) and its cash movements (`M`, `CashMovementV1`, W1-11). Each is an outbox row: the document's UUIDv7 (the idempotency key, rule 7), its family and seq, the payload exactly as the device stored it, and its `signature` (base64url P1363 over `canonicalJson(payload)`, D-082), or `null` when the counter couldn't sign it.
-- `events`: at most 500 audit events (§5, POS spec §13): `pin.locked` `{ id, at, userId }`, `pin.unlocked_by_manager` `{ id, at, userId, byUserId }`, `bill.reprinted` `{ id, at, userId, documentId, number }`.
+- `events`: at most 500 audit events (§5, POS spec §13): `pin.locked` `{ id, at, userId }`, `pin.unlocked_by_manager` `{ id, at, userId, byUserId }`, `bill.reprinted` `{ id, at, userId, documentId, number }`. A copy printed in the back office is the same `audit_log` row without a device, written by the API (W2-74, D-183).
 - `health` (PLT-09): `outboxCount` (refused bills included), `oldestUnsyncedAt`, `quarantinedCount`, `storagePersisted`, `storageUsage`, `storageQuota`, `lastPullAt`.
 - **An empty push is the handshake:** no documents, no events. The counter sends one at start-up, so a restored server is noticed even when nothing is waiting (§7).
 - A malformed request is `400` as a whole; a malformed **document** is answered on its own, so one bad bill never refuses the rest.
@@ -291,6 +292,17 @@ POST /api/sync/held/:id/open   { openingId, userId, approvedBy, warned }   (devi
 - `problem`, the first of: `not_permitted` (`pos.sale.hold`), `billed`, `deleted`, `open_elsewhere`, `needs_owner` (open on a counter with **no contact for 3 minutes**: `approvedBy` must hold `pos.held.delete`), `approver_not_permitted`, `holder_offline` (held on a counter with no contact, which may have opened it since: asked again with `warned: true`). Contact is `device_status.last_seen_at`; every open counter pushes once a minute.
 - A bill the same counter has open already is given again, and takes over the opening before (a counter that never heard the answer, or another person on it).
 
+**The bill of a scanned pick list** (W2-72, D-181): the paper's barcode is the number of a step, which only the counter that made it can look up by itself.
+
+```
+GET /api/sync/held/by-number/:number   (device token)
+→ 200 { held, saleNumber } | 400 not a step's number | 404
+```
+
+- Found by the step's device code and `seq`, among the held bills of the device's own branch. It opens nothing: the counter asks for that above.
+- `held` is the bill's row in the dataset's columns, whatever its status; `saleNumber` is the bill it became, or null.
+- 404 also for a step that hasn't arrived yet. The counter keeps a row it didn't have, and never writes over one it has.
+
 Prices and floors are judged on the **document's own snapshot**: a price changed in the back office during an outage is expected and not flagged (architecture §4.7). Approvals are judged against the roles the server holds now.
 
 **Audit events** are written to `audit_log` with their device-made id as the row's id (`ON CONFLICT DO NOTHING`, so a re-send is stored once), the counter's time as `at`, and the device: `pin.locked` (entity `users`, the person), `pin.unlocked_by_manager` (`users`, the person; `user_id` the manager), `bill.reprinted` (`sales_documents`, the bill; `after` the number). The answer lists every id now stored; the counter marks them pushed.
@@ -310,7 +322,7 @@ Prices and floors are judged on the **document's own snapshot**: a price changed
 
 D-158, [plan](../pos/plans/W2-49-find-bill.md). The one read a counter makes outside the pull: **`GET /api/sync/bills/:number`** with its device token, for Find bill (POS spec §21) to show another counter's bill whole and print a marked copy of it.
 
-- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
+- **The answer** (`CounterBillView`) is the back office's Bill details (D-150) for someone without `cost.view`: the header, salesman, customer, the bill's note (W2-75), lines with list price and discount, Labour Charges, totals, payments with cash received and change, returns since, the void (its number, reason, note, who asked and who approved, for the VOID band of a copy). **Never cost, profit or margin**, nor the trace link. Plus **`copies`**: the bill's `bill.reprinted` events from every counter (§6.2).
 - **Only the device's own branch:** another branch's bill, another shop's (RLS, rule 5), an unknown number or one over 40 characters is **404**. Without a device token, or with a back-office sign-in, **401**.
 - Nothing is written; the counter keeps nothing of the answer. A bill not yet pushed by its counter isn't there: the counter shows what its pull has (the branch's bills, §3).
 

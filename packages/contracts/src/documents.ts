@@ -118,6 +118,9 @@ const LabourOverLimitOverride = z.strictObject({
 
 const Override = z.union([PriceOverride, CreditLimitOverride, OfflineCapOverride, LabourOverLimitOverride]);
 
+/** The note printed on the bill (W2-75, D-184), as `billNote` in `@erp/domain` tidies it; absent when there is none. */
+const BillNote = z.string().min(1).max(200);
+
 /** What the counter saw when it sold on account (W1-09); only on a bill with an on-account payment. */
 const Credit = z.strictObject({
   offline: z.boolean(),
@@ -131,7 +134,7 @@ const Credit = z.strictObject({
  * A finalized sale, version 1 (sync spec §6.1, W1-06): what `buildSaleDocument` in `@erp/domain` makes and what the
  * server accepts in W1-07. Money is whole minor units, quantities thousandths. Unknown fields are refused. W1-09's
  * fields are additive and optional, so every bill written before still parses (D-096); so are W2-39's Labour Charges
- * (`labour`, `amounts.labourTotal`), and a bill may then be Labour Charges only.
+ * (`labour`, `amounts.labourTotal`), and a bill may then be Labour Charges only; and so is W2-75's `note`.
  */
 export const SaleDocumentV1 = z
   .strictObject({
@@ -167,6 +170,7 @@ export const SaleDocumentV1 = z
     credit: Credit.optional(),
     /** W1-12: the voided bill this one reissues; absent on every other bill. */
     reissueOf: z.strictObject({ id: z.uuid(), number: z.string().regex(/^[A-Z]\d{2,}-S\d{6,}$/) }).optional(),
+    note: BillNote.optional(),
     clientVersion: z.string().min(1),
   })
   .refine((d) => d.customerId === null || d.walkinPhone === null, {
@@ -315,6 +319,8 @@ export const SaleDocumentV2 = z
     credit: Credit.optional(),
     returnOf: z.strictObject({ id: z.uuid(), number: BillRef, businessDate: z.iso.date() }).optional(),
     noReceipt: z.strictObject({ ref: z.string().min(1).max(40).nullable() }).optional(),
+    /** Its own (W2-75), never the original bill's. */
+    note: BillNote.optional(),
     clientVersion: z.string().min(1),
   })
   .refine((d) => d.customerId === null || d.walkinPhone === null, {

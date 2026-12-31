@@ -172,6 +172,8 @@ export interface ReceiptLineView {
   returnable: number | null;
   /** The item's unit code (PCS, MTR), for the posted document (W2-41); null on a line with no item yet. */
   unit: string | null;
+  /** What the Shop and the Godown have of the item now, in thousandths (W2-74); null on a posted receipt or no item. */
+  onHand: number | null;
 }
 
 /**

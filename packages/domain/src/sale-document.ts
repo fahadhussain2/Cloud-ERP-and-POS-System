@@ -14,6 +14,7 @@ import {
   type LabourReason,
   type OverrideReason,
 } from './bill';
+import { noteBlock } from './bill-note';
 import { businessDate } from './business-date';
 import {
   checkCredit,
@@ -147,6 +148,8 @@ export interface SaleDocument {
   credit?: SaleDocumentCredit;
   /** W1-12: the voided bill this one reissues; absent on every other bill. */
   reissueOf?: { id: string; number: string };
+  /** W2-75: the note printed on the bill; absent when there is none, and on every bill written before. */
+  note?: string;
   clientVersion: string;
 }
 
@@ -236,6 +239,8 @@ export function buildSaleDocument(input: {
   creditApproval: CreditApproval | null;
   /** The voided bill this one reissues (POS spec §18), or null. */
   reissueOf?: { id: string; number: string } | null;
+  /** The note as typed (W2-75); it is tidied here and never refused. */
+  note?: string | null;
   /**
    * The shop's Labour Charges approval limit as the counter has it (W2-39, answer 5); 0 = never ask. The counter always
    * passes it; without it (a document built elsewhere) the charges' approvals are not checked again.
@@ -294,6 +299,7 @@ export function buildSaleDocument(input: {
     overrides: [...overrides, ...labourOverridesOf(bill, bill.lines.length), ...creditOverrides],
     ...(onAccount > 0 ? { credit: creditBlock(credit!) } : {}),
     ...(input.reissueOf ? { reissueOf: { id: input.reissueOf.id, number: input.reissueOf.number } } : {}),
+    ...noteBlock(input.note),
     clientVersion: c.clientVersion,
   };
 }

@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { PrintJob } from '@erp/print/bill';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,8 +17,7 @@ import type { DeviceInfo } from './db/repo';
 import { i18n } from './i18n';
 import type { PickListJob } from './print/PickListPrint';
 import type { FindBillRow } from './db/find-bill';
-import type { PrintJob } from './print/print-job';
-import en from './locales/en.json';
+import { en } from './words';
 import {
   qty as toQty,
   buildReturnDocument,
@@ -161,7 +161,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     heldBills: () => Promise.resolve([]),
     openHeld: () => Promise.reject(new Error('no held bill')),
     deleteHeld: () => Promise.reject(new Error('no held bill')),
-    markPickListPrinted: () => Promise.resolve(false),
+    markPickListPrinted: () => Promise.resolve(null),
+    heldByNumber: () => Promise.resolve({ status: 'unknown' }),
     printPickList: () => {},
     openOver: () => Promise.reject(new Error('no bill')),
     voidableBills: () => Promise.resolve([]),
@@ -1060,9 +1061,16 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     const bills = new Map<string, OpenBill>();
     const held: HeldBill[] = [];
     const deleted: { id: string; approvedBy: string; reason: string | null; note: string | null }[] = [];
+    /** Which bill each printed pick list is of, by the number of the step that printed it (W2-72). */
+    const papers = new Map<string, string>();
+    const paperOf = (id: string) => {
+      const number = `C01-P${String(papers.size + 1).padStart(6, '0')}`;
+      papers.set(number, id);
+      return number;
+    };
     /** Held and on nobody's screen. */
     const waiting = () => held.filter((h) => h.open === null);
-    const put = (userId: string, open: OpenBill, label: string | null, pickList = false) => {
+    const put = (userId: string, open: OpenBill, label: string | null, pickList = false, prices = true) => {
       const at = new Date().toISOString();
       const { held: from, ...bill } = open;
       const before = held.find((h) => h.id === from?.id);
@@ -1077,7 +1085,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         total: saleTotal(bill.bill, 100 as Money).total,
         pickListAt: pickList ? at : (before?.pickListAt ?? null),
         open: null,
-        bill,
+        bill: pickList ? { ...bill, pickListPrices: prices } : bill,
       };
       if (before) held[held.indexOf(before)] = h;
       else held.unshift(h);
@@ -1145,11 +1153,16 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         return Promise.resolve();
       },
       // Held bills as the worker keeps them (db/held.ts): the branch's, newest first; an open one stays in the list.
-      holdBill: ({ userId, label, pickList }) => {
+      holdBill: ({ userId, label, pickList, prices }) => {
         const bill = bills.get(userId);
         if (!bill || billLineCount(bill.bill) === 0)
           return Promise.reject(new DomainError('empty_bill', 'nothing to hold'));
-        return Promise.resolve(put(userId, bill, label, pickList));
+        const h = put(userId, bill, label, pickList, prices);
+        return Promise.resolve({ ...h, number: paperOf(h.id) });
+      },
+      heldByNumber: (number) => {
+        const h = held.find((x) => x.id === papers.get(number));
+        return Promise.resolve(h ? { status: 'held', held: h } : { status: 'unknown' });
       },
       heldBills: () => Promise.resolve([...held]),
       openHeld: ({ id, userId, swap }) => {
@@ -1180,12 +1193,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       },
       markPickListPrinted: (id) => {
         const h = held.find((x) => x.id === id);
-        if (h) h.pickListAt = new Date().toISOString();
-        return Promise.resolve(h !== undefined);
+        if (!h) return Promise.resolve(null);
+        h.pickListAt = new Date().toISOString();
+        return Promise.resolve(paperOf(id));
       },
       ...over,
     });
-    return { ...f, bills, held, waiting, deleted };
+    return { ...f, bills, held, waiting, deleted, papers };
   };
 
   const unlockAs = async (name: RegExp, pin: string) => {
@@ -1563,6 +1577,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(await screen.findByText(/White Corolla, bay 2 · pick list printed/)).toBeDefined();
       expect(lists).toHaveLength(1);
       expect(lists[0]).toMatchObject({
+        // The hold's own number is its barcode (W2-72).
+        number: 'C01-P000001',
         label: 'White Corolla, bay 2',
         sellerName: 'Asif Khan',
         // Read from the counter's items when it prints.
@@ -1599,11 +1615,145 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(plainText(recallList())).not.toContain('Pick list');
       key('k', { altKey: true });
       await waitFor(() => expect(lists).toHaveLength(1));
-      expect(lists[0]).toMatchObject({ label: 'Civic, bay 1', racks: { BRPD001: 'A-03' } });
+      // Its barcode holds this print's own number, not the hold's (W2-72).
+      expect(lists[0]).toMatchObject({
+        number: 'C01-P000002',
+        label: 'Civic, bay 1',
+        racks: { BRPD001: 'A-03' },
+      });
       await waitFor(() => expect(plainText(recallList())).toMatch(/Pick list \d/));
       // Still held: printing the list recalls nothing.
       expect(f.held).toHaveLength(1);
       expect(f.bills.has('u1')).toBe(false);
+    });
+
+    // The pick list with prices (W2-73, D-182).
+    describe('prices on the pick list', () => {
+      const counterOf = (over: Partial<Counter> = {}) => {
+        const f = billCounter({
+          checkout: () =>
+            Promise.resolve({ increment: 100, methods: [], known: [], labourLimit: 1000000 } as never),
+          ...over,
+        });
+        const lists: PickListJob[] = [];
+        f.counter.printPickList = (job) => void lists.push(job);
+        show(f.counter);
+        return { f, lists };
+      };
+      const tick = async (label: string) =>
+        fireEvent.click(await screen.findByRole('checkbox', { name: label }));
+      /** Holds what is on screen under a name, with a pick list. */
+      const holdWithList = async (label: string, prices = true) => {
+        key('F8');
+        await tick(en.hold.pickList);
+        if (!prices) await tick(en.hold.showPrices);
+        fireEvent.change(screen.getByLabelText(en.hold.label), { target: { value: label } });
+        fireEvent.click(action(en.hold.actionPickList));
+        await screen.findByText(en.bill.empty);
+      };
+      const printAgain = async (label: string) => {
+        key('F8', { shiftKey: true });
+        await waitFor(() => expect(plainText(recallList())).toContain(label));
+        key('k', { altKey: true });
+      };
+
+      it('the list gets the bill’s own figures, and Alt+K prints them again', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, '2*brpd');
+        await holdWithList('White Corolla');
+        expect(lists).toHaveLength(1);
+        expect(lists[0]!.prices).toMatchObject({
+          figures: {
+            lines: [{ rate: 450000, discount: null, amount: 900000 }],
+            subtotal: 900000,
+            total: 900000,
+          },
+          money: { currency: 'PKR' },
+        });
+        await printAgain('White Corolla');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices).toEqual(lists[0]!.prices);
+      });
+
+      it('without Show prices it has none, and Alt+K prints it the same way', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        await holdWithList('White Corolla', false);
+        expect(lists.map((l) => l.prices)).toEqual([null]);
+        await printAgain('White Corolla');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices).toBeNull();
+        // Chosen so, not refused: nothing is said about it.
+        expect(screen.queryByText(en.pickList.withoutPrices)).toBeNull();
+      });
+
+      it('a bill held without a pick list prints one with prices', async () => {
+        const { lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        key('F8');
+        fireEvent.change(await screen.findByLabelText(en.hold.label), { target: { value: 'Civic' } });
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(1));
+        expect(lists[0]!.prices?.figures.total).toBe(450000);
+      });
+
+      it('a price nobody has approved never prints: Show prices is off, and Alt+K says why', async () => {
+        const { f, lists } = counterOf();
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        fireEvent.keyDown(box, { key: 'Tab' });
+        await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+        byKey('p', '3500');
+        await approval();
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        key('F8');
+        await tick(en.hold.pickList);
+        expect(screen.getByText(en.hold.pricesWait)).toBeDefined();
+        fireEvent.change(screen.getByLabelText(en.hold.label), { target: { value: 'Civic' } });
+        fireEvent.click(action(en.hold.actionPickList));
+        await screen.findByText(en.bill.empty);
+        expect(f.held).toHaveLength(1);
+        expect(lists.map((l) => l.prices)).toEqual([null]);
+        await printAgain('Civic');
+        expect(await screen.findByText(en.pickList.withoutPrices)).toBeDefined();
+        expect(lists.map((l) => l.prices)).toEqual([null, null]);
+      });
+
+      it('goes by the limit of who held it, whoever prints the list', async () => {
+        const { f, lists } = counterOf({
+          grants: (id) =>
+            Promise.resolve([
+              id === 'm1'
+                ? role('manager')
+                : { ...role('salesman'), limits: { maxDiscountBp: 500, voidWindow: 'none' } },
+            ]),
+        });
+        const box = await unlockAs(/Asif Khan/, '4831');
+        await add(box, 'brpd');
+        await holdWithList('Civic');
+        // Rs 300 off Rs 4,500: more than the salesman may give, not more than the manager may.
+        const heldAt4200By = (sellerId: string) => {
+          const h = f.held[0]!;
+          const lines = h.bill.bill.lines.map((l) => ({ ...l, unitPrice: 420000 as Money }));
+          f.held[0] = { ...h, bill: { ...h.bill, bill: { ...h.bill.bill, sellerId, lines } } };
+        };
+        heldAt4200By('m1');
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(2));
+        expect(lists[1]!.prices?.figures.lines).toMatchObject([{ rate: 450000, discount: 30000 }]);
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        heldAt4200By('u1');
+        await printAgain('Civic');
+        await waitFor(() => expect(lists).toHaveLength(3));
+        expect(lists[2]!.prices).toBeNull();
+      });
     });
 
     // Bug (staging CI, 2026-12-05): Enter pressed right after Alt+K, while the list was still being marked printed,
@@ -1612,7 +1762,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const f = billCounter();
       const lists: PickListJob[] = [];
       f.counter.printPickList = (job) => void lists.push(job);
-      let marked: () => void = () => undefined;
+      let marked: (() => void) | null = null;
       const mark = f.counter.markPickListPrinted.bind(f.counter);
       f.counter.markPickListPrinted = (id, userId) =>
         new Promise((done) => {
@@ -1628,12 +1778,26 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('F8', { shiftKey: true });
       await waitFor(() => expect(plainText(recallList())).toContain('Civic, bay 1'));
       key('k', { altKey: true });
-      await waitFor(() => expect(lists).toHaveLength(1));
+      await waitFor(() => expect(marked).not.toBeNull());
+      // The step is written before its list prints: the paper needs its number (W2-72, rule 6).
+      expect(lists).toHaveLength(0);
       key('Enter');
-      marked();
+      marked!();
       await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      expect(lists).toHaveLength(1);
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(f.waiting()).toHaveLength(0);
+    });
+
+    it('Alt+K on a bill that is over by then prints nothing, and says so (W2-72)', async () => {
+      const { f } = await withOwner();
+      const lists: PickListJob[] = [];
+      f.counter.printPickList = (job) => void lists.push(job);
+      f.counter.markPickListPrinted = () => Promise.resolve(null);
+      await openList();
+      key('k', { altKey: true });
+      expect(await screen.findByText(en.hold.error.not_found)).toBeDefined();
+      expect(lists).toEqual([]);
     });
 
     // The printed time is a round tag (W2-28 mockup, owner, 2026-12-05). Printing again and deleting are buttons in the
@@ -1818,6 +1982,270 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.click(await screen.findByRole('button', { name: en.prices.today }));
       await waitFor(() => expect(total()).toBe('Rs 5,100'));
       expect(f.bills.get('u1')?.held).toBeDefined();
+    });
+
+    // The barcode of a printed pick list (W2-72, D-181): scanned in the search box, its bill opens by Recall's rules.
+    describe('a scanned pick list', () => {
+      const PAPER = 'C01-P000001';
+      const search = () => screen.getByRole<HTMLInputElement>('combobox');
+      /** A scanner: the keys, then Enter. */
+      const scan = (text: string) => {
+        fireEvent.change(search(), { target: { value: text } });
+        fireEvent.keyDown(search(), { key: 'Enter' });
+      };
+      const theirs = (f: ReturnType<typeof billCounter>, over: Partial<HeldBill> = {}) => ({
+        ...f.held[0]!,
+        contentOn: 'C03',
+        open: { by: 'm1', on: 'C02', at: new Date().toISOString(), here: false },
+        ...over,
+      });
+      /** Answers the scan when the test says so. */
+      const slowly = (f: ReturnType<typeof billCounter>) => {
+        const ask = f.counter.heldByNumber.bind(f.counter);
+        let go: () => void = () => undefined;
+        f.counter.heldByNumber = (number) =>
+          new Promise((done) => {
+            go = () => void ask(number).then(done);
+          });
+        return () => act(() => Promise.resolve(go()));
+      };
+
+      it('opens its bill at once and says which; the search is empty and has the keys', async () => {
+        const { f, box } = await withOwner();
+        scan(PAPER.toLowerCase());
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(await screen.findByText('Held bill opened: Blue Suzuki')).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(search().value).toBe('');
+        expect(document.activeElement).toBe(box);
+        expect(f.waiting()).toEqual([]);
+        // Every paper of the bill, on its own screen now: it stays.
+        scan(PAPER);
+        expect(await screen.findByText(en.recall.scan.onScreen)).toBeDefined();
+        expect(total()).toBe('Rs 4,500');
+      });
+
+      it('holds the bill that is open first, as Recall does', async () => {
+        const { f, box } = await withOwner();
+        await add(box, 'hose');
+        scan(PAPER);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(await screen.findByText(en.recall.held)).toBeDefined();
+        expect(f.waiting().map((h) => h.bill.bill.lines[0]?.itemId)).toEqual(['HOSE001']);
+      });
+
+      it('says who has it open, and changes nothing on the screen', async () => {
+        const { f, box } = await withOwner();
+        await add(box, 'hose');
+        f.counter.openHeld = () => Promise.resolve({ ok: false, problem: 'open_elsewhere', held: theirs(f) });
+        scan(PAPER);
+        expect(await screen.findByText(/This bill is open on C02 \(Tariq Manager\)/)).toBeDefined();
+        expect(total()).toBe('Rs 200');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(search().value).toBe('');
+        // The next part goes on the bill that is there.
+        await add(box, 'brpd');
+        expect(total()).toBe('Rs 4,700');
+      });
+
+      it('says that it was billed and on which bill, deleted, unknown, or out of reach', async () => {
+        const { f } = await withOwner();
+        const cases = [
+          [{ status: 'billed', saleNumber: 'C01-S000412' }, /billed already: C01-S000412\./],
+          [{ status: 'billed', saleNumber: null }, /^This bill has been billed already\.$/],
+          [{ status: 'deleted' }, en.recall.problem.deleted],
+          [{ status: 'unknown' }, en.recall.scan.unknown],
+          [{ status: 'no_answer', printedOn: 'C03' }, /can only be looked up on C03, which printed it/],
+        ] as const;
+        for (const [found, says] of cases) {
+          f.counter.heldByNumber = () => Promise.resolve(found);
+          scan(PAPER);
+          expect(await screen.findByText(says)).toBeDefined();
+          expect(total()).toBe('Rs 0');
+        }
+      });
+
+      it('billed on another counter, which this one hears only now: it still says on which bill', async () => {
+        const { f } = await withOwner();
+        const ask = f.counter.heldByNumber.bind(f.counter);
+        f.counter.openHeld = () => {
+          f.counter.heldByNumber = () => Promise.resolve({ status: 'billed', saleNumber: 'C02-S000009' });
+          return Promise.resolve({ ok: false, problem: 'billed', held: null });
+        };
+        expect((await ask(PAPER)).status).toBe('held');
+        scan(PAPER);
+        expect(await screen.findByText(/billed already: C02-S000009\./)).toBeDefined();
+      });
+
+      it('what Recall asks first is asked in the list, on that bill: a counter with no contact', async () => {
+        const { f } = await withOwner();
+        const openHeld = f.counter.openHeld.bind(f.counter);
+        const asked: boolean[] = [];
+        f.counter.openHeld = (req) => {
+          asked.push(req.warned);
+          return req.warned
+            ? openHeld(req)
+            : Promise.resolve({ ok: false, problem: 'holder_offline', held: theirs(f, { open: null }) });
+        };
+        scan(PAPER);
+        const dialog = await screen.findByRole('dialog', { name: en.recall.title });
+        const row = await within(dialog).findByRole('option', { selected: true });
+        expect(plainText(row)).toContain('is offline and may have this bill open');
+        fireEvent.submit(within(dialog).getByRole('combobox').closest('form')!);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(asked).toEqual([false, true]);
+      });
+
+      it('one that somebody else has open on this counter: the list asks before it is taken over', async () => {
+        const { f } = await withOwner();
+        f.held[0]!.open = { by: 'm1', on: 'C01', at: new Date().toISOString(), here: true };
+        scan(PAPER);
+        const dialog = await screen.findByRole('dialog', { name: en.recall.title });
+        const row = await within(dialog).findByRole('option', { selected: true });
+        expect(plainText(row)).toContain('Take it over from Tariq Manager?');
+        expect(total()).toBe('Rs 0');
+        fireEvent.submit(within(dialog).getByRole('combobox').closest('form')!);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      });
+
+      it('one open on a counter with no contact: an owner’s PIN over the list, and Esc leaves the list', async () => {
+        const { f } = await withOwner();
+        f.counter.openHeld = () => Promise.resolve({ ok: false, problem: 'needs_owner', held: theirs(f) });
+        scan(PAPER);
+        const ask = await screen.findByRole('dialog', { name: en.heldTake.title });
+        await within(ask).findByRole('button', { name: /Rashid Owner/ });
+        const list = await back(en.recall.title);
+        expect(await list.findByRole('option', { selected: true })).toBeDefined();
+        expect(total()).toBe('Rs 0');
+      });
+
+      it('asks about prices that changed since, as Recall does', async () => {
+        const { f } = await withOwner();
+        f.counter.tierPrices = (ids) =>
+          Promise.resolve(Object.fromEntries(ids.map((id) => [id, 510000 as Money])));
+        scan(PAPER);
+        expect(plainText(await screen.findByRole('dialog', { name: en.prices.title }))).toContain(
+          'Rs 4,500Rs 5,100',
+        );
+      });
+
+      it('parts scanned while it is opening wait, and go on it: never on the bill before', async () => {
+        const { f, box } = await withOwner();
+        await add(box, 'hose');
+        const answer = slowly(f);
+        scan(PAPER);
+        expect(await screen.findByText(en.recall.scan.opening)).toBeDefined();
+        scan('hose');
+        scan('2*brpd');
+        expect(search().value).toBe('');
+        // No other action meanwhile, and Tab keeps the keys in the search.
+        key('F9');
+        key('F8');
+        fireEvent.keyDown(box, { key: 'Tab' });
+        expect(document.activeElement).toBe(box);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(total()).toBe('Rs 200');
+        // Half of the next scan is in the box when the bill opens: it stays whole.
+        fireEvent.change(box, { target: { value: 'hos' } });
+        await answer();
+        await waitFor(() => expect(total()).toBe('Rs 13,700'));
+        expect(search().value).toBe('hos');
+        expect(f.waiting().map((h) => h.lineCount)).toEqual([1]);
+        scan('hose');
+        await waitFor(() => expect(total()).toBe('Rs 13,900'));
+      });
+
+      it('a part that waited and has no price, isn’t found or can’t be read is named: nothing is lost unseen', async () => {
+        const { f } = await withOwner();
+        const answer = slowly(f);
+        scan(PAPER);
+        for (const text of ['bulb', 'zzz', 'broken', 'hose']) scan(text);
+        const find = f.counter.search.bind(f.counter);
+        f.counter.search = (text, opts) =>
+          text === 'broken' ? Promise.reject(new Error('disk')) : find(text, opts);
+        await answer();
+        expect(
+          await screen.findByText('Not added to this bill: bulb, zzz, broken. Scan again.'),
+        ).toBeDefined();
+        expect(total()).toBe('Rs 4,700');
+        // The search is itself again.
+        scan('hose');
+        await waitFor(() => expect(total()).toBe('Rs 4,900'));
+      });
+
+      it('one that does not open takes nothing with it: the parts scanned meanwhile are on no bill', async () => {
+        const { f, box } = await withOwner();
+        await add(box, 'hose');
+        f.counter.heldByNumber = () => Promise.resolve({ status: 'deleted' });
+        const answer = slowly(f);
+        scan(PAPER);
+        scan('brpd');
+        await answer();
+        expect(await screen.findByText(en.recall.problem.deleted)).toBeDefined();
+        expect(total()).toBe('Rs 200');
+      });
+
+      it('two pick lists one after the other: each is held as the next opens', async () => {
+        const { f, box } = await withOwner();
+        await add(box, 'hose');
+        key('F8');
+        fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${en.hold.action}`) }));
+        await screen.findByText(en.bill.empty);
+        const answer = slowly(f);
+        scan(PAPER);
+        scan('C01-P000002');
+        await answer();
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        await answer();
+        await waitFor(() => expect(total()).toBe('Rs 200'));
+        expect(f.waiting().map((h) => h.label)).toEqual(['Blue Suzuki']);
+      });
+
+      it('scanned in the recall list it opens the same way', async () => {
+        await withOwner();
+        await openList();
+        const dialog = screen.getByRole('dialog', { name: en.recall.title });
+        const field = within(dialog).getByRole('combobox');
+        fireEvent.change(field, { target: { value: PAPER } });
+        fireEvent.submit(field.closest('form')!);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await screen.findByText('Held bill opened: Blue Suzuki')).toBeDefined();
+        await waitFor(() => expect(document.activeElement).toBe(search()));
+      });
+
+      it('in the recall list, what can’t be opened is said below, and the list is gone', async () => {
+        const { f } = await withOwner();
+        f.counter.heldByNumber = () => Promise.resolve({ status: 'unknown' });
+        await openList();
+        const field = within(screen.getByRole('dialog')).getByRole('combobox');
+        fireEvent.change(field, { target: { value: 'C02-P000007' } });
+        fireEvent.submit(field.closest('form')!);
+        expect(await screen.findByText(en.recall.scan.unknown)).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      it('a scan that lands in a price box opens the bill, and the price stays (W2-59)', async () => {
+        const { box } = await withOwner();
+        await add(box, 'hose');
+        const price = lineBox(0, 'price');
+        act(() => price.focus());
+        // The first letter is a scan: the search has the keys from here.
+        fireEvent.keyDown(price, { key: 'C' });
+        expect(search().value).toBe('C');
+        expect(document.activeElement).toBe(box);
+        scan(PAPER);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+      });
+
+      it('a part that looks almost like one is a part, asked for nowhere else', async () => {
+        const { f, box } = await withOwner();
+        const ask = vi.spyOn(f.counter, 'heldByNumber');
+        for (const text of ['C01-S000001', 'C01-P00001', `2*${PAPER}`]) scan(text);
+        await add(box, 'brpd');
+        expect(total()).toBe('Rs 4,500');
+        expect(ask).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -2527,6 +2955,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             methods: METHODS,
             sellerMaxDiscountBp: 10000,
             customer: { id: ob.customer?.id ?? null, walkinPhone: ob.walkinPhone ?? null },
+            note: ob.note ?? null,
             credit: ob.customer ? { ...credit, offline: req.offline } : null,
             creditApproval: req.creditApproval,
           };
@@ -3033,6 +3462,139 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
 
     // W2-69 (D-177): the owner hides Raast in the back office while the counter is open.
+    describe('the note on the bill (W2-75, D-184)', () => {
+      const noteBox = () =>
+        screen.getByRole<HTMLTextAreaElement>('textbox', { name: en.bill.note, hidden: true });
+      const kept = (f: ReturnType<typeof payCounter>) => f.bills.get('u1')?.note;
+      /** Keys into the note `every` ms apart from `from` on, as a person or a scanner sends them. */
+      const press = (el: HTMLTextAreaElement, keys: string[], every: number, from = 10_000) => {
+        let at = from;
+        for (const k of keys) {
+          const e = createEvent.keyDown(el, { key: k });
+          Object.defineProperty(e, 'timeStamp', { value: at });
+          if (fireEvent(el, e) && k.length === 1) fireEvent.change(el, { target: { value: el.value + k } });
+          at += every;
+        }
+      };
+      const pay = async (f: ReturnType<typeof payCounter>, n = 1) => {
+        fireEvent.keyDown(document.activeElement ?? window, { key: 'F9' });
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(n));
+      };
+
+      it('Alt+N goes to it, Enter keeps it and goes back; it is on the bill and on the paper', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        expect(noteBox().value).toBe('');
+        expect(noteBox().maxLength).toBe(200);
+        expect(noteBox().getAttribute('dir')).toBe('auto');
+        key('n', { altKey: true });
+        expect(document.activeElement).toBe(noteBox());
+        typeIn(noteBox(), 'Deliver to House 14-B. ');
+        expect(document.activeElement).toBe(search);
+        await waitFor(() => expect(kept(f)).toBe('Deliver to House 14-B. '));
+        await pay(f);
+        expect(f.docs[0]!.note).toBe('Deliver to House 14-B.');
+        expect(f.printed[0]!.document.note).toBe('Deliver to House 14-B.');
+        // The next bill starts without it.
+        await waitFor(() => expect(noteBox().value).toBe(''));
+      });
+
+      it('is optional: a bill without one is paid as before and has none', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        await pay(f);
+        expect(f.docs[0]).not.toHaveProperty('note');
+      });
+
+      it('F9 in the middle of typing takes what is there; Esc puts back what was there', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'Call first', null);
+        fireEvent.keyDown(noteBox(), { key: 'Tab' });
+        expect(document.activeElement).toBe(search);
+        typeIn(noteBox(), 'Call first, then', 'Escape');
+        expect(noteBox().value).toBe('Call first');
+        expect(document.activeElement).toBe(search);
+        typeIn(noteBox(), 'Call first. Gate 2', null);
+        await pay(f);
+        expect(f.docs[0]!.note).toBe('Call first. Gate 2');
+      });
+
+      it('is one paragraph: a pasted address loses its line breaks', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(noteBox(), 'House 14-B\nBlock 5\r\nGulshan', null);
+        expect(noteBox().value).toBe('House 14-B Block 5 Gulshan');
+      });
+
+      it('says how many characters are left once 160 are typed', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(noteBox(), 'x'.repeat(159), null);
+        expect(billPanel().textContent).not.toMatch(/left/);
+        typeIn(noteBox(), 'x'.repeat(160), null);
+        expect(within(billPanel()).getByText(i18n.t('bill.noteLeft', { count: 40 }))).toBeDefined();
+        typeIn(noteBox(), 'x'.repeat(200), null);
+        expect(within(billPanel()).getByText(i18n.t('bill.noteLeft', { count: 0 }))).toBeDefined();
+      });
+
+      it('a part scanned with the cursor in the note goes on the bill, and the note stays as it was', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'Call before', null);
+        press(noteBox(), [...'HOSE001', 'Enter'], 5);
+        await waitFor(() => expect(total()).toBe('Rs 4,700'));
+        expect(noteBox().value).toBe('Call before');
+        expect(document.activeElement).toBe(search);
+        expect((search as HTMLInputElement).value).toBe('');
+        await waitFor(() => expect(kept(f)).toBe('Call before'));
+      });
+
+      it('the same code typed by a person is words of the note', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        act(() => noteBox().focus());
+        press(noteBox(), [...'HOSE001', 'Enter'], 120);
+        expect(noteBox().value).toBe('HOSE001');
+        await act(() => Promise.resolve());
+        expect(total()).toBe('Rs 4,500');
+      });
+
+      it('a pick list scanned there opens its bill, with that bill’s own note', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'For the van');
+        key('F8');
+        await screen.findByLabelText(en.hold.label);
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        expect(noteBox().value).toBe('');
+        expect(f.held[0]!.bill.note).toBe('For the van');
+        act(() => noteBox().focus());
+        press(noteBox(), [...'C01-P000001', 'Enter'], 5);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(noteBox().value).toBe('For the van');
+        expect(document.activeElement).toBe(search);
+      });
+
+      it('a bill voided and made again keeps its note', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        typeIn(noteBox(), 'Call before coming');
+        await pay(f);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'v', altKey: true });
+        const list = within(await screen.findByRole('dialog'));
+        fireEvent.click(await list.findByRole('option', { name: /C01-S000001/ }));
+        await approveAs('wrong_price');
+        await screen.findByRole('dialog', { name: 'C01-S000001 is voided' });
+        fireEvent.click(action(en.void.reissueAction));
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(noteBox().value).toBe('Call before coming');
+      });
+    });
+
     describe('a payment method hidden in the back office', () => {
       const pad = () => within(screen.getByRole('group', { name: en.pay.pad }));
       const HIDDEN: CheckoutSettings = { ...SETTINGS, methods: METHODS.filter((m) => m.code !== 'raast') };
@@ -3534,7 +4096,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             returnOfDate: null,
             noReceiptRef: null,
           },
-          sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+          sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
           handover: { status: 'received', number: null, desk: null, cashier: null, at: null },
           void: null,
           lines: [
@@ -3543,6 +4105,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
               itemId: 'BRPD001',
               code: 'BRPD001',
               name: 'BRAKE PADS',
+              variant: null,
               location: 'SHOP',
               unit: 'PCS',
               qty: 1000,
@@ -4240,6 +4803,13 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         fireEvent.click(action(en.dialog.cancel));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+
+        // Its scanned pick list is refused the same way (W2-72).
+        fireEvent.change(box, { target: { value: 'C01-P000001' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        expect(await screen.findByText(en.hold.error.return_open)).toBeDefined();
+        expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+        expect(f.held).toHaveLength(1);
 
         // The way out the message names.
         fireEvent.keyDown(window, { key: 'c', altKey: true });

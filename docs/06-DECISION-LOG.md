@@ -1473,6 +1473,8 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Trade-off:** the job must be billed on the counter that held it, by the same person, the same business day. Most items have no rack yet, so their lines print last as *no rack* until racks are set on the item page.
 - **Status:** Accepted (owner, 2026-12-05: own recall only, expiry as today, no prices, unticked on every hold, the bill's printer and paper). Amends POS spec §17 (hold and recall), §11 (keys) and §13 (printing). [Plan](modules/pos/plans/W2-28-pick-list.md).
 - **As built (W2-28):** local schema 16 adds `held_bills.pick_list_printed_at`; `print/PickListPrint.tsx` prints the list; the rack comes from the item's `bin_location` through `billItem` when it prints. `Alt+K` and its hint live in the recall list only: the counter's key bar doesn't change.
+- **Amended by D-181 (W2-72):** the pick list has a barcode, which opens its held bill.
+- **Amended by D-182 (W2-73):** it shows prices and an estimated total, unless the salesman unticks them.
 
 ### D-141 Back-office dates read day first: the shop's locale, and our own DD/MM/YYYY date box (2026-12-05)
 - **Context:** the owner (2026-12-05, #274). Back-office dates showed month first (*12/5/2026*) wherever they followed the browser's language, and the 12 date fields are the browser's own date box, which shows *mm/dd/yyyy* when Chrome is in English (US). *05-Dec-2026* is fine; only month-first dates must go.
@@ -1933,3 +1935,47 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** sending the held bill as one row that changes (refused: two counters could overwrite each other, and nothing would say who did what); a *Held bills* tab at the cash desk (owner: no); a back-office list that refreshes by itself (owner: a *Refresh* button instead); building it after the opening week (owner: release it as soon as it has passed on staging).
 - **Trade-off:** a salesman who never holds, hands parts over and presses Clear is not covered; the shop's rule is that no part leaves the shelf without a pick list or a bill. Two counters can still bill one held bill when one of them is offline: both sales are kept and the second is flagged `held_billed_twice`.
 - **Status:** Accepted (owner, in chat, 2026-12-29). Amends D-099 (held bills stay on the counter, per person, until the day closes) and D-140. [Plan](modules/pos/plans/W2-71-held-bills-everywhere.md).
+
+### D-181 The pick list has a barcode that opens its held bill (2026-12-30)
+- **Context:** a held bill is on every counter (D-180), but the salesman still looks for it in the recall list, where many are only *Walk-in*, while the customer stands there with its pick list in his hand. D-140 kept the pick list without a barcode.
+- **Decision:**
+  - The pick list gets a barcode. Scanned in the counter's search box, or in the *Recall* pop-up, it opens the held bill as it is now, by the same rules as *Recall*. At the cash desk it is refused as a held bill, not a finished one.
+  - The barcode holds **the number of the step that printed the list** (`C03-P000128`), so a list printed again has a new number and every paper of the bill works. A counter finds its own numbers itself and asks the server for the others. Nothing new is stored.
+  - **Still no prices and no total** (owner, 2026-12-30): the paper goes through many hands and must not look like a bill.
+- **Alternatives:** one number per held bill in its synced row (refused: a migration on the server and on every counter, for the same result); a code made from the bill's id (refused: nobody can read it out or type it).
+- **Trade-off:** without the internet a list printed on another counter can't be looked up; a counter may not open such a bill then anyway.
+- **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140. [Plan](modules/pos/plans/W2-72-pick-list-barcode.md).
+
+### D-182 The pick list shows prices and an estimated total (2026-12-30)
+- **Context:** D-140 and D-181 kept every price off the pick list, because the paper goes through many hands and must not look like a bill. The client asks for prices, labour charges, discounts, subtotal and total on it.
+- **Decision:**
+  - The pick list prints *Rate*, *Disc* and *Amount* per part, Labour Charges, *Subtotal*, *Discount* and **Estimated total**, by the bill's own rules and from one function in `packages/domain`.
+  - *Not a bill · no payment taken* is larger, in a box, and stands again under the total.
+  - **Show prices** is a tick box when holding, ticked. Without it the list prints as before. `Alt+K` prints it the way it was chosen.
+  - **A price that still needs a manager's approval doesn't print:** the list then prints without prices.
+  - **The back office's held bill** shows and prints the same figures, discounts included. It stays an office copy, without boxes, lines to sign or a barcode.
+- **Alternatives:** prices on every list (refused: the shopkeeper's copy doesn't need them); a separate *Estimate* print (refused: two papers for one job, and only one would have the barcode).
+- **Trade-off:** a paper with a total can still be taken for a bill by someone who doesn't read it; the cash desk refuses its barcode.
+- **Status:** Accepted (owner, in chat, 2026-12-30). Amends D-140 and D-181. [Plan](modules/pos/plans/W2-73-pick-list-prices.md).
+
+### D-183 The back office prints the counter's bill (2026-12-31)
+- **Context:** *Print* on Bill details printed the whole page on A4, with cost, profit, the cash handover and the history (D-125, D-150). The owner wants the bill alone, the same as the counter prints.
+- **Decision:**
+  - *Print* gives the counter's bill: one template in `packages/print`, used by the POS and the back office, on the paper of the shop's print setting (A5 landscape at Delux), with the barcode.
+  - It is marked **REPRINT** with who, when and *printed in the back office*, and **each copy goes to the audit log**, as a counter's copies do (D-093, D-158).
+  - **Cost and profit never print with it;** they stay on the screen.
+  - The old version of a corrected bill prints *NOT CURRENT* with the number that replaced it, and no barcode.
+- **Alternatives:** the back office's own copy of the template (refused: the two would drift apart); an A4 office print beside it (refused: the browser's own menu still prints the page).
+- **Trade-off:** a print cancelled in the print window is logged as a copy, because a page can't see the cancel.
+- **Status:** Accepted (owner, in chat, 2026-12-31). Amends D-125 and D-150. [Plan](modules/reports/plans/W2-74-bill-print-and-on-hand.md).
+
+### D-184 A bill can carry a note, printed under its lines (2026-12-31)
+- **Context:** the salesman can't write anything on a bill, so it goes on the paper by hand and is gone with it. *Correct a bill* has a box called *Note*, but it says why the bill was corrected and never prints.
+- **Decision:**
+  - A bill, a return and an exchange can carry **one note, optional, up to 200 characters**, written beside the totals at the counter. It goes with the bill through hold, recall, void and reissue, and is part of the document once the bill is paid.
+  - It prints as *Note:* under the lines, on every copy. It doesn't print on the pick list.
+  - It never stops a sale: the counter tidies it (spaces, line breaks, control characters, length) and never refuses it.
+  - **A correction in the back office can change it,** also when nothing else changes. The correction's own explanation is now called **Details** and still never prints; **Note** is the bill's own, on *Correct a bill* and *Correct a return*.
+- **Alternatives:** a row of its own above the totals (refused by the owner: it takes lines from the cart); a button that opens a window (refused: nobody sees that a note is there); one field for both notes (refused: the shop's own reason for a correction would print on the customer's paper).
+- **Trade-off:** a server on the version before refuses a bill that has a note; it waits on its counter until the newer version is back.
+- **Status:** Accepted (owner, in chat, 2026-12-31). [Plan](modules/pos/plans/W2-75-bill-note.md).

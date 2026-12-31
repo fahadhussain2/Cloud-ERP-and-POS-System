@@ -6,6 +6,7 @@ import {
   uuidv7,
   type HeldBillListView,
   type HeldBillView,
+  type HeldByNumber,
   type OpenHeldResponse,
   type PullResponse,
   type PushDocument,
@@ -448,6 +449,101 @@ describe('opening one', () => {
   });
 });
 
+// The barcode of a printed pick list (W2-72, D-181): it holds the number of the step that printed it.
+describe('finding one by the number on its pick list', () => {
+  const find = async (d: Device, number: string) => {
+    const res = await app().inject({
+      method: 'GET',
+      url: `/api/sync/held/by-number/${encodeURIComponent(number)}`,
+      headers: { authorization: `Device ${d.token}` },
+    });
+    return { status: res.statusCode, body: res.json<HeldByNumber & { error?: string }>() };
+  };
+  /** A bill held on C01 with its pick list, and the list printed again on C02: the numbers of both papers. */
+  const printed = async () => {
+    const id = uuidv7();
+    const hold = step(c1, id, { ...holdBody(3), pickList: true } as HeldStepBody);
+    await push(c1, hold);
+    const again = step(c2, id, { kind: 'pick_list' });
+    await push(c2, again);
+    return { id, baseId: hold.id, numbers: [hold.number, again.number] };
+  };
+
+  it('every paper of it gives the same bill, as it is now', async () => {
+    const h = await printed();
+    for (const number of h.numbers)
+      expect(await find(c3, number)).toMatchObject({
+        status: 200,
+        body: { saleNumber: null, held: { id: h.id, status: 'held', bill: { version: 1, bulbs: 3 } } },
+      });
+    // The row the counters pull, and nothing the back office alone sees.
+    const { held: row } = (await find(c3, h.numbers[0]!)).body;
+    expect(Object.keys(row).sort()).toEqual(
+      Object.keys((await pull(c3)).rows[0]!)
+        .filter((k) => k !== 'row_version' && k !== 'deleted_at')
+        .sort(),
+    );
+    const { openingId } = await open(c2, h.id);
+    await push(c2, step(c2, h.id, holdBody(1, shop, { openingId, baseId: h.baseId })));
+    expect((await find(c3, h.numbers[0]!)).body.held).toMatchObject({ bill: { bulbs: 1 } });
+    // Looking opens nothing.
+    expect(await rowOf(h.id)).toMatchObject({ status: 'held' });
+  });
+
+  it('billed, it says on which bill; deleted, that it is over', async () => {
+    const h = await printed();
+    const { openingId } = await open(c2, h.id);
+    const sale = saleOf(c2, 9);
+    await push(
+      c2,
+      step(c2, h.id, { kind: 'billed', openingId, baseId: h.baseId, ...sale, content: content(3) }),
+    );
+    expect((await find(c1, h.numbers[1]!)).body).toMatchObject({
+      saleNumber: sale.saleNumber,
+      held: { status: 'billed', bill: null },
+    });
+    const gone = await printed();
+    const body = { kind: 'deleted', approvedBy: shop.owner, reason: 'held_by_mistake', note: null } as const;
+    await push(c1, step(c1, gone.id, body));
+    expect((await find(c2, gone.numbers[0]!)).body).toMatchObject({
+      saleNumber: null,
+      held: { status: 'deleted' },
+    });
+  });
+
+  it('not a number it never had, a hold still on its way, another branch’s, nor another shop’s', async () => {
+    const h = await printed();
+    for (const wrong of [`${c1.code}-P999999`, 'C99-P000001'])
+      expect(await find(c1, wrong), wrong).toMatchObject({ status: 404, body: { error: 'not_found' } });
+    for (const wrong of ['nothing', `${c1.code}-S000001`, `${c1.code}-P99999999999999999999`])
+      expect((await find(c1, wrong)).status, wrong).toBe(400);
+    // Its list was printed again and sent, but not the hold it belongs to.
+    const early = step(c2, uuidv7(), { kind: 'pick_list' });
+    await push(c2, early);
+    expect((await find(c1, early.number)).status).toBe(404);
+    const [branch] = await q<{ id: string }>(
+      "INSERT INTO erp.branches (tenant_id, code, name) VALUES ($1, 'BR3', 'Third') RETURNING id",
+      [shop.tenantId],
+    );
+    expect((await find(await enroll(shop, branch!.id), h.numbers[0]!)).status).toBe(404);
+    // Another shop has a counter of the same code, and a number of its own.
+    const theirs = await enroll(await makeShop('heldpaper'));
+    expect(theirs.code).toBe(c1.code);
+    expect((await find(theirs, h.numbers[0]!)).status).toBe(404);
+    const own = await held(theirs);
+    expect((await find(theirs, `${theirs.code}-P000001`)).body.held).toMatchObject({ id: own.id });
+  });
+
+  it('only with a counter’s token, and never a revoked one’s', async () => {
+    const h = await printed();
+    const url = `/api/sync/held/by-number/${h.numbers[0]}`;
+    expect((await app().inject({ method: 'GET', url })).statusCode).toBe(401);
+    const d = await enroll(shop);
+    await httpPost(`/api/devices/${d.deviceId}/revoke`, {}, shop.cookie);
+    expect((await find(d, h.numbers[0]!)).status).toBe(401);
+  });
+});
+
 describe('what the counters send about it', () => {
   it('held again with a bulb off: the new content, and what came off', async () => {
     const h = await held(c1);
@@ -759,6 +855,57 @@ describe('in the back office (W2-71 part C)', () => {
     expect((await find(h.label, '&status=billed&takenOff=some')).rows).toHaveLength(1);
     expect((await find(h.label, '&status=billed&takenOff=none')).rows).toEqual([]);
     expect((await find(h.label, '&status=billed&from=2026-01-01&to=2026-01-31')).rows).toEqual([]);
+  });
+
+  // The figures of the counter's list with prices (W2-73, D-182): Rs 700 list at Rs 650, Labour Charges, Rs 25.50 off
+  // the bill and a part back.
+  it('one of them: each discount, the rounding and what comes back, as on its pick list', async () => {
+    const tier = (await q<{ id: string }>("SELECT id FROM erp.price_tiers WHERE code = 'RETAIL'"))[0]!.id;
+    const fitterId = uuidv7();
+    const line = { id: 'l1', itemId: shop.item, qty: 2000, allowsFraction: false, floor: 0, approval: null };
+    const back = { id: 'r1', itemId: shop.item, qty: 1000, refund: 65000, unitPrice: 65000 };
+    const bill = {
+      version: 1,
+      bill: {
+        version: 1,
+        sellerId: shop.seller,
+        tierId: tier,
+        lines: [{ ...line, list: 70000, unitPrice: 65000 }],
+        labour: [{ id: 'k1', fitterId, amount: 50000, approval: null }],
+        billDiscount: 2550,
+        billApproval: null,
+        returns: { source: { kind: 'none', ref: null }, lines: [back], approval: null },
+      },
+      items: {},
+    };
+    const held: HeldContent = {
+      ...content(2),
+      labour: [{ fitterId, amount: money(50000) }],
+      // 130,000 + 50,000 − 2,550 − 65,000 = 112,450, rounded to a whole rupee.
+      total: money(112500),
+    };
+    const h = await named(c1, 2, { bill, content: held });
+    const { body } = await get<HeldBillView>(`/${h.id}`);
+    expect(body).toMatchObject({
+      lines: [{ unitPrice: 65000, rate: 70000, discount: 10000, amount: 130000 }],
+      labour: [{ amount: 50000 }],
+      figures: { subtotal: 180000, returned: -65000, discount: -2550, rounding: 50 },
+      total: 112500,
+    });
+
+    // A copy this server can't read, or one that says something else than its hold, shows as before: one line for all.
+    const old = await named(c1, 2, { content: held });
+    const odd = await named(c1, 2, { bill, content: { ...held, total: money(99900) } });
+    for (const [id, total] of [
+      [old.id, 112500],
+      [odd.id, 99900],
+    ] as const)
+      expect((await get<HeldBillView>(`/${id}`)).body).toMatchObject({
+        lines: [{ unitPrice: 65000, rate: 65000, discount: null, amount: 130000 }],
+        figures: null,
+        other: total - 180000,
+        total,
+      });
   });
 
   it('one of them: its lines, its price now, and its story with what came off and by whom', async () => {

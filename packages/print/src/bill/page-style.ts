@@ -1,4 +1,4 @@
-import type { Code128Options } from '@erp/print';
+import type { Code128Options } from '../code128';
 
 // The page a bill or a desk slip prints on (W2-19, owner's scan test 2026-11-28). Rendered with the print, so it
 // exists only while printing and never touches the counter's screens.

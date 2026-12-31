@@ -5,7 +5,9 @@ import {
   LABOUR_REASONS,
   labourOf,
   labourRefundTotal,
+  billFigures,
   pendingLabour,
+  pricesApproved,
   removeLabour,
   money as toMoney,
   negate,
@@ -20,6 +22,7 @@ import {
   effectiveLimits,
   hasListPrice,
   HELD_DELETE_REASONS,
+  heldNumber,
   lastHeldLine,
   normalizePhone,
   pendingApprovals,
@@ -71,8 +74,10 @@ import {
   type PaymentMethodCode,
   type PaymentPart,
 } from '@erp/domain';
+import { itemName } from '@erp/print';
 import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp/ui';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -84,7 +89,7 @@ import {
   setCustomer,
   tryEdit,
 } from '../bill/bill-state';
-import type { BillCustomer } from '../bill/open-bill';
+import type { BillCustomer, OpenBill } from '../bill/open-bill';
 import { useOpenBill, type BillCounter } from '../bill/use-open-bill';
 import type { Counter } from '../counter';
 import { BillActions } from '../counter/BillActions';
@@ -97,10 +102,11 @@ import { SearchPanel } from '../counter/SearchPanel';
 import { boxId, useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
-import { billPrinter, itemName } from '../print/bill-printer';
+import { billPrinter } from '../print/bill-printer';
+import type { PickListJob } from '../print/PickListPrint';
 import type { CounterCustomer } from '../db/customers';
 import type { CounterFitter } from '../db/labour';
-import type { HeldBill, JustHeld } from '../db/held';
+import type { HeldBill, JustHeld, ScannedHeld } from '../db/held';
 import { heldWhen } from '../bill/held-list';
 import type { VoidListBill } from '../db/void';
 import type { DeskCheck } from '../sync/bills';
@@ -128,7 +134,13 @@ import { ConfirmDialog, DiscountDialog, NewPriceDialog, TierDialog } from './Bil
 import { BillPanel } from './BillPanel';
 import { CustomerDialog, type CustomerChoice } from './CustomerDialog';
 import { CashDialog, MethodDialog, OnAccountDialog, RefundDialog } from './PaymentDialogs';
-import { HoldDialog, PricesSinceDialog, RecallDialog, type RecallAnswer } from './HoldDialogs';
+import {
+  HoldDialog,
+  PricesSinceDialog,
+  RecallDialog,
+  type RecallAnswer,
+  type RecallQuestion,
+} from './HoldDialogs';
 import { LabourDialog } from './LabourDialog';
 import { PaymentQuestionDialog } from './PaymentQuestionDialog';
 import { ReturnDialog, type ReturnChoice } from './ReturnDialog';
@@ -167,7 +179,10 @@ type DialogState =
   | { kind: 'split' }
   | { kind: 'findBill'; syncedAt: string | null }
   | { kind: 'hold' }
-  | { kind: 'recall' }
+  /** `start`: opened by a scanned pick list, on its bill and what is asked about it first (W2-72). */
+  | { kind: 'recall'; start?: { id: string; ask: RecallQuestion | null } }
+  /** A scanned pick list's bill is on its way (W2-72): nothing shows, and only the search has the keys. */
+  | { kind: 'opening' }
   /** The list prices that changed since the bill just recalled was held (W2-71). */
   | { kind: 'prices'; since: PriceSince[] }
   | { kind: 'void' }
@@ -236,6 +251,7 @@ export type CounterScreenCounter = BillCounter &
     | 'creditFigures'
     | 'holdBill'
     | 'heldBills'
+    | 'heldByNumber'
     | 'openHeld'
     | 'deleteHeld'
     | 'openOver'
@@ -298,6 +314,7 @@ export function CounterScreen({
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const phoneBox = useRef<HTMLInputElement>(null);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selected, setSelected] = useState(0);
@@ -305,6 +322,8 @@ export function CounterScreen({
   const latest = useRef(0);
   /** The answer for the text in the box, so Enter right after typing (a scan) adds the right item. */
   const answer = useRef<Promise<SearchResult[]>>(Promise.resolve([]));
+  /** What was scanned while a held bill is opening (W2-72), for that bill; null when none is. */
+  const later = useRef<string[] | null>(null);
   const shown = useRef({ results, selected });
   useEffect(() => {
     shown.current = { results, selected };
@@ -377,6 +396,10 @@ export function CounterScreen({
   const amounts = openBill ? billAmounts(openBill.bill) : null;
   const pending = kept && maxDiscountBp !== null ? pendingApprovals(kept.bill, maxDiscountBp) : [];
   const total = openBill && settings ? saleTotal(openBill.bill, settings.increment) : null;
+  /** Its pick list can't show prices yet (W2-73, D-182). */
+  const pricesWait =
+    pending.length > 0 ||
+    (openBill !== null && settings !== null && pendingLabour(openBill.bill, settings.labourLimit).length > 0);
   /** What comes back on this bill (W1-13, POS spec §19). */
   const returns = openBill?.bill.returns ?? null;
   /** The pad pays, refunds or settles an even exchange (POS-17, D-053). */
@@ -497,13 +520,14 @@ export function CounterScreen({
 
   // The bill lines take the keyboard when their zone is on. In the search, a pop-up closed with Esc gives the keys back
   // to it, or the next scan would go nowhere (a pop-up whose own field took the keys at once leaves them with nobody).
+  const covered = dialog !== null && dialog.kind !== 'opening';
   useEffect(() => {
-    if (dialog !== null) return;
+    if (covered) return;
     // A box of a line, or a button beside it, has them already.
     if (zone === 'bill') {
       if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     } else if (document.activeElement === document.body) input.current?.focus();
-  }, [zone, dialog]);
+  }, [zone, covered]);
 
   const type = (value: string, tier = tierId) => {
     setText(value);
@@ -571,8 +595,16 @@ export function CounterScreen({
     if (p) setDialog({ kind: 'approval', pending: p });
   };
 
-  /** Adds an item; the broken rule comes back, e.g. `price_required` for an item without a list price. */
-  const addBillItem = (item: BillItem, qty: Qty, unitPrice?: Money): DomainErrorCode | null => {
+  /**
+   * Adds an item; the broken rule comes back, e.g. `price_required` for an item without a list price. `waited`: it was
+   * scanned a while ago (W2-72), and what is in the search by now is the next scan.
+   */
+  const addBillItem = (
+    item: BillItem,
+    qty: Qty,
+    unitPrice?: Money,
+    waited = false,
+  ): DomainErrorCode | null => {
     const id = uuidv7();
     const err = change((ob) => addItem(ob, item, qty, id, unitPrice));
     if (err) return err;
@@ -583,15 +615,29 @@ export function CounterScreen({
     const at = added >= 0 ? added : now.findLastIndex((l) => l.itemId === item.itemId);
     setLineSel(at);
     light(now[at]!.id);
-    type('');
+    if (!waited) type('');
     if (unitPrice !== undefined) askApproval({ lineId: id });
     return null;
   };
 
-  /** Enter (or a scan): the selected result, once the search for what is in the box has answered. */
-  const addSelected = async () => {
+  /**
+   * Enter (or a scan): the selected result, once the search for what is in the box has answered. `typed`: what was put in
+   * the box this very moment, before the screen shows it.
+   */
+  const addSelected = async (typed = text) => {
+    if (later.current !== null) {
+      // A held bill is opening: this is for that one.
+      if (typed.trim() !== '') later.current.push(typed);
+      return type('');
+    }
+    const number = heldNumber(typed);
+    if (number !== null)
+      return first(() => {
+        type('');
+        void openScanned(number);
+      });
     const request = latest.current;
-    const { qty, query } = quantityPrefix(text);
+    const { qty, query } = quantityPrefix(typed);
     if (query.trim() === '' || !openBill) return;
     const list = await answer.current;
     if (request !== latest.current) return;
@@ -665,7 +711,7 @@ export function CounterScreen({
       void addSelected();
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      toLines();
+      if (later.current === null) toLines();
     } else if (move(e.key)) e.preventDefault();
   };
 
@@ -993,10 +1039,27 @@ export function CounterScreen({
     if (lineCount() === 0) return setMessage(t('hold.empty'));
     setDialog({ kind: 'hold' });
   };
+  /**
+   * What a held bill's list may say in money (W2-73, D-182): its own figures, unless whoever held it unticked them, or
+   * `waits`: a price past their limit still needs an approval, and no customer may hold a price nobody has allowed.
+   */
+  const pricesFor = async (held: OpenBill): Promise<{ prices: PickListJob['prices']; waits: boolean }> => {
+    if (held.pickListPrices === false) return { prices: null, waits: false };
+    const [now, grants] = await Promise.all([
+      settings ?? counter.checkout(),
+      counter.grants(held.bill.sellerId),
+    ]);
+    if (now === null) return { prices: null, waits: false };
+    const { maxDiscountBp } = effectiveLimits(grants, branchId);
+    if (!pricesApproved(held.bill, { maxDiscountBp, labourLimit: now.labourLimit }))
+      return { prices: null, waits: true };
+    return { prices: { figures: billFigures(held.bill, now.increment), money }, waits: false };
+  };
   /** A held bill's pick list (W2-28, D-140): the racks read now, from this counter's items; paper only, so a print that
-   * fails changes nothing and Alt+K in the recall list prints it again. */
-  const printPickList = async (held: JustHeld['held']) => {
+   * fails changes nothing and Alt+K in the recall list prints it again. True when its prices are still to be approved. */
+  const printPickList = async (held: Omit<JustHeld['held'], 'number'>, number: string): Promise<boolean> => {
     try {
+      const { prices, waits } = await pricesFor(held.bill);
       const ids = [...new Set(held.bill.bill.lines.map((l) => l.itemId))];
       const racks = Object.fromEntries(
         await Promise.all(
@@ -1004,29 +1067,37 @@ export function CounterScreen({
         ),
       );
       counter.printPickList({
+        number,
         bill: held.bill,
         label: held.label,
         heldAt: held.heldAt,
         deviceCode: held.heldOn,
         sellerName: nameOf(held.heldBy),
         racks,
+        prices,
         profile: settings?.printProfile ?? null,
         shopName,
         locale: money.locale,
         timeZone: tenantZone(),
       });
+      return waits;
     } catch (err) {
       void counter.log('bill.pick_list_failed', { sellerId: user.id, error: String(err) });
+      return false;
     }
   };
-  const holdNow = async (label: string | null, pickList: boolean): Promise<string | null> => {
+  const holdNow = async (
+    label: string | null,
+    pickList: boolean,
+    prices: boolean,
+  ): Promise<string | null> => {
     try {
-      const held = await counter.holdBill({ userId: user.id, label, pickList });
+      const held = await counter.holdBill({ userId: user.id, label, pickList, prices });
       await clear();
       setDialog(null);
       setMessage(null);
       // Printed after the hold is kept, as a bill prints after it is committed.
-      if (pickList) await printPickList(held);
+      if (pickList) await printPickList(held, held.number);
       const name = held.label ?? held.bill.customer?.name ?? t('hold.walkin');
       say(t(pickList ? 'hold.donePickList' : 'hold.done', { name }));
       heldChanged();
@@ -1042,12 +1113,14 @@ export function CounterScreen({
     i18n.exists(`hold.error.${code}`) ? `hold.error.${code}` : errorKey(code);
   /**
    * Recall (`Shift+F8`): a held bill becomes the open bill, on this counter only; a bill with lines is held first. An
-   * owner's PIN (`approvedBy`) takes it over from a counter with no contact.
+   * owner's PIN (`approvedBy`) takes it over from a counter with no contact. `paper`: the number of the pick list that was
+   * scanned for it (W2-72).
    */
   const recallHeld = async (
     held: HeldBill,
     warned: boolean,
     approvedBy: string | null = null,
+    paper: string | null = null,
   ): Promise<RecallAnswer> => {
     const swap = lineCount() > 0;
     // Before the server is asked: it would hold the bill for this counter.
@@ -1059,8 +1132,17 @@ export function CounterScreen({
         if (r.problem === 'holder_offline') return { ask: 'holderOffline' };
         const now = r.held ?? held;
         if (r.problem === 'needs_owner') {
+          // The PIN is asked over the list, which has to be there first: of two pop-ups that open together the one below
+          // would hide the one on top from a screen reader.
+          if (paper !== null)
+            flushSync(() => setDialog({ kind: 'recall', start: { id: now.id, ask: null } }));
           setOver({ kind: 'heldTake', held: now, warned });
           return null;
+        }
+        if (r.problem === 'billed' && paper !== null) {
+          // Billed on another counter a moment ago: the server says on which bill.
+          const over = await counter.heldByNumber(paper);
+          if (over.status !== 'held') return { say: whyNotHeld(over) };
         }
         return {
           say: t(`recall.problem.${r.problem}`, {
@@ -1074,6 +1156,12 @@ export function CounterScreen({
       setMessage(null);
       setPrinted(null);
       if (swap) say(t('recall.held'));
+      else if (paper !== null)
+        say(
+          t('recall.scan.opened', {
+            name: r.bill.held?.label ?? r.bill.customer?.name ?? t('hold.walkin'),
+          }),
+        );
       heldChanged();
       const { lines, tierId } = r.bill.bill;
       const since = pricesSince(
@@ -1081,7 +1169,8 @@ export function CounterScreen({
         await counter.tierPrices([...new Set(lines.map((l) => l.itemId))], tierId),
       );
       if (since.length > 0) setDialog({ kind: 'prices', since });
-      else focusSearch();
+      // After a scan the search has the keys already, and maybe half of the next scan.
+      else if (paper === null) focusSearch();
       return null;
     } catch (err) {
       if (err instanceof DomainError) return { say: t(holdErrorKey(err.code)) };
@@ -1089,14 +1178,88 @@ export function CounterScreen({
       return { say: t('hold.failed') };
     }
   };
-  /** `Alt+K` in the recall list: prints the held bill's pick list again; the bill stays held. */
-  const pickListAgain = async (held: HeldBill): Promise<string | null> => {
-    await printPickList(held);
-    if (await counter.markPickListPrinted(held.id, user.id)) heldChanged();
-    return null;
+  const whyNotHeld = (found: Exclude<ScannedHeld, { status: 'held' }>): string => {
+    if (found.status === 'no_answer') return t('recall.scan.noAnswer', { counter: found.printedOn });
+    if (found.status === 'unknown') return t('recall.scan.unknown');
+    if (found.status === 'billed' && found.saleNumber !== null)
+      return t('recall.scan.billed', { number: found.saleNumber });
+    return t(`recall.problem.${found.status}`);
   };
-  const openRecall = () => {
-    setDialog({ kind: 'recall' });
+  /**
+   * Opens the held bill of a scanned pick list by the rules of Recall (W2-72, D-181); what Recall asks first is asked in
+   * its list, on that bill. True once the bill is on the screen.
+   */
+  const openByNumber = async (number: string): Promise<boolean> => {
+    setDialog({ kind: 'opening' });
+    say(t('recall.scan.opening'));
+    const refuse = (why: string) => {
+      setDialog(null);
+      setMessage(why);
+      return false;
+    };
+    const askInList = (id: string, ask: RecallQuestion) => {
+      openRecall({ id, ask });
+      return false;
+    };
+    try {
+      const found = await counter.heldByNumber(number);
+      if (found.status !== 'held') return refuse(whyNotHeld(found));
+      const { held } = found;
+      if (get()?.held?.id === held.id) {
+        setDialog(null);
+        say(t('recall.scan.onScreen'));
+        return true;
+      }
+      // Somebody else has it on this same counter: it comes with what they changed, so it is asked.
+      if (held.open?.here) return askInList(held.id, 'take');
+      const answer = await recallHeld(held, false, null, number);
+      if (answer === null) return get()?.held?.id === held.id;
+      return 'ask' in answer ? askInList(held.id, answer.ask) : refuse(answer.say);
+    } catch (err) {
+      void counter.log('bill.recall_failed', { sellerId: user.id, error: String(err) });
+      return refuse(t('hold.failed'));
+    }
+  };
+  /**
+   * A pick list is scanned. Until its bill is open, what is scanned next waits: a part goes on that bill, never on the one
+   * before. When it doesn't open they go on no bill, and the message says why.
+   */
+  const openScanned = async (number: string) => {
+    setZone('search');
+    later.current = [];
+    const left: string[] = [];
+    let open = await openByNumber(number);
+    while (open && later.current.length > 0) {
+      const next = later.current.shift()!;
+      const another = heldNumber(next);
+      if (another !== null) open = await openByNumber(another);
+      // One that fails is said below; the search must never stay waiting.
+      else if (!(await addWaited(next).catch(() => false))) left.push(next);
+    }
+    later.current = null;
+    if (open && left.length > 0) setMessage(t('recall.scan.notAdded', { codes: left.join(', ') }));
+  };
+  /** A part that waited for its bill, as Enter adds it; false when there is none, or its price has to be typed. */
+  const addWaited = async (typed: string): Promise<boolean> => {
+    const { qty, query } = quantityPrefix(typed);
+    const tier = get()?.bill.tierId;
+    if (tier === undefined) return false;
+    const [found] = await counter.search(query, { tierId: tier });
+    const item = found && (await counter.billItem(found.id, tier));
+    return !!item && addBillItem(item, qty, undefined, true) === null;
+  };
+  /**
+   * `Alt+K` in the recall list: prints the held bill's pick list again; the bill stays held. Its step comes first: the
+   * paper's barcode is that step's number (W2-72).
+   */
+  const pickListAgain = async (held: HeldBill): Promise<string | null> => {
+    const number = await counter.markPickListPrinted(held.id, user.id);
+    if (number === null) return t('hold.error.not_found');
+    heldChanged();
+    return (await printPickList(held, number)) ? t('pickList.withoutPrices') : null;
+  };
+  const openRecall = (start?: { id: string; ask: RecallQuestion }) => {
+    setDialog({ kind: 'recall', ...(start && { start }) });
     // A held bill is found by its customer's phone too.
     void counter.customers().then(setCustomers);
   };
@@ -1314,6 +1477,7 @@ export function CounterScreen({
           ? null
           : { id: sale.customerId, code: c?.code ?? '', name: c?.name ?? sale.customerId },
       walkinPhone: sale.walkinPhone,
+      note: sale.note ?? null,
       reissueOf: { id: sale.id, number: sale.number },
       ...(charged.size > 0 ? { fitters } : {}),
     };
@@ -1591,10 +1755,11 @@ export function CounterScreen({
       'Shift+F9': () => first(() => openPay('split')),
       'Alt+P': () => first(openFindBill),
       F8: () => first(openHold),
-      'Shift+F8': () => first(openRecall),
+      'Shift+F8': () => first(() => openRecall()),
       'Alt+V': () => first(openVoid),
       'Alt+B': () => first(openLabour),
       'Alt+I': () => first(openPosition),
+      'Alt+N': () => first(() => noteBox.current?.focus()),
       F1: () => setMoreOpen((open) => !open),
       F3: () => first(startReturn),
       F5: ignore,
@@ -1880,6 +2045,20 @@ export function CounterScreen({
             onChoose: () => first(openCustomer),
             onWalkIn: () => first(() => chooseCustomer({ customer: null, walkinPhone: null })),
           }}
+          note={{
+            note: {
+              text: openBill?.note ?? '',
+              onText: (value) =>
+                void change((ob) => ({ ok: true, bill: { ...ob, note: value === '' ? null : value } })),
+              onFocus: () => setZone('search'),
+              onDone: () => toSearch(null),
+              onScan: (keys) => {
+                toSearch(keys);
+                void addSelected(keys);
+              },
+            },
+            noteRef: noteBox,
+          }}
           reissueOf={openBill?.reissueOf?.number ?? null}
           selected={lineSel}
           active={zone === 'bill'}
@@ -2060,6 +2239,7 @@ export function CounterScreen({
           lineCount={openBill ? linesOf(openBill.bill) : 0}
           total={m(total?.total ?? 0)}
           name={openBill?.held?.label ?? null}
+          pricesWait={pricesWait}
           onHold={holdNow}
           onClose={() => setDialog(null)}
         />
@@ -2071,6 +2251,7 @@ export function CounterScreen({
           tick={syncTick + heldTick}
           billOpen={rowCount > 0}
           current={openBill?.held?.id ?? null}
+          start={dialog.start ?? null}
           names={{
             person: nameOf,
             phones: (id) => customers.find((c) => c.id === id)?.phones ?? [],
@@ -2082,7 +2263,16 @@ export function CounterScreen({
           onRecall={recallHeld}
           onDelete={(held) => setOver({ kind: 'heldDelete', held })}
           onPickList={pickListAgain}
+          onScan={(number) => void openScanned(number)}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {/* The bill on the screen is about to go: the mouse can't change it (W2-72). */}
+      {dialog?.kind === 'opening' && (
+        <div
+          aria-hidden
+          className="fixed inset-0 z-50 cursor-progress"
+          onMouseDown={(e) => e.preventDefault()}
         />
       )}
       {dialog?.kind === 'prices' && openBill && (

@@ -88,7 +88,7 @@ const VIEW = {
     walkinPhone: '03219876543',
     returnOfDate: null,
   },
-  sheet: { shopName: 'Delux Autos', headerLines: [], policy: null },
+  sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
   void: null,
   lines: [
     {
@@ -249,6 +249,24 @@ describe('Find bill: the bill', () => {
     ])
       expect(text).toContain(t);
     expect(dialog.getByRole('heading', { name: 'Bill C02-S000412' })).toBeTruthy();
+  });
+
+  it('has the note of the bill, as it is on the paper; a bill without one says nothing of it (W2-75, D-184)', async () => {
+    const note = 'Deliver to House 14-B, Block 5';
+    const { dialog, box } = show({ view: { ...VIEW, bill: { ...VIEW.bill, note } } });
+    await dialog.findAllByRole('option');
+    key(box, 'ArrowDown');
+    key(dialog.getAllByRole('option')[1]!, 'Enter');
+    await dialog.findByText(en.findBill.sheet.source.server);
+    expect(plain(dialog.getByTestId('sheet-note').textContent)).toBe(`${en.findBill.sheet.note}${note}`);
+    cleanup();
+
+    const without = show();
+    await without.dialog.findAllByRole('option');
+    key(without.box, 'ArrowDown');
+    key(without.dialog.getAllByRole('option')[1]!, 'Enter');
+    await without.dialog.findByText(en.findBill.sheet.source.server);
+    expect(without.dialog.queryByTestId('sheet-note')).toBeNull();
   });
 
   it('offline, or without an answer, it is the summary: When online for what the counter lacks', async () => {

@@ -1,3 +1,7 @@
+import type { BillFigures } from '@erp/domain';
+import { code128Svg } from '@erp/print';
+import { BILL_BARS, pageStyle } from '@erp/print/bill';
+import { formatMoney, type MoneyFormat } from '@erp/ui';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider, useTranslation } from 'react-i18next';
@@ -6,15 +10,17 @@ import { formatQty } from '../bill/bill-state';
 import type { OpenBill } from '../bill/open-bill';
 import type { PrintProfile } from '../db/checkout';
 import { i18n } from '../i18n';
-import { pageStyle } from './page-style';
 
 // The pick list (W2-28, D-140, POS spec §17): printed from a held bill for a fitting, so the shopkeeper brings each
-// part. Paper only: no document, no number, nothing synced. It never shows a price, an amount, a bill number, a
-// barcode or the walk-in's phone (owner answer 3). Sorted by rack so the shop is walked once; parts with no rack come
-// last. One copy on the bill's printer and paper, black on white like the bill. Text through i18n keys, logical CSS
-// (rule 10).
+// part. Its barcode opens the held bill on any counter (W2-72, D-181): it holds the number of the step that printed this
+// paper, so a list printed again has another, and every one works. With prices (W2-73, D-182) it shows what the job will
+// cost, in the figures its bill will print, and says at the top and under the total that it is no bill; never a bill
+// number or the walk-in's phone. Sorted by rack so the shop is walked once; parts with no rack come last. One copy on the
+// bill's printer and paper, black on white like the bill. Text through i18n keys, logical CSS (rule 10).
 
 export interface PickListJob {
+  /** The number of the step that prints it (`C03-P000128`): its barcode. */
+  number: string;
   /** The held bill, as it was held. */
   bill: OpenBill;
   label: string | null;
@@ -24,6 +30,8 @@ export interface PickListJob {
   sellerName: string;
   /** Each item's rack by item id, read from the counter's items when it prints; null or missing = none. */
   racks: Record<string, string | null | undefined>;
+  /** What it costs; null = a list without prices, unticked by whoever held it or not approved yet (W2-73). */
+  prices: { figures: BillFigures; money: MoneyFormat } | null;
   /** The bill's print profile, for its paper; null = A5. */
   profile: PrintProfile | null;
   shopName: string;
@@ -32,6 +40,8 @@ export interface PickListJob {
 }
 
 export interface PickListRow {
+  /** The bill's line. */
+  id: string;
   rack: string | null;
   code: string;
   /** The name with its size and spec: "BRAKE PAD SET · FRONT". */
@@ -50,6 +60,7 @@ export function pickListRows(job: PickListJob): PickListRow[] {
     return {
       index,
       row: {
+        id: l.id,
         rack,
         code: item?.code ?? l.itemId,
         part: [item?.name ?? l.itemId, item?.variant, item?.spec].filter(Boolean).join(' · '),
@@ -76,13 +87,42 @@ function PickListPage({ job }: { job: PickListJob }) {
     timeStyle: 'short',
   }).format(new Date(job.heldAt));
   const name = job.label ?? job.bill.customer?.name ?? t('print.walkIn');
+  const figures = job.prices?.figures ?? null;
+  const m = (minor: number) => (job.prices === null ? '' : formatMoney(minor, job.prices.money));
+  const costs = new Map(figures?.lines.map((l) => [l.id, l]));
+  // Only when something came off a part, as on the bill (D-139).
+  const withDisc = figures?.lines.some((l) => l.discount !== null) ?? false;
+  const labourName = (fitterId: string) => {
+    const fitter = job.bill.fitters?.[fitterId]?.name;
+    return fitter ? t('print.labourOf', { fitter }) : t('print.labour');
+  };
+  const count = <p className="pick-count">{t('pickList.lines', { count: rows.length })}</p>;
+  const sign = (
+    <>
+      <div className="pick-sign">
+        <p>{t('pickList.collectedBy')}</p>
+        <p>{t('pickList.fittedBy')}</p>
+      </div>
+      <p className="pick-back">{t('pickList.bringBack')}</p>
+    </>
+  );
   return (
     <article className="bill-page">
-      <header className="bill-head">
-        <h1>{job.shopName}</h1>
-        <h2>{t('pickList.title')}</h2>
-        <p>{t('pickList.notABill')}</p>
-        <p className="pick-label">{name}</p>
+      <header className="bill-head pick-head">
+        <div>
+          <h1>{job.shopName}</h1>
+          <h2>{t('pickList.title')}</h2>
+          {figures ? <p className="pick-band">{t('pickList.notABill')}</p> : <p>{t('pickList.notABill')}</p>}
+          <p className="pick-label">{name}</p>
+        </div>
+        <div className="pick-code">
+          <div
+            className="bill-bars"
+            dangerouslySetInnerHTML={{ __html: code128Svg(job.number, BILL_BARS) }}
+          />
+          <p>{job.number}</p>
+          <small>{t('pickList.scan')}</small>
+        </div>
       </header>
       <dl className="bill-meta">
         <div>
@@ -108,28 +148,80 @@ function PickListPage({ job }: { job: PickListJob }) {
             <th>{t('pickList.head.code')}</th>
             <th className="bill-wide">{t('pickList.head.part')}</th>
             <th className="bill-num">{t('pickList.head.qty')}</th>
+            {figures && <th className="bill-num">{t('print.head.rate')}</th>}
+            {withDisc && <th className="bill-num">{t('print.head.discount')}</th>}
+            {figures && <th className="bill-num">{t('print.head.amount')}</th>}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td className="pick-box">
-                <span className="pick-tick" />
-              </td>
-              <td className="pick-rack">{r.rack ?? t('pickList.noRack')}</td>
-              <td>{r.code}</td>
-              <td className="bill-wide">{r.part}</td>
-              <td className="bill-num">{r.unit ? `${r.qty} ${r.unit}` : r.qty}</td>
+          {rows.map((r) => {
+            const cost = costs.get(r.id);
+            return (
+              <tr key={r.id}>
+                <td className="pick-box">
+                  <span className="pick-tick" />
+                </td>
+                <td className="pick-rack">{r.rack ?? t('pickList.noRack')}</td>
+                <td className={figures ? 'pick-item' : undefined}>{r.code}</td>
+                <td className="bill-wide">{r.part}</td>
+                <td className="bill-num">{r.unit ? `${r.qty} ${r.unit}` : r.qty}</td>
+                {cost && <td className="bill-num">{m(cost.rate)}</td>}
+                {withDisc && <td className="bill-num">{cost?.discount ? m(cost.discount) : ''}</td>}
+                {cost && <td className="bill-num">{m(cost.amount)}</td>}
+              </tr>
+            );
+          })}
+          {/* The work, after the parts: nothing to fetch, so no box to tick (D-149). */}
+          {figures?.labour.map((l) => (
+            <tr key={l.id}>
+              <td className="pick-box" />
+              <td />
+              <td />
+              <td className="bill-wide">{labourName(l.fitterId)}</td>
+              <td className="bill-num" />
+              <td className="bill-num" />
+              {withDisc && <td className="bill-num" />}
+              <td className="bill-num">{m(l.amount)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="pick-count">{t('pickList.lines', { count: rows.length })}</p>
-      <div className="pick-sign">
-        <p>{t('pickList.collectedBy')}</p>
-        <p>{t('pickList.fittedBy')}</p>
-      </div>
-      <p className="pick-back">{t('pickList.bringBack')}</p>
+      {figures ? (
+        <div className="bill-foot pick-foot">
+          <div>
+            {count}
+            {sign}
+          </div>
+          <div>
+            <dl className="bill-totals">
+              <div>
+                <dt>{t('print.subtotal')}</dt>
+                <dd>{m(figures.subtotal)}</dd>
+              </div>
+              {(['returned', 'discount', 'rounding'] as const).map(
+                (row) =>
+                  figures[row] !== 0 && (
+                    <div key={row}>
+                      <dt>{t(`print.${row}`)}</dt>
+                      <dd>{m(figures[row])}</dd>
+                    </div>
+                  ),
+              )}
+              <div className="bill-total">
+                <dt>{t('pickList.total')}</dt>
+                <dd>{m(figures.total)}</dd>
+              </div>
+            </dl>
+            {/* Again: a long list has its total on another page than the words at the top. */}
+            <p className="pick-band">{t('pickList.notABill')}</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {count}
+          {sign}
+        </>
+      )}
     </article>
   );
 }

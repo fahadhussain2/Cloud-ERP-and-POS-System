@@ -223,6 +223,9 @@
     "phone": "Walk-in’s phone",
     "phoneHint": "Phone (optional)",
     "phoneHelp": "So the bill can be found later without the receipt",
+    "note": "Note, printed on the bill",
+    "noteLeft_one": "{{count, number}} character left",
+    "noteLeft_other": "{{count, number}} characters left",
     "addCustomer": "Add customer",
     "backToWalkIn": "Back to walk-in",
     "goesToShop": "to shop",
@@ -542,6 +545,7 @@
       "cashReceived": "Cash received",
       "change": "Change",
       "whenOnline": "When online",
+      "note": "Note",
       "since": "Since the sale",
       "atDesk": "At the cash desk",
       "noReturns": "No returns",
@@ -558,39 +562,6 @@
     }
   },
   "print": {
-    "saleBill": "SALE BILL",
-    "reprint": "REPRINT · {{at}} · {{by}} · printed on {{counter}}",
-    "corrected": "CORRECTED BILL · replaces {{number}}",
-    "correctedReturn": "CORRECTED RETURN · replaces {{number}}",
-    "paidOn": "Paid on {{number}}",
-    "refundedOn": "Refunded on {{number}}",
-    "toPayNow": "To pay now",
-    "collected": "Collected",
-    "paidOut": "Paid out",
-    "givenBack": "Given back",
-    "number": "Bill no.",
-    "date": "Date",
-    "counter": "Counter",
-    "salesman": "Salesman",
-    "customer": "Customer",
-    "walkIn": "Walk-in",
-    "head": {
-      "no": "#",
-      "code": "Code",
-      "description": "Description",
-      "qty": "Qty",
-      "unit": "Unit",
-      "rate": "Rate",
-      "discount": "Disc",
-      "amount": "Amount"
-    },
-    "subtotal": "Subtotal",
-    "discount": "Discount",
-    "rounding": "Rounding",
-    "total": "TOTAL",
-    "cashReceived": "Cash received",
-    "change": "CHANGE",
-    "policy": "Exchange or return within 30 days with this bill.",
     "desk": {
       "receipt": "PAYMENT RECEIPT",
       "voucher": "CASH VOUCHER",
@@ -617,23 +588,7 @@
       "receiverSigns": "Received by (signature)",
       "cashierSigns": "Cashier and manager (signatures)",
       "bill": "Bill"
-    },
-    "void": "VOID {{number}} · {{at}} · by {{by}}, approved by {{approvedBy}} · {{reason}}",
-    "reissueOf": "Reissue of {{number}}",
-    "returnBill": "RETURN",
-    "exchangeBill": "EXCHANGE",
-    "returnedFrom": "Returned from {{number}} ({{date}})",
-    "noReceipt": "No receipt",
-    "noReceiptRef": "No receipt · old bill {{ref}}",
-    "returnedLine": "{{reason}}, {{condition}}",
-    "returned": "Returned",
-    "refundAtDesk": "Refund due {{amount}}, collect at the cash desk",
-    "refund": "Refund",
-    "creditedToAccount": "Credited to account",
-    "refundedBy": "Refunded by {{method}}",
-    "labour": "Labour Charges",
-    "labourOf": "Labour Charges · {{fitter}}",
-    "labourRefunded": "refunded"
+    }
   },
   "health": {
     "title": "Counter health",
@@ -755,6 +710,7 @@
     "paid": "Paid out {{amount}} for {{number}}",
     "correctedNoPrint": "The corrected bill {{number}} didn’t print here: print it from the back office.",
     "invalidCode": "That isn’t a bill code: {{text}}",
+    "heldBill": "This is a held bill, not a finished one. It has to be billed at a counter first.",
     "open": {
       "title": "Open a session",
       "label": "Cash in the drawer now",
@@ -1063,6 +1019,8 @@
     "labelHint": "e.g. Blue Suzuki, waiting for old part",
     "action": "Hold bill",
     "pickList": "Print a pick list",
+    "showPrices": "Show prices",
+    "pricesWait": "A price on this bill still needs approval, so the list prints without prices.",
     "actionPickList": "Hold & print",
     "done": "Bill held: {{name}} · Shift+F8 to recall",
     "donePickList": "Bill held: {{name}} · pick list printed · Shift+F8 to recall",
@@ -1121,11 +1079,21 @@
       "not_permitted": "Your role can’t recall held bills.",
       "approver_not_permitted": "Only an owner can take this bill over."
     },
-    "lastLine": "The last line stays. Put the bill back (Alt+C), or ask an owner to delete it."
+    "lastLine": "The last line stays. Put the bill back (Alt+C), or ask an owner to delete it.",
+    "scan": {
+      "opening": "Opening the held bill…",
+      "opened": "Held bill opened: {{name}}",
+      "onScreen": "This bill is on your screen.",
+      "billed": "This bill has been billed already: {{number}}.",
+      "noAnswer": "Without the internet this pick list can only be looked up on {{counter}}, which printed it.",
+      "unknown": "No held bill has this number. If it was just printed, scan it again in a moment.",
+      "notAdded": "Not added to this bill: {{codes}}. Scan again."
+    }
   },
   "pickList": {
     "title": "PICK LIST",
     "notABill": "Not a bill · no payment taken",
+    "scan": "Scan at any counter to open this bill",
     "held": "Held",
     "head": {
       "got": "✓",
@@ -1139,7 +1107,9 @@
     "lines_other": "{{count}} lines",
     "collectedBy": "Collected by ____________",
     "fittedBy": "Fitted by ____________",
-    "bringBack": "After fitting, bring this list to the counter."
+    "bringBack": "After fitting, bring this list to the counter.",
+    "total": "Estimated total",
+    "withoutPrices": "Printed without prices: a price on this bill still needs approval."
   },
   "void": {
     "title": "Void a bill",
@@ -1288,17 +1258,6 @@
       "no_receipt_return": "Return without a receipt",
       "refund_transfer": "Refund by transfer",
       "labour_refund": "Refunds the labour too"
-    },
-    "reason": {
-      "wrong_part": "Wrong part",
-      "unused_option": "Unused option",
-      "defective": "Defective",
-      "changed_mind": "Changed mind",
-      "other": "Other"
-    },
-    "condition": {
-      "resellable": "Resellable (to Shop)",
-      "defective": "Defective (to Damaged)"
     },
     "goes": {
       "resellable": "To shop",
