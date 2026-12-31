@@ -1,6 +1,7 @@
 import { uuidv7, type HeldByNumber, type OpenHeldResponse } from '@erp/contracts';
 import {
   billLineCount,
+  billNote,
   checkHeldDelete,
   checkHold,
   DomainError,
@@ -127,6 +128,10 @@ const dropOpenBill = (db: SqlDb, userId: string) =>
 const plainBill = (open: OpenBill): OpenBill => {
   const bill = { ...open };
   delete bill.held;
+  // Its note goes with it, tidied as on a paid bill: a character the server can't store would stop the step (W2-75).
+  const note = billNote(bill.note);
+  if (note === null) delete bill.note;
+  else bill.note = note;
   return bill;
 };
 

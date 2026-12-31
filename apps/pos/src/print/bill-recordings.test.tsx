@@ -276,6 +276,10 @@ const BILLS: Record<string, PrintJob> = {
     profile: profile({ paperFormat: 'thermal_80', copies: 1, policyText: null }),
   }),
   'A5 as the shop has it': job(sale(), { profile: profile({ paperFormat: 'a5', copies: 1 }) }),
+  'a bill with a note (W2-75)': job(
+    sale({ note: 'Deliver to House 14-B, Block 5, Gulshan-e-Iqbal. Call before coming.' }),
+  ),
+  'a return with a note (W2-75)': job(returned({ note: 'Pads didn’t fit the 2016 model.' })),
 };
 
 afterEach(cleanup);

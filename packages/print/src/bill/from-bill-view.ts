@@ -116,6 +116,7 @@ export function printJobFromBillView(
     cashDue,
     handoverStatus: 'not_applicable' as const,
     overrides: [],
+    ...((b.note ?? null) === null ? {} : { note: b.note! }),
     clientVersion: '',
   };
   const document: AnySaleDocument =

@@ -374,6 +374,17 @@ describe('finalizing a sale (one transaction)', () => {
     expect(JSON.parse(String(local!['payload']))).toEqual(document);
   });
 
+  it('puts the note on the document, tidied; a bill without one has no note (W2-75, D-184)', () => {
+    saveOpenBill(db, SARA, { ...openBill(), note: '  Call   before coming ' });
+    const { document } = finalizeSale(db, request(1));
+    expect(document.note).toBe('Call before coming');
+    expect(SaleDocumentV1.safeParse(document).error).toBeUndefined();
+    saveOpenBill(db, SARA, { ...openBill(), note: '   ' });
+    expect(finalizeSale(db, request(2)).document).not.toHaveProperty('note');
+    saveOpenBill(db, SARA, openBill());
+    expect(finalizeSale(db, request(3)).document).not.toHaveProperty('note');
+  });
+
   it('numbers the next bill S000002', () => {
     saveOpenBill(db, SARA, openBill());
     finalizeSale(db, request(1));

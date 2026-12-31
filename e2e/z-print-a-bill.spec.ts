@@ -38,20 +38,30 @@ const papers = (page: Page) => page.evaluate(() => (window as unknown as { paper
 
 test('the back office prints the bill the counter prints', async ({ page, browser }) => {
   test.setTimeout(180_000);
-  // One of each: sale, return or exchange; voided or not; with a discount; with Labour Charges; corrected.
-  const bills = await sql<{ id: string; number: string; kind: string; labour: boolean; corrected: boolean }>(
-    `SELECT DISTINCT ON (kind, status, off, labour, corrected) id, number, kind, labour, corrected FROM (
+  // One of each: sale, return or exchange; voided or not; with a discount; with Labour Charges; corrected; with a note.
+  const bills = await sql<{
+    id: string;
+    number: string;
+    kind: string;
+    labour: boolean;
+    corrected: boolean;
+    noted: boolean;
+  }>(
+    `SELECT DISTINCT ON (kind, status, off, labour, corrected, noted) id, number, kind, labour, corrected, noted FROM (
        SELECT d.id, d.number, d.kind, d.status, d.received_at, d.replaces_id IS NOT NULL AS corrected,
+         d.note IS NOT NULL AS noted,
          d.bill_discount > 0 OR EXISTS (SELECT 1 FROM erp.sales_lines l
            WHERE l.document_id = d.id AND l.line_discount > 0) AS off,
          EXISTS (SELECT 1 FROM erp.sales_labour_lines l WHERE l.document_id = d.id) AS labour
        FROM erp.sales_documents d JOIN erp.devices v ON v.id = d.device_id
        WHERE v.code = 'C01' AND d.status IN ('finalized', 'voided')) b
-     ORDER BY kind, status, off, labour, corrected, received_at`,
+     ORDER BY kind, status, off, labour, corrected, noted, received_at`,
   );
   expect(new Set(bills.map((b) => b.kind))).toEqual(new Set(['sale', 'return', 'exchange']));
   expect(bills.some((b) => b.labour)).toBe(true);
   expect(bills.some((b) => b.corrected)).toBe(true);
+  // The note on it, as made and as corrected (W2-75).
+  expect(new Set(bills.filter((b) => b.noted).map((b) => b.corrected))).toEqual(new Set([false, true]));
 
   await recordPrints(page);
   await page.goto(POS);

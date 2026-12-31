@@ -55,6 +55,12 @@ describe('SaleDocumentV2', () => {
     expect(SaleDocumentV2.safeParse(line(change)).success).toBe(false);
   });
 
+  it('takes a note of its own, of 1 to 200 characters (W2-75, D-184)', () => {
+    expect(SaleDocumentV2.safeParse({ ...first(), note: 'Pads don’t fit' }).success).toBe(true);
+    expect(SaleDocumentV2.safeParse({ ...first(), note: '' }).success).toBe(false);
+    expect(SaleDocumentV2.safeParse({ ...first(), note: 'x'.repeat(201) }).success).toBe(false);
+  });
+
   it('refuses an original line on a return without a receipt', () => {
     const d = built.find((x) => 'noReceipt' in x)!;
     const bad = structuredClone(d) as unknown as { lines: Record<string, unknown>[] };

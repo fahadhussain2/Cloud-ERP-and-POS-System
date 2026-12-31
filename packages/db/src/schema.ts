@@ -585,6 +585,8 @@ export const salesDocuments = erp.table('sales_documents', {
   }),
   correctNote: text('correct_note'),
   correctedByUserId: uuid('corrected_by_user_id'),
+  /** The note printed on the bill (W2-75, D-184); 0041. */
+  note: text('note'),
   ...syncColumns,
   ...auditColumns,
 });

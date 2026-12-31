@@ -1968,3 +1968,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** the back office's own copy of the template (refused: the two would drift apart); an A4 office print beside it (refused: the browser's own menu still prints the page).
 - **Trade-off:** a print cancelled in the print window is logged as a copy, because a page can't see the cancel.
 - **Status:** Accepted (owner, in chat, 2026-12-31). Amends D-125 and D-150. [Plan](modules/reports/plans/W2-74-bill-print-and-on-hand.md).
+
+### D-184 A bill can carry a note, printed under its lines (2026-12-31)
+- **Context:** the salesman can't write anything on a bill, so it goes on the paper by hand and is gone with it. *Correct a bill* has a box called *Note*, but it says why the bill was corrected and never prints.
+- **Decision:**
+  - A bill, a return and an exchange can carry **one note, optional, up to 200 characters**, written beside the totals at the counter. It goes with the bill through hold, recall, void and reissue, and is part of the document once the bill is paid.
+  - It prints as *Note:* under the lines, on every copy. It doesn't print on the pick list.
+  - It never stops a sale: the counter tidies it (spaces, line breaks, control characters, length) and never refuses it.
+  - **A correction in the back office can change it,** also when nothing else changes. The correction's own explanation is now called **Details** and still never prints; **Note** is the bill's own, on *Correct a bill* and *Correct a return*.
+- **Alternatives:** a row of its own above the totals (refused by the owner: it takes lines from the cart); a button that opens a window (refused: nobody sees that a note is there); one field for both notes (refused: the shop's own reason for a correction would print on the customer's paper).
+- **Trade-off:** a server on the version before refuses a bill that has a note; it waits on its counter until the newer version is back.
+- **Status:** Accepted (owner, in chat, 2026-12-31). [Plan](modules/pos/plans/W2-75-bill-note.md).

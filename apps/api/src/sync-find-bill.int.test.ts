@@ -426,11 +426,14 @@ beforeAll(async () => {
   o = await enroll(other);
 
   // On A: oil at list and two pads below it, Rs 50 off the bill, Khan pays with Rs 3,000 in cash.
-  const a1 = sale(a, [line('l1', 'OIL001', 1, 120000), line('l2', 'PAD001', 2, 95000, 90000)], {
-    customer: khan,
-    billDiscount: 5000,
-    received: 300000,
-  });
+  const a1 = {
+    ...sale(a, [line('l1', 'OIL001', 1, 120000), line('l2', 'PAD001', 2, 95000, 90000)], {
+      customer: khan,
+      billDiscount: 5000,
+      received: 300000,
+    }),
+    note: 'Call before coming',
+  };
   await push(a, [a1], [reprinted(a1, shop.seller)]);
   // On B: the oil comes back, and two copies of A's bill are printed there.
   const r1 = returnOf(b, a1, 1);
@@ -487,6 +490,8 @@ describe("a counter reads any counter's bill of its branch (W2-49, D-158)", () =
       status: 'finalized',
       salesman: 'Sara',
       customer: { code: 'KHAN', name: 'Khan Motors' },
+      // W2-75 (D-184): so a copy printed on another counter has it too.
+      note: 'Call before coming',
     });
     expect(v.lines.map((l) => [l.code, l.qty, l.listPrice, l.unitPrice, l.lineDiscount])).toEqual([
       ['OIL001', 1000, 120000, 120000, 0],

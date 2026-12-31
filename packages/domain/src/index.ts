@@ -555,6 +555,7 @@ export {
   type ReviewContext,
   type SaleFinding,
 } from './review-sale';
+export { billNote, MAX_BILL_NOTE } from './bill-note';
 export {
   billCode,
   buildSaleDocument,

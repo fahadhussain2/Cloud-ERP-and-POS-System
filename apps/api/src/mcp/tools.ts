@@ -374,7 +374,7 @@ export const TOOLS: readonly ToolDef[] = [
   route({
     name: 'get_sales_bill',
     title: 'One sales bill',
-    description: `A bill, return or exchange by its number: lines, prices, discounts, payments, the counter and the salesman, any void or returns (their current versions), and a correction made in the back office (the version it replaces or was replaced by, why, by whom, and what the cash desk settles). ${UNITS}`,
+    description: `A bill, return or exchange by its number: lines, prices, discounts, payments, the note printed on it, the counter and the salesman, any void or returns (their current versions), and a correction made in the back office (the version it replaces or was replaced by, why, by whom, and what the cash desk settles). ${UNITS}`,
     path: '/sales/bills/:number',
     params: { number: 'number' },
     input: z.object({ number: z.string().min(1).max(40).describe('The bill number as printed.') }),

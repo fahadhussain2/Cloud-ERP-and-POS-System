@@ -244,6 +244,14 @@ export function BillSheet({
               ))}
             </section>
           )}
+          {sheet.note !== null && (
+            <div className="mb-3 max-w-[460px]" data-testid="sheet-note">
+              <p className={cn('m-0', small)}>{t('findBill.sheet.note')}</p>
+              <p className="m-0 wrap-anywhere" dir="auto">
+                {sheet.note}
+              </p>
+            </div>
+          )}
           <p className={cn('m-0', small)}>{t('findBill.sheet.since')}</p>
           {sheet.returns.length === 0 ? (
             <p className="m-0">{t('findBill.sheet.noReturns')}</p>

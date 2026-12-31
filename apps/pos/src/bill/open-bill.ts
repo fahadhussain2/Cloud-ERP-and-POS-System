@@ -29,6 +29,8 @@ export interface OpenBill {
   customer?: BillCustomer | null;
   /** A walk-in's phone as typed, only without a customer. */
   walkinPhone?: string | null;
+  /** The note printed on it, as typed (W2-75, D-184); absent or null = none. Tidied when it is held or finalized. */
+  note?: string | null;
   /** The voided bill this one reissues (POS spec §18, W1-12); absent or null on every other bill. */
   reissueOf?: { id: string; number: string } | null;
   /** The fitters the bill's Labour Charges name, as they were when added (W2-39), by id; absent on bills before. */

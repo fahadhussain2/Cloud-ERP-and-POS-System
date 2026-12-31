@@ -466,3 +466,33 @@ describe('printBill', () => {
     print.mockRestore();
   });
 });
+
+describe('the note on the printed bill (W2-75, D-184)', () => {
+  const note = 'Deliver to House 14-B, Block 5. Call before coming.';
+
+  it('is under the lines and over the totals, in the direction it was written in; none, and nothing is there', () => {
+    const { container } = show(job({ document: { ...document, note } }));
+    const at = screen.getByTestId('bill-note');
+    expect(plain(at.textContent)).toBe(`${en.print.note} ${note}`);
+    // The browser takes the direction from the note itself, an Urdu one too: a word with its own `dir` doesn't count.
+    expect(at.getAttribute('dir')).toBe('auto');
+    expect(at.querySelector('strong')!.hasAttribute('dir')).toBe(true);
+    expect(at.getAttribute('dir')).toBe('auto');
+    expect(at.previousElementSibling).toBe(container.querySelector('.bill-lines'));
+    expect(at.nextElementSibling).toBe(container.querySelector('.bill-foot'));
+    cleanup();
+    show(job());
+    expect(screen.queryByTestId('bill-note')).toBeNull();
+  });
+
+  it('is on every copy, on a reprint and on a VOID bill', () => {
+    show(
+      job({
+        document: { ...document, note },
+        profile: A4,
+        reprint: { at: '2026-11-03T06:00:00.000Z', by: 'Sara', counter: 'C03' },
+      }),
+    );
+    expect(screen.getAllByTestId('bill-note')).toHaveLength(2);
+  });
+});

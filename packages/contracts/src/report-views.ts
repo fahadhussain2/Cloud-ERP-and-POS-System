@@ -352,6 +352,8 @@ export interface BillView {
     returnOfDate: string | null;
     /** A return without a receipt: the old bill's number typed at the counter, if any. */
     noReceiptRef: string | null;
+    /** The note printed on it (W2-75, D-184); null for none, left out by a server from before it. */
+    note?: string | null;
   };
   /**
    * The printed sheet's head (W2-40, D-150), as set now: the shop's name; the bill's branch's address, phone and lines,

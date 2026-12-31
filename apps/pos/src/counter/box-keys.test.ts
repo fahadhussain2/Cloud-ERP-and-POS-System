@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readBoxKey, type BoxKey, type KeyRun } from './box-keys';
+import { readBoxKey, runWith, scanEnded, type BoxKey, type KeyRun } from './box-keys';
 
 // A key pressed in a box of the bill (W2-59 part B, D-169): a scan never lands there. A shop code starts with letters,
 // a maker's barcode has 8 or more digits, and both arrive faster than anyone types.
@@ -72,5 +72,49 @@ describe('a key in a box of the bill', () => {
     expect(typed('+92 300 1234567', 120, '', phone)).toEqual({ text: '+92 300 1234567', search: null });
     expect(typed('6291041500213', 5, '', phone)).toEqual({ text: '', search: '62910415' });
     expect(typed('BRPD001', 5, '03001234567', phone)).toEqual({ text: '03001234567', search: 'B' });
+  });
+});
+
+// The note takes letters, digits and signs, so only the speed tells a scan (W2-75, D-184): its keys and its Enter come
+// one right after another.
+describe('a scan that lands in the note', () => {
+  /** Types `keys` after `text`, `every` ms apart, then Enter `last` ms after the final key. */
+  const into = (text: string, keys: string, every: number, last = every) => {
+    let run: KeyRun | null = null;
+    let at = 1000;
+    let now = text;
+    for (const key of keys) {
+      run = runWith(run, { key, at, text: now });
+      now += key;
+      at += every;
+    }
+    return scanEnded(run, at - every + last);
+  };
+
+  it('is seen at its Enter, with what the note was before it', () => {
+    expect(into('Call before', 'BRPD001', 5)).toEqual({ before: 'Call before', keys: 'BRPD001' });
+    expect(into('', '6291041500213', 5)).toEqual({ before: '', keys: '6291041500213' });
+    expect(into('Call', 'C01-P000128', 20)).toEqual({ before: 'Call', keys: 'C01-P000128' });
+  });
+
+  it('a person’s Enter is not one, however fast they typed or however short the word', () => {
+    expect(into('', 'Call before coming', 90)).toBeNull();
+    expect(into('', 'Call before coming', 30, 200)).toBeNull();
+    expect(into('Gate ', '14B', 5)).toBeNull();
+    expect(scanEnded(null, 1000)).toBeNull();
+  });
+
+  it('only the scan goes: what was typed a moment before it stays', () => {
+    let run: KeyRun | null = null;
+    run = runWith(run, { key: 'C', at: 1000, text: '' });
+    run = runWith(run, { key: 'a', at: 1120, text: 'C' });
+    let at = 1500;
+    let text = 'Ca';
+    for (const key of 'BRPD001') {
+      run = runWith(run, { key, at, text });
+      text += key;
+      at += 4;
+    }
+    expect(scanEnded(run, at)).toEqual({ before: 'Ca', keys: 'BRPD001' });
   });
 });

@@ -482,6 +482,16 @@ describe('the open bill (POS spec §10)', () => {
     ]);
   });
 
+  it('the note of a bill set aside stays out of the diagnostic log (W2-75, D-184)', () => {
+    db.exec("INSERT INTO open_bills (user_id, bill, updated_at) VALUES ('sara', ?, 'now')", [
+      JSON.stringify({ ...openBill('sara'), version: 2, note: 'House 14-B, Block 5' }),
+    ]);
+    expect(loadOpenBill(db, 'sara')).toBeNull();
+    expect(setAside()).toEqual([
+      { userId: 'sara', bill: JSON.stringify({ ...openBill('sara'), version: 2 }) },
+    ]);
+  });
+
   it('sets aside a bill that is not JSON', () => {
     db.exec("INSERT INTO open_bills (user_id, bill, updated_at) VALUES ('sara', 'not json', 'now')");
     expect(loadOpenBill(db, 'sara')).toBeNull();

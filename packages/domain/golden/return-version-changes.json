@@ -751,6 +751,115 @@
         "total": { "before": -450000, "after": -450000 },
         "cash": 0
       }
+    },
+    {
+      "name": "only the return’s own note changed (W2-75, D-184)",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000,
+          "note": "Pads don’t fit, wrong year"
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "the return’s note as it was: unchanged",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000,
+          "note": "Pads don’t fit"
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 450000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "cash", "bankAccountId": null, "amount": -450000 }],
+          "total": -450000,
+          "note": "Pads don’t fit"
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "returned": [],
+        "refund": { "before": 450000, "after": 450000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
     }
   ]
 }

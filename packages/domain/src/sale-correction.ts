@@ -120,10 +120,15 @@ export interface SaleVersion {
   /** The old version's as stored (a give-back is negative); the new version's tenders as typed. */
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
   total: number;
+  /** The note printed on it (W2-75), tidied; none when left out. */
+  note?: string | null;
 }
 
 export interface SaleVersionChanges {
-  /** Nothing on the bill differs: the lines, the bill discount, Labour Charges, the customer and the payment. */
+  /**
+   * Nothing on the bill differs: the lines, the bill discount, Labour Charges, the customer, the payment and the note
+   * (which moves no money, so nothing else here tells of it).
+   */
   unchanged: boolean;
   /** Items whose pieces changed (summed over their lines). */
   items: { itemId: string; before: number; after: number; removed: number; added: number }[];
@@ -220,7 +225,8 @@ export function saleVersionChanges(before: SaleVersion, after: SaleVersion): Sal
     payments.length === 0 &&
     before.billDiscount === after.billDiscount &&
     sameBag(before.lines, after.lines) &&
-    sameBag(before.labour, after.labour);
+    sameBag(before.labour, after.labour) &&
+    (before.note ?? null) === (after.note ?? null);
   return {
     unchanged,
     items,
@@ -255,12 +261,14 @@ export interface ReturnVersion {
   labour: SaleVersion['labour'];
   payments: SaleVersion['payments'];
   total: number;
+  /** The return's own note (W2-75), as a bill's. */
+  note?: string | null;
 }
 
 type ByCondition = Record<ReturnCondition, number>;
 
 export interface ReturnVersionChanges {
-  /** Nothing on the document differs: returned pieces (their reason too), refunds, sold lines, labour, payments. */
+  /** Nothing on the document differs: returned pieces (their reason too), refunds, sold lines, labour, payments, note. */
   unchanged: boolean;
   /** Original lines whose pieces back changed, in either condition. */
   returned: { key: string; itemId: string; before: ByCondition; after: ByCondition }[];
@@ -290,6 +298,7 @@ export function returnVersionChanges(before: ReturnVersion, after: ReturnVersion
     labour: v.labour,
     payments: v.payments,
     total: v.total,
+    note: v.note ?? null,
   });
   const sale = saleVersionChanges(asSale(before), asSale(after));
 

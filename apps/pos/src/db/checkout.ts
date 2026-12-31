@@ -254,6 +254,7 @@ export function finalizeSale(db: SqlDb, req: FinalizeRequest): Finalized {
       // Read in this transaction, so two bills for one customer can't both use the same room (POS spec §15).
       credit: customerId === null ? null : creditFigures(db, customerId, req.offline, today),
       creditApproval: req.creditApproval,
+      note: open.note ?? null,
       // Labour Charges are checked again under the limit this counter has now (W2-39).
       labourLimit: settings.labourLimit,
       context: {

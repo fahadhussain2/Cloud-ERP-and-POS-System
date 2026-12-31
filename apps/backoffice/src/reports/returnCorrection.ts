@@ -1,6 +1,7 @@
 import type { ReturnCorrectionRequest, ReturnCorrectionView } from '@erp/contracts';
 import {
   billAmounts,
+  billNote,
   correctedPayments,
   money,
   mulQty,
@@ -88,6 +89,8 @@ export interface ReturnDraft {
   answers: Record<string, ReturnAnswer>;
   reason: CorrectionReason | '';
   note: string;
+  /** The return's own note, as a bill's (W2-75, D-184). */
+  billNote: string | null;
 }
 
 const plain = (minor: number, minorUnits: number) => {
@@ -207,6 +210,7 @@ export function returnDraftOf(view: View): ReturnDraft {
     answers: {},
     reason: '',
     note: '',
+    billNote: d.note,
   };
 }
 
@@ -440,7 +444,9 @@ export function workReturn(
     ],
     payments: d.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
     total: d.total,
+    note: d.note,
   };
+  const ownNote = billNote(draft.billNote);
   const after: ReturnVersion = {
     customerId: d.customer?.id ?? null,
     returned: returned.map((r) => ({
@@ -459,6 +465,7 @@ export function workReturn(
     ],
     payments: tenders.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
     total,
+    note: ownNote,
   };
   const changes = returnVersionChanges(before, after);
 
@@ -545,6 +552,7 @@ export function workReturn(
           })),
           reason: draft.reason,
           note: draft.note.trim() === '' ? null : draft.note.trim(),
+          billNote: ownNote,
         }
       : null;
   return {

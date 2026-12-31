@@ -1,5 +1,5 @@
 import type { PrintJob } from '@erp/print/bill';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -2955,6 +2955,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             methods: METHODS,
             sellerMaxDiscountBp: 10000,
             customer: { id: ob.customer?.id ?? null, walkinPhone: ob.walkinPhone ?? null },
+            note: ob.note ?? null,
             credit: ob.customer ? { ...credit, offline: req.offline } : null,
             creditApproval: req.creditApproval,
           };
@@ -3461,6 +3462,139 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     });
 
     // W2-69 (D-177): the owner hides Raast in the back office while the counter is open.
+    describe('the note on the bill (W2-75, D-184)', () => {
+      const noteBox = () =>
+        screen.getByRole<HTMLTextAreaElement>('textbox', { name: en.bill.note, hidden: true });
+      const kept = (f: ReturnType<typeof payCounter>) => f.bills.get('u1')?.note;
+      /** Keys into the note `every` ms apart from `from` on, as a person or a scanner sends them. */
+      const press = (el: HTMLTextAreaElement, keys: string[], every: number, from = 10_000) => {
+        let at = from;
+        for (const k of keys) {
+          const e = createEvent.keyDown(el, { key: k });
+          Object.defineProperty(e, 'timeStamp', { value: at });
+          if (fireEvent(el, e) && k.length === 1) fireEvent.change(el, { target: { value: el.value + k } });
+          at += every;
+        }
+      };
+      const pay = async (f: ReturnType<typeof payCounter>, n = 1) => {
+        fireEvent.keyDown(document.activeElement ?? window, { key: 'F9' });
+        enter(await within(await screen.findByRole('dialog')).findByLabelText(en.pay.cashReceived));
+        await waitFor(() => expect(f.docs).toHaveLength(n));
+      };
+
+      it('Alt+N goes to it, Enter keeps it and goes back; it is on the bill and on the paper', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        expect(noteBox().value).toBe('');
+        expect(noteBox().maxLength).toBe(200);
+        expect(noteBox().getAttribute('dir')).toBe('auto');
+        key('n', { altKey: true });
+        expect(document.activeElement).toBe(noteBox());
+        typeIn(noteBox(), 'Deliver to House 14-B. ');
+        expect(document.activeElement).toBe(search);
+        await waitFor(() => expect(kept(f)).toBe('Deliver to House 14-B. '));
+        await pay(f);
+        expect(f.docs[0]!.note).toBe('Deliver to House 14-B.');
+        expect(f.printed[0]!.document.note).toBe('Deliver to House 14-B.');
+        // The next bill starts without it.
+        await waitFor(() => expect(noteBox().value).toBe(''));
+      });
+
+      it('is optional: a bill without one is paid as before and has none', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        await pay(f);
+        expect(f.docs[0]).not.toHaveProperty('note');
+      });
+
+      it('F9 in the middle of typing takes what is there; Esc puts back what was there', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'Call first', null);
+        fireEvent.keyDown(noteBox(), { key: 'Tab' });
+        expect(document.activeElement).toBe(search);
+        typeIn(noteBox(), 'Call first, then', 'Escape');
+        expect(noteBox().value).toBe('Call first');
+        expect(document.activeElement).toBe(search);
+        typeIn(noteBox(), 'Call first. Gate 2', null);
+        await pay(f);
+        expect(f.docs[0]!.note).toBe('Call first. Gate 2');
+      });
+
+      it('is one paragraph: a pasted address loses its line breaks', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(noteBox(), 'House 14-B\nBlock 5\r\nGulshan', null);
+        expect(noteBox().value).toBe('House 14-B Block 5 Gulshan');
+      });
+
+      it('says how many characters are left once 160 are typed', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        typeIn(noteBox(), 'x'.repeat(159), null);
+        expect(billPanel().textContent).not.toMatch(/left/);
+        typeIn(noteBox(), 'x'.repeat(160), null);
+        expect(within(billPanel()).getByText(i18n.t('bill.noteLeft', { count: 40 }))).toBeDefined();
+        typeIn(noteBox(), 'x'.repeat(200), null);
+        expect(within(billPanel()).getByText(i18n.t('bill.noteLeft', { count: 0 }))).toBeDefined();
+      });
+
+      it('a part scanned with the cursor in the note goes on the bill, and the note stays as it was', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'Call before', null);
+        press(noteBox(), [...'HOSE001', 'Enter'], 5);
+        await waitFor(() => expect(total()).toBe('Rs 4,700'));
+        expect(noteBox().value).toBe('Call before');
+        expect(document.activeElement).toBe(search);
+        expect((search as HTMLInputElement).value).toBe('');
+        await waitFor(() => expect(kept(f)).toBe('Call before'));
+      });
+
+      it('the same code typed by a person is words of the note', async () => {
+        const f = payCounter();
+        await sold(f.counter);
+        act(() => noteBox().focus());
+        press(noteBox(), [...'HOSE001', 'Enter'], 120);
+        expect(noteBox().value).toBe('HOSE001');
+        await act(() => Promise.resolve());
+        expect(total()).toBe('Rs 4,500');
+      });
+
+      it('a pick list scanned there opens its bill, with that bill’s own note', async () => {
+        const f = payCounter();
+        const search = await sold(f.counter);
+        typeIn(noteBox(), 'For the van');
+        key('F8');
+        await screen.findByLabelText(en.hold.label);
+        fireEvent.click(action(en.hold.action));
+        await screen.findByText(en.bill.empty);
+        expect(noteBox().value).toBe('');
+        expect(f.held[0]!.bill.note).toBe('For the van');
+        act(() => noteBox().focus());
+        press(noteBox(), [...'C01-P000001', 'Enter'], 5);
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(noteBox().value).toBe('For the van');
+        expect(document.activeElement).toBe(search);
+      });
+
+      it('a bill voided and made again keeps its note', async () => {
+        const f = payCounter();
+        const box = await sold(f.counter);
+        typeIn(noteBox(), 'Call before coming');
+        await pay(f);
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        fireEvent.keyDown(window, { key: 'v', altKey: true });
+        const list = within(await screen.findByRole('dialog'));
+        fireEvent.click(await list.findByRole('option', { name: /C01-S000001/ }));
+        await approveAs('wrong_price');
+        await screen.findByRole('dialog', { name: 'C01-S000001 is voided' });
+        fireEvent.click(action(en.void.reissueAction));
+        await waitFor(() => expect(total()).toBe('Rs 4,500'));
+        expect(noteBox().value).toBe('Call before coming');
+      });
+    });
+
     describe('a payment method hidden in the back office', () => {
       const pad = () => within(screen.getByRole('group', { name: en.pay.pad }));
       const HIDDEN: CheckoutSettings = { ...SETTINGS, methods: METHODS.filter((m) => m.code !== 'raast') };

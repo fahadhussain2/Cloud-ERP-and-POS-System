@@ -776,9 +776,9 @@ async function accept(
        created_at_device, received_at, salesperson_user_id, customer_party_id, walkin_phone, price_tier_id, subtotal,
        line_discount_total, bill_discount, rounding, tax_total, total, cash_due, handover_status, payload, payload_hash,
        signature, client_version, exception_count, cash_received, change_due, reissue_of_id, reissue_of_number,
-       return_of_id, return_of_number, no_receipt, no_receipt_ref, labour_total)
+       return_of_id, return_of_number, no_receipt, no_receipt_ref, labour_total, note)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-       $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)`,
+       $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37)`,
     [
       d.id,
       device.tenantId,
@@ -820,6 +820,8 @@ async function accept(
       d.version === 2 ? (d.noReceipt?.ref ?? null) : null,
       // The Labour Charges in the total (W2-39): from the lines, whatever the document's own figure says.
       labour.reduce((t, l) => t + l.amount, 0),
+      // The note printed on it (W2-75), as the counter tidied it.
+      d.note ?? null,
     ],
   );
   // Each line says which tax code applied, at 0% for now (ACC-09): the item's own, or the tenant's default.

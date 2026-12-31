@@ -62,6 +62,7 @@ import {
   Note,
   SectionLabel,
   refusalOf,
+  useBillNote,
   type PanelProps,
   type Problems,
 } from './correctionSheet';
@@ -157,6 +158,7 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
   const problems = useShownProblems(form);
   const money = (minor: number) => formatMoney(minor, view.money);
   const b = view.bill;
+  const note = useBillNote(draft.billNote, (text) => setDraft((d) => ({ ...d, billNote: text })));
 
   const submit = async () => {
     // As on goods receipt (W2-52): nothing is sent; every problem shows at its box and the cursor goes to the first;
@@ -225,7 +227,9 @@ function CorrectForm({ api, view, back }: { api: Api; view: SaleCorrectionView; 
           setDraft={setDraft}
           worked={worked}
           problems={problems}
+          more={note.button}
         />
+        {note.box}
         {/* The payment beside the totals once the sheet is wide enough for both, else the totals under it. */}
         <div className="mt-7 grid grid-cols-1 items-start gap-x-14 gap-y-7 @min-[60rem]:grid-cols-[minmax(0,1fr)_320px]">
           <PaymentPart view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />

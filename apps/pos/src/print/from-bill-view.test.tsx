@@ -170,6 +170,7 @@ function viewOf(d: AnySaleDocument, over: Partial<BillView> = {}): BillView {
       code: billCode({ number: d.number, cashDue: d.cashDue }, money(100)),
       returnOfDate: d.version === 2 ? (d.returnOf?.businessDate ?? null) : null,
       noReceiptRef: d.version === 2 ? (d.noReceipt?.ref ?? null) : null,
+      ...(d.note === undefined ? {} : { note: d.note }),
     },
     sheet: { shopName: 'Delux Autos', headerLines: [], policy: null, paperFormat: 'a5' },
     handover: { status: 'pending', number: null, desk: null, cashier: null, at: null },
@@ -286,6 +287,18 @@ describe("a copy of another counter's bill from the server's answer (golden)", (
     });
     expect(html(printJobFromBillView(sized('8MM'), BASE, reason))).toBe(html(own(sale, { items })));
     expect(html(printJobFromBillView(sized(), BASE, reason))).toBe(html(own(sale)));
+  });
+
+  it('prints the note as the counter does, on a sale and on a return (W2-75, D-184)', () => {
+    for (const d of [sale, back]) {
+      const noted = { ...d, note: 'Deliver to House 14-B. Call before coming.' };
+      const view = viewOf(noted);
+      const page = html(printJobFromBillView(view, BASE, reason));
+      expect(page).toBe(html(own(noted)));
+      expect(page).toContain('Call before coming.');
+    }
+    // An answer from before the note prints as it did.
+    expect(html(printJobFromBillView(viewOf(sale), BASE, reason))).not.toContain('bill-note');
   });
 
   it('prints the same page as a return printed from its own document', () => {

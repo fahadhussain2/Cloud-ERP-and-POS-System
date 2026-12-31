@@ -330,6 +330,229 @@
         "total": { "before": 980000, "after": 950000 },
         "cash": -30000
       }
+    },
+    {
+      "name": "only the note changed (W2-75, D-184): a change, with nothing for the desk and nothing asked",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call before coming"
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call after 5 pm"
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "only a note added",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call before coming"
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "only the note removed",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call before coming"
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": null
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "the same note, on both: nothing changed",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call before coming"
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": "Call before coming"
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "no note, said or not said, is the same",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            { "itemId": "item-pads", "qty": 1000, "unitPrice": 450000 },
+            { "itemId": "item-filter", "qty": 1000, "unitPrice": 60000 }
+          ],
+          "billDiscount": 10000,
+          "labour": [{ "fitterId": "fitter-a", "amount": 50000 }],
+          "payments": [
+            { "method": "cash", "bankAccountId": null, "amount": 300000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 250000 }
+          ],
+          "total": 550000,
+          "note": null
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
     }
   ]
 }

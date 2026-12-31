@@ -44,6 +44,7 @@ import {
   RowNumber,
   rowTint,
   SectionLabel,
+  useBillNote,
   type Problems,
 } from './correctionSheet';
 import {
@@ -128,6 +129,7 @@ function Sheet({ api, view, back }: { api: Api; view: ReturnCorrectionView; back
   const money = (minor: number) => formatMoney(minor, view.money);
   const d = view.document;
   const exchange = d.kind === 'exchange';
+  const note = useBillNote(draft.billNote, (text) => setDraft((x) => ({ ...x, billNote: text })));
 
   const submit = async () => {
     if (worked.request === null) {
@@ -205,6 +207,8 @@ function Sheet({ api, view, back }: { api: Api; view: ReturnCorrectionView; back
             />
           </div>
         )}
+        {note.button && <div className="mt-5">{note.button}</div>}
+        {note.box}
         <div className="mt-7 grid grid-cols-1 items-start gap-x-14 gap-y-7 @min-[60rem]:grid-cols-[minmax(0,1fr)_320px]">
           <RefundPart view={view} draft={draft} setDraft={setDraft} worked={worked} problems={problems} />
           <Totals view={view} worked={worked} draft={draft} />
@@ -499,6 +503,7 @@ function SoldPart({ api, view, draft, setDraft, worked, problems }: PartProps & 
       handoverStatus: d.handoverStatus,
       handoverAt: null,
       replacedBy: d.replacedBy,
+      note: null,
     },
     problems: [],
     lookups: { ...view.lookups, fitters: [] },
@@ -515,6 +520,7 @@ function SoldPart({ api, view, draft, setDraft, worked, problems }: PartProps & 
     answers: {},
     reason: '',
     note: '',
+    billNote: null,
     billDiscount: draft.billDiscount,
   };
   return (

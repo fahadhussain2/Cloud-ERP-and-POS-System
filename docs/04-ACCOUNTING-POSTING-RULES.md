@@ -139,6 +139,7 @@ The owner or a manager makes a new version of a finalized sale. The old version 
 | Pieces taken off | `Dr INVENTORY / Cr COGS` at what the versions before took out of the item, its share of it (as §4.4). D-124 when stock is short |
 | Pieces added | `Dr COGS / Cr INVENTORY` at today's average (§4.1). `no_cost` and `negative_stock` as a sale |
 | Customer | Each customer's AR change is a party ledger entry. A charge is due after the new customer's terms; a credit is due on the correction's date |
+| Only the note printed on it (W2-75, D-184) | Nothing: no stock, party or GL entry, and nothing for the desk |
 | A version that doesn't add up | `SUSPENSE`, as §4.1 |
 
 A return of the corrected version's lines takes the cost the bill's versions took out of the item (value over pieces), live and in the rebuild. A counter's void of a replaced bill is stored, not posted, and flagged `void_of_corrected_bill`. A return of a replaced bill's lines posts as §4.2 and is flagged `return_of_corrected_bill`.

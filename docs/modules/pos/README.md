@@ -97,7 +97,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 
 ## Bill building (W1-05)
 
-[Plan](plans/W1-05-bill-building.md), [spec §10–§11](spec.md).
+[Plan](plans/W1-05-bill-building.md), [the note (W2-75)](plans/W2-75-bill-note.md), [spec §10–§11](spec.md).
 
 | Part | Where |
 |---|---|
@@ -106,6 +106,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The open bill per person (local schema 4), saved after every change | `apps/pos/src/bill/` (`open-bill.ts`, `bill-state.ts`, `use-open-bill.ts`), `open_bills` in `db/repo.ts` |
 | An approver's PIN, checked offline | `apps/pos/src/unlock/approve.ts` |
 | The bill panel, the dialogs (a price for an item without one, bill discount, tier, clear), the key map | `apps/pos/src/screens/BillPanel.tsx`, `BillDialogs.tsx`, `CounterScreen.tsx` |
+| The note on the bill (W2-75, D-184): tidied, its box beside the totals, a scan in it told by its speed | `billNote` in `packages/domain/src/bill-note.ts` (`golden/bill-note.json`); `apps/pos/src/counter/NoteBox.tsx`, `box-keys.ts` |
 | New versions: looked for by the counter, loaded only when nobody is unlocked (W2-65, D-173) | `apps/pos/src/pwa/` (`update.ts`, `unattended.ts`), `main.tsx`, `App.tsx` |
 
 ## Finalize and print (W1-06)
