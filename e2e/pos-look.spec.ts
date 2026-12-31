@@ -243,6 +243,8 @@ async function screens(page: Page, browser: Browser) {
     await page.keyboard.press('Enter');
     await expect(top.getByTestId('return-line').filter({ hasText: code })).toHaveCount(1);
   }
+  // The line is there a moment before the cursor is in its quantity: typed at once, the 1 went to the search (W2-75, CI).
+  await expect(top.getByRole('textbox', { name: pos.return.qtyBack }).last()).toBeFocused();
   await page.keyboard.type('1.5');
   await expect(top.getByRole('status')).toHaveText(pos.return.whole);
   // Not with a message one time and without it the next: *Bill held* and *Held bill deleted* go by themselves after 4
