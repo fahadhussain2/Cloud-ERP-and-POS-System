@@ -396,6 +396,29 @@ describe('push: acceptance (SYN-02, SYN-03)', () => {
     expect(inbox).toMatchObject({ device_id: c.deviceId, family: 'S', seq: 1, status: 'accepted' });
   });
 
+  it('stores the note of a bill; a bill without one has none; sent again it stays as it was (W2-75, D-184)', async () => {
+    // A counter of its own: the numbers of `c` are the other tests'.
+    const own = await enroll(await login('boss'), branch);
+    const noted = { ...sale(own, 1), note: 'Deliver to House 14-B. فون کریں' };
+    const row = await signed(own, noted);
+    expect(statuses(await push(own, [row, await signed(own, sale(own, 2))]))).toEqual([
+      'accepted',
+      'accepted',
+    ]);
+    expect(statuses(await push(own, [row]))).toEqual(['duplicate']);
+    const rows = await q<{ note: string | null; payload: { note?: string } }>(
+      'SELECT note, payload FROM erp.sales_documents WHERE device_id = $1 ORDER BY seq',
+      [own.deviceId],
+    );
+    expect(rows.map((r) => [r.note, r.payload.note])).toEqual([
+      [noted.note, noted.note],
+      [null, undefined],
+    ]);
+    // Longer than the counter can make is no bill of ours.
+    const long = await push(own, [await signed(own, { ...sale(own, 3), note: 'x'.repeat(201) })]);
+    expect(long.results[0]).toMatchObject({ status: 'rejected', error: 'bad_schema' });
+  });
+
   it('answers a re-sent document as a duplicate with the first result, storing nothing twice (rule 7)', async () => {
     const doc = sale(c, 2);
     const row = await signed(c, doc);

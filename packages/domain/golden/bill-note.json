@@ -1,0 +1,85 @@
+{
+  "description": "The note on a bill (W2-75, D-184, POS spec \u00a710): one paragraph of at most 200 characters, tidied and never refused",
+  "cases": [
+    {
+      "name": "a note as it was typed",
+      "input": "Deliver to House 14-B, Block 5. Call before coming.",
+      "expected": "Deliver to House 14-B, Block 5. Call before coming."
+    },
+    {
+      "name": "nothing typed is no note",
+      "input": "",
+      "expected": null
+    },
+    {
+      "name": "only spaces and line breaks are no note",
+      "input": "  \n\t  ",
+      "expected": null
+    },
+    {
+      "name": "no note at all",
+      "input": null,
+      "expected": null
+    },
+    {
+      "name": "spaces around it go, and runs of them become one",
+      "input": "  Call   before  coming ",
+      "expected": "Call before coming"
+    },
+    {
+      "name": "line breaks become spaces: one paragraph",
+      "input": "House 14-B\r\nBlock 5\n\nGulshan\u2028Karachi",
+      "expected": "House 14-B Block 5 Gulshan Karachi"
+    },
+    {
+      "name": "control characters go: the database can\u2019t keep one",
+      "input": "Car\u0000 ABC\u0007-123\u007f",
+      "expected": "Car ABC-123"
+    },
+    {
+      "name": "a tab between two words is a space",
+      "input": "Car\tABC-123",
+      "expected": "Car ABC-123"
+    },
+    {
+      "name": "half of an emoji goes: it is no character",
+      "input": "Car \ud83d ABC-123",
+      "expected": "Car ABC-123"
+    },
+    {
+      "name": "exactly 200 characters stay whole",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "201 are cut at 200",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "an emoji that ends at 200 stays",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude97y",
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude97"
+    },
+    {
+      "name": "an emoji over the cut goes whole, never half",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude97",
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "a cut that ends at a space leaves no space",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yz",
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "Urdu stays as written, its joining marks too",
+      "input": "\u06a9\u0644 \u067e\u0631\u0627\u0646\u0627 \u067e\u0627\u0631\u0679 \u0644\u06d2 \u06a9\u0631 \u0622\u0626\u06d2 \u06af\u0627 \u06af\u0627\u0691\u06cc\u200c\u0646\u0645\u0628\u0631",
+      "expected": "\u06a9\u0644 \u067e\u0631\u0627\u0646\u0627 \u067e\u0627\u0631\u0679 \u0644\u06d2 \u06a9\u0631 \u0622\u0626\u06d2 \u06af\u0627 \u06af\u0627\u0691\u06cc\u200c\u0646\u0645\u0628\u0631"
+    },
+    {
+      "name": "text that looks like code is only text",
+      "input": "<b>5% off</b> & \"free\"",
+      "expected": "<b>5% off</b> & \"free\""
+    }
+  ]
+}

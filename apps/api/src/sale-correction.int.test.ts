@@ -4,6 +4,7 @@ import {
   signCanonical,
   TenantSpec,
   uuidv7,
+  type BillView,
   type DocumentFamily,
   type PushDocument,
   type PushRequest,
@@ -365,8 +366,8 @@ async function push(
 }
 
 /** A cash bill sold and handed over at the desk. */
-async function soldAndHandedOver(units: number): Promise<SaleDocument> {
-  const s = sale(units);
+async function soldAndHandedOver(units: number, note?: string): Promise<SaleDocument> {
+  const s = note === undefined ? sale(units) : { ...sale(units), note };
   expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
   expect(
     (await push(desk, [settle({ id: s.id, number: s.number, cashDue: s.cashDue })])).results[0]!.status,
@@ -864,6 +865,80 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
 });
 
 // W2-53 (D-163): the page's line about the sale, and the bill discount changed on the page.
+// W2-75 (D-184): the bill's own note, printed on it, apart from the correction's Details (`note` in the request).
+describe('the note on the bill (W2-75, D-184)', () => {
+  const noteOf = async (id: string) =>
+    (await q<{ note: string | null }>('SELECT note FROM erp.sales_documents WHERE id = $1', [id]))[0]!.note;
+  const made = async (id: string, body: SaleCorrectionRequest) => {
+    const res = await correct(id, body);
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ id: string; number: string; cashDue: number }>();
+  };
+  const page = async (number: string) =>
+    (await httpGet(`/api/sales/bills/${number}`, cookies['fahad']!)).json<BillView>();
+  const oil = (units: number, extra: Partial<SaleCorrectionRequest> = {}) =>
+    cashCorrection([{ item: 'OIL001', units }], extra);
+
+  it('is on Bill details and on the correction page; a bill without one says none', async () => {
+    const s = await soldAndHandedOver(1, 'Call before coming');
+    expect((await page(s.number)).bill.note).toBe('Call before coming');
+    const view = await httpGet(`/api/sales/bills/${s.id}/correction`, cookies['fahad']!);
+    expect(view.json<SaleCorrectionView>().bill.note).toBe('Call before coming');
+    const plain = await soldAndHandedOver(1);
+    expect((await page(plain.number)).bill.note).toBeNull();
+    const none = await httpGet(`/api/sales/bills/${plain.id}/correction`, cookies['fahad']!);
+    expect(none.json<SaleCorrectionView>().bill.note).toBeNull();
+  });
+
+  it('left out of a correction it stays, as a page from before the update sends it', async () => {
+    const s = await soldAndHandedOver(1, 'Call before coming');
+    const v = await made(s.id, oil(2));
+    expect(await noteOf(v.id)).toBe('Call before coming');
+  });
+
+  it('changed, added or taken away on a correction, tidied; the old version keeps its own', async () => {
+    const s = await soldAndHandedOver(1, 'Call before coming');
+    const v1 = await made(
+      s.id,
+      oil(1, { billNote: '  Gate   2, not the shop ', reason: 'other', note: 'Wrong gate' }),
+    );
+    expect(await noteOf(v1.id)).toBe('Gate 2, not the shop');
+    expect(await noteOf(s.id)).toBe('Call before coming');
+    const v2 = await made(v1.id, oil(1, { billNote: null, reason: 'other', note: 'Collected after all' }));
+    expect(await noteOf(v2.id)).toBeNull();
+    const v3 = await made(v2.id, oil(1, { billNote: 'Gate 3', reason: 'other', note: 'Back to delivery' }));
+    expect(await noteOf(v3.id)).toBe('Gate 3');
+    // The two texts never mix: the correction's Details stay the correction's.
+    const shown = await page(v3.number);
+    expect(shown.bill.note).toBe('Gate 3');
+    expect(shown.correction).toMatchObject({ reason: 'other', note: 'Back to delivery' });
+  });
+
+  it('only the note changed: a new version with nothing posted and nothing for the desk', async () => {
+    const s = await soldAndHandedOver(1);
+    const [transit, shelfBefore] = [await balanceOf('1120'), await shelf('OIL001')];
+    const v = await made(s.id, oil(1, { billNote: 'Gate 2', reason: 'other', note: 'It was missing' }));
+    expect(v.cashDue).toBe(0);
+    expect((await row(v.id)).handover_status).toBe('not_applicable');
+    expect(await balanceOf('1120')).toBe(transit);
+    expect(await shelf('OIL001')).toBe(shelfBefore);
+    const lines = await q<{ debit: number; credit: number }>(
+      `SELECT l.debit::int AS debit, l.credit::int AS credit FROM erp.journal_entries e
+       JOIN erp.journal_lines l ON l.entry_id = e.id WHERE e.source_id = $1`,
+      [v.id],
+    );
+    expect(lines).toEqual([]);
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('the same note is no change, and one that is too long is refused', async () => {
+    const s = await soldAndHandedOver(1, 'Call before coming');
+    const same = await correct(s.id, oil(1, { billNote: ' Call before coming ' }));
+    expect([same.statusCode, same.json()]).toEqual([400, { error: 'unchanged' }]);
+    expect((await correct(s.id, oil(1, { billNote: 'x'.repeat(201) }))).statusCode).toBe(400);
+  });
+});
+
 describe('the correction page’s facts and the bill discount (W2-53, D-163)', () => {
   const cash = (amount: number) => [
     { method: 'cash' as const, amount, bankAccountId: null, reference: null },

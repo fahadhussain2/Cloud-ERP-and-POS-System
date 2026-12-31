@@ -522,12 +522,13 @@ const cookies: Record<string, string> = {};
 async function returned(
   units: number,
   back: number,
-  opts: { tender?: Tender; refundApproval?: ReturnApprovalBy; waiting?: boolean } = {},
+  opts: { tender?: Tender; refundApproval?: ReturnApprovalBy; waiting?: boolean; note?: string } = {},
 ) {
   const s = sale(counter, [['OIL001', units, 120000]]);
   expect(results(await push(counter, [s]))).toEqual([['accepted', null, []]]);
   expect(results(await push(desk, [payout(s)]))).toEqual([['accepted', null, []]]);
-  const r = returnOf(other, s, [{ lineNo: 1, units: back }], opts);
+  const made = returnOf(other, s, [{ lineNo: 1, units: back }], opts);
+  const r = opts.note === undefined ? made : { ...made, note: opts.note };
   expect(results(await push(other, [r]))).toEqual([['accepted', null, []]]);
   if (r.cashDue !== 0 && opts.waiting !== true)
     expect(results(await push(desk, [payout(r)]))).toEqual([['accepted', null, []]]);
@@ -1177,6 +1178,39 @@ describe('a corrected return on its pages and in the reports (W2-54 part B)', ()
     } finally {
       await giveBack('pos.override.approve');
     }
+  });
+});
+
+describe('the note on a return (W2-75, D-184)', () => {
+  const noteOf = async (id: string) =>
+    (await q<{ note: string | null }>('SELECT note FROM erp.sales_documents WHERE id = $1', [id]))[0]!.note;
+
+  it('its own: kept when left out, changed alone with nothing posted, and shown on its pages', async () => {
+    const { r } = await returned(2, 2, { note: 'Pads did not fit' });
+    const view = await httpGet(`/api/sales/bills/${r.number}/correction`, cookies['tariq']!);
+    expect(view.json<ReturnCorrectionView>().document.note).toBe('Pads did not fit');
+    const same = request({ returned: [back(1, 2)], payments: [cash(-240000)] });
+    expect((await correct(r.id, same)).json()).toEqual({ error: 'unchanged' });
+
+    const res = await correct(r.id, {
+      ...same,
+      billNote: ' Pads did not fit  the 2016 model',
+      reason: 'other',
+      note: 'The model was missing',
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const v1 = res.json<SaleCorrectionResult>();
+    expect(v1.cashDue).toBe(0);
+    expect(await noteOf(v1.id)).toBe('Pads did not fit the 2016 model');
+    expect(await journalOf(v1.id, 'return_correction')).toEqual([]);
+    const details = await httpGet(`/api/sales/bills/${v1.number}`, cookies['fahad']!);
+    expect(details.json<{ bill: { note: string | null } }>().bill.note).toBe(
+      'Pads did not fit the 2016 model',
+    );
+
+    const next = await correct(v1.id, request({ returned: [back(1, 1)], payments: [cash(-120000)] }));
+    expect(next.statusCode, next.body).toBe(201);
+    expect(await noteOf(next.json<SaleCorrectionResult>().id)).toBe('Pads did not fit the 2016 model');
   });
 });
 

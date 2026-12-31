@@ -57,6 +57,7 @@ runGolden(
     credit?: CreditView | null;
     creditApproval?: CreditApproval | null;
     reissueOf?: { id: string; number: string } | null;
+    note?: string | null;
   }>,
   // Cases from before W1-09 are walk-in bills with no phone; cases from before W1-12 reissue nothing.
   (i) =>
@@ -69,6 +70,7 @@ runGolden(
       credit: i.credit ?? null,
       creditApproval: i.creditApproval ?? null,
       reissueOf: i.reissueOf ?? null,
+      note: i.note ?? null,
       context: { ...COUNTER, ...i.context },
     }),
 );

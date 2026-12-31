@@ -74,6 +74,7 @@ function viewOf(over: Partial<SaleCorrectionView> = {}, bill: Partial<SaleCorrec
       handoverStatus: 'received',
       handoverAt: '2026-12-16T06:44:00.000Z',
       replacedBy: null,
+      note: null,
       ...bill,
     },
     problems: [],
@@ -452,5 +453,55 @@ describe('the correction page as one sheet (W2-53)', () => {
     fireEvent.click(save());
     expect(await screen.findByText(c.blockers.bill_discount_over)).toBeTruthy();
     expect(sent.some((x) => x.method === 'POST')).toBe(false);
+  });
+});
+
+// Two texts, two names (W2-75, D-184): Details says what was wrong; Note is the bill's own and prints on it.
+describe('the note on the bill', () => {
+  it('is its own box under the lines, called Note, with what it is for; the correction’s is Details', async () => {
+    show(fakeApi(viewOf({}, { note: 'Call before coming' })).api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Details (optional)' }).value).toBe('');
+    const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' });
+    expect(note.value).toBe('Call before coming');
+    expect(note.maxLength).toBe(200);
+    expect(note.getAttribute('dir')).toBe('auto');
+    expect(document.getElementById(note.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'Printed on the bill',
+    );
+    expect(screen.queryByRole('button', { name: c.addNote })).toBeNull();
+    // Under the lines, over the payment.
+    const lines = screen.getByRole('region', { name: c.lines });
+    const payment = screen.getByRole('region', { name: c.payment });
+    expect(lines.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note.compareDocumentPosition(payment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('a bill without one has a button for it; only the note changed is a correction, and both texts are sent', async () => {
+    const { api, sent } = fakeApi(viewOf(), {
+      status: 201,
+      body: { id: 'bill-2', number: 'C02-S000412-1', version: 1, total: 570000, cashDue: 0 },
+    });
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: c.addNote }));
+    const note = await screen.findByRole('textbox', { name: 'Note' });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+    expect(screen.queryByRole('button', { name: c.addNote })).toBeNull();
+    fireEvent.change(note, { target: { value: 'Deliver to House 14-B' } });
+    await chooseOption(c.reason, c.reasons.other);
+    fireEvent.click(save());
+    expect(await screen.findByText(c.blockers.note)).toBeTruthy();
+    expect(c.blockers.note).not.toMatch(/note/i);
+    type('Details', 'The address was missing');
+    fireEvent.click(save());
+    await waitFor(() => expect(window.location.hash).toBe(href.bill('C02-S000412-1')));
+    expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({
+      billNote: 'Deliver to House 14-B',
+      reason: 'other',
+      note: 'The address was missing',
+    });
   });
 });

@@ -80,6 +80,7 @@ function viewOf(over: Partial<SaleCorrectionView['bill']> = {}): SaleCorrectionV
       handoverStatus: 'received',
       handoverAt: '2026-12-16T06:44:00.000Z',
       replacedBy: null,
+      note: null,
       ...over,
     },
     problems: [],
@@ -412,5 +413,37 @@ describe('discounts and an empty line (W2-53)', () => {
     expect(d.lines[0]!.price).toBe('4100');
     expect(d.lines[0]!.list).toBe(410000);
     expect(lineDiscount(d.lines[0]!, units)).toBe(0);
+  });
+});
+
+// The bill's own note, printed on it, apart from the correction's Details (W2-75, D-184).
+describe('the note on the bill', () => {
+  const noted = () => viewOf({ note: 'Call before coming' });
+
+  it('opens with the bill’s note, or without a box; it is always sent, tidied', () => {
+    expect(draftOf(viewOf()).billNote).toBeNull();
+    const v = noted();
+    const d = ready(draftOf(v));
+    expect(d.billNote).toBe('Call before coming');
+    expect(work(v, d, owner).blocker).toBe('unchanged');
+    const w = work(v, { ...d, reason: 'other', note: 'Wrong house', billNote: '  Call   first ' }, owner);
+    expect(w.blocker).toBeNull();
+    expect(w.request).toMatchObject({ billNote: 'Call first', reason: 'other', note: 'Wrong house' });
+    expect(w.cashDue).toBe(0);
+  });
+
+  it('added, or emptied, it is a change; spaces around the same words are none', () => {
+    const plainBill = viewOf();
+    const added = work(plainBill, { ...ready(draftOf(plainBill)), billNote: 'Gate 2' }, owner);
+    expect(added.request).toMatchObject({ billNote: 'Gate 2' });
+    const v = noted();
+    expect(work(v, { ...ready(draftOf(v)), billNote: '  ' }, owner).request).toMatchObject({
+      billNote: null,
+    });
+    expect(work(v, { ...ready(draftOf(v)), billNote: ' Call before coming ' }, owner).blocker).toBe(
+      'unchanged',
+    );
+    // A box opened and left empty on a bill without a note changes nothing.
+    expect(work(plainBill, { ...ready(draftOf(plainBill)), billNote: '' }, owner).blocker).toBe('unchanged');
   });
 });

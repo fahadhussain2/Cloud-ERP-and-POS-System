@@ -85,6 +85,7 @@ function viewOf(
       cashDue: -240000,
       handoverStatus: 'paid_out',
       replacedBy: null,
+      note: null,
       ...over,
     },
     problems: [],
@@ -183,6 +184,22 @@ describe('what the changes come to', () => {
       answers: [],
       reason: 'wrong_item',
       note: null,
+      billNote: null,
+    });
+  });
+
+  it('only the return’s own note changed: a correction with nothing for the desk (W2-75, D-184)', () => {
+    const v = viewOf({ note: 'Did not fit' });
+    expect(returnDraftOf(v).billNote).toBe('Did not fit');
+    expect(returnDraftOf(viewOf()).billNote).toBeNull();
+    const d = { ...returnDraftOf(v), reason: 'other' as const, note: 'The model was missing' };
+    expect(workReturn(v, d, can).blocker).toBe('unchanged');
+    const w = workReturn(v, { ...d, billNote: ' Did not fit  the 2016 model ' }, can);
+    expect(w.blocker).toBeNull();
+    expect(w.cashDue).toBe(0);
+    expect(w.request).toMatchObject({
+      billNote: 'Did not fit the 2016 model',
+      note: 'The model was missing',
     });
   });
 

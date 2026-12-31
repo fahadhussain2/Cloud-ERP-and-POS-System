@@ -185,6 +185,11 @@ describe('the printed pick list', () => {
     expect(all).not.toContain('4567');
   });
 
+  it('never the note: it is for the customer, on the bill (W2-75, D-184)', () => {
+    const { container } = show(job({ bill: { ...open, note: 'Call before coming' } }));
+    expect(text(container)).not.toContain('Call before coming');
+  });
+
   it('without a label shows the customer, else Walk-in', () => {
     const named = show(
       job({ label: null, bill: { ...open, customer: { id: 'p1', code: 'C0042', name: 'Khan Motors' } } }),

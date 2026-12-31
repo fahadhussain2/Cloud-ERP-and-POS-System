@@ -584,6 +584,29 @@ const CORRECTED: BillView = {
   canCorrect: { problems: ['cash_waiting'] },
 };
 
+describe('the note on the bill (W2-75, D-184)', () => {
+  const NOTED: BillView = { ...BILL, bill: { ...BILL.bill, note: 'Call before coming' } };
+
+  it('is on the sheet under the lines, as on the paper; none, and nothing is there', async () => {
+    const sheet = await open(NOTED);
+    const note = within(sheet).getByText('Call before coming').closest('p')!;
+    expect(plain(note.textContent)).toBe(`${sh.note} Call before coming`);
+    expect(note.getAttribute('dir')).toBe('auto');
+    expect(
+      within(sheet).getAllByRole('table')[0]!.compareDocumentPosition(note) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    cleanup();
+    expect(plain((await open(BILL)).textContent)).not.toContain(sh.note);
+  });
+
+  it('isn’t the correction’s Details, which stay in its banner', async () => {
+    const sheet = await open({ ...CORRECTED, bill: { ...CORRECTED.bill, note: 'Call before coming' } });
+    expect(plain(screen.getByRole('status').textContent)).not.toContain('Call before coming');
+    expect(plain(sheet.textContent)).not.toContain('Two pads, not one');
+  });
+});
+
 describe('a corrected bill', () => {
   it('says what it corrects, shows what was paid before and what is due now, and its history', async () => {
     const sheet = await open(CORRECTED);
@@ -814,6 +837,15 @@ describe('Print gives the counter\u2019s bill', () => {
     expect(text).not.toMatch(/\b(print|return|billDetails)\.\w/);
     // Gone after printing: a report printed next would be blank with it still there.
     expect(document.querySelector('.bill-host')).toBeNull();
+  });
+
+  it('the bill’s note is on the paper; a correction’s Details never are (W2-75)', async () => {
+    const { paper } = await paperOf({
+      ...CORRECTED,
+      bill: { ...CORRECTED.bill, note: 'Call before coming' },
+    });
+    expect(plain(paper.querySelector('.bill-note')!.textContent)).toBe(`${word('note')} Call before coming`);
+    expect(plain(paper.textContent)).not.toContain('Two pads, not one');
   });
 
   it('no cost, profit, approval or history on the paper, even while the screen shows them', async () => {

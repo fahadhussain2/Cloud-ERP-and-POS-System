@@ -167,6 +167,7 @@ interface DocumentCase {
   customer: { id: string | null; walkinPhone: string | null };
   credit: CreditView | null;
   refundApproval: ReturnApprovalBy | null;
+  note?: string | null;
 }
 const build = (i: DocumentCase) =>
   buildReturnDocument({
@@ -178,6 +179,7 @@ const build = (i: DocumentCase) =>
     credit: i.credit,
     creditApproval: null,
     refundApproval: i.refundApproval,
+    note: i.note ?? null,
     context: { ...COUNTER, ...i.context },
   });
 const documents = documentCases as unknown as GoldenFile<DocumentCase>;
