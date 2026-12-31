@@ -557,6 +557,12 @@ function Sheet({ view, withCost }: { view: BillView; withCost: boolean }) {
           ))}
         </tbody>
       </table>
+      {/* The bill's own note (W2-75, D-184), as on paper; a correction's Details stay in the banner. */}
+      {(b.note ?? null) !== null && (
+        <p dir="auto" className="m-0 mt-3 px-2 text-[13.5px] leading-[1.45] wrap-anywhere">
+          <strong className="font-bold">{s(t, 'sheet.note')}</strong> {b.note}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-1.5 self-end">

@@ -461,6 +461,17 @@ export const saveOpenBill = (db: SqlDb, userId: string, bill: OpenBill): void =>
     [userId, JSON.stringify(bill), now()],
   );
 
+/** A stored bill for the log, without its note, which may name a person or an address (W2-75, D-184). */
+function withoutNote(stored: string): string {
+  try {
+    const bill = JSON.parse(stored) as { note?: unknown };
+    delete bill.note;
+    return JSON.stringify(bill);
+  } catch {
+    return stored;
+  }
+}
+
 /** A person's open bill, or null. One this version can't read is set aside in the diagnostic log, never crashed on. */
 export function loadOpenBill(db: SqlDb, userId: string): OpenBill | null {
   const stored = text(db.selectValue('SELECT bill FROM open_bills WHERE user_id = ?', [userId]));
@@ -468,7 +479,7 @@ export function loadOpenBill(db: SqlDb, userId: string): OpenBill | null {
   const bill = parseOpenBill(stored);
   if (bill) return bill;
   db.transaction(() => {
-    log(db, 'bill.set_aside', { userId, bill: stored });
+    log(db, 'bill.set_aside', { userId, bill: withoutNote(stored) });
     clearOpenBill(db, userId);
   });
   return null;

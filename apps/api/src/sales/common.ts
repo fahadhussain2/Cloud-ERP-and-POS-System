@@ -1,5 +1,6 @@
 import type { CorrectionLookups, CorrectionProblemCode, TierPrice } from '@erp/contracts';
 import {
+  billNote,
   correctionProblems,
   paymentBank,
   type MethodBanks,
@@ -49,6 +50,8 @@ export interface StoredBill {
   version: number;
   customerId: string | null;
   walkinPhone: string | null;
+  /** The note printed on it (W2-75, D-184). */
+  note: string | null;
   tierId: string;
   billDiscount: number;
   total: number;
@@ -107,6 +110,7 @@ export async function loadBill(c: Client, id: string): Promise<StoredBill | null
     version: number;
     customer_party_id: string | null;
     walkin_phone: string | null;
+    note: string | null;
     price_tier_id: string;
     bill_discount: string;
     total: string;
@@ -133,6 +137,7 @@ export async function loadBill(c: Client, id: string): Promise<StoredBill | null
        root.created_at_device AS sold_at, dev.code AS counter, tier.name AS tier_name, seller.full_name AS salesman,
        d.branch_id, d.device_id,
        d.salesperson_user_id, d.kind, d.status, d.business_date::text, d.version, d.customer_party_id, d.walkin_phone,
+       d.note,
        d.price_tier_id, d.bill_discount, d.total, d.cash_due, d.handover_status,
        r.id AS replaced_by_id, r.number AS replaced_by_number,
        EXISTS (SELECT 1 FROM erp.sales_documents x WHERE x.return_of_id IN (SELECT id FROM up)) AS has_return,
@@ -205,6 +210,7 @@ export async function loadBill(c: Client, id: string): Promise<StoredBill | null
     version: d.version,
     customerId: d.customer_party_id,
     walkinPhone: d.walkin_phone,
+    note: d.note,
     tierId: d.price_tier_id,
     billDiscount: Number(d.bill_discount),
     total: Number(d.total),
@@ -333,6 +339,7 @@ export const versionOf = (v: {
   labour: readonly { fitterId: string; amount: number }[];
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
   total: number;
+  note: string | null;
 }): SaleVersion => ({
   customerId: v.customerId,
   lines: v.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })),
@@ -340,7 +347,15 @@ export const versionOf = (v: {
   labour: v.labour.map((l) => ({ fitterId: l.fitterId, amount: l.amount })),
   payments: v.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
   total: v.total,
+  note: v.note,
 });
+
+/**
+ * The new version's own note (W2-75, D-184): as sent, tidied; the old version's when the request leaves it out (a page
+ * opened before the update).
+ */
+export const noteAfter = (sent: string | null | undefined, now: string | null): string | null =>
+  sent === undefined ? now : billNote(sent);
 
 /**
  * The shop's payment methods by code, and `bankOf`: the bank a payment goes to, as the counter names it (the method's

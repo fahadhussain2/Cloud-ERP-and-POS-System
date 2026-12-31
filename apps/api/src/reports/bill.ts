@@ -86,6 +86,7 @@ export async function billOf(
       party_code: string | null;
       party_name: string | null;
       walkin_phone: string | null;
+      note: string | null;
       bill_discount: string;
       rounding: string;
       tax_total: string;
@@ -115,7 +116,7 @@ export async function billOf(
     }>(
       `SELECT d.id, d.number, d.kind, d.status, d.business_date::text, d.created_at_device AS created_at,
          v.code AS device, t.name AS tier, u.full_name AS salesman, hb.id AS held_id, hu.full_name AS held_by, p.id AS party_id, p.code AS party_code,
-         p.name AS party_name, d.walkin_phone, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
+         p.name AS party_name, d.walkin_phone, d.note, d.bill_discount, d.rounding, d.tax_total, d.total, d.handover_status,
          d.void_number, d.voided_at, d.void_reason_code AS void_reason, va.full_name AS void_approver,
          sv.note AS void_note, vb.full_name AS void_by, d.return_of_number, d.reissue_of_number, d.cash_due, d.no_receipt_ref,
          o.business_date::text AS return_of_date, d.branch_id, v.print_profile_id,
@@ -453,6 +454,7 @@ export async function billOf(
       code: codeOf(d.number, d.cash_due, shopMoney.minorUnits),
       returnOfDate: d.return_of_date,
       noReceiptRef: d.no_receipt_ref,
+      note: d.note,
     },
     sheet: {
       shopName: head?.shop_name ?? '',

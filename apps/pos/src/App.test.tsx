@@ -2955,6 +2955,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             methods: METHODS,
             sellerMaxDiscountBp: 10000,
             customer: { id: ob.customer?.id ?? null, walkinPhone: ob.walkinPhone ?? null },
+            note: ob.note ?? null,
             credit: ob.customer ? { ...credit, offline: req.offline } : null,
             creditApproval: req.creditApproval,
           };

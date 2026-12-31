@@ -7,6 +7,7 @@ import type {
 } from '@erp/contracts';
 import {
   billAmounts,
+  billNote,
   correctedPayments,
   money,
   mulQty,
@@ -87,7 +88,10 @@ export interface Draft {
   /** By `payKey`. */
   answers: Record<string, DraftAnswer>;
   reason: CorrectionReason | '';
+  /** Details: what was wrong. Never printed. */
   note: string;
+  /** W2-75 (D-184): the bill's own note, printed on it; null while it has no box, on a bill without one. */
+  billNote: string | null;
   /** W2-53: the bill discount, in the totals. */
   billDiscount: string;
 }
@@ -183,6 +187,7 @@ export function draftOf(view: View): Draft {
     answers: {},
     reason: '',
     note: '',
+    billNote: b.note,
     billDiscount: plain(b.billDiscount, units),
   };
 }
@@ -457,6 +462,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     ps.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
   const oldCash = cashOf(view.bill.payments);
 
+  const ownNote = billNote(draft.billNote);
   const changes = saleVersionChanges(
     {
       customerId: b.customer?.id ?? null,
@@ -469,6 +475,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
         amount: p.amount,
       })),
       total: b.total,
+      note: b.note,
     },
     {
       customerId: draft.customer?.id ?? null,
@@ -477,6 +484,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
       labour,
       payments: tenders.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
       total,
+      note: ownNote,
     },
   );
 
@@ -563,6 +571,7 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
           })),
           reason: draft.reason,
           note: draft.note.trim() === '' ? null : draft.note.trim(),
+          billNote: ownNote,
         }
       : null;
   return {

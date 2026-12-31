@@ -14,7 +14,8 @@ import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 // Held bills on every counter (POS-08, W2-71, D-180), on two real counters: held on one, it is on the other within 5
 // seconds, opened there by somebody else, and not on the first meanwhile; parts may come off, never the last one; paid,
 // it is gone from both. Without the internet a counter opens only what it held itself; only an owner deletes. The barcode
-// on its pick list opens it on any counter, and says what became of it later (W2-72, D-181).
+// on its pick list opens it on any counter, and says what became of it later (W2-72, D-181). Its note goes with it and
+// prints on the bill, never on the pick list (W2-75, D-184).
 
 const POS = `http://localhost:${POS_PORT}`;
 
@@ -60,6 +61,7 @@ const holdAndPrint = async (page: Page, name: string): Promise<string> => {
       label.selectNodeContents(root.querySelector('.pick-label')!);
       const mm = (px: number) => String(Math.round((px / 96) * 25.4));
       document.body.dataset['paper'] = root.querySelector('.pick-code p')!.textContent;
+      document.body.dataset['note'] = String(root.textContent.includes('Call before coming'));
       document.body.dataset['total'] = root.querySelector('.bill-totals')!.textContent;
       document.body.dataset['bars'] = mm(root.querySelector('.bill-bars svg')!.getBoundingClientRect().width);
       document.body.dataset['clear'] = String(
@@ -77,6 +79,7 @@ const holdAndPrint = async (page: Page, name: string): Promise<string> => {
   // 134 modules of 10 mil and the quiet zones.
   await expect(page.locator('body')).toHaveAttribute('data-bars', '39');
   await expect(page.locator('body')).toHaveAttribute('data-clear', 'true');
+  await expect(page.locator('body')).toHaveAttribute('data-note', 'false');
   expect(
     (await page.locator('body').getAttribute('data-total'))!.endsWith(`${pos.pickList.total}${onScreen}`),
   ).toBe(true);
@@ -112,7 +115,11 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await other.addInitScript(() => {
       navigator.storage.persisted = () => Promise.resolve(true);
       navigator.storage.persist = () => Promise.resolve(true);
-      window.print = () => undefined;
+      window.print = () =>
+        document.body.setAttribute(
+          'data-note',
+          document.querySelector('#print-root .bill-note')?.textContent ?? '',
+        );
     });
     const second = await other.newPage();
     await second.goto(POS);
@@ -129,7 +136,11 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await add(first, 'brpd001');
     await add(first, 'fnbl001');
     await expect(total(first)).toHaveText(/Rs\s5,800/);
+    const note = (page: Page) => page.getByRole('textbox', { name: pos.bill.note });
+    await first.keyboard.press('Alt+n');
+    await note(first).fill('Call before coming');
     const paper = await holdAndPrint(first, 'Silver Vitz');
+    await expect(note(first)).toHaveValue('');
     await expect(second.getByRole('button', { name: /^Recall\s*1/ })).toBeVisible({ timeout: 5000 });
     await second.keyboard.press('Shift+F8');
     await expect(row(second, 'Silver Vitz')).toContainText(`${SALESMAN.fullName} · C01`);
@@ -139,6 +150,7 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await expect(total(second)).toHaveText(/Rs\s5,800/);
     await expect(bar(second)).toContainText('Held bill opened: Silver Vitz');
     await expect(second.getByRole('combobox')).toHaveValue('');
+    await expect(note(second)).toHaveValue('Call before coming');
 
     // Open there, so not here.
     await first.keyboard.press('Shift+F8');
@@ -168,6 +180,10 @@ test('a bill held on one counter is opened, changed and paid on another; only an
     await expect(
       second.getByRole('region', { name: pos.bill.title }).getByRole('status').filter({ hasText: 'printed' }),
     ).toBeVisible();
+    await expect(second.locator('body')).toHaveAttribute(
+      'data-note',
+      `${billWords.print.note} Call before coming`,
+    );
     await expect(dialog(first)).toContainText(pos.recall.empty, { timeout: 5000 });
     await first.keyboard.press('Escape');
     // An old paper says on which bill it was paid.

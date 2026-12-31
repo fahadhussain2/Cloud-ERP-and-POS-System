@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { goesOn, readBoxKey, scanEnded, type BoxKey, type KeyRun } from './box-keys';
+import { readBoxKey, runWith, scanEnded, type BoxKey, type KeyRun } from './box-keys';
 
 // A key pressed in a box of the bill (W2-59 part B, D-169): a scan never lands there. A shop code starts with letters,
 // a maker's barcode has 8 or more digits, and both arrive faster than anyone types.
@@ -84,7 +84,7 @@ describe('a scan that lands in the note', () => {
     let at = 1000;
     let now = text;
     for (const key of keys) {
-      run = goesOn(run, { key, at, text: now });
+      run = runWith(run, { key, at, text: now });
       now += key;
       at += every;
     }
@@ -106,12 +106,12 @@ describe('a scan that lands in the note', () => {
 
   it('only the scan goes: what was typed a moment before it stays', () => {
     let run: KeyRun | null = null;
-    run = goesOn(run, { key: 'C', at: 1000, text: '' });
-    run = goesOn(run, { key: 'a', at: 1120, text: 'C' });
+    run = runWith(run, { key: 'C', at: 1000, text: '' });
+    run = runWith(run, { key: 'a', at: 1120, text: 'C' });
     let at = 1500;
     let text = 'Ca';
     for (const key of 'BRPD001') {
-      run = goesOn(run, { key, at, text });
+      run = runWith(run, { key, at, text });
       text += key;
       at += 4;
     }

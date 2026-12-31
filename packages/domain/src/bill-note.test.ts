@@ -10,6 +10,11 @@ import { runGolden, type GoldenFile } from './testing/golden';
 
 runGolden(cases as GoldenFile<string | null>, billNote);
 
+it('half of an emoji goes: it is no character (a JSON file can’t hold one)', () => {
+  expect(billNote('Car \ud83d ABC-123')).toBe('Car ABC-123');
+  expect(billNote('\udc4d')).toBeNull();
+});
+
 describe('any text at all', () => {
   const any = fc.string({ unit: 'binary', maxLength: 300 });
 

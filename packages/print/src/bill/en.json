@@ -28,6 +28,7 @@
       "discount": "Disc",
       "amount": "Amount"
     },
+    "note": "Note:",
     "subtotal": "Subtotal",
     "discount": "Discount",
     "rounding": "Rounding",

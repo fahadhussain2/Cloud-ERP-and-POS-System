@@ -40,6 +40,12 @@ const Answer = z.strictObject({
 });
 
 /**
+ * The new version's own note, printed on it (W2-75, D-184): null for none. Left out, it keeps the old version's, so a
+ * page opened before the update can't take one off by accident. The server tidies it (`billNote` in `@erp/domain`).
+ */
+const BillNote = z.string().max(200).nullable().optional();
+
+/**
  * The new version as the owner or manager made it: the customer, the lines at their rates, the bill discount, the
  * Labour Charges, how the customer really paid (tenders, above 0), the answer for each bank or wallet amount taken
  * off, and why. The server works out the rest (list prices, totals, the difference) and checks it as the counter does.
@@ -71,7 +77,9 @@ export const SaleCorrectionRequest = z
       .max(10),
     answers: z.array(Answer).max(10),
     reason: z.string().max(40),
+    /** The correction's Details: what was wrong. */
     note: z.string().max(400).nullable(),
+    billNote: BillNote,
   })
   .refine((r) => r.lines.length + r.labour.length > 0, {
     message: 'a bill sells items or Labour Charges',
@@ -123,7 +131,9 @@ export const ReturnCorrectionRequest = z
       .max(10),
     answers: z.array(Answer).max(10),
     reason: z.string().max(40),
+    /** The correction's Details: what was wrong. */
     note: z.string().max(400).nullable(),
+    billNote: BillNote,
   })
   .refine((r) => r.returned.every((l) => (l.originalLineNo === null) === (l.itemId !== null)), {
     message: 'a returned line names its original line, or (without a receipt) its item',
@@ -200,6 +210,8 @@ export interface SaleCorrectionView {
     handoverAt: string | null;
     /** The version that replaces it, when one does. */
     replacedBy: { id: string; number: string } | null;
+    /** The note printed on it (W2-75). */
+    note: string | null;
   };
   /** Why it can't be corrected, in order; empty = it can. */
   problems: CorrectionProblemCode[];
@@ -295,6 +307,8 @@ export interface ReturnCorrectionView {
     cashDue: number;
     handoverStatus: 'not_applicable' | 'pending' | 'received' | 'paid_out';
     replacedBy: { id: string; number: string } | null;
+    /** The note printed on it (W2-75). */
+    note: string | null;
   };
   problems: CorrectionProblemCode[];
   lookups: CorrectionLookups;

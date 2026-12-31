@@ -30,6 +30,7 @@ import {
   Created,
   Refusal,
   lookupsOf,
+  noteAfter,
   paymentMethodsOf,
   pricesOf,
   problemsOf,
@@ -214,6 +215,7 @@ const versionOf = (v: {
   labour: readonly { fitterId: string; amount: number }[];
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
   total: number;
+  note: string | null;
 }): ReturnVersion => ({
   customerId: v.customerId,
   returned: v.returned.map((r) => ({
@@ -229,6 +231,7 @@ const versionOf = (v: {
   labour: v.labour.map((l) => ({ fitterId: l.fitterId, amount: l.amount })),
   payments: v.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
   total: v.total,
+  note: v.note,
 });
 
 /** A return or exchange as its correction page opens it (`GET /sales/bills/:id/correction`). */
@@ -321,6 +324,7 @@ export async function returnCorrectionView(
       cashDue: ret.cashDue,
       handoverStatus: ret.handoverStatus,
       replacedBy: ret.replacedBy,
+      note: ret.note,
     },
     problems,
     lookups: await lookupsOf(
@@ -590,6 +594,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
     throw new Refusal(400, { error: 'payments_mismatch' });
   await approvalsOf(c, ret, { storedReturned, storedRefunds, returned, labourRefunds, tenders }, today, ctx);
 
+  const note = noteAfter(body.billNote, ret.note);
   const before = versionOf({
     customerId: ret.customerId,
     returned: storedReturned,
@@ -598,6 +603,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
     labour: [...storedRefunds, ...ret.labour],
     payments: ret.payments,
     total: ret.total,
+    note: ret.note,
   });
   const after = versionOf({
     customerId: ret.customerId,
@@ -607,6 +613,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
     labour,
     payments: tenders,
     total,
+    note,
   });
   const changes = returnVersionChanges(before, after);
   if (changes.unchanged) throw new Refusal(400, { error: 'unchanged' });
@@ -684,9 +691,10 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
        created_at_device, received_at, salesperson_user_id, customer_party_id, walkin_phone, price_tier_id,
        subtotal, line_discount_total, bill_discount, rounding, tax_total, total, cash_due, handover_status, payload,
        payload_hash, signature, client_version, exception_count, no_receipt, labour_total, replaces_id, version,
-       origin, correct_reason, correct_note, corrected_by_user_id, return_of_id, return_of_number, no_receipt_ref)
+       origin, correct_reason, correct_note, corrected_by_user_id, return_of_id, return_of_number, no_receipt_ref,
+       note)
      VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15, 0, 0, $16, $17, $18,
-       $19, NULL, NULL, 'backoffice', 0, $20, $21, $22, $23, 'backoffice', $24, $25, $26, $27, $28, $29)`,
+       $19, NULL, NULL, 'backoffice', 0, $20, $21, $22, $23, 'backoffice', $24, $25, $26, $27, $28, $29, $30)`,
     [
       id,
       ctx.tenantId,
@@ -706,7 +714,10 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
       total,
       cashDue,
       cashDue !== 0 ? 'pending' : 'not_applicable',
-      JSON.stringify({ correction: body, replaces: { id: ret.id, number: ret.number } }),
+      JSON.stringify({
+        correction: { ...body, billNote: note },
+        replaces: { id: ret.id, number: ret.number },
+      }),
       ret.noReceipt,
       labourTotal,
       ret.id,
@@ -717,6 +728,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
       ret.original?.id ?? null,
       ret.original?.number ?? null,
       ret.noReceiptRef,
+      note,
     ],
   );
   // The returned lines first, as the counter writes them: the refund per piece, a defective piece in Damaged (D-008).

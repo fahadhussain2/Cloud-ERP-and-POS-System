@@ -318,12 +318,12 @@ describe('holding a bill', () => {
   it('the note is held with it, tidied, and is there again when it is recalled (W2-75, D-184)', () => {
     const held = holding(1, {}, { ...bill(SARA, 140000), note: ' Call  before coming ' });
     expect(held.bill.note).toBe('Call before coming');
-    expect(HeldStepV1.parse(steps()[0]).bill).toMatchObject({ note: 'Call before coming' });
+    expect(HeldStepV1.parse(steps()[0])).toMatchObject({ bill: { note: 'Call before coming' } });
     recall(held.id);
     expect(loadOpenBill(db, SARA)!.note).toBe('Call before coming');
     // Only spaces are no note: nothing of them is kept or sent.
     holding(40, {}, { ...bill(SARA, 90000), note: '  ' });
-    expect(steps().at(-1)!.bill).not.toHaveProperty('note');
+    expect(steps().at(-1)).not.toHaveProperty('bill.note');
   });
 
   it('a step that can’t be written holds nothing', () => {

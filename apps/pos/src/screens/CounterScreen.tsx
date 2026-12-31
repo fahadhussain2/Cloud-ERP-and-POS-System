@@ -314,6 +314,7 @@ export function CounterScreen({
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const phoneBox = useRef<HTMLInputElement>(null);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selected, setSelected] = useState(0);
@@ -619,21 +620,24 @@ export function CounterScreen({
     return null;
   };
 
-  /** Enter (or a scan): the selected result, once the search for what is in the box has answered. */
-  const addSelected = async () => {
+  /**
+   * Enter (or a scan): the selected result, once the search for what is in the box has answered. `typed`: what was put in
+   * the box this very moment, before the screen shows it.
+   */
+  const addSelected = async (typed = text) => {
     if (later.current !== null) {
       // A held bill is opening: this is for that one.
-      if (text.trim() !== '') later.current.push(text);
+      if (typed.trim() !== '') later.current.push(typed);
       return type('');
     }
-    const number = heldNumber(text);
+    const number = heldNumber(typed);
     if (number !== null)
       return first(() => {
         type('');
         void openScanned(number);
       });
     const request = latest.current;
-    const { qty, query } = quantityPrefix(text);
+    const { qty, query } = quantityPrefix(typed);
     if (query.trim() === '' || !openBill) return;
     const list = await answer.current;
     if (request !== latest.current) return;
@@ -1473,6 +1477,7 @@ export function CounterScreen({
           ? null
           : { id: sale.customerId, code: c?.code ?? '', name: c?.name ?? sale.customerId },
       walkinPhone: sale.walkinPhone,
+      note: sale.note ?? null,
       reissueOf: { id: sale.id, number: sale.number },
       ...(charged.size > 0 ? { fitters } : {}),
     };
@@ -1754,6 +1759,7 @@ export function CounterScreen({
       'Alt+V': () => first(openVoid),
       'Alt+B': () => first(openLabour),
       'Alt+I': () => first(openPosition),
+      'Alt+N': () => first(() => noteBox.current?.focus()),
       F1: () => setMoreOpen((open) => !open),
       F3: () => first(startReturn),
       F5: ignore,
@@ -2038,6 +2044,20 @@ export function CounterScreen({
             fixed: returns?.source.kind === 'bill',
             onChoose: () => first(openCustomer),
             onWalkIn: () => first(() => chooseCustomer({ customer: null, walkinPhone: null })),
+          }}
+          note={{
+            note: {
+              text: openBill?.note ?? '',
+              onText: (value) =>
+                void change((ob) => ({ ok: true, bill: { ...ob, note: value === '' ? null : value } })),
+              onFocus: () => setZone('search'),
+              onDone: () => toSearch(null),
+              onScan: (keys) => {
+                toSearch(keys);
+                void addSelected(keys);
+              },
+            },
+            noteRef: noteBox,
           }}
           reissueOf={openBill?.reissueOf?.number ?? null}
           selected={lineSel}

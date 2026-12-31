@@ -16,6 +16,7 @@ import {
   type ReturnReason,
   type ReturnSource,
 } from './bill';
+import { noteBlock } from './bill-note';
 import { businessDate } from './business-date';
 import { onAccountAmount, type CreditApproval, type CreditView } from './credit';
 import { MAX_NOTE_LENGTH } from './desk-text';
@@ -487,6 +488,8 @@ export interface ReturnDocument {
   returnOf?: { id: string; number: string; businessDate: string };
   /** Without a receipt: what the customer or the manager gave as the old bill. */
   noReceipt?: { ref: string | null };
+  /** W2-75: the return's own note, printed on it, never the original bill's; absent when there is none. */
+  note?: string;
   clientVersion: string;
 }
 
@@ -513,6 +516,8 @@ export function buildReturnDocument(input: {
   credit: CreditView | null;
   creditApproval: CreditApproval | null;
   refundApproval: ReturnApprovalBy | null;
+  /** The note as typed (W2-75); it is tidied here and never refused. */
+  note?: string | null;
   /** As for a sale (`buildSaleDocument`): the counter's limit; without it the approvals are not checked again. */
   labourLimit?: Money;
   context: SaleContext;
@@ -662,6 +667,7 @@ export function buildReturnDocument(input: {
     ...(source.kind === 'bill'
       ? { returnOf: { id: source.id, number: source.number, businessDate: source.businessDate } }
       : { noReceipt: { ref: source.ref } }),
+    ...noteBlock(input.note),
     clientVersion: c.clientVersion,
   };
 }

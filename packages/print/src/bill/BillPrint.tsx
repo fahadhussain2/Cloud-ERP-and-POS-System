@@ -220,6 +220,12 @@ function BillPage({ job }: { job: PrintJob }) {
           ))}
         </tbody>
       </table>
+      {/* What the counter wrote on it (W2-75, D-184), in its own language's direction. */}
+      {(d.note ?? null) !== null && (
+        <p className="bill-note" dir="auto" data-testid="bill-note">
+          <strong>{t('print.note')}</strong> {d.note}
+        </p>
+      )}
       <div className="bill-foot">
         <div className="bill-code">
           {code !== null && (
