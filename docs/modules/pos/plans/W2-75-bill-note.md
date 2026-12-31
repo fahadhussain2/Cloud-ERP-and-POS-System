@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`counter/BillTotals.tsx`, `counter/box-keys.ts`, `CounterScreen.tsx`, `bill/`, `db/checkout.ts`), the printed bill (`packages/print/src/bill`), the sale document (`packages/domain`, `packages/contracts`), the server (`apps/api/src/sync/push.ts`, `sales/`, `reports/bill.ts`), one migration (`packages/db`), and the back office's *Bill details*, *Correct a bill* and *Correct a return*. **Not** `packages/posting`, `packages/ui`, the cash desk's own screens, or the counters' local database |
-| **Status** | **Accepted** by the owner in chat, 31 Dec 2026, with the three answers as recommended |
+| **Status** | **Accepted** by the owner in chat, 31 Dec 2026, with the three answers as recommended. **Built** the same day; waits for the owner's check on staging |
 | **Refs** | POS-04, POS-08, POS-09, POS-10, POS-11, RPT-01; D-184; keeps D-127 and D-169 (the counter's look, nothing under the lines moves), D-159 and D-163 (Correct a bill), D-180 (held bills), D-183 (one printed bill); D-096 (new document fields are optional); CLAUDE.md rules 1, 3, 5, 6, 7, 10; POS spec §10, §11, §13, §17, §18, §21 |
 | **Mockup** | [canvas, page *Bill note*](https://claude.ai/artifact/MJbgyGjNYUYBhWhdRuUkTA#page-billnote) (31 Dec). Counter: *Version A*. Back office: boards 6 to 9 |
 | **Depends on** | W2-74 (one printed bill for both apps), on staging |
@@ -92,6 +92,18 @@ It doesn't print on the pick list, which goes to the shopkeeper before the sale.
 1. `pnpm check`, `pnpm test:integration` and the whole `pnpm e2e`, with their output shown. The counter's recorded pictures (`pos-look`, light and dark) are made again, since the totals move; each one is looked at.
 2. The bill as a PDF on A5: a note of one line and one of 200 characters, on a bill of 1, 7 and 25 lines. Nothing is cut, and the barcode reads back.
 3. **By the owner, on staging, from a shop PC:** sell with a note and without one, hold and recall one on another counter, print both, and correct one in the back office.
+
+## As built (31 Dec)
+
+As planned, with these details:
+
+- **The box has no height of its own:** it fills the cell beside the sums (`position: absolute`), so whatever stands in it the block is as high as the sums alone. The browser test measures that against the same screen with the box taken out.
+- **`Tab` goes back to the search too,** as from the walk-in's phone.
+- **The back office's *Note* is a box of two lines,** not one: 200 characters don't fit on one line there. On *Correct a return* its *Add a note* button stands in the box's place, because a return without an exchange has no *Add a line* to stand beside.
+- **An Urdu note prints from the right.** The word *Note:* before it has its own direction, or the browser would take the paragraph's from that word.
+- **The diagnostic log:** an open bill the counter can't read is still set aside in the diagnostic log, now without its note.
+- **The connector** (`get_sales_bill`) reads the same view, so it has the note as well; its description says so.
+- **On paper** (PDF, 1, 7 and 25 lines, A5 and A4, notes of 19 and 200 characters and one in Urdu): the longest note takes two lines, and no bill needed a page more than without it.
 
 ## Release
 
