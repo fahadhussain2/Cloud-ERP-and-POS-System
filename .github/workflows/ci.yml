@@ -8,8 +8,8 @@ on:
     # w2-66-cash-desk collects the parts of the cash desk's redesign until they go to staging together (D-174).
     branches: [staging, main, w2-66-cash-desk]
     # `labeled`: adding the deploy:staging label deploys the pull request to staging.
+    # No paths-ignore: a workflow skipped by path leaves its required check pending for good (job `changes` instead).
     types: [opened, synchronize, reopened, labeled]
-    paths-ignore: ['docs/**', '**/*.md']
   push:
     branches: [staging, main]
     paths-ignore: ['docs/**', '**/*.md']
@@ -17,8 +17,8 @@ on:
 permissions:
   contents: read
 
-# Adding any other label starts a run too; it gets its own group and skips every job, so it can
-# never cancel a real run.
+# Adding any other label starts a run too; it gets its own group and skips every check, so it
+# can never cancel a real run.
 concurrency:
   group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' && format('-label-{0}', github.event.label.name) || '' }}
   # A newer push replaces an older pull-request run. A run that may deploy (a push, or a pull request
@@ -26,9 +26,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'deploy:staging') }}
 
 jobs:
+  # Whether the checks run: not for a pull request that changes only docs, nor when another label is added.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.what.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull request is checked out merged into its base: the first parent is the base.
+          fetch-depth: 2
+      - id: what
+        env:
+          OTHER_LABEL: ${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' }}
+        run: |
+          run=true
+          if [[ $OTHER_LABEL == true ]]; then
+            run=false
+          elif [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if ! grep -qvE '^docs/|\.md$' <<<"$files"; then run=false; fi
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
   check:
     name: Format, lint, typecheck, test, build
-    if: github.event.action != 'labeled' || github.event.label.name == 'deploy:staging'
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,7 +89,8 @@ jobs:
 
   integration:
     name: Integration tests (PostgreSQL 17)
-    if: github.event.action != 'labeled' || github.event.label.name == 'deploy:staging'
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -95,7 +123,8 @@ jobs:
 
   e2e:
     name: End-to-end flows (Chromium)
-    if: github.event.action != 'labeled' || github.event.label.name == 'deploy:staging'
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -138,6 +167,24 @@ jobs:
             e2e/api.log
           retention-days: 7
           if-no-files-found: ignore
+
+  # The one check `staging` and `main` require. A job that is skipped counts as passed on GitHub, so this one always
+  # runs and looks at the others. Another label's run has its own name: it must never stand in for the real result.
+  result:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' && 'CI result (label only)' || 'CI result' }}
+    needs: [changes, check, integration, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.changes.outputs.run }}
+          RESULTS: ${{ needs.check.result }} ${{ needs.integration.result }} ${{ needs.e2e.result }}
+        run: |
+          echo "changes: $CHANGES, run: $RUN, checks: $RESULTS"
+          [[ $CHANGES == success ]] || exit 1
+          [[ $RUN == false || ( $RUN == true && $RESULTS == 'success success success' ) ]]
 
   deploy:
     name: Deploy
