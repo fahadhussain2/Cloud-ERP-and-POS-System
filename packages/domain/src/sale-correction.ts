@@ -166,7 +166,8 @@ interface Paid {
  * A version's stored payments in two parts: what it is paid by now, and what earlier corrections settled, which the
  * next correction neither shows nor asks about again. A settled pair is a bank or wallet amount that came (or a refund
  * that went out) though the bill says otherwise, and what was given (or collected) back for it: `correctedPayments`
- * stores the two one after the other, after the tenders. Tenders never have both signs, so no two of them pair up.
+ * stores the two one after the other, after the tenders. A sale's tenders are all above 0, so no two of them pair up;
+ * on a return, a refund sent and the same amount collected back is what a settled pair means, typed or stored.
  */
 export function paidNow<P extends Paid>(
   payments: readonly P[],
