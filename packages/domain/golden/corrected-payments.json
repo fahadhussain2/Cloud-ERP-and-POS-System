@@ -1,6 +1,6 @@
 {
   "description": "A corrected bill's payments as stored (W2-50, D-159): the tenders typed, and for each bank the bank received anyway, its money kept and given back. From W2-54 a return's refund sent by a bank or wallet and then lowered or removed is asked the other way (direction sent): No, it never went out; Yes, the customer has it, so it stays and the extra is collected back in cash at the desk or put on the customer's account",
-  "notes": "`asked` comes from saleVersionChanges. An answer names the bank and whether it received the money; Yes needs a give-back, in cash at the desk or by transfer from that bank with its reference. The stored rows are the tenders in their order, then each Yes answer's kept amount and its give-back (negative). Money in paisa.",
+  "notes": "`asked` comes from saleVersionChanges. An answer names the bank and whether it received the money; Yes needs a give-back, in cash at the desk or by transfer from that bank with its reference. The stored rows are the tenders in their order, then each Yes answer's kept amount and its give-back (negative). Money in paisa. `before` is the replaced version's payments as stored (none when left out): what an earlier correction gave back in cash or on account is stored again after the rest, less what the customer now pays by that same bank: that is the money the bank already has, so its give-back is undone. A give-back by transfer nets to nothing at its bank and isn't repeated.",
   "cases": [
     {
       "name": "no bank asked about: the tenders as typed",
@@ -281,6 +281,189 @@
         ]
       },
       "expected": { "ok": false, "problem": "give_back_invalid" }
+    },
+    {
+      "name": "a second correction, the payment as it was: what Meezan 1 received and the cash given back stay",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          { "method": "cash", "bankAccountId": null, "amount": -120000 }
+        ],
+        "tenders": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": "JZ-1" }],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": "JZ-1" },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 120000,
+            "reference": null
+          },
+          { "method": "cash", "bankAccountId": null, "amount": -120000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "a second correction back to the first bank: its money is the payment, and the cash given back is collected again",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          { "method": "cash", "bankAccountId": null, "amount": -120000 }
+        ],
+        "tenders": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 120000,
+            "reference": "TRF-1"
+          }
+        ],
+        "asked": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000 }],
+        "answers": [{ "method": "jazzcash", "bankAccountId": null, "received": false, "giveBack": null }]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 120000,
+            "reference": "TRF-1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a second correction, part of it back to the first bank: only that part of the give-back is undone",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          { "method": "cash", "bankAccountId": null, "amount": -120000 }
+        ],
+        "tenders": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 80000, "reference": null },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 40000, "reference": null }
+        ],
+        "asked": [{ "method": "jazzcash", "bankAccountId": null, "amount": 40000 }],
+        "answers": [{ "method": "jazzcash", "bankAccountId": null, "received": false, "giveBack": null }]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 80000, "reference": null },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 40000, "reference": null },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": -80000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "a second correction to cash, JazzCash received too: both give-backs are kept",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          { "method": "cash", "bankAccountId": null, "amount": -120000 }
+        ],
+        "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 120000, "reference": null }],
+        "asked": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000 }],
+        "answers": [
+          { "method": "jazzcash", "bankAccountId": null, "received": true, "giveBack": { "via": "cash" } }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "amount": 120000, "reference": null },
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": -120000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 120000,
+            "reference": null
+          },
+          { "method": "cash", "bankAccountId": null, "amount": -120000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "a second correction after part of a transfer was given back: the rest of the transfer undoes nothing",
+      "input": {
+        "before": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000 },
+          { "method": "cash", "bankAccountId": null, "amount": 40000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 40000 },
+          { "method": "cash", "bankAccountId": null, "amount": -40000 }
+        ],
+        "tenders": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": 40000, "reference": null }
+        ],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": 40000, "reference": null },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 40000, "reference": null },
+          { "method": "cash", "bankAccountId": null, "amount": -40000, "reference": null }
+        ]
+      }
+    },
+    {
+      "name": "a second correction after a give-back by transfer: in and out at the same bank, so it is not repeated",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": -120000,
+            "reference": "TRF-9"
+          }
+        ],
+        "tenders": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": null }],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": null }]
+      }
+    },
+    {
+      "name": "a second correction of a return: the extra refund that went out stays, and what the customer's account took for it",
+      "input": {
+        "before": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000 },
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000 },
+          { "method": "on_account", "bankAccountId": null, "amount": 120000 }
+        ],
+        "tenders": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000, "reference": "RAAST-8" }
+        ],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000, "reference": "RAAST-8" },
+          { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000, "reference": null },
+          { "method": "on_account", "bankAccountId": null, "amount": 120000, "reference": null }
+        ]
+      }
     }
   ]
 }

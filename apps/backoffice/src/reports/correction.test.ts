@@ -198,6 +198,80 @@ describe('the correction page’s working', () => {
     expect(w.request?.answers[0]?.giveBack).toEqual({ via: 'transfer', reference: 'TR-9' });
   });
 
+  // Paid by bank transfer, corrected to another method, and Meezan 1 had received the transfer after all: it was given
+  // back in cash at the desk. Opening that bill again must not offer the transfer as a second payment.
+  describe('a second correction, after a transfer was given back in cash', () => {
+    const paid = (method: 'cash' | 'jazzcash' | 'bank_transfer', amount: number, reference?: string) => ({
+      method,
+      methodName: method,
+      bankAccountId: method === 'bank_transfer' ? MEEZAN : null,
+      bankName: method === 'bank_transfer' ? 'Meezan 1' : null,
+      amount,
+      reference: reference ?? null,
+    });
+    const again = (payments: SaleCorrectionView['bill']['payments'], cashDue: number) => {
+      const v = viewOf({ version: 1, payments, cashDue, handoverStatus: 'paid_out' });
+      v.lookups.methods.push({ code: 'jazzcash', name: 'JazzCash', requiresReference: true, banks: [] });
+      return v;
+    };
+    const jazz = () =>
+      again(
+        [paid('jazzcash', 570000, 'JZ-1'), paid('bank_transfer', 570000), paid('cash', -570000)],
+        -570000,
+      );
+    const shown = (d: Draft) => d.payments.map((p) => [p.method, p.amount, p.reference]);
+
+    it('opens with JazzCash alone, and a change of the note is saved with nothing asked', () => {
+      const v = jazz();
+      const d = { ...ready(draftOf(v)), reason: 'wrong_payment' as const };
+      expect(shown(d)).toEqual([['jazzcash', '5700', 'JZ-1']]);
+      expect(work(v, d, owner).blocker).toBe('unchanged');
+      const w = work(v, { ...d, billNote: 'Call before coming' }, owner);
+      expect(w.blocker).toBeNull();
+      expect(w.asked).toEqual([]);
+      expect(w.cashDue).toBe(0);
+      expect(w.request?.payments).toEqual([
+        { method: 'jazzcash', bankAccountId: null, amount: 570000, reference: 'JZ-1' },
+      ]);
+      expect(w.request?.answers).toEqual([]);
+    });
+
+    it('corrected to cash: opens with the cash, not the transfer', () => {
+      const v = again([paid('cash', 570000), paid('bank_transfer', 570000), paid('cash', -570000)], 0);
+      expect(shown(draftOf(v))).toEqual([['cash', '5700', '']]);
+    });
+
+    it('part of a transfer given back: opens with what is left of it', () => {
+      const v = again(
+        [
+          paid('bank_transfer', 400000, 'TR-1'),
+          paid('cash', 170000),
+          paid('bank_transfer', 170000),
+          paid('cash', -170000),
+        ],
+        0,
+      );
+      expect(shown(draftOf(v))).toEqual([
+        ['bank_transfer', '4000', 'TR-1'],
+        ['cash', '1700', ''],
+      ]);
+    });
+
+    it('back to the bank transfer: JazzCash is asked about, and No collects the cash given back', () => {
+      const v = jazz();
+      const d = { ...ready(draftOf(v)), reason: 'wrong_payment' as const };
+      d.payments[0] = {
+        ...d.payments[0]!,
+        method: 'bank_transfer',
+        bankAccountId: MEEZAN,
+        reference: 'TR-1',
+      };
+      expect(work(v, d, owner).asked).toEqual([{ method: 'jazzcash', bankAccountId: null, amount: 570000 }]);
+      d.answers['jazzcash -'] = { received: false, via: null, reference: '' };
+      expect(work(v, d, owner).cashDue).toBe(570000);
+    });
+  });
+
   it('B8: a new customer moves list-price lines to his tier and keeps a bargained price', () => {
     const v = viewOf();
     const d = withCustomer(v, ready(draftOf(v)), {

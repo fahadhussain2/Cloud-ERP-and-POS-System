@@ -626,7 +626,12 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
       a.bankAccountId === null && asked.length === 1 ? asked[0]!.bankAccountId : a.bankAccountId;
     return { ...a, bankAccountId };
   });
-  const stored = correctedPayments({ tenders, asked: changes.asked, answers });
+  const stored = correctedPayments({
+    before: ret.payments,
+    tenders,
+    asked: changes.asked,
+    answers,
+  });
   if (!stored.ok) throw new Refusal(400, { error: stored.problem });
   if (answers.some((a) => a.giveBack?.via === 'transfer') && !ctx.allowed('sales.bill.correct_transfer'))
     throw needs('sales.bill.correct_transfer');

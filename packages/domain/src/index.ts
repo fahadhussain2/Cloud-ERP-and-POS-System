@@ -268,6 +268,7 @@ export {
   correctedPayments,
   correctionProblems,
   correctionReasonProblem,
+  paidNow,
   replacedNumber,
   returnVersionChanges,
   saleVersionChanges,
