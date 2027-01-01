@@ -129,6 +129,8 @@ function show({
   print = (): Promise<CopyOutcome> => Promise.resolve('printed'),
   /** What the counter's list waits for, by what is typed: nothing, unless a test holds it back. */
   held = atOnce,
+  /** Why no return can start, as the counter answers it. */
+  noReturn = null as string | null | Promise<string | null>,
 } = {}) {
   const asked: string[] = [];
   const fetched: string[] = [];
@@ -166,7 +168,10 @@ function show({
           printed.push(b);
           return print();
         }}
-        onReturn={(id) => returned.push(id)}
+        onReturn={(id, from) => {
+          returned.push(`${id} from the ${from}`);
+          return Promise.resolve(noReturn);
+        }}
         onClose={onClose}
       />
     </I18nextProvider>,
@@ -364,7 +369,48 @@ describe('Find bill: the copy and the return', () => {
     key(box, 'ArrowDown');
     key(dialog.getAllByRole('option')[1]!, 'Enter');
     key(await dialog.findByTestId('bill-sheet'), 'F3');
-    expect(returned).toEqual(['id-C03-S004512', 'id-C02-S000412']);
+    expect(returned).toEqual(['id-C03-S004512 from the list', 'id-C02-S000412 from the bill']);
+  });
+
+  it('says why no return can start, until the next move (W2-76, D-185)', async () => {
+    const { dialog, box } = show({ noReturn: en.findBill.holdFirst });
+    await dialog.findAllByRole('option');
+    key(box, 'F3');
+    expect(await dialog.findByText(en.findBill.holdFirst)).toBeTruthy();
+    key(box, 'ArrowDown');
+    expect(dialog.queryByText(en.findBill.holdFirst)).toBeNull();
+  });
+
+  it('while the desk is asked about the bill it says so, and F3 again or P asks nothing more (W2-76)', async () => {
+    let answer: (why: string | null) => void = () => {};
+    const { dialog, box, returned, printed } = show({
+      noReturn: new Promise<string | null>((go) => (answer = go)),
+    });
+    await dialog.findAllByRole('option');
+    key(box, 'F3');
+    expect(dialog.getByText(en.findBill.reading)).toBeTruthy();
+    key(box, 'F3');
+    key(dialog.getAllByRole('option')[0]!, 'p');
+    await act(() => {
+      answer(null);
+      return Promise.resolve();
+    });
+    expect(returned).toEqual(['id-C03-S004512 from the list']);
+    expect(printed).toEqual([]);
+    expect(dialog.queryByText(en.findBill.reading)).toBeNull();
+  });
+
+  it('back from Return in the search box, its text is selected: the next scan takes its place (W2-76)', async () => {
+    const { dialog, box } = show();
+    fireEvent.change(box, { target: { value: 'C02-S000412' } });
+    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
+    const field = box as HTMLInputElement;
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+    // Return had the keys, and gave them back.
+    field.blur();
+    field.focus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, end]);
   });
 
   it('a voided bill has no return: the button is off, and F3 says why', async () => {
@@ -422,7 +468,7 @@ describe('Find bill: Enter before the list is back', () => {
     back.scan('C02-S000412', 'F3');
     expect(back.returned).toEqual([]);
     await back.answer('C02-S000412');
-    expect(back.returned).toEqual(['id-C02-S000412']);
+    expect(back.returned).toEqual(['id-C02-S000412 from the list']);
     cleanup();
 
     const copy = await slowly();

@@ -285,8 +285,12 @@ tr[data-lit='b'] > td {
   display: none;
 }
 @media print {
+  /* The screen stays as it is, unseen and with no place on the paper (W2-76, D-185). Taken away (`display: none`), every
+     pop-up played its opening again after a print; only unseen, a list lost its place. */
   body > *:not(#print-root) {
-    display: none !important;
+    position: fixed !important;
+    visibility: hidden !important;
+    content-visibility: hidden !important;
   }
   #print-root {
     display: block;

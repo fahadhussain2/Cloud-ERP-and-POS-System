@@ -56,8 +56,11 @@ export function FindBillDialog({
   syncedAt: string | null;
   /** At the cash desk: the bills whose cash is still to move, by id. */
   waiting?: ReadonlySet<string>;
-  /** F3: Return with this bill chosen; the counter closes the screen. Absent at the cash desk. */
-  onReturn?: (billId: string) => void;
+  /**
+   * F3: opens Return over this screen with this bill chosen (W2-76, D-185), from the list or an opened bill; answers why
+   * it can't start. Absent at the cash desk.
+   */
+  onReturn?: (billId: string, from: 'list' | 'bill') => Promise<string | null>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -70,6 +73,8 @@ export function FindBillDialog({
   const [selected, setSelected] = useState(0);
   /** Why nothing of this bill can come back. */
   const [why, setWhy] = useState<string | null>(null);
+  /** Return was asked for and isn't there yet: the cash desk may have to be asked about the bill. */
+  const [starting, setStarting] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
@@ -115,7 +120,8 @@ export function FindBillDialog({
     );
 
   const view = useBillView(list, { counter, offline, head, names, onPrint, atDesk });
-  const { opened, busy } = view;
+  const { opened } = view;
+  const busy = view.busy || starting;
   /** Another bill: what was said about the last one goes. */
   const forget = () => {
     setWhy(null);
@@ -123,7 +129,7 @@ export function FindBillDialog({
   };
 
   const open = async (row: FindBillRow | undefined) => {
-    if (row === undefined || busy) return;
+    if (row === undefined || view.busy) return;
     setWhy(null);
     const at = list.indexOf(row);
     // Not there: it was asked for before its list was, which has it first.
@@ -134,9 +140,10 @@ export function FindBillDialog({
     setWhy(null);
     view.close();
   };
-  const print = (row: FindBillRow | undefined) => {
+  const print = async (row: FindBillRow | undefined) => {
+    if (busy) return;
     setWhy(null);
-    return view.print(row);
+    await view.print(row);
   };
   /** Why nothing of this bill can come back: it is voided, or a return itself; null: Return opens it. */
   const here = opened?.sheet ?? list[selected];
@@ -146,17 +153,24 @@ export function FindBillDialog({
       : b.kind === 'return'
         ? t('findBill.returnNoReturn')
         : null;
-  const startReturn = (bill: typeof here) => {
-    if (bill === undefined || onReturn === undefined) return;
-    const reason = noReturn(bill);
-    if (reason === null) return onReturn(bill.id);
-    view.forget();
+  const startReturn = async (bill: typeof here) => {
+    if (bill === undefined || onReturn === undefined || busy) return;
+    let reason = noReturn(bill);
+    forget();
+    if (reason === null) {
+      setStarting(true);
+      try {
+        reason = await onReturn(bill.id, opened ? 'bill' : 'list');
+      } finally {
+        setStarting(false);
+      }
+    }
     setWhy(reason);
   };
   const run = (what: Act, row: FindBillRow | undefined) => {
     if (what === 'open') void open(row);
     else if (what === 'print') void print(row);
-    else startReturn(opened?.sheet ?? row);
+    else void startReturn(opened?.sheet ?? row);
   };
   useLayoutEffect(() => {
     act.current = run;
@@ -271,6 +285,10 @@ export function FindBillDialog({
               aria-controls="find-bill-results"
               aria-activedescendant={list.length > 0 ? `find-bill-results-${selected}` : undefined}
               value={text}
+              // Back from Return, or from another window: the next number takes the place of this one.
+              onFocus={(e) => {
+                if (e.relatedTarget === null) e.currentTarget.select();
+              }}
               onChange={(e) => {
                 setText(e.target.value);
                 forget();
@@ -281,7 +299,7 @@ export function FindBillDialog({
       }
       way={opened ? { label: t('findBill.back'), run: back } : { label: t('findBill.close'), run: onClose }}
       message={
-        <BillSays view={view} other={why}>
+        <BillSays view={{ ...view, busy }} other={why}>
           {opened || list.length === 0 ? null : (
             <span data-slot="time" className="text-[13px] text-muted-foreground">
               {syncedAt === null ? t('findBill.notSynced') : t('findBill.synced', { at: when(syncedAt) })}
