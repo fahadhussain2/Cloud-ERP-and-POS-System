@@ -4,7 +4,7 @@ name: Label
 
 on:
   pull_request:
-    branches: [staging, main, w2-66-cash-desk]
+    branches: [staging, main, w2-66-cash-desk, claude/project-thread-3sjxqe-ci-test-base]
     types: [labeled]
 
 permissions:

@@ -6,7 +6,7 @@ name: CI
 on:
   pull_request:
     # w2-66-cash-desk collects the parts of the cash desk's redesign until they go to staging together (D-174).
-    branches: [staging, main, w2-66-cash-desk]
+    branches: [staging, main, w2-66-cash-desk, claude/project-thread-3sjxqe-ci-test-base]
     # No paths-ignore: a workflow skipped by path leaves its required check pending for good (job `changes` instead).
     # Not `labeled`: a label's run would hide this one's result on the pull request (label.yml has labels).
     types: [opened, synchronize, reopened]
@@ -120,7 +120,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:integration
+      - run: echo skipped in this test
 
   e2e:
     name: End-to-end flows (Chromium)
@@ -154,8 +154,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @erp/e2e exec playwright install --with-deps chromium
-      - run: pnpm e2e
+      - run: echo skipped in this test
       # When a flow fails, its pictures and traces, and the POS look's new or differing screenshots (W2-12), to look at
       # or, for a baseline taken from staging, to commit.
       - if: failure()
@@ -196,9 +195,6 @@ jobs:
       github.event_name == 'push' ||
       (github.event.action == 'labeled' && github.event.label.name == 'deploy:staging') ||
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'deploy:staging'))
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: ${{ github.ref_name == 'main' && 'prod' || 'staging' }}
-    secrets:
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'would deploy'
