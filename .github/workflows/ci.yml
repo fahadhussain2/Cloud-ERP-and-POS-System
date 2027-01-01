@@ -7,26 +7,31 @@ on:
   pull_request:
     # w2-66-cash-desk collects the parts of the cash desk's redesign until they go to staging together (D-174).
     branches: [staging, main, w2-66-cash-desk]
-    # `labeled`: adding the deploy:staging label deploys the pull request to staging.
     # No paths-ignore: a workflow skipped by path leaves its required check pending for good (job `changes` instead).
-    types: [opened, synchronize, reopened, labeled]
+    # Not `labeled`: a label's run would hide this one's result on the pull request (label.yml has labels).
+    types: [opened, synchronize, reopened]
   push:
     branches: [staging, main]
     paths-ignore: ['docs/**', '**/*.md']
+  # By label.yml, when the deploy:staging label is added to a pull request.
+  workflow_call:
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: true
+      SENTRY_AUTH_TOKEN:
+        required: false
 
 permissions:
   contents: read
 
-# Adding any other label starts a run too; it gets its own group and skips every check, so it
-# can never cancel a real run.
 concurrency:
-  group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' && format('-label-{0}', github.event.label.name) || '' }}
+  group: ci-${{ github.ref }}
   # A newer push replaces an older pull-request run. A run that may deploy (a push, or a pull request
   # labelled deploy:staging) always finishes, so a deploy is never cut off halfway.
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'deploy:staging') }}
 
 jobs:
-  # Whether the checks run: not for a pull request that changes only docs, nor when another label is added.
+  # Whether the checks run: not for a pull request that changes only docs.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -40,13 +45,9 @@ jobs:
           # A pull request is checked out merged into its base: the first parent is the base.
           fetch-depth: 2
       - id: what
-        env:
-          OTHER_LABEL: ${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' }}
         run: |
           run=true
-          if [[ $OTHER_LABEL == true ]]; then
-            run=false
-          elif [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
             files=$(git diff --name-only --no-renames HEAD^1 HEAD)
             if ! grep -qvE '^docs/|\.md$' <<<"$files"; then run=false; fi
           fi
@@ -169,9 +170,9 @@ jobs:
           if-no-files-found: ignore
 
   # The one check `staging` and `main` require. A job that is skipped counts as passed on GitHub, so this one always
-  # runs and looks at the others. Another label's run has its own name: it must never stand in for the real result.
+  # runs and looks at the others.
   result:
-    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'deploy:staging' && 'CI result (label only)' || 'CI result' }}
+    name: CI result
     needs: [changes, check, integration, e2e]
     if: always()
     runs-on: ubuntu-latest
