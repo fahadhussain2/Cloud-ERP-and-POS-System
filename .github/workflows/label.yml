@@ -1,0 +1,20 @@
+# Adding the deploy:staging label to a pull request runs the checks and deploys it to staging (W0-04, D-063).
+# A workflow of its own, so that adding a label never hides or replaces the result of the pull request's CI run.
+name: Label
+
+on:
+  pull_request:
+    branches: [staging, main, w2-66-cash-desk]
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Staging label
+    if: github.event.label.name == 'deploy:staging'
+    uses: ./.github/workflows/ci.yml
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Issue** | none (branch `claude/project-thread-3sjxqe-ci`) |
-| **Module** | `.github/workflows/ci.yml` |
+| **Module** | `.github/workflows/ci.yml`, `label.yml` |
 | **Status** | Accepted (owner, 2027-01-02). One PR, this plan in its first commit |
 | **Size** | about ½ day |
 
@@ -16,7 +16,7 @@ GitHub can refuse a merge until a named check passes. CI skips pull requests tha
 - CI starts on every pull request. A short first job, *What changed*, compares the merge with its base.
 - The three check jobs run only when something other than `docs/` and `*.md` changed.
 - **CI result** always runs, and is the only check to require. It passes when all three passed, or when none was needed; it fails if *What changed* failed, since GitHub counts a skipped job as passed.
-- Adding a label other than `deploy:staging` still runs no checks. That run's result is called *CI result (label only)*, so it can't replace a failed one.
+- Labels move to a workflow of their own, `label.yml`. `deploy:staging` still runs the checks and deploys; other labels still run nothing. In the first version they started CI too, under another name, and the test showed GitHub then no longer counting the pull request's failed run.
 - Pushes to `staging` and `main`, and the deploys, don't change.
 
 ## Proof
