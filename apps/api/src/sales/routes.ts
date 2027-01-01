@@ -474,7 +474,12 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
             a.bankAccountId === null && asked.length === 1 ? asked[0]!.bankAccountId : a.bankAccountId;
           return { ...a, bankAccountId };
         });
-        const stored = correctedPayments({ tenders, asked: changes.asked, answers });
+        const stored = correctedPayments({
+          before: bill.payments,
+          tenders,
+          asked: changes.asked,
+          answers,
+        });
         if (!stored.ok) throw new Refusal(400, { error: stored.problem });
         if (answers.some((a) => a.giveBack?.via === 'transfer') && !allowed('sales.bill.correct_transfer'))
           throw needs('sales.bill.correct_transfer');

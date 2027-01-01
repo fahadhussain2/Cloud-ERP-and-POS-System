@@ -1,6 +1,6 @@
 {
   "description": "What changed between two versions of a return or exchange (W2-54, D-164), for the correction page and the API: the returned pieces per original line (or `item:<id>` without a receipt) and condition, the refund, the sold lines, Labour Charges and the payments as saleVersionChanges has them, the bank and wallet amounts to ask about (direction received for money in, sent for a refund), and the cash for the desk (above 0 it collects, below 0 it pays out)",
-  "notes": "Money in paisa, quantities in thousandths. A version's `payments` are as stored: a refund is negative. `refund` is each returned line's refund (refundFor), positive.",
+  "notes": "Money in paisa, quantities in thousandths. A version's `payments` are as stored: a refund is negative. `refund` is each returned line's refund (refundFor), positive. A refund that went out anyway and what was collected back for it are settled, as on a bill.",
   "cases": [
     {
       "name": "case 1: two brake pad sets recorded, one came back: the desk collects Rs 4,500 back",
@@ -858,6 +858,63 @@
         "payments": [],
         "asked": [],
         "total": { "before": -450000, "after": -450000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a second correction: the extra Meezan 1 sent was collected back in cash, so it is not asked about again",
+      "input": {
+        "before": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 120000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000 },
+            { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000 },
+            { "method": "cash", "bankAccountId": null, "amount": 120000 }
+          ],
+          "total": -120000
+        },
+        "after": {
+          "customerId": null,
+          "returned": [
+            {
+              "key": "line-1",
+              "itemId": "item-pads",
+              "qty": 1000,
+              "condition": "resellable",
+              "reason": "wrong_part",
+              "refund": 120000
+            }
+          ],
+          "sold": [],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000 }],
+          "total": -120000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "returned": [],
+        "refund": { "before": 120000, "after": 120000 },
+        "sold": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": -120000, "after": -120000 },
         "cash": 0
       }
     }

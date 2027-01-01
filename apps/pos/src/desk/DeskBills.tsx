@@ -15,6 +15,7 @@ import { deskWords } from './desk-words';
 export type DeskBillsCounter = Pick<
   Counter,
   | 'findBillList'
+  | 'findBillRows'
   | 'findBillDetail'
   | 'serverBill'
   | 'deskBill'

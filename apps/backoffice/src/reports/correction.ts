@@ -11,6 +11,7 @@ import {
   correctedPayments,
   money,
   mulQty,
+  paidNow,
   qty,
   saleVersionChanges,
   type BankAnswer,
@@ -133,13 +134,13 @@ const qtyPlain = (thousandths: number) => {
   return rest === 0 ? String(thousandths / 1000) : (thousandths / 1000).toFixed(3).replace(/0+$/, '');
 };
 
-/** The page as it opens: the bill as it is now, its payments by method and bank. */
+/** The page as it opens: the bill as it is now, what it is paid by now by method and bank. */
 export function draftOf(view: View): Draft {
   const b = view.bill;
   const units = view.money.minorUnits;
   const tier = b.tierId;
   const byKey = new Map<string, DraftPayment>();
-  for (const p of b.payments) {
+  for (const p of paidNow(b.payments).now) {
     const key = payKey(p);
     const had = byKey.get(key);
     const amount = (had ? Number(had.was) : 0) + p.amount;
@@ -182,7 +183,6 @@ export function draftOf(view: View): Draft {
       was: l.amount,
       wasFitterId: l.fitterId,
     })),
-    // A give-back stored on a corrected version is no payment to offer again.
     payments: [...byKey.values()].filter((p) => (p.was ?? 0) > 0),
     answers: {},
     reason: '',
@@ -528,7 +528,9 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
       });
   }
   const stored =
-    answerProblem === null ? correctedPayments({ tenders, asked: changes.asked, answers }) : null;
+    answerProblem === null
+      ? correctedPayments({ before: b.payments, tenders, asked: changes.asked, answers })
+      : null;
   const cashDue = stored?.ok ? cashOf(stored.payments) - oldCash : null;
 
   const fieldProblem = Object.values(fields)[0] ?? null;

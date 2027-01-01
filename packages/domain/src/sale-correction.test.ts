@@ -35,8 +35,9 @@ runGolden(
     tenders: CorrectionTender[];
     asked: AskedPayment[];
     answers: BankAnswer[];
+    before?: SaleVersion['payments'];
   }>,
-  correctedPayments,
+  (i) => correctedPayments({ before: [], ...i }),
 );
 // W2-54 (D-164): a return or exchange.
 runGolden(returnChangeCases as unknown as GoldenFile<{ before: ReturnVersion; after: ReturnVersion }>, (i) =>
@@ -128,6 +129,65 @@ describe('version change properties', () => {
     );
   });
 
+  // A bank's own money, whatever the bill says it was paid by: give-backs are in cash here.
+  const atBank = (payments: SaleVersion['payments']) => {
+    const out = new Map<string, number>();
+    for (const p of payments)
+      if (p.method !== 'cash' && p.method !== 'on_account') {
+        const key = `${p.method} ${p.bankAccountId ?? '-'}`;
+        out.set(key, (out.get(key) ?? 0) + p.amount);
+      }
+    return out;
+  };
+  /** `before` corrected to be paid by `tenders`, each bank asked about answered by `yes` (given back in cash). */
+  const corrected = (before: SaleVersion, tenders: SaleVersion['payments'], yes: readonly boolean[]) => {
+    const changes = saleVersionChanges(before, { ...before, payments: tenders });
+    const answers: BankAnswer[] = changes.asked.map((a, i) => ({
+      method: a.method,
+      bankAccountId: a.bankAccountId,
+      received: yes[i] ?? false,
+      giveBack: (yes[i] ?? false) ? { via: 'cash' } : null,
+    }));
+    const out = correctedPayments({ before: before.payments, tenders, asked: changes.asked, answers });
+    if (!out.ok) throw new Error(out.problem);
+    return { changes, answers, version: { ...before, payments: out.payments } };
+  };
+  const yesNo = fc.array(fc.boolean(), { minLength: 6, maxLength: 6 });
+
+  it('corrected again with the payment as it was: nothing changed, nothing asked, and the same money stored', () => {
+    fc.assert(
+      fc.property(version, version, yesNo, (v0, next, yes) => {
+        const v1 = corrected(v0, next.payments, yes).version;
+        const again = corrected(v1, next.payments, []);
+        expect(again.changes.asked).toEqual([]);
+        expect(again.changes.payments).toEqual([]);
+        const money = (v: SaleVersion, method: string) =>
+          v.payments.filter((p) => p.method === method).reduce((s, p) => s + p.amount, 0);
+        expect(money(again.version, 'cash')).toBe(money(v1, 'cash'));
+        expect(atBank(again.version.payments)).toEqual(atBank(v1.payments));
+      }),
+    );
+  });
+
+  it('corrected twice: a bank keeps what it has, unless the answer is No or the customer paid it more', () => {
+    fc.assert(
+      fc.property(version, version, version, yesNo, yesNo, (v0, second, third, yes1, yes2) => {
+        const v1 = corrected(v0, second.payments, yes1).version;
+        const { version: v2, answers } = corrected(v1, third.payments, yes2);
+        expect(v2.payments.reduce((s, p) => s + p.amount, 0)).toBe(
+          third.payments.reduce((s, p) => s + p.amount, 0),
+        );
+        const had = atBank(v1.payments);
+        const paid = atBank(third.payments);
+        const refused = new Set(
+          answers.filter((a) => !a.received).map((a) => `${a.method} ${a.bankAccountId ?? '-'}`),
+        );
+        for (const [key, amount] of atBank(v2.payments))
+          if (!refused.has(key)) expect(amount).toBe(Math.max(had.get(key) ?? 0, paid.get(key) ?? 0));
+      }),
+    );
+  });
+
   it('the stored payments add up to the tenders, whatever the answers', () => {
     fc.assert(
       fc.property(version, version, fc.array(fc.boolean(), { maxLength: 6 }), (before, after, yes) => {
@@ -139,7 +199,7 @@ describe('version change properties', () => {
           received: yes[i] ?? false,
           giveBack: (yes[i] ?? false) ? { via: 'cash' } : null,
         }));
-        const out = correctedPayments({ tenders, asked, answers });
+        const out = correctedPayments({ before: before.payments, tenders, asked, answers });
         expect(out.ok).toBe(true);
         if (out.ok)
           expect(out.payments.reduce((s, p) => s + p.amount, 0)).toBe(

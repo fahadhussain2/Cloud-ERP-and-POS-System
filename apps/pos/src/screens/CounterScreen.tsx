@@ -76,7 +76,7 @@ import {
 } from '@erp/domain';
 import { itemName } from '@erp/print';
 import { formatMoney, moveSelection, useShortcuts, type MoneyFormat } from '@erp/ui';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -167,6 +167,9 @@ type Zone = 'search' | 'bill';
 /** The person's answers to the payment questions (W1-23), by method. */
 type Answers = Partial<Record<PaymentMethodCode, PaymentAnswer>>;
 
+/** Find bill; `from`: where Return was asked for, its list or an opened bill (W2-76). */
+type FindBillState = { kind: 'findBill'; syncedAt: string | null; from?: 'list' | 'bill' };
+
 type DialogState =
   | { kind: 'position'; text: string; itemId: string | null }
   | { kind: 'newPrice'; item: BillItem; qty: Qty }
@@ -177,7 +180,7 @@ type DialogState =
   | { kind: 'cash' }
   | { kind: 'method'; method: PaymentMethodRow }
   | { kind: 'split' }
-  | { kind: 'findBill'; syncedAt: string | null }
+  | FindBillState
   | { kind: 'hold' }
   /** `start`: opened by a scanned pick list, on its bill and what is asked about it first (W2-72). */
   | { kind: 'recall'; start?: { id: string; ask: RecallQuestion | null } }
@@ -189,8 +192,18 @@ type DialogState =
   | { kind: 'reissue'; sale: SaleDocument }
   | { kind: 'customer'; recent: string[] }
   | { kind: 'onAccount'; figures: CreditView }
-  /** `billId` opens on that bill; `marked` is the return already on the bill, opened again to change it. */
-  | { kind: 'return'; windowDays: number; billId?: string; marked?: BillReturn; startAt?: string }
+  /**
+   * `billId` opens on that bill; `marked` is the return already on the bill, opened again to change it; `over`: Find
+   * bill, which stays open behind it (W2-76, D-185).
+   */
+  | {
+      kind: 'return';
+      windowDays: number;
+      billId?: string;
+      marked?: BillReturn;
+      startAt?: string;
+      over?: FindBillState;
+    }
   | { kind: 'refund'; to: 'cash' | 'account' | 'transfer' | 'even' }
   | { kind: 'labour'; fitters: CounterFitter[]; limit: Money };
 
@@ -241,6 +254,7 @@ export type CounterScreenCounter = BillCounter &
     | 'checkout'
     | 'finalize'
     | 'findBillList'
+    | 'findBillRows'
     | 'findBillDetail'
     | 'serverBill'
     | 'status'
@@ -338,7 +352,7 @@ export function CounterScreen({
   const [dialog, showDialog] = useState<DialogState | null>(null);
   const [over, setOver] = useState<OverState | null>(null);
   /** Another pop-up, or none: what was over the last one goes with it. */
-  const setDialog = (next: DialogState | null) => {
+  const setDialog = (next: SetStateAction<DialogState | null>) => {
     setOver(null);
     setVoidRefusal(null);
     showDialog(next);
@@ -415,6 +429,9 @@ export function CounterScreen({
   // Read again after each pull (W2-69), but never under an open pop-up: what is typed in a split payment stays, and
   // finalizing checks the methods again anyway.
   const popupOpen = dialog !== null;
+  /** Find bill, by itself or behind the return it opened: the same one, so it comes back as it was (W2-76). */
+  const findBill =
+    dialog?.kind === 'findBill' ? dialog : dialog?.kind === 'return' ? (dialog.over ?? null) : null;
   useEffect(() => {
     if (popupOpen) return;
     let stop = false;
@@ -1337,14 +1354,19 @@ export function CounterScreen({
   /**
    * Guard 1 (W1-23, D-111), when the return dialog opens a bill: this counter's own cash bill of today that the desk
    * hasn't been paid for is voided and reissued instead. Another counter's bill goes on: only its own counter may
-   * void it, and the desk keeps its refund until the bill is paid (guard 2). True to go on with the return.
+   * void it, and the desk keeps its refund until the bill is paid (guard 2). True to go on with the return. `wanted`:
+   * false once nobody waits for the answer.
    */
-  const returnGuard = async (b: { id: string; number: string }): Promise<boolean> => {
+  const returnGuard = async (
+    b: { id: string; number: string },
+    wanted: () => boolean = () => true,
+  ): Promise<boolean> => {
     if (returnCleared.current === b.id) return true;
     const own = (await counter.voidableBills(b.number)).find((x) => x.id === b.id);
     if (!own || !own.payments.some((p) => p.method === 'cash' && p.amount > 0)) return true;
     const desk = await counter.deskCheck(own.number);
     if (desk.status === 'received' || desk.status === 'paid_out') return true;
+    if (!wanted()) return false;
     askOrDecide(own, desk, {}, 'return');
     return false;
   };
@@ -1496,33 +1518,57 @@ export function CounterScreen({
     focusSearch();
     return null;
   };
-  /** `F3` Return / exchange (POS spec §19): on an empty bill; a bill with lines is held first (F8). */
-  /** `at`: the row of what comes back to start on (`Q`, W2-66). */
+  /**
+   * `F3` Return / exchange (POS spec §19): on an empty bill; a bill with lines is held first (F8). `at`: the row of what
+   * comes back to start on (`Q`, W2-66).
+   */
   const openReturn = async (billId?: string, at?: number) => {
+    const why = await beginReturn(billId, at);
+    if (why === null) return;
+    setMessage(t(why));
+    if (why === 'return.holdFirst') focusSearch();
+  };
+  /** The return Find bill asked for, while it is open: closed first, nothing opens after it. */
+  const asking = useRef<object | null>(null);
+  /** Return from Find bill, over it (W2-76, D-185); answers why it can't start, in Find bill's own words. */
+  const returnFromFindBill = async (billId: string, from: 'list' | 'bill'): Promise<string | null> => {
+    const ask = {};
+    asking.current = ask;
+    setDialog((d) => (d?.kind === 'findBill' ? { ...d, from } : d));
+    const why = await beginReturn(billId, undefined, () => asking.current === ask);
+    return why === null ? null : t(why === 'return.holdFirst' ? 'findBill.holdFirst' : why);
+  };
+  /** Opens Return, over Find bill when that is open; answers the i18n key of why it can't start. */
+  const beginReturn = async (
+    billId?: string,
+    at?: number,
+    wanted: () => boolean = () => true,
+  ): Promise<string | null> => {
     const ob = get();
-    if (!ob) return;
+    if (!ob) return null;
     // F3 on a marked return changes it (W2-59 part E); a bill found elsewhere starts one, on an empty bill.
     const marked = billId === undefined ? (ob.bill.returns ?? null) : null;
-    if (marked === null && (billLineCount(ob.bill) > 0 || (ob.bill.returns ?? null) !== null)) {
-      setMessage(t('return.holdFirst'));
-      return focusSearch();
-    }
+    if (marked === null && (billLineCount(ob.bill) > 0 || (ob.bill.returns ?? null) !== null))
+      return 'return.holdFirst';
     const s = settings ?? (await counter.checkout());
-    if (!s) return setMessage(t('pay.notReady'));
+    if (!s) return 'pay.notReady';
     if (billId === undefined) setMessage(null);
     else {
-      // Not returned here but voided (guard 1): asked over the counter, and no return opens.
+      // Not returned here but voided (guard 1): asked over the counter or Find bill, and no return opens.
       const bill = await counter.returnableBill(billId);
-      if (bill && !(await returnGuard({ id: bill.id, number: bill.number }))) return;
+      if (bill && !(await returnGuard({ id: bill.id, number: bill.number }, wanted))) return null;
     }
     const { windowDays } = await counter.returnPolicy([]);
+    if (!wanted()) return null;
     const start = at === undefined ? undefined : marked?.lines[at + returnedRows(ob.bill).length];
-    setDialog({
+    setDialog((d) => ({
       kind: 'return',
       windowDays,
       ...(marked !== null ? { marked } : billId === undefined ? {} : { billId }),
       ...(start ? { startAt: String(start.originalLineNo ?? start.id) } : {}),
-    });
+      ...(d?.kind === 'findBill' ? { over: d } : {}),
+    }));
+    return null;
   };
   const todayIs = () => businessDate(nowMs(), settings?.timeZone ?? tenantZone(), settings?.cutoffHour ?? 4);
 
@@ -2322,14 +2368,14 @@ export function CounterScreen({
           }}
         />
       )}
-      {dialog?.kind === 'findBill' && (
+      {findBill && (
         <FindBillDialog
           counter={counter}
           money={money}
           timeZone={tenantZone()}
           deviceCode={deviceCode}
           offline={offline}
-          syncedAt={dialog.syncedAt}
+          syncedAt={findBill.syncedAt}
           head={{
             shopName,
             headerLines: settings?.receiptHeader ?? [],
@@ -2341,11 +2387,9 @@ export function CounterScreen({
             fitter: (id) => fitterNames[id] ?? null,
           }}
           onPrint={printCopy}
-          onReturn={(billId) => {
-            setDialog(null);
-            void openReturn(billId);
-          }}
+          onReturn={returnFromFindBill}
           onClose={() => {
+            asking.current = null;
             setDialog(null);
             focusSearch();
           }}
@@ -2409,9 +2453,14 @@ export function CounterScreen({
           customerName={customerOf}
           {...(dialog.billId === undefined ? {} : { initialBillId: dialog.billId })}
           {...(dialog.marked === undefined ? {} : { marked: dialog.marked })}
-          beforeOpen={returnGuard}
+          {...(dialog.over === undefined
+            ? {}
+            : { backLabel: t(dialog.over.from === 'bill' ? 'return.backToBill' : 'findBill.back') })}
+          beforeOpen={(b) => returnGuard(b)}
           onChoose={chooseReturn}
           onClose={() => {
+            // Back to Find bill as it was: the pop-up gives it the keys.
+            if (dialog.over !== undefined) return setDialog(dialog.over);
             setDialog(null);
             focusSearch();
           }}
@@ -2545,7 +2594,11 @@ export function CounterScreen({
           title={t('return.unpaidTitle', { number: over.bill.number })}
           body={t('return.unpaid', { number: over.bill.number })}
           actionLabel={t('return.voidInstead')}
-          onConfirm={() => void chooseVoid(over.bill, over.answers)}
+          onConfirm={() => {
+            // What goes on from here is at the counter, no longer about the list.
+            if (dialog?.kind === 'findBill') setDialog(null);
+            void chooseVoid(over.bill, over.answers);
+          }}
           onClose={() => setOver(null)}
         />
       )}

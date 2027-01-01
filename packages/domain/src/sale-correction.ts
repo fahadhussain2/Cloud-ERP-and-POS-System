@@ -117,7 +117,7 @@ export interface SaleVersion {
   lines: readonly { itemId: string; qty: number; unitPrice: number }[];
   billDiscount: number;
   labour: readonly { fitterId: string; amount: number }[];
-  /** The old version's as stored (a give-back is negative); the new version's tenders as typed. */
+  /** The old version's as stored (`paidNow` leaves out what is settled); the new version's tenders as typed. */
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
   total: number;
   /** The note printed on it (W2-75), tidied; none when left out. */
@@ -155,6 +155,34 @@ function summed<T>(rows: readonly T[], key: (r: T) => string, value: (r: T) => n
 const NOT_ASKED: ReadonlySet<PaymentMethodCode> = new Set(['cash', 'on_account']);
 const payKey = (p: { method: PaymentMethodCode; bankAccountId: string | null }) =>
   `${p.method} ${p.bankAccountId ?? '-'}`;
+
+interface Paid {
+  method: PaymentMethodCode;
+  bankAccountId: string | null;
+  amount: number;
+}
+
+/**
+ * A version's stored payments in two parts: what it is paid by now, and what earlier corrections settled, which the
+ * next correction neither shows nor asks about again. A settled pair is a bank or wallet amount that came (or a refund
+ * that went out) though the bill says otherwise, and what was given (or collected) back for it: `correctedPayments`
+ * stores the two one after the other, after the tenders. A sale's tenders are all above 0, so no two of them pair up;
+ * on a return, a refund sent and the same amount collected back is what a settled pair means, typed or stored.
+ */
+export function paidNow<P extends Paid>(
+  payments: readonly P[],
+): { now: P[]; settled: { kept: P; back: P }[] } {
+  const now = [...payments];
+  const settled: { kept: P; back: P }[] = [];
+  while (now.length > 1) {
+    const kept = now.at(-2)!;
+    const back = now.at(-1)!;
+    if (NOT_ASKED.has(kept.method) || kept.amount === 0 || kept.amount + back.amount !== 0) break;
+    settled.unshift({ kept, back });
+    now.length -= 2;
+  }
+  return { now, settled };
+}
 
 /** A multiset of rows as sorted text, to compare two versions whatever the order of their lines. */
 const bag = (rows: readonly unknown[]) => rows.map((r) => JSON.stringify(r)).sort();
@@ -197,14 +225,12 @@ export function saleVersionChanges(before: SaleVersion, after: SaleVersion): Sal
     if (a !== b) labour.push({ fitterId, before: b, after: a });
   }
 
-  const paidOf = (v: SaleVersion) => summed(v.payments, payKey, (p) => p.amount);
-  const oldPaid = paidOf(before);
-  const newPaid = paidOf(after);
+  const was = paidNow(before.payments).now;
+  const paidOf = (ps: SaleVersion['payments']) => summed(ps, payKey, (p) => p.amount);
+  const oldPaid = paidOf(was);
+  const newPaid = paidOf(after.payments);
   const rows = new Map(
-    [...before.payments, ...after.payments].map((p) => [
-      payKey(p),
-      { method: p.method, bankAccountId: p.bankAccountId },
-    ]),
+    [...was, ...after.payments].map((p) => [payKey(p), { method: p.method, bankAccountId: p.bankAccountId }]),
   );
   const payments: SaleVersionChanges['payments'] = [];
   const asked: SaleVersionChanges['asked'] = [];
@@ -216,8 +242,8 @@ export function saleVersionChanges(before: SaleVersion, after: SaleVersion): Sal
     if (a < b && !NOT_ASKED.has(p.method)) asked.push({ ...p, amount: b - a });
   }
 
-  const cashOf = (v: SaleVersion) =>
-    v.payments.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
+  const cashOf = (ps: SaleVersion['payments']) =>
+    ps.filter((p) => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
   const customer =
     before.customerId === after.customerId ? null : { before: before.customerId, after: after.customerId };
   const unchanged =
@@ -235,7 +261,7 @@ export function saleVersionChanges(before: SaleVersion, after: SaleVersion): Sal
     payments,
     asked,
     total: { before: before.total, after: after.total },
-    cash: cashOf(after) - cashOf(before),
+    cash: cashOf(after.payments) - cashOf(was),
   };
 }
 
@@ -407,8 +433,14 @@ const GIVE_BACK: Record<'received' | 'sent', readonly string[]> = {
  * bank that received the money anyway its amount kept (it did come) and given back. So the books' difference posts
  * Cr bank for No, and for Yes given back by transfer; nothing for Yes given back in cash at the desk. A refund sent
  * anyway (W2-54) is kept as sent and the extra collected back: in cash at the desk, or on the customer's account.
+ *
+ * What an earlier correction settled is stored again after them, so the bank and the desk keep the same figures. When
+ * the bill is now paid by more at that same bank, the bank already has that money: its give-back is undone first, and
+ * the cash comes back to the desk. A give-back by transfer nets to nothing at its own bank, so it isn't repeated.
  */
 export function correctedPayments(input: {
+  /** The replaced version's payments, as stored. */
+  before: readonly (Paid & { reference?: string | null })[];
   tenders: readonly CorrectionTender[];
   asked: readonly AskedPayment[];
   answers: readonly BankAnswer[];
@@ -456,6 +488,34 @@ export function correctedPayments(input: {
           }
         : { method: a.giveBack.via, bankAccountId: null, amount: -sign * q.amount, reference: null },
     );
+  }
+
+  const { now, settled } = paidNow(input.before);
+  // What each bank is paid beyond what it was: the old version's taken off the tenders.
+  const more = summed(
+    [...input.tenders, ...now.map((p) => ({ ...p, amount: -p.amount }))],
+    payKey,
+    (p) => p.amount,
+  );
+  for (const { kept, back } of settled) {
+    const key = payKey(kept);
+    if (payKey(back) === key) continue;
+    const sign = Math.sign(kept.amount);
+    const extra = more.get(key) ?? 0;
+    const undone = Math.min(sign * kept.amount, Math.max(0, sign * extra));
+    more.set(key, extra - sign * undone);
+    const left = kept.amount - sign * undone;
+    if (left === 0) continue;
+    for (const [p, amount] of [
+      [kept, left],
+      [back, -left],
+    ] as const)
+      payments.push({
+        method: p.method,
+        bankAccountId: p.bankAccountId,
+        amount,
+        reference: p.reference ?? null,
+      });
   }
   return { ok: true, payments };
 }

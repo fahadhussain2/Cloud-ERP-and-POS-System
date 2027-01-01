@@ -136,6 +136,7 @@ The owner or a manager makes a new version of a finalized sale. The old version 
 | A bank or wallet amount taken off: *No, it never came* | `Cr` that bank (its Dr is undone) |
 | *Yes, it came*, given back by transfer | The new version keeps the amount at that bank and refunds it with the transfer's reference: `Cr` that bank |
 | *Yes, it came*, given back in cash at the desk | Nothing at the bank; the cash give-back is part of `cash_due` |
+| Corrected again after such a give-back | Nothing: it is settled. The new version stores the bank's amount and its give-back again, and the bank isn't asked about again. Paid by that same bank now: it already has the money, so the give-back is undone first (`Dr CASH_IN_TRANSIT`, the desk collects it) |
 | Pieces taken off | `Dr INVENTORY / Cr COGS` at what the versions before took out of the item, its share of it (as §4.4). D-124 when stock is short |
 | Pieces added | `Dr COGS / Cr INVENTORY` at today's average (§4.1). `no_cost` and `negative_stock` as a sale |
 | Customer | Each customer's AR change is a party ledger entry. A charge is due after the new customer's terms; a credit is due on the correction's date |
@@ -154,7 +155,7 @@ The owner or a manager (`sales.return.correct`) makes a new version of a return 
 | Fewer pieces returned | `Dr COGS / Cr INVENTORY` at the cost they came back at: their share of what the versions before brought back to that place, the average recomputed without them (§4.4, `averageAfterIssue`); `negative_stock` when the shelf crosses below zero |
 | Condition changed (Shop ↔ Damaged) | A transfer at the cost it came back at (§5.4): no entry, both are Inventory |
 | A refund by bank or wallet lowered: *No, it never went out* | `Dr` that bank (its Cr is undone) |
-| *Yes, it went out* | The new version keeps the amount sent; the extra is collected back in cash at the desk (part of `cash_due`) or put on the customer's account (`Dr AR_CONTROL (customer)`) |
+| *Yes, it went out* | The new version keeps the amount sent; the extra is collected back in cash at the desk (part of `cash_due`) or put on the customer's account (`Dr AR_CONTROL (customer)`). Corrected again, it is settled, as in §4.6 |
 
 Each version's returned pieces are keyed by the original bill's line (`item:<id>` without a receipt) and location, so the rebuild replays them from the versions' movements. A bill's later returns count only current versions: a replaced or voided return took nothing.
 | Drawer close, what doesn't stay in the drawer | `Dr CASH_SAFE / Cr CASH_DRAWER`: counted − left in the drawer (W1-11) |

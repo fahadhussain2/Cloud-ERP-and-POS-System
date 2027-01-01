@@ -2,21 +2,34 @@ import {
   money,
   normalizePhone,
   qty,
+  replacedNumber,
   type AnySaleDocument,
   type Money,
   type Qty,
   type SaleVoidDocument,
 } from '@erp/domain';
 
-import { readQuery, returnedByLine } from './returns';
+import {
+  daysOf,
+  FIND_BILL_PAGE,
+  isExact,
+  periodFor,
+  readQuery,
+  type BillColumn,
+  type BillSort,
+  type FindPeriod,
+} from '../search/bill-query';
+import { sortRows } from '../search/sort';
+import { returnedByLine } from './returns';
 import type { SqlDb } from './sql';
-import { currentVersionId, isReplaced } from './versions';
+import { corrections } from './versions';
 import { voidOf } from './void';
 
 // Find bill (W2-49 plan part B, D-158, POS spec §21): any counter's bill of the branch, read from what the counter
 // has: the branch's pulled 90-day bills (SYN-01, W1-13) and its own documents, the unsynced ones too, one row per bill.
-// The search is `F3`'s (`readQuery`), keeping voided bills, plus a customer's name or code; with nothing typed, today's
-// bills of every counter. Runs in the database worker. Phones are never written to the diagnostic log.
+// The search is `F3`'s (`readQuery`), keeping voided bills, plus a customer's name or code; with nothing typed, the bills
+// of a period: today's unless another is chosen (W2-76, D-185). Runs in the database worker. Phones are never written to
+// the diagnostic log.
 
 export type FindBillStatus = 'finalized' | 'part_returned' | 'returned' | 'voided';
 
@@ -46,11 +59,23 @@ export interface FindBillRow {
   paidBy: string | null;
   total: Money;
   status: FindBillStatus;
-  /**
-   * The number asked for when this is the current version of a bill corrected in the back office (W2-50, D-159): the
-   * list says so. Null otherwise.
-   */
-  replacedNumber: string | null;
+  /** The number of the version this one replaces, for a bill corrected in the back office (W2-50, D-159); else null. */
+  replaces: string | null;
+}
+
+/** What Find bill asks for: what is typed, the period chosen (null: none yet) and the order. */
+export interface FindBillAsk {
+  text: string;
+  period: FindPeriod | null;
+  sort: BillSort;
+}
+
+/** Every bill found, in order, by its id; the first `FIND_BILL_PAGE` in full, the rest from `findBillRows`. */
+export interface FoundBills {
+  /** The business date the periods were counted from; empty until the counter is set up. */
+  today: string;
+  ids: string[];
+  rows: FindBillRow[];
 }
 
 /** A pulled bill as the counter keeps it: no salesman, list prices, discounts or cash received (sync spec §3). */
@@ -98,8 +123,6 @@ export interface FindBillDetail {
   items: Record<string, SheetItem>;
 }
 
-export const FIND_BILL_LIMIT = 200;
-
 const text = (v: unknown): string | null =>
   typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null;
 const KINDS = new Set(['sale', 'return', 'exchange']);
@@ -110,10 +133,8 @@ const kindOf = (v: unknown): FindBillRow['kind'] => {
 const counterOf = (number: string) => number.split('-')[0] ?? number;
 
 /** A bill found: this counter's document, or a pulled row. */
-type Found = (
-  | { source: 'local'; id: string; createdAt: string; document: AnySaleDocument }
-  | { source: 'pulled'; id: string; createdAt: string; bill: Record<string, unknown> }
-) & { replacedNumber?: string | null };
+type Found =
+  { source: 'local'; document: AnySaleDocument } | { source: 'pulled'; bill: Record<string, unknown> };
 
 /** This counter's bills, voided ones too, newest first. */
 const localDocuments = (db: SqlDb, where: string, params: (string | number)[]): AnySaleDocument[] =>
@@ -180,14 +201,33 @@ const localVoided = (db: SqlDb, id: string) =>
     ),
   ) > 0;
 
+/** Of these bills, the ones anything came back from: on the pulled returns, and on this counter's own. */
+function returnedFrom(db: SqlDb, ids: readonly string[]): Set<string> {
+  const all = JSON.stringify(ids);
+  return new Set(
+    db
+      .selectObjects(
+        `SELECT o.document_id AS id FROM bill_lines o JOIN bill_lines r ON r.original_line_id = o.id
+         WHERE o.document_id IN (SELECT value FROM json_each(?))
+         UNION
+         SELECT json_extract(d.payload, '$.returnOf.id') FROM local_documents d WHERE d.family = 'S'
+           AND json_extract(d.payload, '$.returnOf.id') IN (SELECT value FROM json_each(?))`,
+        [all, all],
+      )
+      .map((r) => String(r['id'])),
+  );
+}
+
 /** Every sold line given back: Returned; some: Part returned; a voided bill: Voided. */
 function statusOf(
   db: SqlDb,
   id: string,
   voided: boolean,
   lines: { lineNo: number; qty: number }[],
+  returned: ReadonlySet<string>,
 ): FindBillStatus {
   if (voided) return 'voided';
+  if (!returned.has(id)) return 'finalized';
   const sold = lines.filter((l) => l.qty > 0);
   if (sold.length === 0) return 'finalized';
   const back = returnedByLine(db, id);
@@ -225,7 +265,8 @@ function pulledPayments(db: SqlDb, id: string): PulledBill['payments'] {
     .map((p) => ({ method: String(p['code']), amount: money(Number(p['amount'])) }));
 }
 
-function rowOf(db: SqlDb, f: Found): FindBillRow {
+/** `returned`: the bills anything came back from (`returnedFrom`), asked for once for all the rows. */
+function rowOf(db: SqlDb, f: Found, returned: ReadonlySet<string>): FindBillRow {
   if (f.source === 'local') {
     const d = f.document;
     return {
@@ -240,8 +281,8 @@ function rowOf(db: SqlDb, f: Found): FindBillRow {
       lines: d.lines.length,
       paidBy: paidByOf(d.payments.filter((p) => p.amount !== 0).map((p) => p.method)),
       total: d.amounts.total,
-      status: statusOf(db, d.id, localVoided(db, d.id), d.lines),
-      replacedNumber: f.replacedNumber ?? null,
+      status: statusOf(db, d.id, localVoided(db, d.id), d.lines, returned),
+      replaces: null,
     };
   }
   const b = f.bill;
@@ -260,72 +301,180 @@ function rowOf(db: SqlDb, f: Found): FindBillRow {
     lines: lines.length,
     paidBy: paidByOf(pulledPayments(db, id).map((p) => p.method)),
     total: money(Number(b['total'])),
-    status: statusOf(db, id, String(b['status']) === 'voided' || localVoided(db, id), lines),
-    replacedNumber: f.replacedNumber ?? null,
+    status: statusOf(db, id, String(b['status']) === 'voided' || localVoided(db, id), lines, returned),
+    replaces: replacedNumber(number),
   };
 }
 
-/** The bills a search finds (POS spec §21), newest first, at most 200; empty text: today's bills. */
-export function findBillList(db: SqlDb, query: string, unit: Money, today: string): FindBillRow[] {
-  const found = new Map<string, Found>();
-  /** A bill corrected in the back office (W2-50) is listed as its current version, naming the number asked for. */
-  const replaced = (id: string, number: string): boolean => {
-    if (!isReplaced(db, id)) return false;
-    const [b] = pulledBills(db, 'id = ?', [currentVersionId(db, id)]);
-    if (b === undefined || String(b['status']) !== 'finalized') return true;
-    const current = String(b['id']);
-    const had = found.get(current);
-    if (had === undefined || (had.replacedNumber ?? null) === null)
-      found.set(current, {
-        source: 'pulled',
-        id: current,
-        createdAt: String(b['created_at_device']),
-        bill: b,
-        replacedNumber: number,
-      });
-    return true;
-  };
-  const local = (where: string, params: (string | number)[]) => {
-    for (const d of localDocuments(db, where, params))
-      if (!replaced(d.id, d.number))
-        found.set(d.id, { source: 'local', id: d.id, createdAt: d.createdAt, document: d });
+/** What a column is sorted by: of a pulled bill `b`, and of this counter's own document `d`. */
+const SORTED_BY: Record<BillColumn, { pulled: string; local: string; params?: 'split' }> = {
+  number: { pulled: 'b.number', local: 'd.number' },
+  // The time of the sale, which a corrected bill has from its first version.
+  when: { pulled: 'NULL', local: 'NULL' },
+  customer: {
+    pulled: '(SELECT c.name FROM customers c WHERE c.id = b.customer_party_id)',
+    local: "(SELECT c.name FROM customers c WHERE c.id = json_extract(d.payload, '$.customerId'))",
+  },
+  lines: {
+    pulled: '(SELECT count(*) FROM bill_lines l WHERE l.document_id = b.id AND l.deleted_at IS NULL)',
+    local: "json_array_length(d.payload, '$.lines')",
+  },
+  // As the row says it (`paidByOf`): the method's name, *Split* for more than one, nothing when nothing was paid.
+  paidBy: {
+    pulled: `(SELECT CASE count(*) WHEN 0 THEN NULL WHEN 1 THEN max(m.name) ELSE ? END
+      FROM bill_payments p JOIN payment_methods m ON m.id = p.method_id
+      WHERE p.document_id = b.id AND p.deleted_at IS NULL AND p.amount <> 0)`,
+    local: `(SELECT CASE count(*) WHEN 0 THEN NULL
+        WHEN 1 THEN max(coalesce(m.name, json_extract(p.value, '$.method'))) ELSE ? END
+      FROM json_each(d.payload, '$.payments') p
+      LEFT JOIN payment_methods m ON m.code = json_extract(p.value, '$.method')
+      WHERE json_extract(p.value, '$.amount') <> 0)`,
+    params: 'split',
+  },
+  total: { pulled: 'b.total', local: "json_extract(d.payload, '$.amounts.total')" },
+};
+
+/** One thing to look for: in this counter's documents `d` and in the pulled bills `b`, with the same values. */
+interface Where {
+  local: string;
+  pulled: string;
+  params: (string | number)[];
+}
+
+/** What a search looks for (POS spec §21); any of them finds a bill. */
+function wheres(db: SqlDb, text: string, unit: Money): Where[] {
+  const q = text.trim().toUpperCase();
+  const r = readQuery(q, unit);
+  if ('number' in r && r.number !== undefined)
+    return [{ local: 'd.number = ?', pulled: 'b.number = ?', params: [r.number] }];
+  if ('date' in r && r.date !== undefined)
+    return [{ local: 'd.business_date = ?', pulled: 'b.business_date = ?', params: [r.date] }];
+  const out: Where[] = [];
+  if ('numberEnd' in r && r.numberEnd) {
+    const like = `${r.numberEnd.device ?? '%'}-S${r.numberEnd.seq.padStart(6, '0')}`;
+    out.push({ local: 'd.number LIKE ?', pulled: 'b.number LIKE ?', params: [like] });
+  }
+  const phone = 'phone' in r ? (r.phone ?? null) : null;
+  const customers = customersMatching(db, q, phone);
+  if (customers.length > 0)
+    out.push({
+      local: "json_extract(d.payload, '$.customerId') IN (SELECT value FROM json_each(?))",
+      pulled: 'b.customer_party_id IN (SELECT value FROM json_each(?))',
+      params: [JSON.stringify(customers)],
+    });
+  if (phone !== null)
+    out.push({
+      local: "instr(json_extract(d.payload, '$.walkinPhone'), ?) > 0",
+      pulled: 'instr(b.walkin_phone, ?) > 0',
+      params: [phone],
+    });
+  return out;
+}
+
+/** A bill of the list, before its row is read: when it was sold, and what it is sorted by. */
+interface Listed {
+  id: string;
+  day: string;
+  at: string;
+  value: string | number | null;
+}
+
+/**
+ * The bills a search or a period finds (POS spec §21, D-185), one entry a bill, all of them counted. Each source is asked
+ * once for the whole period, not a few times for each bill: a month of 4,400 bills takes 0.06 s in place of 0.6 s.
+ * A bill corrected in the back office (W2-50) is listed as its current version, on the day and at the time it was sold
+ * (owner, 1 Jan 2027); any of its numbers finds it.
+ */
+export function findBillList(
+  db: SqlDb,
+  { text, period, sort }: FindBillAsk,
+  { unit, today, split }: { unit: Money; today: string; split: string },
+): FoundBills {
+  if (today === '') return { today, ids: [], rows: [] };
+  const days = daysOf(periodFor(text, period, unit), today);
+  const nothingTyped = text.trim() === '';
+  const between = { local: 'd.business_date BETWEEN ? AND ?', pulled: 'b.business_date BETWEEN ? AND ?' };
+  const looked = nothingTyped ? [{ ...between, params: [days.from, days.to] }] : wheres(db, text, unit);
+
+  const key = SORTED_BY[sort.by];
+  const keyParams = key.params === 'split' ? [split] : [];
+  const corrected = corrections(db);
+  const found = new Map<string, Listed>();
+  /** Bills found as an older version: their current one is looked up after. */
+  const current = new Set<string>();
+  const take = (r: Record<string, unknown>) => {
+    const id = String(r['id']);
+    const now = corrected.get(id);
+    if (now !== undefined && now.current !== id) return void current.add(now.current);
+    // Corrected, and its newest version isn't here yet.
+    if (r['status'] === 'replaced' || found.has(id)) return;
+    const value = r['value'];
+    found.set(id, {
+      id,
+      day: now?.day ?? String(r['day']),
+      at: now?.at ?? String(r['at']),
+      value: typeof value === 'number' || typeof value === 'string' ? value : null,
+    });
   };
   const pulled = (where: string, params: (string | number)[]) => {
-    for (const b of pulledBills(db, where, params)) {
-      const id = String(b['id']);
-      if (replaced(id, String(b['number']))) continue;
-      // This counter's own document wins: it is whole, and has what isn't synced yet.
-      if (!found.has(id))
-        found.set(id, { source: 'pulled', id, createdAt: String(b['created_at_device']), bill: b });
-    }
+    for (const r of db.selectObjects(
+      `SELECT b.id, b.status, b.business_date AS day, b.created_at_device AS at, ${key.pulled} AS value
+       FROM bills b WHERE b.deleted_at IS NULL AND (${where})`,
+      [...keyParams, ...params],
+    ))
+      take(r);
   };
-  const both = (localWhere: string, pulledWhere: string, params: (string | number)[]) => {
-    local(localWhere, params);
-    pulled(pulledWhere, params);
-  };
-
-  const q = query.trim().toUpperCase();
-  if (q === '') both('d.business_date = ?', 'business_date = ?', [today]);
-  else {
-    const r = readQuery(q, unit);
-    if ('number' in r && r.number !== undefined) both('d.number = ?', 'number = ?', [r.number]);
-    else if ('date' in r && r.date !== undefined) both('d.business_date = ?', 'business_date = ?', [r.date]);
-    else {
-      if ('numberEnd' in r && r.numberEnd) {
-        const like = `${r.numberEnd.device ?? '%'}-S${r.numberEnd.seq.padStart(6, '0')}`;
-        both('d.number LIKE ?', 'number LIKE ?', [like]);
-      }
-      const phone = 'phone' in r ? (r.phone ?? null) : null;
-      for (const id of customersMatching(db, q, phone))
-        both("json_extract(d.payload, '$.customerId') = ?", 'customer_party_id = ?', [id]);
-      if (phone !== null)
-        both("instr(json_extract(d.payload, '$.walkinPhone'), ?) > 0", 'instr(walkin_phone, ?) > 0', [phone]);
-    }
+  if (looked.length > 0) {
+    const params = looked.flatMap((w) => w.params);
+    // This counter's own document wins: it is whole, and the server may not have it yet.
+    for (const r of db.selectObjects(
+      `SELECT d.id, d.business_date AS day, d.created_at AS at, ${key.local} AS value,
+         (SELECT b.status FROM bills b WHERE b.id = d.id AND b.deleted_at IS NULL) AS status
+       FROM local_documents d WHERE d.family = 'S' AND (${looked.map((w) => w.local).join(' OR ')})`,
+      [...keyParams, ...params],
+    ))
+      take(r);
+    pulled(looked.map((w) => w.pulled).join(' OR '), params);
+    if (current.size > 0) pulled('b.id IN (SELECT value FROM json_each(?))', [JSON.stringify([...current])]);
   }
-  return [...found.values()]
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
-    .slice(0, FIND_BILL_LIMIT)
-    .map((f) => rowOf(db, f));
+
+  // A number or a date was looked for everywhere; the rest is of the period, by the day it was sold.
+  const within = nothingTyped || !isExact(text, unit) ? days : dateOf(text, unit);
+  const inPeriod = [...found.values()].filter(
+    (b) => within === null || (b.day >= within.from && b.day <= within.to),
+  );
+  const newest = inPeriod.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const listed =
+    sort.by === 'when' ? (sort.up ? newest.reverse() : newest) : sortRows(newest, (b) => b.value, sort.up);
+  const ids = listed.map((b) => b.id);
+  return { today, ids, rows: findBillRows(db, ids.slice(0, FIND_BILL_PAGE)) };
+}
+
+/** A typed date as its day; null for a number. A corrected bill is found on the day it was sold, not the other one. */
+function dateOf(text: string, unit: Money): { from: string; to: string } | null {
+  const r = readQuery(text, unit);
+  return 'date' in r && r.date !== undefined ? { from: r.date, to: r.date } : null;
+}
+
+/** Bills of the list in full, in the order asked for; one that is gone meanwhile is left out. */
+export function findBillRows(db: SqlDb, ids: readonly string[]): FindBillRow[] {
+  const corrected = corrections(db);
+  const returned = returnedFrom(db, ids);
+  return ids.flatMap((id) => {
+    const found = foundById(db, id);
+    if (found === null) return [];
+    const row = rowOf(db, found, returned);
+    const sold = corrected.get(id);
+    return [sold === undefined ? row : { ...row, businessDate: sold.day, createdAt: sold.at }];
+  });
+}
+
+/** This counter's whole document, else the pulled bill. */
+function foundById(db: SqlDb, id: string): Found | null {
+  const [document] = localDocuments(db, 'd.id = ?', [id]);
+  if (document !== undefined) return { source: 'local', document };
+  const [bill] = pulledBills(db, 'id = ?', [id]);
+  return bill === undefined ? null : { source: 'pulled', bill };
 }
 
 function summaryOf(db: SqlDb, b: Record<string, unknown>): PulledBill {
@@ -442,15 +591,11 @@ function returnsOf(db: SqlDb, id: string): Pick<FindBillDetail, 'since' | 'retur
 
 /** One bill for the invoice (POS spec §21): this counter's whole document, else the pulled summary; null if neither. */
 export function findBillDetail(db: SqlDb, id: string): FindBillDetail | null {
-  const [document] = localDocuments(db, 'd.id = ?', [id]);
-  const [pulled] = document === undefined ? pulledBills(db, 'id = ?', [id]) : [];
-  if (document === undefined && pulled === undefined) return null;
-  const found: Found =
-    document !== undefined
-      ? { source: 'local', id, createdAt: document.createdAt, document }
-      : { source: 'pulled', id, createdAt: String(pulled!['created_at_device']), bill: pulled! };
-  const summary = pulled === undefined ? null : summaryOf(db, pulled);
-  const row = rowOf(db, found);
+  const found = foundById(db, id);
+  if (found === null) return null;
+  const document = found.source === 'local' ? found.document : undefined;
+  const summary = found.source === 'pulled' ? summaryOf(db, found.bill) : null;
+  const row = rowOf(db, found, returnedFrom(db, [id]));
   const lines = document?.lines ?? summary!.lines;
   return {
     row,

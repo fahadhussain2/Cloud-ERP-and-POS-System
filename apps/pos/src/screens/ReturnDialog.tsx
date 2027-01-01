@@ -127,6 +127,7 @@ export function ReturnDialog({
   initialBillId,
   marked,
   startAt,
+  backLabel,
   beforeOpen,
   onChoose,
   onClose,
@@ -145,6 +146,8 @@ export function ReturnDialog({
   marked?: BillReturn;
   /** With `marked`: the row to start on, by the original's line, or its own id without a receipt (`Q`, W2-66). */
   startAt?: string | undefined;
+  /** Opened over Find bill (W2-76): the way back is there, not to the counter. */
+  backLabel?: string;
   /**
    * Guard 1 (W1-23): asked before a bill's lines open; false when the bill isn't returned here (it is voided
    * instead, and the counter has taken over).
@@ -829,7 +832,7 @@ export function ReturnDialog({
       <Popup
         key="return"
         {...head}
-        cancelLabel={t(direct ? 'dialog.cancel' : 'dialog.back')}
+        cancelLabel={backLabel ?? t(direct ? 'dialog.cancel' : 'dialog.back')}
         actionLabel={busy ? t('pay.saving') : t(marked ? 'return.save' : 'return.add')}
         off={!ready}
         busy={busy}

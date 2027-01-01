@@ -1979,3 +1979,15 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a row of its own above the totals (refused by the owner: it takes lines from the cart); a button that opens a window (refused: nobody sees that a note is there); one field for both notes (refused: the shop's own reason for a correction would print on the customer's paper).
 - **Trade-off:** a server on the version before refuses a bill that has a note; it waits on its counter until the newer version is back.
 - **Status:** Accepted (owner, in chat, 2026-12-31). [Plan](modules/pos/plans/W2-75-bill-note.md).
+
+### D-185 Find bill has periods and sorting, and stays open behind a return (2027-01-01)
+- **Context:** Find bill could only search. Yesterday's bills needed a typed date, a week or a month couldn't be seen, and a list stopped at 200 bills without saying so. Return closed it, so after *Cancel* the bill had to be found again. Each print made the pop-up look as if it closed and opened.
+- **Decision:**
+  - Six **period buttons**: Today, Yesterday, This week, This month, Last month, 90 days. It opens on Today. A bill number, a scanned bill or a date is always looked for in all 90 days; a name or phone in the chosen period.
+  - **The headings sort** the whole period, and the order stays when the period or the text changes (Stock position drops it there, D-179). The 200-bill limit goes.
+  - **A corrected bill is listed once, on the day it was sold,** with the time of the sale, and has a grey *Corrected* tag. Its number column holds only the number; a green dot marks this counter's own bills.
+  - **Return opens over Find bill,** which closes only when the return is on the bill. With a bill open at the counter, Find bill stays and says why no return can start.
+  - **While it prints, the counter's screen is made invisible instead of being taken away,** so nothing on it moves.
+- **Alternatives:** a dropdown for the periods (one press more, and it hides which period is on); buttons on the empty screen (refused by the owner); a corrected bill on both days, as the list did (a bill with today's time under *Yesterday*); printing from a hidden frame (a second page to style and load, for what one CSS rule does).
+- **Trade-off:** the periods reach back 90 days only, which is what a counter keeps. Older bills are in the back office.
+- **Status:** Accepted (owner, in chat, 2027-01-01). [Plan](modules/pos/plans/W2-76-find-bill-periods.md).

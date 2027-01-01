@@ -20,7 +20,7 @@ const place = async (page: Page) => {
 };
 
 /** The words that end in … because their place is too small: on one line, or after the lines they may have. */
-const cut = (page: Page) =>
+export const cut = (page: Page) =>
   dialog(page).evaluate((box) =>
     [...box.querySelectorAll('*')]
       .filter((e) => {

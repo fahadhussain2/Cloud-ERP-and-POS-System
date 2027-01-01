@@ -1,5 +1,5 @@
 import { cn, formatMoney, moveSelection, OptionList, type MoneyFormat } from '@erp/ui';
-import { ArrowDown, ArrowUp, ChevronsUpDown, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +18,7 @@ import {
   tableClass,
 } from '../popup/FullPopup';
 import { SearchBox } from '../popup/parts';
+import { SortHeading } from '../popup/SortHeading';
 import type { Position, SearchResult, Vehicle } from '../search/search-index';
 import { SORT_COLUMNS, type Sort, type SortBy } from '../search/sort';
 
@@ -310,52 +311,16 @@ export function StockPositionDialog({
         >
           <div role="row" className={cn(headClass, columns, 'text-muted-foreground')}>
             {SORT_COLUMNS.filter((by) => by !== 'cost' || mayViewCost).map((by) => {
-              const on = sort?.by === by ? sort : null;
-              const Mark = !on ? ChevronsUpDown : on.up ? ArrowUp : ArrowDown;
               const next = afterPress(by);
-              const heading = (
-                <>
-                  {t(`position.${by}`)}
-                  {(on || canSort(by)) && (
-                    <Mark
-                      aria-hidden
-                      className={cn('size-3 flex-none', on ? 'text-focus' : 'text-faint')}
-                      strokeWidth={on ? 3 : 2.5}
-                    />
-                  )}
-                </>
-              );
-              // The mark of a number stands before its name, so the name ends where the numbers do.
-              const look = cn(
-                'flex items-center gap-1 uppercase',
-                NUMBERS.has(by) && 'flex-row-reverse',
-                on && 'text-ink',
-              );
               return (
-                <span
+                <SortHeading
                   key={by}
-                  role="columnheader"
-                  aria-sort={!on ? 'none' : on.up ? 'ascending' : 'descending'}
-                  className={cn('flex min-w-0', NUMBERS.has(by) && 'justify-end')}
-                >
-                  {canSort(by) ? (
-                    <button
-                      type="button"
-                      // The keys for it are ← → and S, in the table.
-                      tabIndex={-1}
-                      title={next ? say(next) : t('position.bestMatch')}
-                      onClick={() => sortTo(next)}
-                      className={cn(
-                        look,
-                        '-mx-1.5 h-7 cursor-pointer rounded-md px-1.5 tracking-[inherit] hover:bg-key hover:text-ink',
-                      )}
-                    >
-                      {heading}
-                    </button>
-                  ) : (
-                    <span className={look}>{heading}</span>
-                  )}
-                </span>
+                  label={t(`position.${by}`)}
+                  up={sort?.by === by ? sort.up : null}
+                  next={!canSort(by) ? null : next ? say(next) : t('position.bestMatch')}
+                  number={NUMBERS.has(by)}
+                  onPress={() => sortTo(next)}
+                />
               );
             })}
           </div>

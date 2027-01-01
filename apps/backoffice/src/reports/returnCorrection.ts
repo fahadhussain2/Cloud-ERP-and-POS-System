@@ -5,6 +5,7 @@ import {
   correctedPayments,
   money,
   mulQty,
+  paidNow,
   qty,
   refundFor,
   RETURN_CORRECTION_REASONS,
@@ -160,7 +161,7 @@ export function returnDraftOf(view: View): ReturnDraft {
     if (r.originalLineNo === null || !linked.has(r.originalLineNo)) returned.push(rowOf(r, units));
 
   const byKey = new Map<string, ReturnPayment>();
-  for (const p of d.payments) {
+  for (const p of paidNow(d.payments).now) {
     const key = payKey(p);
     const had = byKey.get(key);
     const amount = (had?.was ?? 0) + p.amount;
@@ -175,7 +176,6 @@ export function returnDraftOf(view: View): ReturnDraft {
       removed: false,
     });
   }
-  // What a corrected version collected back or gave back is no payment to offer again (as on a bill's page).
   const direction = Math.sign(d.total);
   const payments = [...byKey.values()].filter((p) => p.was !== 0 && Math.sign(p.was ?? 0) === direction);
 
@@ -507,7 +507,9 @@ export function workReturn(
       answers.push({ method: q.method, bankAccountId: q.bankAccountId, received: true, giveBack: { via } });
   }
   const stored =
-    answerProblem === null ? correctedPayments({ tenders, asked: changes.asked, answers }) : null;
+    answerProblem === null
+      ? correctedPayments({ before: d.payments, tenders, asked: changes.asked, answers })
+      : null;
   const cashDue = stored?.ok ? cashOf(stored.payments) - cashOf(d.payments) : null;
 
   const fieldProblem = Object.values(fields)[0] ?? null;
