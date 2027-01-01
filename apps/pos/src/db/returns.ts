@@ -4,7 +4,6 @@ import {
   lowestPrice90,
   money,
   normalizePhone,
-  parseBillCode,
   qty,
   refundFor,
   returnable,
@@ -21,6 +20,7 @@ import {
   type ReturnDocument,
 } from '@erp/domain';
 
+import { readQuery } from '../search/bill-query';
 import type { SqlDb } from './sql';
 import { currentVersionId, isReplaced } from './versions';
 
@@ -89,32 +89,6 @@ function localBills(db: SqlDb, where: string, params: (string | number)[]): AnyD
       params,
     )
     .map((r) => JSON.parse(String(r['payload'])) as AnyDocument);
-}
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const DMY = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
-const NUMBER = /^(?:([A-Z]\d{2,})-)?S?0*(\d{1,6})$/;
-/** A whole bill number: a counter's, or a version the back office made of it (W2-50: -1, -2…). */
-const WHOLE_NUMBER = /^[A-Z]\d{2,}-S\d{6,}(?:-[1-9]\d{0,3})?$/;
-
-/** A typed or scanned search as what it means: a bill number, a date, phone digits, or part of a number. */
-export function readQuery(query: string, unit: Money) {
-  const q = query.trim().toUpperCase();
-  try {
-    return { number: parseBillCode(q, unit).number };
-  } catch {
-    // Not a scanned code.
-  }
-  if (DAY.test(q)) return { date: q };
-  const dmy = DMY.exec(q);
-  if (dmy) return { date: `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}` };
-  if (WHOLE_NUMBER.test(q)) return { number: q };
-  const n = NUMBER.exec(q);
-  const digits = q.replace(/\D/g, '');
-  return {
-    numberEnd: n ? { device: n[1] ?? null, seq: n[2]! } : null,
-    phone: digits.length >= 4 && /^[\d\s+()-]+$/.test(q) ? digits : null,
-  };
 }
 
 /**

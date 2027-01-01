@@ -286,6 +286,16 @@ for (const size of SCREENS)
         await expect(dialog(page).getByRole('option').first()).toBeVisible();
       },
       {
+        'another period': key('Alt+6'),
+        'sorted by its total': async () => {
+          const total = dialog(page).getByRole('columnheader', { name: pos.findBill.col.total });
+          await total.getByRole('button').click();
+          await expect(total).toHaveAttribute('aria-sort', 'descending');
+        },
+        'a period without bills': async () => {
+          await page.keyboard.press('Alt+5');
+          await expect(dialog(page).getByTestId('nothing')).toBeVisible();
+        },
         'no bill': type(pos.findBill.search, 'S999999'),
         'nothing to open': key('Enter'),
         'one bill': async () => {

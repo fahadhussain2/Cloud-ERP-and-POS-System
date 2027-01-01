@@ -46,7 +46,19 @@ export function OptionList<T>({
   className?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const shown = useRef<{ items: readonly T[]; selected: number } | null>(null);
   useEffect(() => {
+    const before = shown.current;
+    shown.current = { items, selected };
+    // Rows added after the ones there, as a long list is read on: the list stays where somebody scrolled it (W2-76).
+    if (
+      before !== null &&
+      before.selected === selected &&
+      before.items.length > 0 &&
+      before.items.length < items.length &&
+      before.items.every((x, i) => x === items[i])
+    )
+      return;
     const el = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     el?.scrollIntoView?.({ block: 'nearest' });
   }, [selected, items]);

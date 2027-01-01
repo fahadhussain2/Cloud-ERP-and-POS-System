@@ -254,6 +254,7 @@ export type CounterScreenCounter = BillCounter &
     | 'checkout'
     | 'finalize'
     | 'findBillList'
+    | 'findBillRows'
     | 'findBillDetail'
     | 'serverBill'
     | 'status'

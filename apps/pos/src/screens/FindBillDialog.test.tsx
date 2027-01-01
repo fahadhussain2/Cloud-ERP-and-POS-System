@@ -138,7 +138,7 @@ function show({
   /** Why no return can start, as the counter answers it. */
   noReturn = null as string | null | Promise<string | null>,
   /** The counter's bills; of them a search finds those with its text in the number or the customer's name. */
-  bills = ROWS as readonly FindBillRow[],
+  bills = ROWS,
   /** The cash desk's: no Return, and the bills whose cash is still to move. */
   waiting = undefined as ReadonlySet<string> | undefined,
 } = {}) {

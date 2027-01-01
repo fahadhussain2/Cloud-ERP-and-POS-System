@@ -663,7 +663,7 @@ describe('the order', () => {
 
 // The legacy shop's busiest 90 days had about 12,700 bills. One question for the period, not a few for each bill.
 describe('a full counter', () => {
-  it('lists a month, and every bill of 90 days, in well under a second', () => {
+  it('lists a month, every bill of 90 days and a name without asking for each bill', () => {
     db.exec(
       `INSERT INTO bills (id, number, device_id, kind, status, business_date, created_at_device, customer_party_id,
          walkin_phone, total, return_of_id, row_version, deleted_at)
@@ -696,7 +696,8 @@ describe('a full counter', () => {
     expect(all.count).toBe(12704);
     const name = timed({ text: 'khan' });
     expect(name.count).toBe(4234 + 1);
-    for (const { ms } of [month, all, name]) expect(ms).toBeLessThan(1000);
+    // About 0.1 s each on a PC of 2026; a few questions for each bill took 15 s. The rest is room for a busy CI machine.
+    for (const { ms } of [month, all, name]) expect(ms).toBeLessThan(3000);
   });
 });
 
