@@ -1,6 +1,6 @@
 {
   "description": "What changed between two versions of a bill (W2-50, D-159): pieces by item, Labour Charges by fitter, the customer, the payment by method and bank, the banks to ask about, and the cash for the desk",
-  "notes": "Money in paisa, quantities in thousandths. `payments` is the old version's as stored and the new version's tenders as typed (before any give-back). A bank or wallet tender that went down is `asked` (the question on the page); cash and on account never are. `cash` > 0 the desk collects, < 0 it gives back. Items, fitters and payments are listed old version's first, in their order, then the new version's.",
+  "notes": "Money in paisa, quantities in thousandths. `payments` is the old version's as stored and the new version's tenders as typed (before any give-back). A bank or wallet tender that went down is `asked` (the question on the page); cash and on account never are. `cash` > 0 the desk collects, < 0 it gives back. Items, fitters and payments are listed old version's first, in their order, then the new version's. A give-back of an earlier correction, and the bank amount it gave back, are settled: they are compared with nothing and never asked about again.",
   "cases": [
     {
       "name": "B2: one brake pad set fewer, an air filter added; the desk gives back Rs 3,300",
@@ -551,6 +551,118 @@
         "payments": [],
         "asked": [],
         "total": { "before": 550000, "after": 550000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a second correction: Meezan 1's money was given back in cash, so the bill is paid by JazzCash alone and nothing changed",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+            { "method": "cash", "bankAccountId": null, "amount": -120000 }
+          ],
+          "total": 120000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000 }],
+          "total": 120000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 120000, "after": 120000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a second correction: part of a transfer was given back in cash; what is left of it is no change",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000 },
+            { "method": "cash", "bankAccountId": null, "amount": 40000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 40000 },
+            { "method": "cash", "bankAccountId": null, "amount": -40000 }
+          ],
+          "total": 120000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 80000 },
+            { "method": "cash", "bankAccountId": null, "amount": 40000 }
+          ],
+          "total": 120000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": { "before": 120000, "after": 120000 },
+        "cash": 0
+      }
+    },
+    {
+      "name": "a second correction back to the first bank: only JazzCash is asked about",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+            { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+            { "method": "cash", "bankAccountId": null, "amount": -120000 }
+          ],
+          "total": 120000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [{ "itemId": "item-pads", "qty": 1000, "unitPrice": 120000 }],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 }],
+          "total": 120000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [
+          { "method": "jazzcash", "bankAccountId": null, "before": 120000, "after": 0 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "before": 0, "after": 120000 }
+        ],
+        "asked": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000 }],
+        "total": { "before": 120000, "after": 120000 },
         "cash": 0
       }
     }

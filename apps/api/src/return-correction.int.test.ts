@@ -808,6 +808,31 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
       { code: '5100', debit: 80000, credit: 0 },
       { code: '1300', debit: 0, credit: 80000 },
     ]);
+
+    // Corrected again once the desk has that cash: it is settled, so only the note changes and nothing is asked.
+    await push(desk, [
+      payout({ id: out.id, number: out.number, cashDue: out.cashDue } as unknown as ReturnDocument),
+    ]);
+    const again = await correct(
+      out.id,
+      request({
+        returned: [back(1, 1)],
+        payments: [{ method: 'raast', amount: -120000, bankAccountId: null, reference: 'RAAST-8' }],
+        billNote: 'One can did not fit',
+        reason: 'other',
+        note: 'The note was missing',
+      }),
+    );
+    expect(again.statusCode, again.body).toBe(201);
+    const v2 = again.json<SaleCorrectionResult>();
+    expect(v2.cashDue).toBe(0);
+    expect(await journalOf(v2.id, 'return_correction')).toEqual([]);
+    const view = await httpGet(`/api/sales/bills/${v2.number}/correction`, cookies['tariq']!);
+    expect(view.json<ReturnCorrectionView>().document.payments.map((p) => [p.method, p.amount])).toEqual([
+      ['raast', -120000],
+      ['raast', -120000],
+      ['cash', 120000],
+    ]);
   });
 
   it('a defective part recorded as resellable: moved to Damaged at its cost, with no entry', async () => {

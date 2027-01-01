@@ -761,6 +761,75 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
     expect(refund).toEqual([{ amount: '-120000', reference: 'FT-1' }]);
   });
 
+  it('corrected again after a transfer was given back in cash: that is settled, so nothing is asked or posted', async () => {
+    const s = sale(1, [{ method: 'raast', amount: 120000 }]);
+    expect((await push(counter, [s])).results[0]!.status).toBe('accepted');
+    const byJazzCash = (extra: Partial<SaleCorrectionRequest>) =>
+      cashCorrection([{ item: 'OIL001', units: 1 }], {
+        reason: 'wrong_payment',
+        payments: [{ method: 'jazzcash', amount: 120000, bankAccountId: null, reference: 'JZ-1' }],
+        ...extra,
+      });
+    const made = async (id: string, body: SaleCorrectionRequest) => {
+      const res = await correct(id, body);
+      expect(res.statusCode, res.body).toBe(201);
+      const v = res.json<{ id: string; number: string; cashDue: number }>();
+      if (v.cashDue !== 0) expect((await push(desk, [settle(v)])).results[0]!.status).toBe('accepted');
+      return v;
+    };
+    const paymentsOf = async (id: string) =>
+      (await httpGet(`/api/sales/bills/${id}/correction`, cookies['fahad']!))
+        .json<SaleCorrectionView>()
+        .bill.payments.map((p) => [p.method, p.amount]);
+    const settled = [
+      ['jazzcash', 120000],
+      ['raast', 120000],
+      ['cash', -120000],
+    ];
+
+    const v1 = await made(
+      s.id,
+      byJazzCash({
+        answers: [{ method: 'raast', bankAccountId: null, received: true, giveBack: { via: 'cash' } }],
+      }),
+    );
+    expect(v1.cashDue).toBe(-120000);
+    expect(await paymentsOf(v1.id)).toEqual(settled);
+
+    // The same payment again changes nothing; only the bill's note changed, and the money stays as it was.
+    expect((await correct(v1.id, byJazzCash({}))).json()).toEqual({ error: 'unchanged' });
+    const v2 = await made(v1.id, byJazzCash({ billNote: 'Call before coming' }));
+    expect(v2.cashDue).toBe(0);
+    expect(await journalOf('sale_correction', v2.id)).toEqual([]);
+    expect(await paymentsOf(v2.id)).toEqual(settled);
+
+    // It was the transfer after all, and JazzCash never came: the cash given back is collected again.
+    const jazzCash = (
+      await q<{ code: string }>(
+        `SELECT a.code FROM erp.payment_methods m JOIN erp.bank_accounts b ON b.id = m.bank_account_id
+         JOIN erp.accounts a ON a.id = b.gl_account_id WHERE m.code = 'jazzcash'`,
+      )
+    )[0]!.code;
+    const v3 = await made(
+      v2.id,
+      byJazzCash({
+        payments: [{ method: 'raast', amount: 120000, bankAccountId: null, reference: 'RAAST-1' }],
+        answers: [{ method: 'jazzcash', bankAccountId: null, received: false, giveBack: null }],
+      }),
+    );
+    expect(v3.cashDue).toBe(120000);
+    expect(await paymentsOf(v3.id)).toEqual([['raast', 120000]]);
+    expect(
+      (await journalOf('sale_correction', v3.id)).map((l) => [l.code, l.debit, l.credit]).sort(),
+    ).toEqual(
+      [
+        ['1120', 120000, 0],
+        [jazzCash, 0, 120000],
+      ].sort(),
+    );
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
   it('a walk-in bill moved to a customer on account: the cash given back, his account charged', async () => {
     const s = await soldAndHandedOver(1);
     const onAccount = (customerId: string) =>

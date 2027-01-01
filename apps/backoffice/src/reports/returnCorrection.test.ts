@@ -340,6 +340,34 @@ describe('a refund by Raast lowered', () => {
       { method: 'raast', bankAccountId: MEEZAN, received: false, giveBack: null },
     ]);
   });
+
+  it('corrected again after the extra was collected back: the refund alone, and nothing asked', () => {
+    const paid = (method: 'raast' | 'cash', amount: number, reference: string | null) => ({
+      method,
+      methodName: method,
+      bankAccountId: method === 'raast' ? MEEZAN : null,
+      bankName: method === 'raast' ? 'Meezan 1' : null,
+      amount,
+      reference,
+    });
+    const v1 = viewOf({
+      version: 1,
+      returned: [{ ...viewOf().document.returned[0]!, qty: 1000, refund: 120000 }],
+      payments: [paid('raast', -120000, 'RAAST-8'), paid('raast', -120000, null), paid('cash', 120000, null)],
+      total: -120000,
+      cashDue: 120000,
+      handoverStatus: 'received',
+    });
+    const d = { ...returnDraftOf(v1), reason: 'other' as const, note: 'The note was missing' };
+    expect(d.payments.map((p) => [p.method, p.amount, p.reference, p.sign])).toEqual([
+      ['raast', '1200', 'RAAST-8', -1],
+    ]);
+    expect(workReturn(v1, d, can).blocker).toBe('unchanged');
+    const w = workReturn(v1, { ...d, billNote: 'Did not fit' }, can);
+    expect(w.blocker).toBeNull();
+    expect(w.asked).toEqual([]);
+    expect(w.cashDue).toBe(0);
+  });
 });
 
 describe('an exchange', () => {
