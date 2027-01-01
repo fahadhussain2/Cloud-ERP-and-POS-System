@@ -1,1 +1,1 @@
-export const ciTest: number = "not a number";
+export const ciTest = 1;

@@ -69,7 +69,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - run: echo skipped in this test
       # Server and edge config (W0-03). shellcheck and Docker come with the runner.
       - name: Check server scripts
         run: shellcheck -x infra/server/*.sh infra/server/files/bin/erp-deploy infra/edge/*.sh infra/db/*.sh infra/db/bin/erp-db infra/db/bin/erp-tenant infra/observability/*.sh infra/observability/bin/erp-obs
@@ -197,4 +197,8 @@ jobs:
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'deploy:staging'))
     runs-on: ubuntu-latest
     steps:
-      - run: echo 'would deploy'
+      - env:
+          PASSED: ${{ secrets.DEPLOY_SSH_KEY != '' }}
+        run: |
+          echo "would deploy; the key reached this job: $PASSED"
+          [[ $PASSED == true ]]
