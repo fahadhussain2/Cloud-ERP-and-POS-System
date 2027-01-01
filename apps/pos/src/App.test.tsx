@@ -4825,8 +4825,11 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       // W2-76 (D-185), the owner, 1 Jan: Return closed Find bill, so after Cancel the bill had to be found again.
       describe('Return from Find bill', () => {
         const PADS = `${en.return.qtyBack} · BRAKE PADS FRONT COROLLA`;
-        /** Another pop-up's darkening doesn't count: open is open, also behind one. */
-        const findBill = () => screen.queryByRole('dialog', { name: en.findBill.title, hidden: true });
+        /** By its title: behind another pop-up it is hidden from screen readers, and has no name for a role. */
+        const findBill = () =>
+          screen
+            .queryByText(en.findBill.title, { selector: 'h2' })
+            ?.closest<HTMLElement>('[role="dialog"]') ?? null;
         const chosen = () => within(findBill()!).getByRole('option', { selected: true }).textContent;
         const returning = async () =>
           within(await screen.findByRole('dialog', { name: /Return from C01-S000001/ }));
@@ -4886,7 +4889,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           expect(marks.getByRole('button', { name: new RegExp(`^${en.return.backToBill}`) })).toBeDefined();
           await escape();
           noReturn();
-          expect(screen.getByTestId('bill-sheet').textContent).toContain('C01-S000001');
+          expect(screen.getByTestId('bill-sheet').getAttribute('aria-label')).toBe('C01-S000001');
         });
 
         it('Add to bill closes both: the return is on the bill', async () => {
