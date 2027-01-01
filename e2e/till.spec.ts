@@ -20,6 +20,7 @@ import {
   SALESMAN,
   SHOP,
 } from './fixtures';
+import { expectOnlyPaper } from './paper';
 import { dialog, popupStays, SCREENS } from './popup-size';
 
 // W1-10 plan scope 7: the cash desk (the "till"), after the counter and sync flows built the counter and its staff.
@@ -186,8 +187,9 @@ test('the cash desk PC is set up; the cashier chooses a PIN, lands on the cash d
     navigator.storage.persist = () => Promise.resolve(true);
     // Counted, so a flow can tell a receipt or slip was printed (W1-11).
     window.print = () => {
-      const w = window as unknown as { prints?: number };
+      const w = window as unknown as { prints?: number; paper?: string };
       w.prints = (w.prints ?? 0) + 1;
+      w.paper = document.getElementById('print-root')!.innerHTML;
     };
   });
   till = await desk.newPage();
@@ -480,6 +482,10 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
   await till.keyboard.press('Enter');
   await expect(deskNotice()).toHaveText(/Received Rs\s?2,000 from Khan Motors · D01-R000001/);
   await expect.poll(prints).toBe(before + 1);
+  // Only the receipt is on the paper, on one page (W2-76).
+  const paper = await till.evaluate(() => (window as unknown as { paper: string }).paper);
+  expect(paper).toContain('Khan Motors');
+  expect(await expectOnlyPaper(till, paper)).toBe(1);
   await expect
     .poll(() => journalOf('payment'), { timeout: 15_000 })
     .toEqual([

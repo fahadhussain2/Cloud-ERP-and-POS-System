@@ -508,6 +508,7 @@
     "needsConnection": "Another counter’s bill can only be copied online",
     "voidedNoReturn": "A voided bill can’t be returned",
     "returnNoReturn": "This is a return already",
+    "holdFirst": "A return starts on an empty bill. Hold the open bill or finish it first.",
     "close": "Close",
     "back": "Back to list",
     "return": "Return",
@@ -1252,6 +1253,7 @@
     "change": "Change",
     "rowKeys": "Q changes a returned item, Del deletes it.",
     "holdFirst": "A return starts on an empty bill. Hold this bill (F8) or finish it first.",
+    "backToBill": "Back to bill",
     "need": {
       "return_permission": "Your role can’t process returns",
       "return_outside_policy": "Outside the return policy",
