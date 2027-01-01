@@ -6,7 +6,7 @@ name: CI
 on:
   pull_request:
     # w2-66-cash-desk collects the parts of the cash desk's redesign until they go to staging together (D-174).
-    branches: [staging, main, w2-66-cash-desk]
+    branches: [staging, main, w2-66-cash-desk, claude/project-thread-3sjxqe-ci-test-base]
     # `labeled`: adding the deploy:staging label deploys the pull request to staging.
     # No paths-ignore: a workflow skipped by path leaves its required check pending for good (job `changes` instead).
     types: [opened, synchronize, reopened, labeled]
