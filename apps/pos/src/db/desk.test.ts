@@ -11,6 +11,7 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenBill } from '../bill/open-bill';
+import { NEWEST } from '../search/bill-query';
 import { finalizeSale, type FinalizeRequest } from './checkout';
 import { findBillList } from './find-bill';
 import {
@@ -329,7 +330,8 @@ describe('handovers (CSH-02, CSH-03, CSH-04)', () => {
 
   it("leaves handovers and sessions out of Find bill (W2-49): they aren't bills", () => {
     hand();
-    expect(findBillList(db, '', money(100), '2026-11-02')).toEqual([]);
+    const ask = { text: '', period: 'last90', sort: NEWEST } as const;
+    expect(findBillList(db, ask, { unit: money(100), today: '2026-11-02', split: 'Split' }).ids).toEqual([]);
   });
 });
 

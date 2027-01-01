@@ -93,7 +93,7 @@ const detail = (over: Partial<FindBillDetail> = {}): FindBillDetail => ({
     paidBy: 'cash',
     total: sale.amounts.total,
     status: 'part_returned',
-    replacedNumber: null,
+    replaces: null,
   },
   document: null,
   voided: null,
