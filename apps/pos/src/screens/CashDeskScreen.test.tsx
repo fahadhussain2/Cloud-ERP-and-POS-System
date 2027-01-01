@@ -136,7 +136,7 @@ const found = (number: string, over: Partial<FindBillRow> = {}): FindBillRow => 
   paidBy: 'cash',
   total: money(432000),
   status: 'finalized',
-  replacedNumber: null,
+  replaces: null,
   ...over,
 });
 const LINE = {
@@ -297,7 +297,11 @@ function fakeDesk(state: Partial<DeskState> = {}, bills: FindBillRow[] = []) {
       ),
     serverBill: (number) => Promise.resolve(views[number] ?? null),
     // W2-66 part C: every waiting bill can be read, and `bills` adds more to Find bill's list.
-    findBillList: (q) => Promise.resolve(rows().filter((r) => r.number.includes(q.trim()))),
+    findBillList: ({ text }) => {
+      const found = rows().filter((r) => r.number.includes(text.trim()));
+      return Promise.resolve({ today: '2026-11-02', ids: found.map((r) => r.id), rows: found });
+    },
+    findBillRows: (ids) => Promise.resolve(rows().filter((r) => ids.includes(r.id))),
     findBillDetail: (id) => {
       const r = rows().find((x) => x.id === id);
       return Promise.resolve(r === undefined || r.number === 'C03-S000999' ? null : detailOf(r));

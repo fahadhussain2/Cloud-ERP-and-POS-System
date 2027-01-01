@@ -12,8 +12,9 @@ import {
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { FIND_BILL_PAGE, NEWEST } from '../search/bill-query';
 import { finalizeSale, recordReprint } from './checkout';
-import { findBillDetail, findBillList, FIND_BILL_LIMIT } from './find-bill';
+import { findBillDetail, findBillList, findBillRows, type FindBillAsk } from './find-bill';
 import { migrate } from './migrate';
 import { applyPull, saveOpenBill, setDevice } from './repo';
 import { returnableBill } from './returns';
@@ -24,6 +25,7 @@ import { voidBill } from './void';
 // and this counter's own documents, unsynced ones too, one row per bill; the search `F3` has, plus a customer's name
 // or code; today's bills of every counter with nothing typed; each bill's counter, payment and status; and what the
 // invoice needs of a bill: this counter's whole document, or the pulled summary, with the returns since.
+// W2-76 part B (D-185): a period's bills, all of them counted, in the order asked for, 100 read at a time.
 
 let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
 let db: SqlDb;
@@ -378,8 +380,10 @@ beforeEach(() => {
   ready();
 });
 
-const list = (query: string) => findBillList(db, query, RS, TODAY);
-const numbers = (query: string) => list(query).map((b) => b.number);
+const find = (ask: Partial<FindBillAsk> = {}, today = TODAY) =>
+  findBillList(db, { text: '', period: null, sort: NEWEST, ...ask }, { unit: RS, today, split: 'Split' });
+const list = (text: string, over: Partial<FindBillAsk> = {}) => find({ text, ...over }).rows;
+const numbers = (text: string, over: Partial<FindBillAsk> = {}) => list(text, over).map((b) => b.number);
 
 describe('the list (POS spec §21)', () => {
   it("with nothing typed: today's bills of every counter and this counter's own, newest first", () => {
@@ -470,18 +474,230 @@ describe('the list (POS spec §21)', () => {
     expect(list(own.number)[0]!.status).toBe('voided');
   });
 
-  it(`stops at ${FIND_BILL_LIMIT} bills`, () => {
-    const many = Array.from({ length: FIND_BILL_LIMIT + 5 }, (_, i) =>
-      bill({
-        id: `019a0000-0000-7000-8000-1${String(i).padStart(11, '0')}`,
-        number: `C02-S1${String(i).padStart(5, '0')}`,
-        day: TODAY,
-        at: `2026-11-12T0${Math.floor(i / 60) % 10}:${String(i % 60).padStart(2, '0')}:00.000Z`,
-        total: 1000,
-      }),
+  it('a day of 300 bills is counted whole; the first 100 come in full, and the rest by their ids', () => {
+    applyPull(
+      db,
+      {
+        bills: Array.from({ length: 300 }, (_, i) =>
+          bill({
+            id: `019a0000-0000-7000-8000-1${String(i).padStart(11, '0')}`,
+            number: `C02-S1${String(i).padStart(5, '0')}`,
+            day: TODAY,
+            at: new Date(Date.parse('2026-11-12T06:30:00.000Z') + i * 1000).toISOString(),
+            total: 1000,
+          }),
+        ),
+      },
+      'cursor-many',
     );
-    applyPull(db, { bills: many }, 'cursor-many');
-    expect(list('')).toHaveLength(FIND_BILL_LIMIT);
+    const found = find();
+    // With the three of `ready()`.
+    expect(found.ids).toHaveLength(303);
+    expect(new Set(found.ids).size).toBe(303);
+    expect(found.rows).toHaveLength(FIND_BILL_PAGE);
+    expect(found.rows.map((r) => r.id)).toEqual(found.ids.slice(0, FIND_BILL_PAGE));
+    const more = findBillRows(db, found.ids.slice(FIND_BILL_PAGE, 2 * FIND_BILL_PAGE));
+    expect(more.map((r) => r.id)).toEqual(found.ids.slice(FIND_BILL_PAGE, 2 * FIND_BILL_PAGE));
+    expect(findBillRows(db, found.ids.slice(-1))[0]!.number).toBe('C01-S000100');
+    // A bill that went meanwhile is left out, and nothing else moves.
+    expect(findBillRows(db, [ID('77'), ID('b1')]).map((r) => r.number)).toEqual(['C01-S000100']);
+  });
+});
+
+// W2-76 (D-185): the owner asked for yesterday's, this week's and last month's bills.
+describe('the periods', () => {
+  /** One bill at noon in Karachi, or at `at`, on another counter. */
+  const sold = (idn: string, number: string, day: string, over: Partial<Parameters<typeof bill>[0]> = {}) =>
+    bill({ id: ID(idn), number, day, at: `${day}T07:00:00.000Z`, total: 1000, ...over });
+  const days = () =>
+    applyPull(
+      db,
+      {
+        bills: [
+          sold('11', 'C02-S000011', '2026-11-11'),
+          // Monday, and the Sunday before it.
+          sold('12', 'C02-S000012', '2026-11-09'),
+          sold('13', 'C02-S000013', '2026-11-08'),
+          sold('14', 'C02-S000014', '2026-11-01'),
+          sold('15', 'C02-S000015', '2026-10-31'),
+          sold('16', 'C02-S000016', '2026-10-01'),
+          sold('17', 'C02-S000017', '2026-09-30', { customer: KHAN }),
+          // The first of the 90 days, and the day before it.
+          sold('18', 'C02-S000018', '2026-08-15'),
+          sold('19', 'C02-S000019', '2026-08-14'),
+        ],
+      },
+      'cursor-days',
+    );
+
+  it('each from its first day to its last', () => {
+    days();
+    const ends = (period: FindBillAsk['period']) => {
+      const all = numbers('', { period });
+      return [all.length, all[0], all.at(-1)];
+    };
+    expect(ends('today')).toEqual([3, 'C02-S000412', 'C01-S000100']);
+    expect(ends('yesterday')).toEqual([1, 'C02-S000011', 'C02-S000011']);
+    expect(ends('thisWeek')).toEqual([5, 'C02-S000412', 'C02-S000012']);
+    // With C02-S000200 of 2 Nov.
+    expect(ends('thisMonth')).toEqual([8, 'C02-S000412', 'C02-S000014']);
+    expect(ends('lastMonth')).toEqual([2, 'C02-S000015', 'C02-S000016']);
+    expect(ends('last90')).toEqual([12, 'C02-S000412', 'C02-S000018']);
+  });
+
+  it('a bill made after midnight, before the cut-off hour, is of the day before', () => {
+    applyPull(
+      db,
+      { bills: [sold('21', 'C02-S000021', '2026-11-11', { at: '2026-11-11T20:30:00.000Z' })] },
+      'cursor-night',
+    );
+    // 1:30 am on 12 Nov in Karachi.
+    expect(numbers('', { period: 'yesterday' })).toEqual(['C02-S000021']);
+    expect(numbers('')).not.toContain('C02-S000021');
+  });
+
+  it("has this counter's bills the server doesn't have yet, in every period they are in", () => {
+    days();
+    const own = sell();
+    for (const period of ['today', 'thisWeek', 'thisMonth', 'last90'] as const)
+      expect(numbers('', { period })[0]).toBe(own.number);
+    for (const period of ['yesterday', 'lastMonth'] as const)
+      expect(numbers('', { period })).not.toContain(own.number);
+  });
+
+  it('a number, a scan and a date are found whatever is chosen; a name only in the chosen period', () => {
+    days();
+    for (const q of ['C02-S000200', 'C02-S000200 4500', '200', '2/11/2026'])
+      expect(numbers(q, { period: 'yesterday' })).toEqual(['C02-S000200']);
+    expect(numbers('khan', { period: 'today' })).toEqual(['C01-S000100']);
+    expect(numbers('khan', { period: 'yesterday' })).toEqual([]);
+    expect(numbers('khan', { period: 'lastMonth' })).toEqual([]);
+    expect(numbers('khan')).toEqual(['C01-S000100', 'C02-S000017']);
+    expect(numbers('9876543', { period: 'yesterday' })).toEqual([]);
+  });
+
+  it('says which day is today, for the dates of the buttons; a counter not set up yet has nothing', () => {
+    expect(find().today).toBe(TODAY);
+    expect(find({ period: 'lastMonth' }, '')).toEqual({ today: '', ids: [], rows: [] });
+  });
+});
+
+describe('the order', () => {
+  /** Five bills: C01-S000100 (Khan Motors, half on account) and four more, with a second customer. */
+  const five = () => {
+    const ALI = ID('f8');
+    applyPull(
+      db,
+      {
+        customers: [
+          row({ id: ALI, code: 'C0007', name: 'ali autos', phones: [], city: null, status: 'active' }),
+        ],
+        bills: [
+          bill({
+            id: ID('51'),
+            number: 'C02-S000099',
+            day: TODAY,
+            at: '2026-11-12T08:10:00.000Z',
+            customer: ALI,
+            total: 200000,
+          }),
+          // An even exchange: nothing was paid.
+          bill({
+            id: ID('52'),
+            number: 'C01-S000101',
+            kind: 'exchange',
+            day: TODAY,
+            at: '2026-11-12T08:20:00.000Z',
+            total: 0,
+          }),
+        ],
+        bill_lines: [
+          line(ID('53'), ID('51'), 1, PADS, '1.000', 100000, 100000),
+          line(ID('54'), ID('51'), 2, OIL, '1.000', 100000, 100000),
+          line(ID('55'), ID('52'), 1, PADS, '1.000', 450000, 450000),
+          line(ID('56'), ID('52'), 2, PADS, '-1.000', 450000, -450000),
+        ],
+        bill_payments: [pay(ID('57'), ID('51'), ID('m7'), 200000)],
+      },
+      'cursor-five',
+    );
+  };
+  const by = (column: FindBillAsk['sort']['by'], up: boolean) =>
+    numbers('', { sort: { by: column, up } }).map((x) => x.replace('-S000', ' '));
+
+  it('by each column both ways; equal bills stay newest first, and what has no value is last', () => {
+    five();
+    expect(by('when', false)).toEqual(['C01 101', 'C02 099', 'C02 412', 'C02 300', 'C01 100']);
+    expect(by('when', true)).toEqual(['C01 100', 'C02 300', 'C02 412', 'C02 099', 'C01 101']);
+    expect(by('number', true)).toEqual(['C01 100', 'C01 101', 'C02 099', 'C02 300', 'C02 412']);
+    expect(by('number', false)).toEqual(['C02 412', 'C02 300', 'C02 099', 'C01 101', 'C01 100']);
+    // Walk-ins after the names, both ways; small letters as capital ones.
+    expect(by('customer', true)).toEqual(['C02 099', 'C01 100', 'C01 101', 'C02 412', 'C02 300']);
+    expect(by('customer', false)).toEqual(['C01 100', 'C02 099', 'C01 101', 'C02 412', 'C02 300']);
+    expect(by('lines', false)).toEqual(['C01 101', 'C02 099', 'C02 412', 'C02 300', 'C01 100']);
+    expect(by('lines', true)).toEqual(['C02 412', 'C02 300', 'C01 100', 'C01 101', 'C02 099']);
+    // cash, cash, on_account, Split; then the one that paid nothing.
+    expect(by('paidBy', true)).toEqual(['C02 412', 'C02 300', 'C02 099', 'C01 100', 'C01 101']);
+    expect(by('paidBy', false)).toEqual(['C01 100', 'C02 099', 'C02 412', 'C02 300', 'C01 101']);
+    expect(by('total', false)).toEqual(['C02 412', 'C02 300', 'C02 099', 'C01 100', 'C01 101']);
+    expect(by('total', true)).toEqual(['C01 101', 'C02 099', 'C01 100', 'C02 300', 'C02 412']);
+  });
+
+  it("this counter's own unsynced bills take their place in it", () => {
+    five();
+    // Rs 4,500 from Khan Motors in cash, one line.
+    const own = sell(true).number.replace('-S000', ' ');
+    expect(by('total', false).slice(0, 3)).toEqual(['C02 412', own, 'C02 300']);
+    expect(by('customer', true).slice(0, 3)).toEqual(['C02 099', own, 'C01 100']);
+    expect(by('paidBy', true).slice(0, 3)).toEqual([own, 'C02 412', 'C02 300']);
+    expect(by('lines', true)[0]).toBe(own);
+    expect(by('number', false)[0]).toBe(own);
+  });
+
+  it('orders what a search found too', () => {
+    five();
+    expect(numbers('11/12/2026', { sort: { by: 'total', up: true } })).toEqual([]);
+    expect(numbers('12/11/2026', { sort: { by: 'total', up: true } })[0]).toBe('C01-S000101');
+  });
+});
+
+// The legacy shop's busiest 90 days had about 12,700 bills. One question for the period, not a few for each bill.
+describe('a full counter', () => {
+  it('lists a month, every bill of 90 days and a name without asking for each bill', () => {
+    db.exec(
+      `INSERT INTO bills (id, number, device_id, kind, status, business_date, created_at_device, customer_party_id,
+         walkin_phone, total, return_of_id, row_version, deleted_at)
+       WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 12699)
+       SELECT printf('019a1111-0000-7000-8000-%012d', i), printf('C02-S%06d', 10000 + i), ?, 'sale', 'finalized',
+         date(?, printf('-%d days', i / 142)), strftime('%Y-%m-%dT%H:%M:%fZ', ?, printf('-%d seconds', i * 600)),
+         CASE WHEN i % 3 = 0 THEN ? END, NULL, 1000 + i, NULL, '1', NULL FROM n`,
+      [OTHER, TODAY, `${TODAY}T09:00:00Z`, KHAN],
+    );
+    db.exec(
+      `INSERT INTO bill_lines (id, document_id, line_no, item_id, qty, unit_price, line_total, original_line_id,
+         row_version, deleted_at)
+       SELECT 'l' || id, id, 1, ?, 1000, total, total, NULL, '1', NULL FROM bills WHERE id LIKE '019a1111%'`,
+      [PADS],
+    );
+    db.exec(
+      `INSERT INTO bill_payments (id, document_id, method_id, amount, row_version, deleted_at)
+       SELECT 'p' || id, id, ?, total, '1', NULL FROM bills WHERE id LIKE '019a1111%'`,
+      [ID('m1')],
+    );
+    const timed = (ask: Partial<FindBillAsk>) => {
+      const from = performance.now();
+      const { ids } = find(ask);
+      return { count: ids.length, ms: performance.now() - from };
+    };
+    const month = timed({ period: 'lastMonth' });
+    expect(month.count).toBe(31 * 142);
+    const all = timed({ period: 'last90', sort: { by: 'paidBy', up: true } });
+    // The made-up ones, and the four of `ready()`.
+    expect(all.count).toBe(12704);
+    const name = timed({ text: 'khan' });
+    expect(name.count).toBe(4234 + 1);
+    // About 0.1 s each on a PC of 2026; a few questions for each bill took 15 s. The rest is room for a busy CI machine.
+    for (const { ms } of [month, all, name]) expect(ms).toBeLessThan(3000);
   });
 });
 
@@ -529,25 +745,114 @@ describe('a corrected bill', () => {
       'cursor-c',
     );
 
-  it('is listed once, as its current version', () => {
+  it('is listed once, as its current version, which says the one it replaces', () => {
     correct();
     expect(numbers('').filter((n) => n.startsWith('C02-S000412'))).toEqual(['C02-S000412-2']);
     expect(list('C02-S000412-2')[0]).toMatchObject({
       total: 970000,
       status: 'finalized',
-      replacedNumber: null,
+      replaces: 'C02-S000412-1',
+    });
+    // A bill nobody corrected replaces nothing.
+    expect(list('C01-S000100')[0]!.replaces).toBeNull();
+  });
+
+  it('is found by an old number or its scanned code as the current version', () => {
+    correct();
+    for (const q of ['C02-S000412', 'C02-S000412 9100', 'C02-S000412-1', '412'])
+      expect(numbers(q)).toEqual(['C02-S000412-2']);
+  });
+
+  // The owner, 1 Jan (D-185): only on the day it was sold, with the time of the sale.
+  describe('sold on 2 Nov and corrected today', () => {
+    const later = (status = 'finalized', first = true) =>
+      applyPull(
+        db,
+        {
+          bills: [
+            ...(first
+              ? [
+                  bill({
+                    id: ID('b2'),
+                    number: 'C02-S000200',
+                    status: 'replaced',
+                    day: '2026-11-02',
+                    at: '2026-11-02T08:00:00.000Z',
+                    total: 450000,
+                  }),
+                ]
+              : []),
+            {
+              ...bill({
+                id: ID('d5'),
+                number: 'C02-S000200-1',
+                status,
+                day: TODAY,
+                at: '2026-11-12T09:00:00.000Z',
+                customer: KHAN,
+                total: 500000,
+              }),
+              replaces_id: first ? ID('b2') : ID('e9'),
+            },
+          ],
+        },
+        'cursor-later',
+      );
+
+    it('is on 2 Nov and not today, at the time it was sold', () => {
+      later();
+      expect(numbers('')).not.toContain('C02-S000200-1');
+      expect(numbers('12/11/2026')).not.toContain('C02-S000200-1');
+      expect(numbers('', { period: 'thisWeek' })).not.toContain('C02-S000200-1');
+      expect(numbers('', { period: 'thisMonth' }).at(-1)).toBe('C02-S000200-1');
+      expect(list('2/11/2026')).toMatchObject([
+        {
+          number: 'C02-S000200-1',
+          businessDate: '2026-11-02',
+          createdAt: '2026-11-02T08:00:00.000Z',
+          total: 500000,
+          customer: { name: 'Khan Motors' },
+          replaces: 'C02-S000200',
+        },
+      ]);
+      // The customer the correction gave it finds it too, on the day it was sold.
+      expect(numbers('khan', { period: 'today' })).toEqual(['C01-S000100']);
+      expect(numbers('khan', { period: 'thisMonth' })).toEqual(['C01-S000100', 'C02-S000200-1']);
+    });
+
+    it('voided after that, it is still listed there, as voided; its old number finds it', () => {
+      later('voided');
+      expect(list('C02-S000200').map((r) => [r.number, r.status])).toEqual([['C02-S000200-1', 'voided']]);
+      expect(numbers('', { period: 'thisMonth' })).toContain('C02-S000200-1');
+    });
+
+    it('keeps its own day when the version sold is no longer on the counter', () => {
+      later('finalized', false);
+      expect(numbers('')).toContain('C02-S000200-1');
+      // `ready()`'s own C02-S000200 is another bill here.
+      expect(numbers('2/11/2026')).toEqual(['C02-S000200']);
     });
   });
 
-  it('is found by an old number or its scanned code as the current version, saying which was asked for', () => {
-    correct();
-    for (const [q, asked] of [
-      ['C02-S000412', 'C02-S000412'],
-      ['C02-S000412 9100', 'C02-S000412'],
-      ['C02-S000412-1', 'C02-S000412-1'],
-    ])
-      expect(list(q!).map((r) => [r.number, r.replacedNumber])).toEqual([['C02-S000412-2', asked]]);
-    expect(list('412').map((r) => r.number)).toEqual(['C02-S000412-2']);
+  it('is left out while its newest version is still on its way', () => {
+    applyPull(
+      db,
+      {
+        bills: [
+          bill({
+            id: ID('b9'),
+            number: 'C02-S000412',
+            status: 'replaced',
+            day: TODAY,
+            at: '2026-11-12T08:00:00.000Z',
+            total: 910000,
+          }),
+        ],
+      },
+      'cursor-half',
+    );
+    expect(numbers('')).toEqual(['C02-S000300', 'C01-S000100']);
+    expect(numbers('C02-S000412')).toEqual([]);
   });
 });
 

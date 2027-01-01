@@ -175,7 +175,8 @@ const fakeCounter = (over: Partial<Counter> = {}) => {
     },
     checkout: () => Promise.resolve(null),
     finalize: () => Promise.reject(new Error('no bill')),
-    findBillList: () => Promise.resolve([]),
+    findBillList: () => Promise.resolve({ today: '2026-11-03', ids: [], rows: [] }),
+    findBillRows: () => Promise.resolve([]),
     findBillDetail: () => Promise.resolve(null),
     serverBill: () => Promise.resolve(null),
     bill: () => Promise.resolve(null),
@@ -3001,9 +3002,12 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: d.payments.length === 1 ? d.payments[0]!.method : 'split',
         total: d.amounts.total,
         status: 'finalized',
-        replacedNumber: null,
+        replaces: null,
       });
-      f.counter.findBillList = () => Promise.resolve([...docs].reverse().map(rowOf));
+      f.counter.findBillList = () => {
+        const rows = [...docs].reverse().map(rowOf);
+        return Promise.resolve({ today: '2026-11-03', ids: rows.map((r) => r.id), rows });
+      };
       f.counter.findBillDetail = (id) => {
         const d = docs.find((x) => x.id === id);
         return Promise.resolve(
@@ -4008,7 +4012,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       const d = within(await screen.findByRole('dialog', { name: en.findBill.title }));
       const option = await d.findByRole('option', { name: /C01-S000001/ });
       expect(option.getAttribute('aria-selected')).toBe('true');
-      expect(option.textContent).toContain(en.findBill.this);
+      expect(within(option).getByText(en.findBill.mine)).toBeDefined();
       // Enter opens it as an invoice; P prints the copy.
       fireEvent.keyDown(d.getByLabelText(en.findBill.search), { key: 'Enter' });
       const sheet = await d.findByTestId('bill-sheet');
@@ -4059,9 +4063,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         paidBy: 'cash',
         total: 450000 as Money,
         status: 'finalized',
-        replacedNumber: null,
+        replaces: null,
       };
-      f.counter.findBillList = () => Promise.resolve([other]);
+      f.counter.findBillList = () => Promise.resolve({ today: '2026-11-03', ids: [other.id], rows: [other] });
       f.counter.findBillDetail = () =>
         Promise.resolve({
           row: other,

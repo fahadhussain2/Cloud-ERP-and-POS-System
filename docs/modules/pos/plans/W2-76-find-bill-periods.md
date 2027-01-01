@@ -106,6 +106,8 @@ The bar says only *Synced 4:20 pm*; its sentence about offline counters moves to
 | **The shared list scrolls to the chosen row only when another row is chosen.** Today it also does when rows are added (`packages/ui/src/option-list.tsx`) | Loading more would throw the list back to the chosen bill. The back office's screen search uses it too, so its tests run as well |
 | **Find bill gets a row height of its own** | `rowClass` is shared with Stock position, which keeps 52 px and its two lines |
 
+**As built (1 Jan).** The rows cost more than the list: each asked whether anything had come back from its bill, which looked through every bill on the counter. That is asked once for the 100 now. Measured on 12,700 bills on this PC: all of them listed and sorted in about 0.1 s, and 100 rows in 0.03 s in place of 0.12 s. The heading that sorts is one component for Find bill and Stock position (`popup/SortHeading.tsx`), which looks and works as before. In the counter's narrowest window all six buttons are whole.
+
 **Offline** everything works, from what the counter already has.
 
 **Who may see it** doesn't change: anyone unlocked, without a PIN. They can already open any day of the 90 by typing its date. The screen adds up no sums.

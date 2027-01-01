@@ -168,12 +168,16 @@ const ops = {
   },
   returnableBill: (id: string) => returns.returnableBill(open(), id),
   /** Find bill (W2-49, D-158, POS spec §21): any counter's bill of the branch, and one bill for the invoice. */
-  findBillList: (query: string) => {
+  findBillList: (ask: findBill.FindBillAsk, split: string) => {
     const s = checkout.checkoutSettings(open());
     const t = repo.tenantSettings(open());
-    const today = s === null ? '' : businessDate(Date.now(), s.timeZone, s.cutoffHour);
-    return findBill.findBillList(open(), query, money(10 ** (t?.minorUnits ?? 2)), today);
+    return findBill.findBillList(open(), ask, {
+      unit: money(10 ** (t?.minorUnits ?? 2)),
+      today: s === null ? '' : businessDate(Date.now(), s.timeZone, s.cutoffHour),
+      split,
+    });
   },
+  findBillRows: (ids: string[]) => findBill.findBillRows(open(), ids),
   findBillDetail: (id: string) => findBill.findBillDetail(open(), id),
   /** Labour Charges (W2-39 part B): the shop's fitters as pulled. */
   fitters: () => labour.listFitters(open()),
