@@ -276,6 +276,8 @@ POS-09, POS-10, POS-16, architecture §4.5 and §8, D-048, D-055.
 
 **How:** the bill is HTML/CSS rendered into a print-only container and printed with `window.print()`. The counter's browser runs with `--kiosk-printing`, so it goes without a dialog to the **default Windows printer** (Delux: the shared printer at the cash counter). Printing happens only after the bill is committed; a failed print never changes the bill. The browser can't report a paper jam, so the reprint is the remedy.
 
+**Nothing on the screen moves for a print** (W2-76, D-185). While it prints, the screen is unseen and has no place on the paper (`position: fixed; visibility: hidden; content-visibility: hidden` in `styles.css`), but it isn't taken away: with `display: none` every open pop-up played its opening again, and without `content-visibility` a list went back to its top. Chrome's own print window shows only on a PC whose browser runs without `--kiosk-printing`.
+
 **Print profile:** the device's `print_profile_id` (pulled `device` dataset), else the tenant default (`is_tenant_default`). Used fields:
 
 | Field | Values built now |
@@ -483,6 +485,8 @@ POS-12, PRD W6 and W7, D-005, D-006, D-007, D-044, D-051, D-100, owner answers 1
 
 **An unpaid bill of today is voided, not returned (W1-23, guard 1):** opening this counter's own cash bill of today whose cash hasn't reached the desk (the server's answer; offline, the paid question) says *The cash for … hasn't been handed over at the cash desk yet. Void it and reissue it without what comes back* and opens the void on it. A bill with a bank, wallet or card part (paid at the counter), a bill of an earlier day, or another counter's bill goes on to the return; its refund then waits at the desk until the bill is paid (cash desk spec §12a).
 
+**From Find bill** (§21) Return opens over it, and its way back is there (W2-76, D-185).
+
 ## 20. Stock position (W2-48)
 
 D-157, POS-02, POS-03, owner answers of 12 Dec 2026; the look of [W2-59](plans/W2-59-counter-redesign.md) part F (D-169). `StockPositionDialog`, opened with **`Alt+I`** from the search or the bill lines; the cash desk's selling screen has it too.
@@ -512,4 +516,8 @@ D-158, POS-10, POS-12, PLT-12, [plan](plans/W2-49-find-bill.md), the owner's ans
   - **Offline, or no answer in 5 seconds:** the pulled summary, *Offline · summary only*; the salesman, discounts, cash received and change read *When online*.
 - **The bar and the keys:** in the list *Close* `Esc`, *Return* `F3`, *Print copy* `P` (outside the search box, where `P` is a letter), *Open bill* `Enter`; on the bill *Back to list* `Esc`, *Return* `F3`, *Print copy* `P`, and `← →` at the top for the previous or next bill of the list; `↑ ↓` select or scroll, `F2` searches. A press that can't be answered says why in the bar.
 - **The copy** prints today's bill (§13), with the band naming the printing counter; a voided bill prints with its VOID band (§18). This counter's own bills print offline; **another counter's bill only from the server's answer** (offline its button is off, and `P` says *Another counter's bill can only be copied online*), because the counter doesn't keep its discounts, salesman or cash received and a copy must match the original. Its items have their size after the name, as on the counter's own bills, since W2-74. Every copy is kept in `reprints` under the bill's id and pushed as `bill.reprinted` (§13), whichever counter made the bill.
-- **`F3`** closes Find bill and opens Return (§19) with that bill already chosen. A voided bill and a return itself have none; a bill whose items all came back still does, for its Labour Charges.
+- **`F3`** opens Return (§19) **over Find bill**, with that bill already chosen (W2-76, D-185). A voided bill and a return itself have none; a bill whose items all came back still does, for its Labour Charges.
+  - *Back to list* `Esc` (*Back to bill* from an opened one) closes Return alone: Find bill is as it was, and the keys are where they were. In the search box its text is selected, so the next scan takes its place.
+  - *Add to bill*, after the approval if it needs one, closes both.
+  - With a bill open at the counter no return starts: Find bill stays and its bar says *A return starts on an empty bill. Hold the open bill or finish it first.*
+  - The question about an unpaid bill of today (guard 1, §19) opens over Find bill; *Cancel* goes back to it, and *Void and reissue* closes it.

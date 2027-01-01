@@ -82,7 +82,7 @@ test('a print from a pop-up moves nothing on the screen, and only the paper prin
       return { scrolled: list.scrollTop, keysInList: keys === list, played: w.played.splice(0) };
     });
   const before = await screen();
-  expect(before).toEqual({ scrolled: expect.any(Number) as number, keysInList: true, played: [] });
+  expect(before).toMatchObject({ keysInList: true, played: [] });
   expect(before.scrolled).toBeGreaterThan(0);
 
   // A print as the counter's browser makes it, from the pop-up as it stands.

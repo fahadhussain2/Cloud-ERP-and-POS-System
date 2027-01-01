@@ -30,6 +30,7 @@ Find bill stays behind it, with its period, order, chosen bill and place in the 
 |---|---|
 | `Esc` or *Back to list* | Return closes. Find bill is as it was, and the same bill is chosen |
 | The same, when Return was started from an opened bill | Back to that bill (*Back to bill*) |
+| The same, when `F3` was pressed in the search box | The keys are back in the box with its text selected, so the next scan takes its place (as built, 1 Jan) |
 | *Add to bill* | Both close: the return is on the bill at the counter, for the refund or an exchange |
 | A manager's approval is needed | It opens over Return, as today. `Esc` goes back to the marks |
 | A bill is already open at the counter | Return doesn't open. Find bill stays and its bar says *A return starts on an empty bill. Hold the open bill or finish it first.* |
@@ -42,6 +43,8 @@ Find bill stays behind it, with its period, order, chosen bill and place in the 
 **Cause, measured on 1 Jan in Edge with the counter's own styles:** while it prints, the counter hides everything but the bill with `display: none`. When the screen comes back, the browser sees the pop-up as new and plays its opening animation again. It happens after every print with a pop-up open, at the cash desk too.
 
 **Repair:** hide the screen with `visibility: hidden` and take it out of the page with `position: fixed`. Measured the same way: no animation, and the same number of pages and the same file size as today for bills of 1, 7, 25 and 120 lines.
+
+**As built (1 Jan):** with `content-visibility: hidden` as well. Without it a scrolled list went back to its top at each print (measured); with it the list keeps its place, and the pages are still the same.
 
 Find bill then stays still, and its bar says *Copy of C02-S000412 printed*, as it already does.
 

@@ -130,7 +130,7 @@ function show({
   /** What the counter's list waits for, by what is typed: nothing, unless a test holds it back. */
   held = atOnce,
   /** Why no return can start, as the counter answers it. */
-  noReturn = null as string | null,
+  noReturn = null as string | null | Promise<string | null>,
 } = {}) {
   const asked: string[] = [];
   const fetched: string[] = [];
@@ -379,6 +379,38 @@ describe('Find bill: the copy and the return', () => {
     expect(await dialog.findByText(en.findBill.holdFirst)).toBeTruthy();
     key(box, 'ArrowDown');
     expect(dialog.queryByText(en.findBill.holdFirst)).toBeNull();
+  });
+
+  it('while the desk is asked about the bill it says so, and F3 again or P asks nothing more (W2-76)', async () => {
+    let answer: (why: string | null) => void = () => {};
+    const { dialog, box, returned, printed } = show({
+      noReturn: new Promise<string | null>((go) => (answer = go)),
+    });
+    await dialog.findAllByRole('option');
+    key(box, 'F3');
+    expect(dialog.getByText(en.findBill.reading)).toBeTruthy();
+    key(box, 'F3');
+    key(dialog.getAllByRole('option')[0]!, 'p');
+    await act(() => {
+      answer(null);
+      return Promise.resolve();
+    });
+    expect(returned).toEqual(['id-C03-S004512 from the list']);
+    expect(printed).toEqual([]);
+    expect(dialog.queryByText(en.findBill.reading)).toBeNull();
+  });
+
+  it('back from Return in the search box, its text is selected: the next scan takes its place (W2-76)', async () => {
+    const { dialog, box } = show();
+    fireEvent.change(box, { target: { value: 'C02-S000412' } });
+    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(1));
+    const field = box as HTMLInputElement;
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+    // Return had the keys, and gave them back.
+    field.blur();
+    field.focus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, end]);
   });
 
   it('a voided bill has no return: the button is off, and F3 says why', async () => {
