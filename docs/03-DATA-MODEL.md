@@ -183,7 +183,8 @@ This keeps the one-screen exchange (D-006) to one document, one number, one rece
 |---|---|
 | `document_id, line_no, item_id` | |
 | `qty` | + sold / − returned |
-| `list_price, unit_price, line_discount, line_total` | list = tier price at the time of sale; line_total = qty × unit_price − bill_share |
+| `list_price, unit_price, line_discount, line_total` | list = tier price at the time of sale; unit_price = what was paid for a piece; line_discount = the list amount less the amount; line_total = qty × unit_price − bill_share |
+| `rate` | the price before the discount typed on the line (W2-79, D-188, migration 0044), only where it says more than `list_price` does: a lower price without a discount, or a discount off a changed price. Null on every other line and every line from before. What a line shows is `shownLine` in `packages/domain` |
 | `floor_price_at_sale` | snapshot used for validation |
 | `tax_code_id, tax_amount` | 0 for now |
 | `original_line_id` | for returned lines (W1-13) |

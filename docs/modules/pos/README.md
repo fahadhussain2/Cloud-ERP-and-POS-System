@@ -123,7 +123,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The checkout datasets (payment methods, print profiles, the device's own row) | `CHECKOUT_COLUMNS` in `packages/contracts/src/sync.ts`, `datasetSource` in `apps/api/src/sync/routes.ts` |
 | Local schema 5, the finalize transaction, recent bills, reprints | `apps/pos/src/db/checkout.ts`; signing after the commit in `counter-browser.ts` |
 | The payment pad and the Cash, method and Split popups | `apps/pos/src/counter/PaymentPad.tsx`, `apps/pos/src/screens/PaymentDialogs.tsx` |
-| The printed bill, one for the counter and the back office (W2-74, D-183): the page, its page size, its words and its styles; its Unit column and the Disc column on a bill with a line below list (W2-27, D-139); a copy made from the server's bill | `packages/print/src/bill/` (`BillPrint.tsx`, `page-style.ts`, `en.json`, `bill.css`, `from-bill-view.ts`), imported as `@erp/print/bill` |
+| The printed bill, one for the counter and the back office (W2-74, D-183): the page, its page size, its words and its styles; its Unit column and the Disc column on a bill with a discount on a line (W2-27, D-139; W2-79, D-188); a copy made from the server's bill | `packages/print/src/bill/` (`BillPrint.tsx`, `page-style.ts`, `en.json`, `bill.css`, `from-bill-view.ts`), imported as `@erp/print/bill` |
 | Printing it on the counter, the desk's slips and the pick list | `apps/pos/src/print/` (`print-bill.tsx`, `DeskSlipPrint.tsx`, `PickListPrint.tsx`); their styles in `styles.css`; the counter's words with the bill's, `apps/pos/src/words.ts` |
 | Reprint (`Alt+P`) | `apps/pos/src/screens/ReprintDialog.tsx` |
 
@@ -138,6 +138,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The steps (`P`): written with their outbox row, laid over the pulled rows until the server has them | `apps/pos/src/db/held-steps.ts` |
 | Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
 | The pick list's barcode (W2-72): what is a held bill's number, whose it is, and the scan on the counter | `heldNumber` in `packages/domain/src/held.ts` (`golden/held-number.json`); `heldAtNumber` in `apps/pos/src/db/held.ts`, `apps/pos/src/sync/held-number.ts`; `openScanned` in `CounterScreen.tsx` |
+| What a sold line shows as its rate and its discount (W2-79, D-188), one rule for the paper, the pick list, Find bill and *Bill details* | `shownLine` in `packages/domain/src/shown-line.ts` (`golden/shown-line.json`); `rate` on the bill's line and the document |
 | The figures of a bill before it is paid (W2-73): the pick list with prices, the back office's held bill, and when prices may print | `billFigures`, `pricesApproved` in `packages/domain/src/bill-figures.ts` (`golden/bill-figures.json`, `golden/bill-prices-approved.json`); `pricesFor` in `CounterScreen.tsx`; `figuresOf` in `apps/api/src/reports/held.ts` |
 | Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
 | Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |
