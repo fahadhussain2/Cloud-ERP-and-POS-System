@@ -110,6 +110,15 @@ describe("the Stock position's table", () => {
     ]);
   }, 60_000);
 
+  it('F/R finds the front right only, as at the counter, sorted or not', () => {
+    const names = ['RADIATOR FAN F/R', 'RADIATOR FAN F/L', 'RADIATOR FAN R/R'];
+    load({
+      items: names.map((name, i) => row({ id: id(i + 1), code: `RDFN00${i + 1}`, name, status: 'active' })),
+    });
+    expect(codes(stockPosition(db, index, 'radiator fan f/r', null))).toEqual(['RDFN001']);
+    expect(stockPosition(db, index, 'radiator fan f/r', { by: 'item', up: true }).total).toBe(1);
+  });
+
   it('without a sort it is the counter’s search with its stock', () => {
     load(gaskets(3));
     const best = stockPosition(db, index, 'gskt', null);

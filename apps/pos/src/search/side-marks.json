@@ -1,0 +1,323 @@
+{
+  "description": "Marks like F/R, L/H and H/B in the counter search (POS-02, POS spec §9): one word, not two letters that start any word. The door glasses are the shop's own, with their categories. Each case lists the item codes expected, best first.",
+  "catalog": {
+    "categories": [
+      {
+        "id": "c-fdrl",
+        "code": "FDRL",
+        "name": "DOOR GLASS FRONT RIGHT LEFT"
+      },
+      {
+        "id": "c-rdrl",
+        "code": "RDRL",
+        "name": "DOOR GLASS REAR RIGHT LEFT"
+      },
+      {
+        "id": "c-sdmr",
+        "code": "SDMR",
+        "name": "SIDE MIRROR"
+      },
+      {
+        "id": "c-hndl",
+        "code": "HNDL",
+        "name": "HANDLE"
+      },
+      {
+        "id": "c-bmpr",
+        "code": "BMPR",
+        "name": "BUMPER"
+      },
+      {
+        "id": "c-fnbl",
+        "code": "FNBL",
+        "name": "FAN BELT"
+      }
+    ],
+    "brands": [
+      {
+        "id": "b-agi",
+        "name": "AGI"
+      }
+    ],
+    "origins": [
+      {
+        "id": "o-pk",
+        "name": "Pakistan"
+      }
+    ],
+    "vehicle_makes": [
+      {
+        "id": "m-suzuki",
+        "name": "Suzuki"
+      }
+    ],
+    "items": [
+      {
+        "id": "d1",
+        "code": "FDRL009",
+        "name": "DOOR GLASS FX F/R AGI",
+        "category_id": "c-fdrl",
+        "status": "active",
+        "variant": "F/R",
+        "brand_id": "b-agi",
+        "origin_id": "o-pk",
+        "spec": "SS80"
+      },
+      {
+        "id": "d2",
+        "code": "FDRL010",
+        "name": "DOOR GLASS FX F/L AGI",
+        "category_id": "c-fdrl",
+        "status": "active",
+        "variant": "F/L",
+        "brand_id": "b-agi",
+        "origin_id": "o-pk",
+        "spec": "SS80"
+      },
+      {
+        "id": "d3",
+        "code": "RDRL009",
+        "name": "DOOR GLASS FX R/R AGI",
+        "category_id": "c-rdrl",
+        "status": "active",
+        "variant": "R/R",
+        "brand_id": "b-agi",
+        "origin_id": "o-pk",
+        "spec": "SS80"
+      },
+      {
+        "id": "d4",
+        "code": "RDRL010",
+        "name": "DOOR GLASS FX R/L AGI",
+        "category_id": "c-rdrl",
+        "status": "active",
+        "variant": "R/L",
+        "brand_id": "b-agi",
+        "origin_id": "o-pk",
+        "spec": "SS80"
+      },
+      {
+        "id": "m1",
+        "code": "SDMR034",
+        "name": "SIDE MIRROR COURE R/H",
+        "category_id": "c-sdmr",
+        "status": "active"
+      },
+      {
+        "id": "m2",
+        "code": "SDMR035",
+        "name": "SIDE MIRROR COURE L/H",
+        "category_id": "c-sdmr",
+        "status": "active"
+      },
+      {
+        "id": "h1",
+        "code": "HNDL001",
+        "name": "DOOR HANDLE ALTO FR",
+        "category_id": "c-hndl",
+        "status": "active"
+      },
+      {
+        "id": "h2",
+        "code": "HNDL002",
+        "name": "DOOR HANDLE ALTO",
+        "category_id": "c-hndl",
+        "status": "active",
+        "variant": "F/L"
+      },
+      {
+        "id": "h3",
+        "code": "HNDL003",
+        "name": "DOOR HANDLE MEHRAN FRONT RIGHT",
+        "category_id": "c-hndl",
+        "status": "active"
+      },
+      {
+        "id": "u1",
+        "code": "BMPR001",
+        "name": "BUMPER HILUX",
+        "category_id": "c-bmpr",
+        "status": "active"
+      },
+      {
+        "id": "f1",
+        "code": "FNBL010",
+        "name": "FAN BELT 4PK/855",
+        "category_id": "c-fnbl",
+        "status": "active"
+      }
+    ],
+    "item_identifiers": [
+      {
+        "id": "x1",
+        "item_id": "m1",
+        "kind": "oem",
+        "value": "KT/12-345",
+        "normalized_value": "KT12345"
+      },
+      {
+        "id": "x2",
+        "item_id": "u1",
+        "kind": "alternate",
+        "value": "HB/QL",
+        "normalized_value": "HBQL"
+      }
+    ],
+    "item_compatibility": [
+      {
+        "id": "v1",
+        "item_id": "d1",
+        "make_id": "m-suzuki",
+        "model": "FX",
+        "year_from": 1983,
+        "year_to": 1990
+      },
+      {
+        "id": "v2",
+        "item_id": "d2",
+        "make_id": "m-suzuki",
+        "model": "FX",
+        "year_from": 1983,
+        "year_to": 1990
+      },
+      {
+        "id": "v3",
+        "item_id": "d3",
+        "make_id": "m-suzuki",
+        "model": "FX",
+        "year_from": 1983,
+        "year_to": 1990
+      },
+      {
+        "id": "v4",
+        "item_id": "d4",
+        "make_id": "m-suzuki",
+        "model": "FX",
+        "year_from": 1983,
+        "year_to": 1990
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "the owner's search: front right only",
+      "text": "door glass fx f/r agi",
+      "expected": ["FDRL009"]
+    },
+    {
+      "name": "front left",
+      "text": "door glass fx f/l",
+      "expected": ["FDRL010"]
+    },
+    {
+      "name": "rear right",
+      "text": "door glass fx r/r",
+      "expected": ["RDRL009"]
+    },
+    {
+      "name": "rear left, in capitals",
+      "text": "DOOR GLASS FX R/L",
+      "expected": ["RDRL010"]
+    },
+    {
+      "name": "the mark first",
+      "text": "f/r door glass",
+      "expected": ["FDRL009"]
+    },
+    {
+      "name": "a mark alone, also where the name writes it joined",
+      "text": "f/r",
+      "expected": ["HNDL001", "FDRL009"]
+    },
+    {
+      "name": "the left hand",
+      "text": "side mirror l/h",
+      "expected": ["SDMR035"]
+    },
+    {
+      "name": "the left hand without the slash",
+      "text": "side mirror lh",
+      "expected": ["SDMR035"]
+    },
+    {
+      "name": "the right hand without the slash",
+      "text": "coure rh",
+      "expected": ["SDMR034"]
+    },
+    {
+      "name": "a name that writes the mark joined",
+      "text": "door handle f/r",
+      "expected": ["HNDL001"]
+    },
+    {
+      "name": "the mark only in the size",
+      "text": "door handle f/l",
+      "expected": ["HNDL002"]
+    },
+    {
+      "name": "with a year inside the vehicle's",
+      "text": "door glass 1988 f/r",
+      "expected": ["FDRL009"]
+    },
+    {
+      "name": "with a year outside it",
+      "text": "door glass 1995 f/r",
+      "expected": []
+    },
+    {
+      "name": "with the letters of the code",
+      "text": "fdrl f/l",
+      "expected": ["FDRL010"]
+    },
+    {
+      "name": "half typed: every side still shows",
+      "text": "door glass fx f/",
+      "expected": ["FDRL009", "FDRL010", "RDRL009", "RDRL010"]
+    },
+    {
+      "name": "one letter: every side still shows",
+      "text": "door glass fx f",
+      "expected": ["FDRL009", "FDRL010", "RDRL009", "RDRL010"]
+    },
+    {
+      "name": "no such item has the mark: its letters start words, as before",
+      "text": "mehran handle f/r",
+      "expected": ["HNDL003"]
+    },
+    {
+      "name": "a mark nobody has: the same",
+      "text": "bumper h/b",
+      "expected": ["BMPR001"]
+    },
+    {
+      "name": "two marks that no item has together: the same",
+      "text": "door glass f/r f/l",
+      "expected": ["FDRL009", "FDRL010", "RDRL009", "RDRL010"]
+    },
+    {
+      "name": "digits beside a slash are no mark",
+      "text": "4pk/855",
+      "expected": ["FNBL010"]
+    },
+    {
+      "name": "nor are three letters",
+      "text": "fan/belt",
+      "expected": ["FNBL010"]
+    },
+    {
+      "name": "nor is a date or a list of letters",
+      "text": "f/r/l door glass",
+      "expected": ["FDRL009", "FDRL010", "RDRL009", "RDRL010"]
+    },
+    {
+      "name": "a part number with a slash",
+      "text": "kt/12-345",
+      "expected": ["SDMR034"]
+    },
+    {
+      "name": "a part number that looks like a mark",
+      "text": "hb/ql",
+      "expected": ["BMPR001"]
+    }
+  ]
+}

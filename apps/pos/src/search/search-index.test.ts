@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import cases from './cases.json';
 import { SearchIndex, type CatalogChanges } from './search-index';
+import sideMarks from './side-marks.json';
 import type { SortBy } from './sort';
 
 // Counter search (POS-02, CAT-02, POS spec §9, W1-03): the golden cases, what a result shows, patches from a pull,
@@ -10,9 +11,9 @@ import type { SortBy } from './sort';
 
 const withSync = (rows: Record<string, unknown>[]) =>
   rows.map((r) => ({ row_version: '1', deleted_at: null, ...r }));
-const catalog = (): CatalogChanges =>
+const catalog = (of: { catalog: object } = cases): CatalogChanges =>
   Object.fromEntries(
-    Object.entries(cases.catalog).map(([dataset, rows]) => [
+    Object.entries(of.catalog).map(([dataset, rows]) => [
       dataset,
       withSync(rows as Record<string, unknown>[]),
     ]),
@@ -29,6 +30,19 @@ describe(cases.description, () => {
   for (const c of cases.cases) {
     it(c.name, () => {
       expect(codes(index, c.text)).toEqual(c.expected);
+    });
+  }
+});
+
+describe(sideMarks.description, () => {
+  const index = new SearchIndex();
+  index.apply(catalog(sideMarks));
+  for (const c of sideMarks.cases) {
+    it(c.name, () => {
+      expect(codes(index, c.text)).toEqual(c.expected);
+      // Stock position and Find bill ask the same index.
+      expect(index.position(c.text, null, () => new Map()).items.map((r) => r.code)).toEqual(c.expected);
+      expect(index.matched(c.text).size).toBe(c.expected.length);
     });
   }
 });

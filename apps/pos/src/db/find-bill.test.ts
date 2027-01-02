@@ -1029,6 +1029,28 @@ describe('bills by an item on them', () => {
       expect(ask('radiator')).toMatchObject({ ids: [], items: [] });
     });
 
+    it('F/R finds the front right only, as at the counter', () => {
+      more();
+      const [right, left] = [ID('c9'), ID('ca')];
+      applyPull(
+        db,
+        {
+          items: [
+            item(right, 'RDFN001', 'RADIATOR FAN F/R', null, null),
+            item(left, 'RDFN002', 'RADIATOR FAN F/L', null, null),
+          ],
+          bill_lines: [
+            line(ID('6a'), ID('62'), 3, right, '1.000', 90000, 90000),
+            line(ID('6b'), ID('62'), 4, left, '1.000', 90000, 90000),
+          ],
+        },
+        'cursor-sides',
+      );
+      expect(codes('radiator fan')).toEqual(['RDFN001', 'RDFN002']);
+      expect(codes('radiator fan f/r')).toEqual(['RDFN001']);
+      expect(codes('radiator fan f/l')).toEqual(['RDFN002']);
+    });
+
     it('none are looked for by a bill number, a scan, a date or fewer than 4 digits, nor with nothing typed', () => {
       for (const q of ['C02-S000412', 'C02-S000412 9100', '2/11/2026', '412', 'b', ''])
         expect([q, ask(q).items]).toEqual([q, undefined]);
