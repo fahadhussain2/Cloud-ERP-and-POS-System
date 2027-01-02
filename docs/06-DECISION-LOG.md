@@ -2016,10 +2016,11 @@ To change a decision, add a new entry that supersedes it. Never edit history.
   - **Price and discount are two boxes that don't change each other.** The discount comes off the price in the price box. *Disc* prints only for a typed discount; a lower price prints as the *Rate*.
   - **The approval doesn't change:** what is paid after both, against the list price, the seller's limit and the floor.
   - **The reports** show *Lower prices* beside *Discounts given*; together they are the figure of before.
+  - **A changed quantity** keeps the price of a piece, so a typed discount follows it, as before.
   - Bills from before stay as they are and print as they printed.
 - **Alternatives:** approvals for typed discounts only (a salesman could pass his limit by calling it a price); only the paper changed (the boxes would still fill each other); a lower price in no report.
 - **Trade-off:** the customer no longer sees on paper that a lowered price was below the list price.
-- **Status:** Proposed. Would amend D-139, D-163, D-169 and D-182. [Plan](modules/pos/plans/W2-79-price-and-discount-apart.md).
+- **Status:** Accepted by the owner (2 Jan 2027). Amends D-139, D-163, D-169 and D-182. [Plan](modules/pos/plans/W2-79-price-and-discount-apart.md).
 
 ### D-189 On a bill line `D` is the item's discount and `Shift+D` the bill's (2027-01-02)
 - **Context:** the line's discount had no key, and `D` opened the bill's (D-092). In a line's box every letter went to the search as the start of a scan (D-169), so `Q` after `P` left the line. On the lines, a scan that starts with `Q`, `P` or `D` lost its first letter.

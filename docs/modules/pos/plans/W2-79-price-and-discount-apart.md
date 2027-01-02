@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`bill/line-box.ts`, `counter/BillLines.tsx`, `counter/BillTotals.tsx`), `packages/domain` (`bill.ts`, `bill-figures.ts`, `sale-document.ts`, `review-sale.ts`, `sale-correction.ts`, `sales-reports.ts`), `packages/contracts`, the printed bill (`packages/print`), the server (`sync/push.ts`, `sales/`, `reports/`), one migration, and the back office's *Bill details*, held bill, *Correct a bill*, *Correct a return* (its replacement lines), *Sales over time* and the dashboard. **Not** `packages/posting`, `packages/ui` or the counters' local database |
-| **Status** | **Waits for the owner,** with two questions at the end |
+| **Status** | **Accepted by the owner 2 Jan 2027,** both questions as recommended |
 | **Refs** | POS-04, POS-09, RPT-15; D-188 (amends D-139, D-163, D-169, D-182); keeps D-004 and D-130 (limits, floor, approvals), D-056 (whole rupees), D-096 (new document fields are optional); CLAUDE.md rules 1, 2, 3, 7; POS spec §10, §13, §17 |
 | **Size** | the largest of the three: two parts, two pull requests. After W2-80, which changes the keys of the same boxes |
 | **Test-first** | Yes: the tests are committed before the code |
@@ -44,7 +44,7 @@ The list price is Rs 1,900 and the quantity 1:
 
 ## The reports
 
-*Discounts given* is today the list price less what was paid. Recommended (question 1): it counts only typed discounts and the bill discount, and a new figure beside it, **Lower prices**, counts what was sold below the list price without a discount. The two add up to today's figure, so nothing is hidden. This is in *Sales over time* (by salesman, by day, CSV), the dashboard's card and the *Discount given* column of *Sales and profit*. For bills from before the update all of it counts as a discount, as they print it. The list of price approvals doesn't change.
+*Discounts given* is today the list price less what was paid. From this change on (question 1) it counts only typed discounts and the bill discount, and a new figure beside it, **Lower prices**, counts what was sold below the list price without a discount. The two add up to today's figure, so nothing is hidden. This is in *Sales over time* (by salesman, by day, CSV), the dashboard's card and the *Discount given* column of *Sales and profit*. For bills from before the update all of it counts as a discount, as they print it. The list of price approvals doesn't change.
 
 ## How
 
@@ -96,11 +96,11 @@ Part A goes to production no later than B, in the same release or the one before
 | A salesman types a discount, then a price, and expects the discount to go | The discount stays in its box, and the amount beside it follows while typing |
 | **Going back to the version before:** the older server refuses a bill with `rate` | Only bills with a changed price have it. They wait on their counter under *Needs attention*, and *Try again* sends them later. A fault is repaired forward |
 
-## Questions for the owner
+## Questions, answered by the owner (2 Jan 2027)
 
-1. **Reports:** *Lower prices* and *Discounts given* as two figures? **Recommended.** Otherwise a lowered price shows in no total, and only those that needed a PIN are listed.
-2. **The quantity changes after a discount is typed:** Rs 100 off 2 pieces, then the customer takes 3. **Recommended: as today,** the price of a piece stays and the discount becomes Rs 150. The other way is that Rs 100 stays and each piece costs a little more.
+1. **Reports:** two figures, *Lower prices* beside *Discounts given*, as recommended. Otherwise a lowered price would show in no total, and only those that needed a PIN would be listed.
+2. **The quantity changes after a discount is typed:** as today, as recommended. Rs 100 off 2 pieces, then the customer takes 3: the price of a piece stays and the discount becomes Rs 150.
 
 ## Decision
 
-**D-188: a discount is only what somebody typed as one; the approval still looks at what is paid.** Recorded as proposed in the [decision log](../../../06-DECISION-LOG.md).
+**D-188: a discount is only what somebody typed as one; the approval still looks at what is paid.** In the [decision log](../../../06-DECISION-LOG.md).
