@@ -167,7 +167,10 @@ const ops = {
     return returns.findBills(open(), query, money(10 ** (t?.minorUnits ?? 2)));
   },
   returnableBill: (id: string) => returns.returnableBill(open(), id),
-  /** Find bill (W2-49, D-158, POS spec §21): any counter's bill of the branch, and one bill for the invoice. */
+  /**
+   * Find bill (W2-49, D-158, POS spec §21): any counter's bill of the branch, also by an item on it (W2-77, D-186), and one
+   * bill for the invoice.
+   */
   findBillList: (ask: findBill.FindBillAsk, split: string) => {
     const s = checkout.checkoutSettings(open());
     const t = repo.tenantSettings(open());
@@ -175,9 +178,10 @@ const ops = {
       unit: money(10 ** (t?.minorUnits ?? 2)),
       today: s === null ? '' : businessDate(Date.now(), s.timeZone, s.cutoffHour),
       split,
+      index,
     });
   },
-  findBillRows: (ids: string[]) => findBill.findBillRows(open(), ids),
+  findBillRows: (ids: string[], itemId?: string) => findBill.findBillRows(open(), ids, itemId),
   findBillDetail: (id: string) => findBill.findBillDetail(open(), id),
   /** Labour Charges (W2-39 part B): the shop's fitters as pulled. */
   fitters: () => labour.listFitters(open()),

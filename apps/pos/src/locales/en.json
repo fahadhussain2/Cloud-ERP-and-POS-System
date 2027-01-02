@@ -473,7 +473,8 @@
     "title": "Find bill",
     "billTitle": "Bill {{number}}",
     "search": "Find a bill",
-    "placeholder": "Bill no., phone, customer or date…",
+    "placeholder": "Bill no., phone, customer or item…",
+    "placeholderOfItem": "Customer or phone…",
     "results": "Bills",
     "count_one": "{{count, number}} bill",
     "count_other": "{{count, number}} bills",
@@ -504,7 +505,24 @@
       "lastMonth": "No bill for “{{text}}” last month",
       "last90": "No bill found for “{{text}}”"
     },
+    "noneOfItem": {
+      "today": "No bill with this item today",
+      "yesterday": "No bill with this item yesterday",
+      "thisWeek": "No bill with this item this week",
+      "thisMonth": "No bill with this item this month",
+      "lastMonth": "No bill with this item last month",
+      "last90": "No bill with this item in the last 90 days"
+    },
+    "noneOfItemFor": {
+      "today": "No bill for “{{text}}” with this item today",
+      "yesterday": "No bill for “{{text}}” with this item yesterday",
+      "thisWeek": "No bill for “{{text}}” with this item this week",
+      "thisMonth": "No bill for “{{text}}” with this item this month",
+      "lastMonth": "No bill for “{{text}}” with this item last month",
+      "last90": "No bill for “{{text}}” with this item in the last 90 days"
+    },
     "noneHelp": {
+      "again": "Press F2 to search again",
       "another": "Pick another period above, or press F2 to search",
       "longer": "Pick a longer period above, or press F2 to search again",
       "all": "It may be older than 90 days, or made on a counter that’s offline. Press F2 to search again"
@@ -514,10 +532,31 @@
       "when": "Date and time",
       "customer": "Customer",
       "lines": "Items",
+      "qty": "Qty",
+      "price": "Price",
       "paidBy": "Paid by",
       "total": "Total",
+      "billTotal": "Bill total",
       "status": "Status"
     },
+    "items": {
+      "list": "Items",
+      "count_one": "{{count, number}} item",
+      "count_other": "{{count, number}} items",
+      "also_one": "{{count, number}} item named “{{text}}”",
+      "also_other": "{{count, number}} items named “{{text}}”",
+      "col": {
+        "item": "Item",
+        "bills": "Bills",
+        "sold": "Sold",
+        "last": "Last sold"
+      },
+      "open": "Show bills",
+      "show": "Show items",
+      "leave": "Choose another item",
+      "leaveKey": "Choose another item (Backspace)"
+    },
+    "mixed": "Mixed",
     "sorts": {
       "numberUp": "Bill no., A to Z",
       "numberDown": "Bill no., Z to A",
@@ -527,6 +566,10 @@
       "customerDown": "Customer, Z to A",
       "linesUp": "Items, fewest first",
       "linesDown": "Items, most first",
+      "qtyUp": "Quantity, lowest first",
+      "qtyDown": "Quantity, highest first",
+      "priceUp": "Price, lowest first",
+      "priceDown": "Price, highest first",
       "paidByUp": "Paid by, A to Z",
       "paidByDown": "Paid by, Z to A",
       "totalUp": "Total, lowest first",
@@ -1263,6 +1306,7 @@
     "notHere": "That bill isn't on this counter yet. Wait for the sync, or use No receipt.",
     "linesTitle": "Return from {{number}}",
     "windowNote": "Older than {{days}} days: a manager approves this return next.",
+    "foundByItem": "Bill found by its item: a manager approves it next.",
     "everything": "Return everything",
     "clearAll": "Clear all",
     "qtyBack": "Qty back",
@@ -1300,6 +1344,7 @@
     "need": {
       "return_permission": "Your role can’t process returns",
       "return_outside_policy": "Outside the return policy",
+      "item_found_return": "Bill found by its item",
       "no_receipt_return": "Return without a receipt",
       "refund_transfer": "Refund by transfer",
       "labour_refund": "Refunds the labour too"

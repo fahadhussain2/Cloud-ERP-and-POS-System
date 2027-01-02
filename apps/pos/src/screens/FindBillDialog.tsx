@@ -15,15 +15,19 @@ import { useTranslation } from 'react-i18next';
 import { isWhole, useBillView, type BillReading } from '../bill/bill-view';
 import { BillPage, BillSays, BillSteps, CopyButton } from '../bill/BillPage';
 import type { Counter } from '../counter';
-import type { FindBillAsk, FindBillRow } from '../db/find-bill';
+import { runWith, SCAN_MS, type KeyRun } from '../counter/box-keys';
+import type { FindBillAsk, FindBillRow, FoundItem } from '../db/find-bill';
 import { FullButton, FullPopup, headClass, listClass, scrollClass, tableClass } from '../popup/FullPopup';
 import { SearchBox } from '../popup/parts';
 import { SortHeading } from '../popup/SortHeading';
 import {
   BILL_COLUMNS,
   daysOf,
+  FIND_BILL_PAGE,
   FIND_PERIODS,
+  isBillNumber,
   isExact,
+  ITEM_BILL_COLUMNS,
   NEWEST,
   periodFor,
   readQuery,
@@ -31,9 +35,10 @@ import {
   type BillSort,
   type FindPeriod,
 } from '../search/bill-query';
+import { ALSO_ID, AlsoItems, ItemChip, ItemHeadings, ItemRow } from './FindBillItems';
 import { dayName, FindBillPeriods, periodDates } from './FindBillPeriods';
-import { BILL_GRID, FoundBill } from './FoundBill';
-import { useFoundBills } from './use-found-bills';
+import { BILL_GRID, FoundBill, ITEM_BILL_GRID } from './FoundBill';
+import { useFoundBills, type BillsFound } from './use-found-bills';
 
 // Find bill (`Alt+P`, W2-49, D-158, POS spec §21; the look of W2-59 part F, D-169): any counter's bill of the
 // branch's last 90 days, found as `F3` finds one, plus a customer's name or code; today's bills of every counter with
@@ -44,13 +49,18 @@ import { useFoundBills } from './use-found-bills';
 // W2-76 (D-185, the owner's mockup of 1 Jan): the bills of a period, `Alt+1` to `Alt+6`; a number, a scan or a date is
 // looked for in all 90 days whatever is chosen. A press on a heading sorts, as do ← → and S in the list. Every bill is
 // counted, and they are read 100 at a time as the list is scrolled.
+// W2-77 (D-186, the owner's boards 17 to 25 of 2 Jan): a text may be an item. The ones sold are listed in place of the
+// bills, or behind one row over them when bills fit too. Enter on one lists every bill it is on, with how many and at
+// what price, and its chip over them; Backspace goes back. A return from such a bill takes a manager's PIN.
 
 /** What Enter, F3 and Print copy do with a bill. */
 type Act = 'open' | 'return' | 'print';
 
 /** Which way a first press sorts: the newest, the most and the highest first, or from A. */
 const FIRST_UP = (by: BillColumn) => by === 'number' || by === 'customer' || by === 'paidBy';
-const NUMBERS: ReadonlySet<BillColumn> = new Set(['lines', 'total']);
+const NUMBERS: ReadonlySet<BillColumn> = new Set(['lines', 'qty', 'price', 'total']);
+/** The row of items over the bills, above the first of them. */
+const ALSO = -1;
 /** Nearer than this to the last row read, more are read: about 20 rows. */
 const NEAR_PX = 700;
 const NEAR_ROWS = 20;
@@ -80,10 +90,10 @@ export function FindBillDialog({
   /** At the cash desk: the bills whose cash is still to move, by id. */
   waiting?: ReadonlySet<string> | undefined;
   /**
-   * F3: opens Return over this screen with this bill chosen (W2-76, D-185), from the list or an opened bill; answers why
-   * it can't start. Absent at the cash desk.
+   * F3: opens Return over this screen with this bill chosen (W2-76, D-185), from the list or an opened bill; `itemId`:
+   * the bill was found by this item (W2-77). Answers why it can't start. Absent at the cash desk.
    */
-  onReturn?: ((billId: string, from: 'list' | 'bill') => Promise<string | null>) | undefined;
+  onReturn?: ((billId: string, from: 'list' | 'bill', itemId?: string) => Promise<string | null>) | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -91,10 +101,21 @@ export function FindBillDialog({
   /** The period chosen; null until one is. */
   const [picked, setPicked] = useState<FindPeriod | null>(null);
   const [sort, setSort] = useState<BillSort>(NEWEST);
-  const asking = useMemo<FindBillAsk>(() => ({ text, period: picked, sort }), [text, picked, sort]);
+  /** The item whose bills are listed, and what was typed to find it. */
+  const [item, setItem] = useState<{ item: FoundItem; text: string } | null>(null);
+  const itemId = item?.item.id;
+  const asking = useMemo<FindBillAsk>(
+    () => ({ text, period: picked, sort, ...(itemId === undefined ? {} : { item: itemId }) }),
+    [text, picked, sort, itemId],
+  );
+  /** The text whose items were asked for, though bills fit it too: its items take their place. */
+  const [lookFor, setLookFor] = useState<string | null>(null);
+  /** How far the items are drawn; every one is there already. */
+  const [drawn, setDrawn] = useState(FIND_BILL_PAGE);
   // A scanner types a number and Enter faster than its list comes back: what is asked for then waits for that list
   // (`asked`) instead of taking a bill of the one on screen (CI, 30 Dec; as `F3` and Void, W2-37).
   const asked = useRef<Act | null>(null);
+  /** In the list; `ALSO` is the row of items over the bills. */
   const [selected, setSelected] = useState(0);
   /** Why nothing of this bill can come back. */
   const [why, setWhy] = useState<string | null>(null);
@@ -103,12 +124,12 @@ export function FindBillDialog({
   const box = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   /** What does it once the list is back. */
-  const act = useRef<(what: Act, row: FindBillRow | undefined) => void>(() => {});
+  const act = useRef<(what: Act, of: BillsFound, at: number) => void>(() => {});
   /**
    * Where the focus goes once the next view is drawn: the list and the search box come and go with the open bill, so a
-   * focus asked for before React draws them would find nothing (CI, 15 Dec, #338).
+   * focus asked for before React draws them would find nothing (CI, 15 Dec, #338). `end`: the search box, after its text.
    */
-  const focusNext = useRef<'table' | 'box' | null>(null);
+  const focusNext = useRef<'table' | 'box' | 'end' | null>(null);
   useEffect(() => {
     const target = focusNext.current;
     if (target === null) return;
@@ -118,15 +139,27 @@ export function FindBillDialog({
       box.current?.focus();
       box.current?.select();
     }
+    if (target === 'end') {
+      box.current?.focus();
+      box.current?.setSelectionRange(box.current.value.length, box.current.value.length);
+    }
   });
 
+  /** No item any more. An order of its own columns goes with it. */
+  const dropItem = () => {
+    setItem(null);
+    if (sort.by === 'qty' || sort.by === 'price') setSort(NEWEST);
+  };
   const { found, more } = useFoundBills(counter, asking, t('findBill.split'), {
-    onFound: (rows) => {
+    onFound: (answer) => {
       setSelected(0);
+      setDrawn(FIND_BILL_PAGE);
       if (table.current) table.current.scrollTop = 0;
       const wanted = asked.current;
       asked.current = null;
-      if (wanted !== null) act.current(wanted, rows[0]);
+      // A label was scanned while an item was chosen: none of this is of that item.
+      if (answer.ask.item !== undefined && answer.items !== undefined) dropItem();
+      if (wanted !== null) act.current(wanted, answer, 0);
     },
     // Typed on, or closed: what was asked for the text before is off.
     onLeave: () => {
@@ -134,14 +167,30 @@ export function FindBillDialog({
     },
   });
   const list = useMemo(() => found?.rows ?? [], [found]);
+  /** The items in place of the bills: no bill fits the text, or they were asked for. */
+  const itemsOf = (of: BillsFound | null): readonly FoundItem[] | null =>
+    of?.items !== undefined &&
+    of.items.length > 0 &&
+    (of.ids.length === 0 || (lookFor === of.ask.text && item === null))
+      ? of.items
+      : null;
+  const items = itemsOf(found);
+  const itemsDrawn = Math.max(drawn, Math.ceil((selected + NEAR_ROWS) / FIND_BILL_PAGE) * FIND_BILL_PAGE);
+  const itemRows = useMemo(() => items?.slice(0, itemsDrawn) ?? [], [items, itemsDrawn]);
+  /** As one row over the bills. */
+  const also = items === null ? (found?.items?.length ?? 0) : 0;
+  /** What ↑ ↓ go through. */
+  const length = items === null ? list.length : itemRows.length;
+  /** The item every bill of an answer was found by. */
+  const byItem = (of: BillsFound | null) => (of?.items === undefined ? of?.ask.item : undefined);
   /** The list is scrolled near the last row read, or the chosen one is: the bill after an opened one is there too. */
-  const readOn = useCallback(() => {
+  const readOn = useCallback((then: () => void) => {
     const el = table.current;
-    if (el && el.clientHeight > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_PX) more();
-  }, [more]);
+    if (el && el.clientHeight > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_PX) then();
+  }, []);
   useEffect(() => {
     if (selected >= list.length - NEAR_ROWS) more();
-    else readOn();
+    else readOn(more);
   }, [selected, list, more, readOn]);
 
   const clock = useMemo(() => {
@@ -159,16 +208,21 @@ export function FindBillDialog({
   const view = useBillView(list, { counter, offline, head, names, onPrint, atDesk });
   const { opened } = view;
   const busy = view.busy || starting;
+  /** A scanned code ends in the bill's whole rupees. */
+  const unit = useMemo(() => toMoney(10 ** money.minorUnits), [money.minorUnits]);
   /** Another bill: what was said about the last one goes. */
   const forget = () => {
     setWhy(null);
     view.forget();
   };
 
-  const open = async (row: FindBillRow | undefined) => {
+  /** The item the opened bill was found by: what is asked for meanwhile may be another list. */
+  const openedBy = useRef<string | undefined>(undefined);
+  const open = async (row: FindBillRow | undefined, by = byItem(found)) => {
     if (row === undefined || view.busy) return;
     setWhy(null);
     const at = list.indexOf(row);
+    openedBy.current = by;
     // Not there: it was asked for before its list was, which has it first.
     if ((await view.open(row)) && at >= 0) setSelected(at);
   };
@@ -183,31 +237,72 @@ export function FindBillDialog({
     await view.print(row);
   };
   /** Why nothing of this bill can come back: it is voided, or a return itself; null: Return opens it. */
-  const here = opened?.sheet ?? list[selected];
+  const here = opened?.sheet ?? (items === null ? list[selected] : undefined);
   const noReturn = (b: { status: FindBillRow['status']; kind: FindBillRow['kind'] }) =>
     b.status === 'voided'
       ? t('findBill.voidedNoReturn')
       : b.kind === 'return'
         ? t('findBill.returnNoReturn')
         : null;
-  const startReturn = async (bill: typeof here) => {
+  const startReturn = async (bill: typeof here, by: string | undefined) => {
     if (bill === undefined || onReturn === undefined || busy) return;
     let reason = noReturn(bill);
     forget();
     if (reason === null) {
       setStarting(true);
       try {
-        reason = await onReturn(bill.id, opened ? 'bill' : 'list');
+        reason = await onReturn(bill.id, opened ? 'bill' : 'list', by);
       } finally {
         setStarting(false);
       }
     }
     setWhy(reason);
   };
-  const run = (what: Act, row: FindBillRow | undefined) => {
-    if (what === 'open') void open(row);
+  /** Another text in the search: a whole bill number is looked for everywhere, and leaves the item. */
+  const search = (next: string) => {
+    setText(next);
+    setLookFor(null);
+    if (item !== null && isBillNumber(next, unit)) dropItem();
+    forget();
+  };
+  /** Every bill with this item on it, the newest first, in the days it was counted in. The keys stay where they are. */
+  const showBills = (chosen: FoundItem, { ask: { text: typed, period } }: BillsFound) => {
+    const counted = periodFor(typed, period, unit);
+    if (periodFor('', picked, unit, true) !== counted) setPicked(counted);
+    setItem({ item: chosen, text: typed });
+    setText('');
+    setSort(NEWEST);
+    setSelected(0);
+    forget();
+  };
+  /** The items of the text, in place of the bills that fit it. */
+  const showItems = (of: BillsFound) => {
+    setLookFor(of.ask.text);
+    setSelected(0);
+    setDrawn(FIND_BILL_PAGE);
+    forget();
+  };
+  /** Back to the items the chosen one was among, as they were looked for. */
+  const leaveItem = () => {
+    if (item === null) return;
+    setText(item.text);
+    setLookFor(item.text);
+    dropItem();
+    forget();
+    focusNext.current = 'box';
+  };
+  /** Does it with the open bill, or the row `at` of an answer. Nothing of an item comes back or is copied. */
+  const run = (what: Act, of: BillsFound | null, at: number) => {
+    if (opened === null && of !== null) {
+      const its = itemsOf(of);
+      if (its !== null) return what === 'open' && its[at] !== undefined ? showBills(its[at], of) : undefined;
+      if (at === ALSO) return what === 'open' ? showItems(of) : undefined;
+    }
+    const row = of?.rows[at];
+    if (what === 'open') void open(row, byItem(of));
     else if (what === 'print') void print(row);
-    else void startReturn(opened?.sheet ?? row);
+    else if (opened) void startReturn(opened.sheet, openedBy.current);
+    else void startReturn(row, byItem(of));
   };
   useLayoutEffect(() => {
     act.current = run;
@@ -215,7 +310,7 @@ export function FindBillDialog({
   /** Does it with the open bill, or the selected one of the list for what is typed now, once that list is back. */
   const ask = (what: Act) => {
     // At once: `act` is only for later, and may still be the last drawing's.
-    if (opened || found?.ask === asking) run(what, list[selected]);
+    if (opened || found?.ask === asking) run(what, found, selected);
     else asked.current = what;
   };
   const step = (by: -1 | 1) => {
@@ -238,8 +333,6 @@ export function FindBillDialog({
   };
   const toTable = useCallback(() => table.current?.focus({ preventScroll: true }), []);
 
-  /** A scanned code ends in the bill's whole rupees. */
-  const unit = useMemo(() => toMoney(10 ** money.minorUnits), [money.minorUnits]);
   const choose = (period: FindPeriod) => {
     setPicked(period);
     // A number or a date is one bill or one day, and no longer what is wanted; a name is looked for in the new period.
@@ -256,13 +349,60 @@ export function FindBillDialog({
     sort.by !== by ? { by, up: FIRST_UP(by) } : sort.up === FIRST_UP(by) ? { by, up: !FIRST_UP(by) } : NEWEST;
   /** ← →: the column before or after, round. */
   const sortBeside = (step: 1 | -1) => {
-    const at = BILL_COLUMNS.indexOf(sort.by) + step;
-    const by = BILL_COLUMNS[(at + BILL_COLUMNS.length) % BILL_COLUMNS.length]!;
+    const columns: readonly BillColumn[] = item === null ? BILL_COLUMNS : ITEM_BILL_COLUMNS;
+    const at = columns.indexOf(sort.by) + step;
+    const by = columns[(at + columns.length) % columns.length]!;
     sortTo({ by, up: FIRST_UP(by) });
+  };
+  /** A list that sorts by the keys: the items don't. */
+  const sorts = !opened && items === null && list.length > 0;
+
+  // A scan with the keys not in the search box: a label's letters would be P, which prints, and S, which sorts, and its
+  // Enter would open a bill. Keys faster than a person types go to the search, so P and S wait for the next one.
+  const keys = useRef<KeyRun | null>(null);
+  const letter = useRef<{ key: 'p' | 's'; timer: number } | null>(null);
+  const press = (key: 'p' | 's') => {
+    if (key === 'p') ask('print');
+    else if (sorts) sortTo({ ...sort, up: !sort.up });
+  };
+  const pressed = useRef(press);
+  useLayoutEffect(() => {
+    pressed.current = press;
+  });
+  /** The letter waiting, if one is, and no longer. */
+  const takeLetter = () => {
+    const was = letter.current;
+    if (was !== null) window.clearTimeout(was.timer);
+    letter.current = null;
+    return was?.key ?? null;
+  };
+  useEffect(() => () => void takeLetter(), []);
+  /** A letter or digit outside the search box. */
+  const onLetter = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.repeat) return;
+    keys.current = runWith(keys.current, { key: e.key, at: e.timeStamp, text: '' });
+    const scanned = keys.current.keys;
+    takeLetter();
+    if (scanned.length > 1) {
+      e.preventDefault();
+      keys.current = null;
+      if (opened) view.close();
+      search(scanned);
+      focusNext.current = 'end';
+      return;
+    }
+    const key = e.key.toLowerCase();
+    if (key !== 'p' && key !== 's') return;
+    e.preventDefault();
+    const timer = window.setTimeout(() => {
+      letter.current = null;
+      pressed.current(key);
+    }, SCAN_MS);
+    letter.current = { key, timer };
   };
 
   /** Another counter's bill can be copied only from the server's whole bill (owner answer 4). */
-  const chosen = list[selected];
+  const chosen = items === null ? list[selected] : undefined;
   const copyHere = opened
     ? isWhole(opened.bill)
     : chosen !== undefined && (!offline || chosen.counter === deviceCode);
@@ -285,10 +425,11 @@ export function FindBillDialog({
       return ask('return');
     }
     const inSearch = e.target === box.current;
-    if (!inSearch && (e.key === 'p' || e.key === 'P')) {
-      e.preventDefault();
-      return ask('print');
-    }
+    const onButton = e.key === ' ' && e.target instanceof Element && e.target.closest('button') !== null;
+    if (!inSearch && [...e.key].length === 1 && !onButton) return onLetter(e);
+    // Another key after a letter: the letter was one of its own.
+    const waiting = e.key === 'Shift' ? null : takeLetter();
+    if (waiting !== null) press(waiting);
     if (opened) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
@@ -300,17 +441,25 @@ export function FindBillDialog({
       e.preventDefault();
       return ask('open');
     }
-    if (!inSearch && list.length > 0) {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    // Held down, it empties the box and stops there.
+    if (e.key === 'Backspace' && !e.repeat && (!inSearch || text === '')) {
+      if (item !== null) {
         e.preventDefault();
-        return sortBeside(e.key === 'ArrowRight' ? 1 : -1);
+        return leaveItem();
       }
-      if (e.key === 's' || e.key === 'S') {
+      // The items asked for over the bills: back to these.
+      if (!inSearch && items !== null && lookFor !== null && list.length > 0) {
         e.preventDefault();
-        return sortTo({ ...sort, up: !sort.up });
+        setLookFor(null);
+        return pick(ALSO);
       }
     }
-    const next = moveSelection(selected, e.key, list.length);
+    if (!inSearch && sorts && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      return sortBeside(e.key === 'ArrowRight' ? 1 : -1);
+    }
+    const up = e.key === 'ArrowUp' && also > 0 && selected <= 0;
+    const next = up ? ALSO : moveSelection(selected, e.key, length);
     if (next === null) return;
     e.preventDefault();
     pick(next);
@@ -318,9 +467,11 @@ export function FindBillDialog({
   };
 
   /** What the list on the screen is of: the days it covers, and what it was searched for. */
+  const ofItem = byItem(found) !== undefined;
   const shown = found && {
-    period: periodFor(found.ask.text, found.ask.period, unit),
+    period: periodFor(found.ask.text, found.ask.period, unit, ofItem),
     query: found.ask.text.trim(),
+    ofItem,
   };
   const dates = () => {
     if (!found || !shown || found.today === '') return null;
@@ -364,23 +515,22 @@ export function FindBillDialog({
                 keys="F2"
                 aria-keyshortcuts="F2"
                 aria-label={t('findBill.search')}
-                placeholder={t('findBill.placeholder')}
-                aria-expanded={list.length > 0}
+                placeholder={t(item === null ? 'findBill.placeholder' : 'findBill.placeholderOfItem')}
+                aria-expanded={length > 0}
                 aria-controls="find-bill-results"
-                aria-activedescendant={list.length > 0 ? `find-bill-results-${selected}` : undefined}
+                aria-activedescendant={
+                  selected === ALSO ? ALSO_ID : length > 0 ? `find-bill-results-${selected}` : undefined
+                }
                 value={text}
                 // Back from Return, or from another window: the next number takes the place of this one.
                 onFocus={(e) => {
                   if (e.relatedTarget === null) e.currentTarget.select();
                 }}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  forget();
-                }}
+                onChange={(e) => search(e.target.value)}
               />
             </div>
             <FindBillPeriods
-              lit={periodFor(text, picked, unit)}
+              lit={periodFor(text, picked, unit, item !== null)}
               today={found?.today ?? ''}
               locale={money.locale}
               onChoose={choose}
@@ -393,7 +543,9 @@ export function FindBillDialog({
               {found && (
                 <>
                   <b className="block text-[15px] font-semibold tabular-nums">
-                    {t('findBill.count', { count: found.ids.length })}
+                    {items === null
+                      ? t('findBill.count', { count: found.ids.length })
+                      : t('findBill.items.count', { count: items.length })}
                   </b>
                   <small data-slot="time" className="block text-[12.5px] text-muted-foreground">
                     {dates()}
@@ -430,8 +582,19 @@ export function FindBillDialog({
           <>
             {returnButton}
             {printButton}
-            <FullButton main keys="Enter" off={here === undefined} onClick={() => ask('open')}>
-              {t('findBill.open')}
+            <FullButton
+              main
+              keys="Enter"
+              off={items === null && selected !== ALSO && here === undefined}
+              onClick={() => ask('open')}
+            >
+              {t(
+                items !== null
+                  ? 'findBill.items.open'
+                  : selected === ALSO
+                    ? 'findBill.items.show'
+                    : 'findBill.open',
+              )}
             </FullButton>
           </>
         )
@@ -453,60 +616,99 @@ export function FindBillDialog({
           keys={`P ${onReturn ? 'F3 ' : ''}ArrowLeft ArrowRight Escape`}
         />
       ) : (
-        <div className={tableClass}>
-          <div
-            ref={table}
-            tabIndex={-1}
-            aria-keyshortcuts={`ArrowUp ArrowDown ArrowLeft ArrowRight S Enter P F2${onReturn ? ' F3' : ''}`}
-            onScroll={readOn}
-            className={scrollClass}
-          >
-            <div role="row" className={cn(headClass, BILL_GRID, 'text-muted-foreground')}>
-              {BILL_COLUMNS.map((by) => {
-                const next = afterPress(by);
-                return (
-                  <SortHeading
-                    key={by}
-                    label={t(`findBill.col.${by}`)}
-                    up={sort.by === by ? sort.up : null}
-                    next={list.length === 0 ? null : t(`findBill.sorts.${next.by}${next.up ? 'Up' : 'Down'}`)}
-                    number={NUMBERS.has(by)}
-                    onPress={() => sortTo(next)}
-                  />
-                );
-              })}
-              <span role="columnheader" aria-label={t('findBill.col.status')} />
+        <>
+          {item !== null && <ItemChip item={item.item} onLeave={leaveItem} />}
+          <div className={tableClass}>
+            <div
+              ref={table}
+              tabIndex={-1}
+              aria-keyshortcuts={`ArrowUp ArrowDown ArrowLeft ArrowRight S Enter P F2${onReturn ? ' F3' : ''}${item === null ? '' : ' Backspace'}`}
+              onScroll={() => readOn(items === null ? more : () => setDrawn(itemsDrawn + FIND_BILL_PAGE))}
+              className={scrollClass}
+            >
+              {items !== null ? (
+                <ItemHeadings className={cn(headClass, 'text-muted-foreground')} />
+              ) : (
+                <div
+                  role="row"
+                  className={cn(headClass, ofItem ? ITEM_BILL_GRID : BILL_GRID, 'text-muted-foreground')}
+                >
+                  {(ofItem ? ITEM_BILL_COLUMNS : BILL_COLUMNS).map((by) => {
+                    const next = afterPress(by);
+                    return (
+                      <SortHeading
+                        key={by}
+                        label={t(ofItem && by === 'total' ? 'findBill.col.billTotal' : `findBill.col.${by}`)}
+                        up={sort.by === by ? sort.up : null}
+                        next={
+                          list.length === 0 ? null : t(`findBill.sorts.${next.by}${next.up ? 'Up' : 'Down'}`)
+                        }
+                        number={NUMBERS.has(by)}
+                        onPress={() => sortTo(next)}
+                      />
+                    );
+                  })}
+                  <span role="columnheader" aria-label={t('findBill.col.status')} />
+                </div>
+              )}
+              {also > 0 && found && (
+                <AlsoItems
+                  count={also}
+                  text={found.ask.text.trim()}
+                  selected={selected === ALSO}
+                  onOpen={() => {
+                    showItems(found);
+                    toTable();
+                  }}
+                />
+              )}
+              {items !== null && found ? (
+                <OptionList
+                  id="find-bill-results"
+                  label={t('findBill.items.list')}
+                  items={itemRows}
+                  selected={selected}
+                  itemKey={(i) => i.id}
+                  onSelect={(i) => {
+                    pick(i);
+                    toTable();
+                  }}
+                  onChoose={(i) => showBills(itemRows[i]!, found)}
+                  className={listClass}
+                >
+                  {(i) => <ItemRow item={i} last={clock.when(i.last)} locale={money.locale} />}
+                </OptionList>
+              ) : shown !== null && list.length === 0 ? (
+                <Nothing {...shown} />
+              ) : (
+                <OptionList
+                  id="find-bill-results"
+                  label={t('findBill.results')}
+                  items={list}
+                  selected={selected}
+                  itemKey={(r) => r.id}
+                  onSelect={(i) => {
+                    pick(i);
+                    toTable();
+                  }}
+                  onChoose={(i) => void open(list[i])}
+                  className={listClass}
+                >
+                  {(r) => (
+                    <FoundBill
+                      bill={r}
+                      when={clock.when(r.createdAt)}
+                      paidBy={paidBy(r.paidBy)}
+                      mine={r.counter === deviceCode}
+                      waiting={waiting?.has(r.id) ?? false}
+                      money={money}
+                    />
+                  )}
+                </OptionList>
+              )}
             </div>
-            {shown !== null && list.length === 0 ? (
-              <Nothing {...shown} />
-            ) : (
-              <OptionList
-                id="find-bill-results"
-                label={t('findBill.results')}
-                items={list}
-                selected={selected}
-                itemKey={(r) => r.id}
-                onSelect={(i) => {
-                  pick(i);
-                  toTable();
-                }}
-                onChoose={(i) => void open(list[i])}
-                className={listClass}
-              >
-                {(r) => (
-                  <FoundBill
-                    bill={r}
-                    when={clock.when(r.createdAt)}
-                    paidBy={paidBy(r.paidBy)}
-                    mine={r.counter === deviceCode}
-                    waiting={waiting?.has(r.id) ?? false}
-                    money={money}
-                  />
-                )}
-              </OptionList>
-            )}
           </div>
-        </div>
+        </>
       )}
     </FullPopup>
   );
@@ -519,8 +721,10 @@ const isDay = (day: string | undefined): day is string => {
 };
 
 /** In place of the rows, as the empty bill says it: what was looked for and where, and what to try. */
-function Nothing({ period, query }: { period: FindPeriod; query: string }) {
+function Nothing({ period, query, ofItem }: { period: FindPeriod; query: string; ofItem: boolean }) {
   const { t } = useTranslation();
+  const none = ofItem ? 'findBill.noneOfItem' : 'findBill.none';
+  const noneFor = ofItem ? 'findBill.noneOfItemFor' : 'findBill.noneFor';
   const Icon = query === '' ? ReceiptText : SearchX;
   return (
     <div
@@ -529,15 +733,19 @@ function Nothing({ period, query }: { period: FindPeriod; query: string }) {
     >
       <Icon aria-hidden className="mb-2.5 size-12 flex-none text-faint" strokeWidth={1.5} />
       <strong className="max-w-full truncate text-base font-semibold text-key-ink">
-        {query === '' ? t(`findBill.none.${period}`) : t(`findBill.noneFor.${period}`, { text: query })}
+        {query === '' ? t(`${none}.${period}`) : t(`${noneFor}.${period}`, { text: query })}
       </strong>
       <span>
         {t(
-          query === ''
-            ? 'findBill.noneHelp.another'
-            : period === 'last90'
-              ? 'findBill.noneHelp.all'
-              : 'findBill.noneHelp.longer',
+          ofItem
+            ? period === 'last90'
+              ? 'findBill.noneHelp.again'
+              : 'findBill.noneHelp.longer'
+            : query === ''
+              ? 'findBill.noneHelp.another'
+              : period === 'last90'
+                ? 'findBill.noneHelp.all'
+                : 'findBill.noneHelp.longer',
         )}
       </span>
     </div>

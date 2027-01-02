@@ -1011,9 +1011,9 @@ describe('Find bill: by an item', () => {
     const options = dialog.getAllByRole('option');
     expect(headings(dialog)).toEqual(['Item', 'Bills', 'Sold', 'Last sold']);
     expect(plain(options[0]!.textContent)).toBe(
-      'FAN BELT CULTUSFNBL001 · 4PK-85521,234.514 Dec 2026, 2:32 pm',
+      'FAN BELT CULTUSFNBL001 · 4PK-85521,234.514-Dec-2026, 2:32 pm',
     );
-    expect(plain(options[1]!.textContent)).toBe('FAN BELT COROLLAFNBL0021114 Dec 2026, 2:32 pm');
+    expect(plain(options[1]!.textContent)).toBe('FAN BELT COROLLAFNBL0021114-Dec-2026, 2:32 pm');
     expect(counted(dialog)).toBe('2 itemssince 17 Sept');
     expect(lit(dialog)).toBe('90 days');
     expect(selected(dialog)).toBe(0);
@@ -1243,7 +1243,30 @@ describe('Find bill: by an item', () => {
       await waitFor(() => expect(numbers(dialog)).toHaveLength(2));
       key(box, 'ArrowDown');
       key(table(), 'p');
-      await waitFor(() => expect(printed).toHaveLength(1));
+      // Another counter's bill, which the server hasn't here: P was heard.
+      await dialog.findByText(en.findBill.needsConnection);
+    });
+
+    it('on an opened bill closes it and is looked for', async () => {
+      const { dialog, box } = await cultus();
+      key(box, 'Enter');
+      await dialog.findByTestId('bill-sheet');
+      for (const k of 'FN') key(screen.getByRole('dialog'), k);
+      const again = await dialog.findByLabelText<HTMLInputElement>(en.findBill.search);
+      expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+      expect(document.activeElement).toBe(again);
+      // The next key comes after these, not in their place.
+      expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(['FN', 2, 2]);
+    });
+
+    it('a letter held down is one press', async () => {
+      const { dialog, box } = await cultus();
+      key(box, 'ArrowDown');
+      key(table(), 'p');
+      fireEvent.keyDown(table(), { key: 'p', repeat: true });
+      fireEvent.keyDown(table(), { key: 'p', repeat: true });
+      await dialog.findByText(en.findBill.needsConnection);
+      expect((box as HTMLInputElement).value).toBe('');
     });
   });
 
@@ -1278,6 +1301,12 @@ describe('Find bill: by an item', () => {
       key(table(), 'Backspace');
       await itemList(dialog);
       expect(document.activeElement).toBe(box);
+    });
+
+    it('Backspace held down empties the box and stops there', async () => {
+      const { box } = await cultus();
+      fireEvent.keyDown(box, { key: 'Backspace', repeat: true });
+      expect(chip()).not.toBeNull();
     });
 
     it('a date, a phone or the end of a number stays in it', async () => {
@@ -1380,6 +1409,24 @@ describe('Find bill: by an item', () => {
         'id-C02-S000412 from the list',
       ]),
     );
+  });
+
+  it('a bill opened from the list of an item was found by it, whatever list comes meanwhile', async () => {
+    const answers = new Map<string, () => void>();
+    const { dialog, box, returned } = await cultus({
+      held: (text) =>
+        text.startsWith('C0') ? new Promise((go) => answers.set(text, go)) : Promise.resolve(),
+    });
+    // Its number is typed, which leaves the item; its row is opened before the list for that is back.
+    type(box, 'C03-S004512');
+    fireEvent.doubleClick(dialog.getAllByRole('option')[0]!);
+    await dialog.findByTestId('bill-sheet');
+    await act(async () => {
+      answers.get('C03-S004512')!();
+      await Promise.resolve();
+    });
+    key(screen.getByRole('dialog'), 'F3');
+    await waitFor(() => expect(returned).toEqual(['id-C03-S004512 from the bill, found by i-FNBL001']));
   });
 
   it('the cash desk has the same search, without Return', async () => {

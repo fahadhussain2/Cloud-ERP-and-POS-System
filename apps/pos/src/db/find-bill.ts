@@ -10,6 +10,7 @@ import {
 } from '@erp/domain';
 
 import {
+  asksForItems,
   daysOf,
   FIND_BILL_PAGE,
   isExact,
@@ -19,6 +20,7 @@ import {
   type BillSort,
   type FindPeriod,
 } from '../search/bill-query';
+import type { SearchIndex } from '../search/search-index';
 import { sortRows } from '../search/sort';
 import { returnedByLine } from './returns';
 import type { SqlDb } from './sql';
@@ -28,8 +30,9 @@ import { voidOf } from './void';
 // Find bill (W2-49 plan part B, D-158, POS spec §21): any counter's bill of the branch, read from what the counter
 // has: the branch's pulled 90-day bills (SYN-01, W1-13) and its own documents, the unsynced ones too, one row per bill.
 // The search is `F3`'s (`readQuery`), keeping voided bills, plus a customer's name or code; with nothing typed, the bills
-// of a period: today's unless another is chosen (W2-76, D-185). Runs in the database worker. Phones are never written to
-// the diagnostic log.
+// of a period: today's unless another is chosen (W2-76, D-185). A text may be an item too: then the ones that were sold
+// come with the bills, and every bill with one of them on it (W2-77, D-186). Runs in the database worker. Phones are never
+// written to the diagnostic log.
 
 export type FindBillStatus = 'finalized' | 'part_returned' | 'returned' | 'voided';
 
@@ -61,6 +64,11 @@ export interface FindBillRow {
   status: FindBillStatus;
   /** The number of the version this one replaces, for a bill corrected in the back office (W2-50, D-159); else null. */
   replaces: string | null;
+  /**
+   * Found by an item (W2-77): how many the bill has of it, below zero on a return, and the price of one. More than one
+   * price when it is on the bill at several.
+   */
+  item?: { qty: Qty; prices: Money[] };
 }
 
 /** What Find bill asks for: what is typed, the period chosen (null: none yet) and the order. */
@@ -68,6 +76,22 @@ export interface FindBillAsk {
   text: string;
   period: FindPeriod | null;
   sort: BillSort;
+  /** Only the bills with this item on them (W2-77, D-186). */
+  item?: string;
+}
+
+/** An item a text finds, and what was sold of it in the period (W2-77, D-186). */
+export interface FoundItem {
+  id: string;
+  code: string;
+  name: string;
+  variant: string | null;
+  /** As many as open when it is chosen: voided ones and returns too. */
+  bills: number;
+  /** Without the voided bills, and less what came back. */
+  sold: Qty;
+  /** When it was sold last; when it was only returned or voided, the last bill with it. */
+  last: string;
 }
 
 /** Every bill found, in order, by its id; the first `FIND_BILL_PAGE` in full, the rest from `findBillRows`. */
@@ -76,6 +100,11 @@ export interface FoundBills {
   today: string;
   ids: string[];
   rows: FindBillRow[];
+  /**
+   * The items the text finds that were sold in the period, the most bills first; absent when no item was looked for. With
+   * `ask.item` they are there only when the text is a label: then nothing here is of the chosen item.
+   */
+  items?: FoundItem[];
 }
 
 /** A pulled bill as the counter keeps it: no salesman, list prices, discounts or cash received (sync spec §3). */
@@ -265,8 +294,23 @@ function pulledPayments(db: SqlDb, id: string): PulledBill['payments'] {
     .map((p) => ({ method: String(p['code']), amount: money(Number(p['amount'])) }));
 }
 
+/** How many of an item a bill has, on all its lines, and each price it has there. */
+const itemOn = (
+  lines: readonly { itemId: string; qty: number; unitPrice: Money }[],
+  itemId: string | undefined,
+): Pick<FindBillRow, 'item'> => {
+  if (itemId === undefined) return {};
+  const on = lines.filter((l) => l.itemId === itemId);
+  return {
+    item: {
+      qty: qty(on.reduce((sum, l) => sum + l.qty, 0)),
+      prices: [...new Set(on.map((l) => l.unitPrice))],
+    },
+  };
+};
+
 /** `returned`: the bills anything came back from (`returnedFrom`), asked for once for all the rows. */
-function rowOf(db: SqlDb, f: Found, returned: ReadonlySet<string>): FindBillRow {
+function rowOf(db: SqlDb, f: Found, returned: ReadonlySet<string>, itemId?: string): FindBillRow {
   if (f.source === 'local') {
     const d = f.document;
     return {
@@ -283,6 +327,7 @@ function rowOf(db: SqlDb, f: Found, returned: ReadonlySet<string>): FindBillRow 
       total: d.amounts.total,
       status: statusOf(db, d.id, localVoided(db, d.id), d.lines, returned),
       replaces: null,
+      ...itemOn(d.lines, itemId),
     };
   }
   const b = f.bill;
@@ -303,11 +348,12 @@ function rowOf(db: SqlDb, f: Found, returned: ReadonlySet<string>): FindBillRow 
     total: money(Number(b['total'])),
     status: statusOf(db, id, String(b['status']) === 'voided' || localVoided(db, id), lines, returned),
     replaces: replacedNumber(number),
+    ...itemOn(lines, itemId),
   };
 }
 
 /** What a column is sorted by: of a pulled bill `b`, and of this counter's own document `d`. */
-const SORTED_BY: Record<BillColumn, { pulled: string; local: string; params?: 'split' }> = {
+const SORTED_BY: Record<BillColumn, { pulled: string; local: string; params?: 'split' | 'item' }> = {
   number: { pulled: 'b.number', local: 'd.number' },
   // The time of the sale, which a corrected bill has from its first version.
   when: { pulled: 'NULL', local: 'NULL' },
@@ -332,7 +378,20 @@ const SORTED_BY: Record<BillColumn, { pulled: string; local: string; params?: 's
     params: 'split',
   },
   total: { pulled: 'b.total', local: "json_extract(d.payload, '$.amounts.total')" },
+  // Of the chosen item (W2-77); at several prices, by the highest.
+  qty: ofItem('sum', 'qty', 'qty'),
+  price: ofItem('max', 'unit_price', 'unitPrice'),
 };
+
+function ofItem(all: 'sum' | 'max', column: string, field: string) {
+  return {
+    pulled: `(SELECT ${all}(l.${column}) FROM bill_lines l
+      WHERE l.document_id = b.id AND l.item_id = ? AND l.deleted_at IS NULL)`,
+    local: `(SELECT ${all}(json_extract(l.value, '$.${field}')) FROM json_each(d.payload, '$.lines') l
+      WHERE json_extract(l.value, '$.itemId') = ?)`,
+    params: 'item' as const,
+  };
+}
 
 /** One thing to look for: in this counter's documents `d` and in the pulled bills `b`, with the same values. */
 interface Where {
@@ -371,6 +430,13 @@ function wheres(db: SqlDb, text: string, unit: Money): Where[] {
   return out;
 }
 
+/** With this item on it. */
+const withItem = (itemId: string): Where => ({
+  local: `EXISTS (SELECT 1 FROM json_each(d.payload, '$.lines') l WHERE json_extract(l.value, '$.itemId') = ?)`,
+  pulled: 'b.id IN (SELECT l.document_id FROM bill_lines l WHERE l.item_id = ? AND l.deleted_at IS NULL)',
+  params: [itemId],
+});
+
 /** A bill of the list, before its row is read: when it was sold, and what it is sorted by. */
 interface Listed {
   id: string;
@@ -383,22 +449,40 @@ interface Listed {
  * The bills a search or a period finds (POS spec §21, D-185), one entry a bill, all of them counted. Each source is asked
  * once for the whole period, not a few times for each bill: a month of 4,400 bills takes 0.06 s in place of 0.6 s.
  * A bill corrected in the back office (W2-50) is listed as its current version, on the day and at the time it was sold
- * (owner, 1 Jan 2027); any of its numbers finds it.
+ * (owner, 1 Jan 2027); any of its numbers finds it. `index` finds the items of the text (W2-77, D-186).
  */
 export function findBillList(
   db: SqlDb,
-  { text, period, sort }: FindBillAsk,
-  { unit, today, split }: { unit: Money; today: string; split: string },
+  ask: FindBillAsk,
+  { unit, today, split, index }: { unit: Money; today: string; split: string; index?: ItemIndex },
 ): FoundBills {
   if (today === '') return { today, ids: [], rows: [] };
-  const days = daysOf(periodFor(text, period, unit), today);
+  const { text, period, sort } = ask;
+  const corrected = corrections(db);
+  const wanted = index && asksForItems(text, unit) ? itemsWanted(index, text, ask.item !== undefined) : null;
+  // A label is looked for everywhere, not in the bills of the item chosen before: a scan is never lost.
+  const itemId = wanted === null ? ask.item : undefined;
+  const days = daysOf(periodFor(text, period, unit, itemId !== undefined), today);
+  const items = wanted === null ? {} : { items: itemsSold(db, index!, wanted, days, corrected) };
   const nothingTyped = text.trim() === '';
-  const between = { local: 'd.business_date BETWEEN ? AND ?', pulled: 'b.business_date BETWEEN ? AND ?' };
-  const looked = nothingTyped ? [{ ...between, params: [days.from, days.to] }] : wheres(db, text, unit);
+  // A number or a date is looked for everywhere; the rest is of the period, by the day it was sold.
+  const within = nothingTyped || !isExact(text, unit) ? days : dateOf(text, unit);
+  const only = itemId === undefined ? EVERY : withItem(itemId);
+  const ofDays = nothingTyped || 'date' in readQuery(text, unit);
+  let looked = nothingTyped
+    ? [
+        {
+          local: 'd.business_date BETWEEN ? AND ?',
+          pulled: 'b.business_date BETWEEN ? AND ?',
+          params: [days.from, days.to],
+        },
+      ]
+    : wheres(db, text, unit);
+  // An item's bills of every day, which `within` sorts out: a correction may have put it on a bill of another day.
+  if (itemId !== undefined && ofDays) looked = [EVERY];
 
   const key = SORTED_BY[sort.by];
-  const keyParams = key.params === 'split' ? [split] : [];
-  const corrected = corrections(db);
+  const keyParams = key.params === undefined ? [] : [key.params === 'split' ? split : (itemId ?? '')];
   const found = new Map<string, Listed>();
   /** Bills found as an older version: their current one is looked up after. */
   const current = new Set<string>();
@@ -419,8 +503,8 @@ export function findBillList(
   const pulled = (where: string, params: (string | number)[]) => {
     for (const r of db.selectObjects(
       `SELECT b.id, b.status, b.business_date AS day, b.created_at_device AS at, ${key.pulled} AS value
-       FROM bills b WHERE b.deleted_at IS NULL AND (${where})`,
-      [...keyParams, ...params],
+       FROM bills b WHERE b.deleted_at IS NULL AND (${only.pulled}) AND (${where})`,
+      [...keyParams, ...only.params, ...params],
     ))
       take(r);
   };
@@ -430,16 +514,15 @@ export function findBillList(
     for (const r of db.selectObjects(
       `SELECT d.id, d.business_date AS day, d.created_at AS at, ${key.local} AS value,
          (SELECT b.status FROM bills b WHERE b.id = d.id AND b.deleted_at IS NULL) AS status
-       FROM local_documents d WHERE d.family = 'S' AND (${looked.map((w) => w.local).join(' OR ')})`,
-      [...keyParams, ...params],
+       FROM local_documents d WHERE d.family = 'S' AND (${looked.map((w) => w.local).join(' OR ')})
+         AND (${only.local})`,
+      [...keyParams, ...params, ...only.params],
     ))
       take(r);
     pulled(looked.map((w) => w.pulled).join(' OR '), params);
     if (current.size > 0) pulled('b.id IN (SELECT value FROM json_each(?))', [JSON.stringify([...current])]);
   }
 
-  // A number or a date was looked for everywhere; the rest is of the period, by the day it was sold.
-  const within = nothingTyped || !isExact(text, unit) ? days : dateOf(text, unit);
   const inPeriod = [...found.values()].filter(
     (b) => within === null || (b.day >= within.from && b.day <= within.to),
   );
@@ -447,7 +530,95 @@ export function findBillList(
   const listed =
     sort.by === 'when' ? (sort.up ? newest.reverse() : newest) : sortRows(newest, (b) => b.value, sort.up);
   const ids = listed.map((b) => b.id);
-  return { today, ids, rows: findBillRows(db, ids.slice(0, FIND_BILL_PAGE)) };
+  return { today, ids, rows: findBillRows(db, ids.slice(0, FIND_BILL_PAGE), itemId), ...items };
+}
+
+/** No condition. */
+const EVERY: Where = { local: '1', pulled: '1', params: [] };
+
+/** What Find bill needs of the counter's search (POS spec §9). */
+type ItemIndex = Pick<SearchIndex, 'matched' | 'named'>;
+type Ranks = ReturnType<ItemIndex['matched']>;
+
+/**
+ * The items to look for; null: none are, the text is for the bills of the item chosen (`within`). A shop code or a
+ * barcode typed whole is a label: its own item and no other, or the scanner's Enter would open the bills of one whose
+ * code only starts so. A whole code without a digit is a word of other items too.
+ */
+function itemsWanted(index: ItemIndex, text: string, within: boolean): Ranks | null {
+  const found = index.matched(text);
+  if (/\d/.test(text)) {
+    const label = new Map([...found].filter(([, rank]) => rank === 1));
+    if (label.size > 0) return label;
+  }
+  return within ? null : found;
+}
+
+/**
+ * What was sold of these items in the period, by one question for all of them: each bill once, as the list has it. A bill
+ * corrected in the back office counts by its current version, on the day it was sold; this counter's own document until
+ * the server gives it back; and a bill it voided as voided before the server knows.
+ */
+function itemsSold(
+  db: SqlDb,
+  index: ItemIndex,
+  wanted: Ranks,
+  days: { from: string; to: string },
+  corrected: ReturnType<typeof corrections>,
+): FoundItem[] {
+  if (wanted.size === 0) return [];
+  const sold: [string, string, string][] = [];
+  const old: string[] = [];
+  for (const [id, { current, day, at }] of corrected) {
+    if (current === id) sold.push([id, day, at]);
+    else old.push(id);
+  }
+  const rows = db.selectObjects(
+    `WITH wanted(id) AS (SELECT value FROM json_each(?)),
+       corrected(id, day, at) AS (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+         json_extract(value, '$[2]') FROM json_each(?)),
+       old(id) AS (SELECT value FROM json_each(?)),
+       voided(id) AS (SELECT json_extract(payload, '$.saleId') FROM local_documents WHERE family = 'V'),
+       lines(item, bill, day, at, voided, qty) AS (
+         SELECT l.item_id, b.id, coalesce(c.day, b.business_date), coalesce(c.at, b.created_at_device),
+           b.status = 'voided' OR b.id IN (SELECT id FROM voided), l.qty
+         FROM bill_lines l JOIN bills b ON b.id = l.document_id LEFT JOIN corrected c ON c.id = b.id
+         WHERE l.item_id IN (SELECT id FROM wanted) AND l.deleted_at IS NULL AND b.deleted_at IS NULL
+           AND b.status <> 'replaced' AND b.id NOT IN (SELECT id FROM old)
+         UNION ALL
+         SELECT json_extract(l.value, '$.itemId'), d.id, d.business_date, d.created_at,
+           d.id IN (SELECT id FROM voided), json_extract(l.value, '$.qty')
+         FROM local_documents d, json_each(d.payload, '$.lines') l
+         WHERE d.family = 'S' AND d.business_date BETWEEN ? AND ?
+           AND json_extract(l.value, '$.itemId') IN (SELECT id FROM wanted)
+           AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.id = d.id AND b.deleted_at IS NULL)
+       )
+     SELECT item, count(DISTINCT bill) AS bills, sum(CASE WHEN voided THEN 0 ELSE qty END) AS sold,
+       coalesce(max(CASE WHEN NOT voided AND qty > 0 THEN at END), max(at)) AS last
+     FROM lines WHERE day BETWEEN ? AND ? GROUP BY item`,
+    [
+      ...[[...wanted.keys()], sold, old].map((x) => JSON.stringify(x)),
+      ...[days.from, days.to],
+      ...[days.from, days.to],
+    ],
+  );
+  /** What was typed whole comes first: a code, then a part number. */
+  const first = (id: string) => Math.min(wanted.get(id) ?? 3, 3);
+  return rows
+    .flatMap((r): FoundItem[] => {
+      const id = String(r['item']);
+      const named = index.named(id);
+      if (named === null) return [];
+      return [
+        { id, ...named, bills: Number(r['bills']), sold: qty(Number(r['sold'])), last: String(r['last']) },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        first(a.id) - first(b.id) ||
+        b.bills - a.bills ||
+        (a.last < b.last ? 1 : a.last > b.last ? -1 : a.code < b.code ? -1 : 1),
+    );
 }
 
 /** A typed date as its day; null for a number. A corrected bill is found on the day it was sold, not the other one. */
@@ -456,14 +627,14 @@ function dateOf(text: string, unit: Money): { from: string; to: string } | null 
   return 'date' in r && r.date !== undefined ? { from: r.date, to: r.date } : null;
 }
 
-/** Bills of the list in full, in the order asked for; one that is gone meanwhile is left out. */
-export function findBillRows(db: SqlDb, ids: readonly string[]): FindBillRow[] {
+/** Bills of the list in full, in the order asked for; one that is gone meanwhile is left out. `itemId`: what each has of it. */
+export function findBillRows(db: SqlDb, ids: readonly string[], itemId?: string): FindBillRow[] {
   const corrected = corrections(db);
   const returned = returnedFrom(db, ids);
   return ids.flatMap((id) => {
     const found = foundById(db, id);
     if (found === null) return [];
-    const row = rowOf(db, found, returned);
+    const row = rowOf(db, found, returned, itemId);
     const sold = corrected.get(id);
     return [sold === undefined ? row : { ...row, businessDate: sold.day, createdAt: sold.at }];
   });

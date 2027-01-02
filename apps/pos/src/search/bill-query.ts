@@ -41,12 +41,32 @@ export function isExact(text: string, unit: Money): boolean {
   return 'number' in r || 'date' in r || r.numberEnd !== null;
 }
 
+/** One bill and no other: its whole number, typed or scanned. */
+export const isBillNumber = (text: string, unit: Money): boolean => 'number' in readQuery(text, unit);
+
+/**
+ * May the text be an item (W2-77, D-186)? Not a whole bill number, a scanned bill or a date; nor one letter, or fewer
+ * than 4 digits, which fit too many.
+ */
+export function asksForItems(text: string, unit: Money): boolean {
+  const q = text.trim();
+  const r = readQuery(q, unit);
+  if ('number' in r || 'date' in r || [...q].length < 2) return false;
+  return /\p{L}/u.test(q) || q.replace(/\D/g, '').length >= 4;
+}
+
 /**
  * The days a search looks in (D-185): the picked ones; a number, a scanned bill or a date in all of them, so that a scan
- * never misses a bill because of a button. None picked: today's bills, or every bill of a name or a phone.
+ * never misses a bill because of a button. None picked: today's bills, or every bill of a name, a phone or an item
+ * (`ofItem`, W2-77).
  */
-export const periodFor = (text: string, picked: FindPeriod | null, unit: Money): FindPeriod =>
-  isExact(text, unit) ? 'last90' : (picked ?? (text.trim() === '' ? 'today' : 'last90'));
+export const periodFor = (
+  text: string,
+  picked: FindPeriod | null,
+  unit: Money,
+  ofItem = false,
+): FindPeriod =>
+  isExact(text, unit) ? 'last90' : (picked ?? (text.trim() === '' && !ofItem ? 'today' : 'last90'));
 
 /**
  * A period's first and last day: the back office's own (`periodOf`), from the business date `today`. One that isn't over
@@ -64,7 +84,9 @@ export function daysOf(period: FindPeriod, today: string): Period {
 
 /** Find bill's columns that sort, in their order (D-185, as Stock position's since D-179). */
 export const BILL_COLUMNS = ['number', 'when', 'customer', 'lines', 'paidBy', 'total'] as const;
-export type BillColumn = (typeof BILL_COLUMNS)[number];
+/** The same for the bills of one item (W2-77, D-186): how many of it and at what price, in place of how many items. */
+export const ITEM_BILL_COLUMNS = ['number', 'when', 'customer', 'qty', 'price', 'paidBy', 'total'] as const;
+export type BillColumn = (typeof BILL_COLUMNS)[number] | (typeof ITEM_BILL_COLUMNS)[number];
 export interface BillSort {
   by: BillColumn;
   /** The oldest, the lowest or A first. */
@@ -73,5 +95,5 @@ export interface BillSort {
 /** How the list opens, and what the third press on a heading goes back to. */
 export const NEWEST: BillSort = { by: 'when', up: false };
 
-/** How many bills of the list are read in full at a time. */
+/** How many bills of the list are read in full at a time, and how many items are drawn. */
 export const FIND_BILL_PAGE = 100;

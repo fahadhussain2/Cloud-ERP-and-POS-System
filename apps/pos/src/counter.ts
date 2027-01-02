@@ -185,10 +185,11 @@ export interface Counter {
    * Find bill (`Alt+P`, W2-49, D-158, POS spec §21): any counter's bill of the branch's last 90 days and this counter's
    * own, by number, scanned code, date, phone or customer, or the bills of a period (W2-76, D-185). All of them in order,
    * by id; the first 100 in full. `split` is the screen's word for a bill paid more than one way, sorted as it reads.
+   * With them come the items the text finds that were sold; `ask.item` lists the bills with one of them (W2-77, D-186).
    */
   findBillList(ask: FindBillAsk, split: string): Promise<FoundBills>;
-  /** More bills of the list in full, by their ids. */
-  findBillRows(ids: string[]): Promise<FindBillRow[]>;
+  /** More bills of the list in full, by their ids; `itemId`: with how many each has of it, and at what price. */
+  findBillRows(ids: string[], itemId?: string): Promise<FindBillRow[]>;
   /** One bill for the invoice: this counter's whole document, else the pulled summary; null if it has neither. */
   findBillDetail(id: string): Promise<FindBillDetail | null>;
   /** Another counter's whole bill from the server, without cost; null offline or after 5 seconds (sync spec §6.3). */

@@ -364,6 +364,19 @@ export class SearchIndex {
     };
   }
 
+  /** Every item the text finds, by its id, with its rank: Find bill lists the ones that were sold (W2-77, D-186). */
+  matched(input: string): ReadonlyMap<string, SearchResult['rank']> {
+    return this.ranked(input);
+  }
+
+  /** What an item is called, without its prices and stock; null when the counter doesn't have it. */
+  named(itemId: string): Pick<SearchResult, 'code' | 'name' | 'variant'> | null {
+    const item = this.rows.items.get(itemId);
+    return item === undefined
+      ? null
+      : { code: String(item['code']), name: String(item['name']), variant: text(item['variant']) };
+  }
+
   /** What a column compares. */
   private valueOf(
     by: SortBy,
@@ -408,11 +421,30 @@ export class SearchIndex {
 
   /** Every item the text finds, the best match first, and each one's rank. */
   private matches(input: string): { found: Entry[]; best: ReadonlyMap<string, SearchResult['rank']> } {
+    const best = this.ranked(input);
+    const found: Entry[] = [];
+    for (const id of best.keys()) {
+      const e = this.entries.get(id);
+      if (e) found.push(e);
+    }
+    // Shorter names first, except in rank 5: a group found by its code reads in the order of the codes.
+    found.sort(
+      (a, b) =>
+        best.get(a.id)! - best.get(b.id)! ||
+        Number(b.active) - Number(a.active) ||
+        (best.get(a.id) === 5 ? 0 : a.name.length - b.name.length) ||
+        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+    );
+    return { found, best };
+  }
+
+  /** The rank of every item the text finds, in no order. */
+  private ranked(input: string): Map<string, SearchResult['rank']> {
     const words = tokens(input);
-    if (words.length === 0) return { found: [], best: new Map() };
+    const best = new Map<string, SearchResult['rank']>();
+    if (words.length === 0) return best;
     this.refresh();
     const keys = this.keys!;
-    const best = new Map<string, SearchResult['rank']>();
     const hit = (itemId: string, rank: SearchResult['rank']) => {
       const was = best.get(itemId);
       if (was === undefined || rank < was) best.set(itemId, rank);
@@ -454,21 +486,7 @@ export class SearchIndex {
       }
       if (all) hit(e.id, byCode ? 5 : 4);
     }
-
-    const found: Entry[] = [];
-    for (const id of best.keys()) {
-      const e = this.entries.get(id);
-      if (e) found.push(e);
-    }
-    // Shorter names first, except in rank 5: a group found by its code reads in the order of the codes.
-    found.sort(
-      (a, b) =>
-        best.get(a.id)! - best.get(b.id)! ||
-        Number(b.active) - Number(a.active) ||
-        (best.get(a.id) === 5 ? 0 : a.name.length - b.name.length) ||
-        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
-    );
-    return { found, best };
+    return best;
   }
 
   private result(e: Entry, rank: SearchResult['rank'], tier: string | null): SearchResult {

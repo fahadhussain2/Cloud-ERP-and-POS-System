@@ -2,11 +2,14 @@ import { cn, formatMoney, type MoneyFormat } from '@erp/ui';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { formatQty } from '../bill/bill-state';
 import type { FindBillRow } from '../db/find-bill';
 import { maskPhone } from '../search/customer-search';
 
 /** Find bill's columns; the tags' at the end has no heading to read (owner, 1 Jan). */
 export const BILL_GRID = 'gap-[22px] grid-cols-[137px_176px_minmax(0,1fr)_66px_112px_106px_101px]';
+/** With an item chosen (W2-77, D-186): how many of it and its price, in place of how many items. */
+export const ITEM_BILL_GRID = 'gap-[22px] grid-cols-[137px_176px_minmax(0,1fr)_56px_94px_112px_106px_101px]';
 
 /** One tag a bill, the first that is true. At the cash desk, that the cash is still to move says more than a return. */
 function tagOf(r: FindBillRow, waiting: boolean) {
@@ -46,11 +49,12 @@ export const FoundBill = memo(function FoundBill({
   const who = r.customer?.name ?? t('findBill.walkIn');
   const more = [r.customer?.code, phone && maskPhone(phone)].filter(Boolean).join(' · ');
   const tag = tagOf(r, waiting);
+  const prices = r.item?.prices.map((p) => formatMoney(p, money)) ?? [];
   return (
     <div
       className={cn(
         'grid h-9 items-center border-b border-hair px-4 text-[14.5px] whitespace-nowrap',
-        BILL_GRID,
+        r.item === undefined ? BILL_GRID : ITEM_BILL_GRID,
         voided && 'text-muted-foreground',
       )}
     >
@@ -74,7 +78,16 @@ export const FoundBill = memo(function FoundBill({
         </strong>
         {more && <small className="flex-none text-[12.5px] text-muted-foreground">{more}</small>}
       </span>
-      <span className="text-end tabular-nums">{r.lines}</span>
+      {r.item === undefined ? (
+        <span className="text-end tabular-nums">{r.lines}</span>
+      ) : (
+        <>
+          <b className="text-end font-semibold tabular-nums">{formatQty(r.item.qty, money.locale)}</b>
+          <span title={prices.length > 1 ? prices.join(' · ') : undefined} className="text-end tabular-nums">
+            {prices.length > 1 ? t('findBill.mixed') : prices[0]}
+          </span>
+        </>
+      )}
       <span title={paidBy} className="truncate">
         {paidBy}
       </span>
