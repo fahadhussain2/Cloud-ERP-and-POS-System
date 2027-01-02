@@ -803,7 +803,6 @@ function RefundPart({ view, draft, setDraft, worked, problems }: PartProps) {
                     <TextBox
                       aria-label={b(t, 'sentReference')}
                       placeholder={b(t, 'sentReference')}
-                      aria-invalid={asked === 'give_back_reference' ? true : undefined}
                       value={a.reference}
                       maxLength={40}
                       className="w-56"
@@ -812,7 +811,7 @@ function RefundPart({ view, draft, setDraft, worked, problems }: PartProps) {
                   )}
                   {!sent && <Note>{b(t, 'ownerOnly')}</Note>}
                 </div>
-                {(asked === 'give_back' || asked === 'give_back_reference') && (
+                {asked === 'give_back' && (
                   <span role="alert" className="text-xs font-medium text-bad">
                     {blocker(t, asked)}
                   </span>

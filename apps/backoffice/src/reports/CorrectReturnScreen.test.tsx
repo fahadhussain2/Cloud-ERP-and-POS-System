@@ -290,7 +290,7 @@ describe('correcting a return', () => {
     type('Returned of line 1', '1');
     type('Amount of payment 1', '1200');
     const question = screen.getByRole('group', { name: /Has Meezan 1 sent Rs\s?1,200 to the customer\?/ });
-    fireEvent.click(within(question).getByRole('button', { name: c.no }));
+    fireEvent.click(within(question).getByRole('button', { name: en.correctReturn.notSent }));
     await chooseOption(c.reason, en.correctBill.reasons.wrong_item);
     fireEvent.click(save());
     await waitFor(() => expect(sent.some((x) => x.method === 'POST')).toBe(true));

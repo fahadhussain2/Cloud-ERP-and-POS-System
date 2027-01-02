@@ -18,6 +18,7 @@ export interface PaymentInput {
   partyId: string;
   methodId: string;
   amount: Money;
+  /** What the bank or the wallet gave it, when it is known (D-187). */
   reference: string | null;
   /** The bank it went into (W2-23, D-131): chosen when the method takes several. */
   bankAccountId: string | null;
@@ -163,7 +164,7 @@ export function ReceivePayment({
       partyId: customer!.partyId,
       methodId,
       amount: amount!,
-      reference: method?.requiresReference ? reference.trim() : null,
+      reference: method?.isCash ? null : reference.trim() || null,
       bankAccountId: bank === '' ? null : bank,
     });
     setBusy(false);
@@ -345,7 +346,7 @@ export function ReceivePayment({
               aria-checked={x.id === methodId}
               onClick={() => {
                 chooseWay(x.id);
-                fields.goAfterRender(openField(x, '', '') ?? 'amount');
+                fields.goAfterRender(openField(x, '', '') ?? (x.isCash ? 'amount' : 'reference'));
               }}
               className={cn(choiceClass, 'h-11 flex-auto justify-center px-2.5')}
             >
@@ -378,11 +379,15 @@ export function ReceivePayment({
             />
           </div>
         )}
-        {method?.requiresReference && (
+        {method && !method.isCash && (
           <div className="min-w-0">
             <LabelRow
               htmlFor={fields.id('reference')}
-              label={t('desk.collect.reference')}
+              label={
+                method.requiresReference
+                  ? t('desk.collect.reference')
+                  : t('pay.optional', { label: t('desk.collect.reference') })
+              }
               note={fields.noteOf('reference')}
             />
             <input

@@ -338,7 +338,7 @@ export async function setupTenant(
       }
     }
 
-    // Payment methods: cash and on-account have no account; every other method needs a reference (ACC-08).
+    // Payment methods: cash and on-account have no account. None asks for a reference (D-187).
     for (const [i, m] of spec.paymentMethods.entries()) {
       const row = await one(
         `SELECT pm.*, b.code AS bank_code FROM erp.payment_methods pm
@@ -356,13 +356,12 @@ export async function setupTenant(
       if (!row) {
         const inserted = await one(
           `INSERT INTO erp.payment_methods (tenant_id, code, name, is_cash, requires_reference, bank_account_id, sort)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+           VALUES ($1, $2, $3, $4, false, $5, $6) RETURNING id`,
           [
             tenantId,
             m.code,
             m.name,
             m.code === 'cash',
-            m.code !== 'cash' && m.code !== 'on_account',
             m.bankAccount === null ? null : bankIds.get(m.bankAccount),
             i + 1,
           ],

@@ -120,5 +120,16 @@ describe('a payment’s reference is optional (W2-78, D-187)', () => {
     expect(await answer('cash', 'FT-1')).toBe(refused);
     expect(await answer('on_account', 'FT-1')).toBe(refused);
     expect(await answer(null, 'FT-1')).toBe(refused);
+    // Its neighbour, also unnamed in 0035, is still there: an answer "no" has nothing given back.
+    const { rows } = await admin.query<{ rule: string }>(
+      `SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
+       WHERE conrelid = 'erp.sales_correction_payments'::regclass AND contype = 'c' AND conname LIKE '%\\_check%'`,
+    );
+    expect(rows.map((r) => r.rule)).toContainEqual(
+      expect.stringMatching(/received = \(give_back IS NOT NULL\)/),
+    );
+    expect(rows.map((r) => r.rule).filter((r) => r.includes('transfer') && r.includes('reference'))).toEqual(
+      [],
+    );
   });
 });

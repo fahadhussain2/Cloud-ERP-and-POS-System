@@ -820,7 +820,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
         asked.amount,
         a.received,
         a.giveBack?.via ?? null,
-        a.giveBack?.via === 'transfer' ? a.giveBack.reference.trim() : null,
+        a.giveBack?.via === 'transfer' ? a.giveBack.reference.trim() || null : null,
         ctx.userId,
       ],
     );

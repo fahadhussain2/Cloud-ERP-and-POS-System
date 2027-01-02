@@ -242,7 +242,6 @@ export type ReturnProblem =
   | 'payments_mismatch'
   | 'answer'
   | 'give_back'
-  | 'give_back_reference'
   | 'reason'
   | 'note'
   | 'unchanged'
@@ -271,7 +270,7 @@ export interface ReturnWorked {
   changes: ReturnVersionChanges | null;
   /** The first thing stopping Correct the return, else null. */
   blocker: ReturnProblem | null;
-  asks: Record<string, 'answer' | 'give_back' | 'give_back_reference'>;
+  asks: Record<string, 'answer' | 'give_back'>;
   why: 'reason' | 'note' | null;
   /** The document's own problems, with no box: a toast. */
   whole: 'payments_mismatch' | 'unchanged' | 'transfer_owner' | null;
@@ -493,10 +492,6 @@ export function workReturn(
     }
     if (via === 'transfer') {
       if (!can.giveBackByTransfer) answerProblem ??= 'transfer_owner';
-      else if (a.reference.trim() === '') {
-        answerProblem ??= 'give_back_reference';
-        asks[key] = 'give_back_reference';
-      }
       answers.push({
         method: q.method,
         bankAccountId: q.bankAccountId,

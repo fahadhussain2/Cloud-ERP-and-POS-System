@@ -402,6 +402,7 @@ export interface BankAnswer {
   /**
    * Yes, money in: the shop has it twice, so it is given back, in cash at the desk or by transfer from that bank.
    * Yes, a refund: the customer has it, so the extra is collected back in cash at the desk or put on their account.
+   * A transfer's reference may be empty (D-187).
    */
   giveBack: { via: 'cash' } | { via: 'transfer'; reference: string } | { via: 'on_account' } | null;
 }
@@ -415,12 +416,7 @@ export interface StoredPayment {
 }
 
 export type PaymentsProblem =
-  | 'answer_missing'
-  | 'answer_unexpected'
-  | 'give_back_missing'
-  | 'give_back_unexpected'
-  | 'give_back_invalid'
-  | 'reference_missing';
+  'answer_missing' | 'answer_unexpected' | 'give_back_missing' | 'give_back_unexpected' | 'give_back_invalid';
 
 /** How the extra may come back: money in by cash or transfer, a refund by cash or on account (W2-54). */
 const GIVE_BACK: Record<'received' | 'sent', readonly string[]> = {
@@ -468,8 +464,6 @@ export function correctedPayments(input: {
     if (a.giveBack === null) return { ok: false, problem: 'give_back_missing' };
     const direction = q.direction ?? 'received';
     if (!GIVE_BACK[direction].includes(a.giveBack.via)) return { ok: false, problem: 'give_back_invalid' };
-    if (a.giveBack.via === 'transfer' && a.giveBack.reference.trim() === '')
-      return { ok: false, problem: 'reference_missing' };
     // Money in is kept (+) and given back (−); a refund is kept as sent (−) and collected back (+).
     const sign = direction === 'received' ? 1 : -1;
     payments.push({
@@ -484,7 +478,7 @@ export function correctedPayments(input: {
             method: q.method,
             bankAccountId: q.bankAccountId,
             amount: -sign * q.amount,
-            reference: a.giveBack.reference.trim(),
+            reference: a.giveBack.reference.trim() || null,
           }
         : { method: a.giveBack.via, bankAccountId: null, amount: -sign * q.amount, reference: null },
     );
