@@ -113,6 +113,7 @@ POS-02, CAT-02. One search box (`F2`) on the counter screen; it works the same o
 | 4 | Every word starts a word of the item's name, variant, spec, brand, origin, category, vehicle make or model; a 4-digit year matches a vehicle tag whose range includes it | `brake pads corolla 2012`, `brak pad` |
 | 5 | As rank 4, but a word of 4 or more letters starts the item's own code (W2-57, D-168) | `clcd`, `clcd sony` |
 
+- **A mark is one word** (owner, 2 Jan 2027): one or two letters on each side of a slash, as in `F/R` (front right), `L/H` or `H/B`. It matches only an item whose name or variant has the same mark, with the slash or joined (`FR`), and is found without its slash too (`side mirror lh`). When no item has it beside the other words, its letters start words like any others. Anything longer or with a digit (`4PK/855`) is split as before. Golden cases: `search/side-marks.json`.
 - Within a rank: active items first, then dormant and discontinued; then shorter names; then code. In rank 5 the names' length doesn't count: by code.
 - **At most 50 results.** Empty text shows a short hint instead of results. Find bill (§21) uses the same ranks for every item found, without that limit (`matched` in `search/search-index.ts`, W2-77), since few of them were sold.
 - A **scan** (characters typed faster than a person types, ending in Enter) adds the item it matches to the bill at once, even before the results are shown (§10).
