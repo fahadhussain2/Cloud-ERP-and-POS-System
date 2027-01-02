@@ -59,7 +59,7 @@ test("an item's label finds its bills, and a return from one takes a manager", a
 
   // A word: the items sold that have it, the most bills first.
   await page.keyboard.press('Alt+P');
-  await expect(find).toBeVisible();
+  await expect(find.getByLabel(f.search)).toBeFocused();
   await page.keyboard.type('corolla');
   const items = find.getByRole('listbox', { name: f.items.list });
   await expect(items.getByRole('option').first()).toContainText(PADS.name);
@@ -152,6 +152,8 @@ test("an item's label finds its bills, and a return from one takes a manager", a
 
   // The item's bills have the return too, below zero.
   await page.keyboard.press('Alt+P');
+  // Before it is drawn the keys are still the counter's.
+  await expect(find.getByLabel(f.search)).toBeFocused();
   await page.keyboard.type(PADS.code);
   await page.keyboard.press('Enter');
   await expect(find.getByRole('option', { name: new RegExp(number) })).toContainText(/-1\s*Rs/);
