@@ -93,7 +93,7 @@ function viewOf(
       defaultTierId: 'retail',
       methods: [
         { code: 'cash', name: 'Cash', requiresReference: false, banks: [] },
-        { code: 'raast', name: 'Raast', requiresReference: true, banks: [{ id: MEEZAN, name: 'Meezan 1' }] },
+        { code: 'raast', name: 'Raast', requiresReference: false, banks: [{ id: MEEZAN, name: 'Meezan 1' }] },
         { code: 'on_account', name: 'On account', requiresReference: false, banks: [] },
       ],
       fitters: [],

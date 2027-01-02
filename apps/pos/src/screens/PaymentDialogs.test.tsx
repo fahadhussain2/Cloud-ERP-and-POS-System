@@ -509,3 +509,138 @@ describe('a refund by transfer (W2-23)', () => {
     );
   });
 });
+
+// The shop's methods since W2-78 (D-187): none asks for its reference. The tests above keep the rule for one that does.
+describe('a payment without its reference (W2-78)', () => {
+  const FREE = METHODS.map((m) => ({ ...m, requiresReference: false }));
+  const settings = { ...SETTINGS, methods: FREE, known: FREE };
+  const label = (code: 'bank_transfer' | 'jazzcash') => `${en.pay.reference[code]} (optional)`;
+  const open = (index: number) => {
+    const p = paying();
+    wrap(
+      <MethodDialog
+        method={FREE[index]!}
+        settings={settings}
+        total={TOTAL}
+        money={MONEY}
+        onPay={p.onPay}
+        onProblem={p.onProblem}
+        onClose={() => {}}
+      />,
+    );
+    return p;
+  };
+  const transfer = (bankAccountId: string, reference: string | null) => ({
+    payments: [{ method: 'bank_transfer', amount: 450000, reference, bankAccountId }],
+    cashReceived: null,
+  });
+
+  it('the box says it is optional and has the cursor; Enter there saves, empty or filled in', async () => {
+    for (const [typed, reference] of [
+      ['', null],
+      ['  ', null],
+      [' JZ-7 ', 'JZ-7'],
+    ] as const) {
+      const p = open(2);
+      const box = await screen.findByLabelText(label('jazzcash'));
+      expect(document.activeElement).toBe(box);
+      fireEvent.change(box, { target: { value: typed } });
+      fireEvent.submit(form());
+      await waitFor(() =>
+        expect(p.paid).toEqual([
+          { payments: [{ method: 'jazzcash', amount: 450000, reference }], cashReceived: null },
+        ]),
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a bank picked by its number: the cursor still goes to the reference, and Enter there saves', async () => {
+    const p = open(1);
+    const group = await screen.findByRole('radiogroup', { name: en.pay.bank });
+    fireEvent.keyDown(group, { key: '2' });
+    expect(document.activeElement).toBe(screen.getByLabelText(label('bank_transfer')));
+    expect(p.paid).toEqual([]);
+    fireEvent.submit(form());
+    await waitFor(() => expect(p.paid).toEqual([transfer('b3', null)]));
+  });
+
+  it('Enter on a bank the arrows chose saves at once; before one is chosen it says to choose', async () => {
+    const p = open(1);
+    const group = await screen.findByRole('radiogroup', { name: en.pay.bank });
+    fireEvent.keyDown(group, { key: 'Enter' });
+    expect((await screen.findByRole('alert')).textContent).toBe(en.tender.bank_required);
+    expect(p.paid).toEqual([]);
+    fireEvent.keyDown(group, { key: 'ArrowDown' });
+    fireEvent.keyDown(group, { key: 'Enter' });
+    await waitFor(() => expect(p.paid).toEqual([transfer('b1', null)]));
+  });
+
+  it('split payment saves a row without one; its box says so', async () => {
+    const p = paying();
+    wrap(
+      <SplitDialog
+        settings={settings}
+        total={TOTAL}
+        money={MONEY}
+        creditCustomer={null}
+        onPay={p.onPay}
+        onProblem={p.onProblem}
+        onClose={() => {}}
+      />,
+    );
+    const d = within(screen.getByRole('dialog'));
+    fireEvent.change(d.getByLabelText('Cash amount'), { target: { value: '2000' } });
+    fireEvent.click(d.getByRole('button', { name: 'JazzCash' }));
+    const box = d.getByLabelText<HTMLInputElement>(`JazzCash: ${label('jazzcash')}`);
+    expect(box.placeholder).toBe(label('jazzcash'));
+    expect(document.activeElement).toBe(box);
+    fireEvent.submit(form());
+    await waitFor(() =>
+      expect(p.paid).toEqual([
+        {
+          payments: [
+            { method: 'cash', amount: 200000, reference: null },
+            { method: 'jazzcash', amount: 250000, reference: null },
+          ],
+          cashReceived: null,
+        },
+      ]),
+    );
+  });
+
+  it('a refund by transfer goes on without one; it is still the manager who is asked next', async () => {
+    const p = paying();
+    wrap(
+      <RefundDialog
+        to="transfer"
+        settings={settings}
+        total={-435000 as Money}
+        money={MONEY}
+        customerName={null}
+        onPay={p.onPay}
+        onProblem={p.onProblem}
+        onClose={() => {}}
+      />,
+    );
+    const d = within(await screen.findByRole('dialog'));
+    expect(d.getByRole('button', { name: new RegExp(`^${en.refund.askManager}`) })).toBeDefined();
+    fireEvent.click(d.getByRole('radio', { name: 'Bank transfer' }));
+    expect(d.getByLabelText(label('bank_transfer'))).toBeDefined();
+    fireEvent.submit(form());
+    expect((await d.findByRole('alert')).textContent).toBe(en.tender.bank_required);
+    fireEvent.click(
+      within(d.getByRole('radiogroup', { name: en.pay.bank })).getByRole('radio', { name: /Meezan 1/ }),
+    );
+    fireEvent.submit(form());
+    await waitFor(() =>
+      expect(p.paid).toEqual([
+        {
+          payments: [{ method: 'bank_transfer', amount: -435000, reference: null, bankAccountId: 'b1' }],
+          cashReceived: null,
+        },
+      ]),
+    );
+  });
+});

@@ -74,10 +74,11 @@ interface Device {
 const HOST = 'app.example.test';
 const ORIGIN = `https://${HOST}`;
 const PASSWORD = 'correct horse battery';
+// As a counter pulls them: no method asks for a reference since W2-78 (D-187).
 const METHODS: PaymentMethodInfo[] = [
   { code: 'cash', isCash: true, requiresReference: false },
-  { code: 'raast', isCash: false, requiresReference: true },
-  { code: 'card', isCash: false, requiresReference: true },
+  { code: 'raast', isCash: false, requiresReference: false },
+  { code: 'card', isCash: false, requiresReference: false },
 ];
 const ITEMS = [
   { code: 'OIL001', name: 'ENGINE OIL 4L', category: 'OIL', floor: 100000, prices: { RETAIL: 120000 } },
@@ -213,6 +214,7 @@ function sale(
   lines: [string, number, number][],
   method: 'cash' | 'card' = 'cash',
   atMs = Date.now() - 120_000,
+  reference: string | null = method === 'cash' ? null : 'SLIP1',
 ): SaleDocument {
   const bill: Bill = {
     ...emptyBill(shop.seller, shop.retail),
@@ -222,7 +224,7 @@ function sale(
   return buildSaleDocument({
     bill,
     tender: {
-      payments: [{ method, amount: money(total), reference: method === 'cash' ? null : 'SLIP1' }],
+      payments: [{ method, amount: money(total), reference }],
       cashReceived: null,
     },
     methods: METHODS,
@@ -677,6 +679,37 @@ describe('a return (sync spec §6.2, posting rules §4.2)', () => {
       [r.id],
     );
     expect(overrides).toEqual([{ kind: 'refund_transfer', approved_by_user_id: shop.manager }]);
+  });
+
+  it('by transfer without a reference, from a bill paid by card without one: nothing flagged, the approval kept (W2-78, D-187)', async () => {
+    const s = sale(counter, [['OIL001', 1, 120000]], 'card', undefined, null);
+    expect(results(await push(counter, [s]))).toEqual([['accepted', null, []]]);
+    const r = returnOf(other, s, [{ lineNo: 1, units: 1 }], {
+      tender: {
+        payments: [{ method: 'raast', amount: money(-120000), reference: null }],
+        cashReceived: null,
+      },
+      refundApproval: {
+        approvedBy: shop.manager,
+        reason: 'regular_customer',
+        note: null,
+        at: new Date().toISOString(),
+      },
+    });
+    expect(results(await push(other, [r]))).toEqual([['accepted', null, []]]);
+    expect(
+      await q(
+        `SELECT amount::int, reference FROM erp.sales_payments WHERE document_id = ANY ($1::uuid[]) ORDER BY amount`,
+        [[s.id, r.id]],
+      ),
+    ).toEqual([
+      { amount: -120000, reference: null },
+      { amount: 120000, reference: null },
+    ]);
+    expect((await journalOf(r.id))[0]).toEqual({ code: '1160', debit: 0, credit: 120000 });
+    expect(await q('SELECT kind FROM erp.overrides WHERE document_id = $1', [r.id])).toEqual([
+      { kind: 'refund_transfer' },
+    ]);
   });
 
   it('of more than is left, from two counters offline, is kept and flagged, never refused (rule 7)', async () => {

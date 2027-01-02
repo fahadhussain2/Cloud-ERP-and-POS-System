@@ -165,7 +165,7 @@
       "expected": { "ok": false, "problem": "give_back_unexpected" }
     },
     {
-      "name": "a transfer give-back with a blank reference",
+      "name": "W2-78: a transfer give-back with a blank reference is given back, with none stored",
       "input": {
         "tenders": [{ "method": "cash", "bankAccountId": null, "amount": 980000 }],
         "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
@@ -178,7 +178,24 @@
           }
         ]
       },
-      "expected": { "ok": false, "problem": "reference_missing" }
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "cash", "bankAccountId": null, "amount": 980000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 480000,
+            "reference": null
+          },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": -480000,
+            "reference": null
+          }
+        ]
+      }
     },
     {
       "name": "W2-54: a Raast refund lowered, No, it never went out: only what is sent now",
@@ -463,6 +480,63 @@
           { "method": "raast", "bankAccountId": "bank-meezan-1", "amount": -120000, "reference": null },
           { "method": "on_account", "bankAccountId": null, "amount": 120000, "reference": null }
         ]
+      }
+    },
+    {
+      "name": "W2-78: the same with nothing typed at all, and the new payment without a reference too",
+      "input": {
+        "tenders": [
+          { "method": "raast", "bankAccountId": "bank-meezan-2", "amount": 980000, "reference": null }
+        ],
+        "asked": [{ "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 480000 }],
+        "answers": [
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "received": true,
+            "giveBack": { "via": "transfer", "reference": "" }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "payments": [
+          { "method": "raast", "bankAccountId": "bank-meezan-2", "amount": 980000, "reference": null },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": 480000,
+            "reference": null
+          },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": -480000,
+            "reference": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "W2-78: a second correction after a transfer given back without a reference: in and out at the same bank, so it is not repeated",
+      "input": {
+        "before": [
+          { "method": "jazzcash", "bankAccountId": null, "amount": 120000 },
+          { "method": "bank_transfer", "bankAccountId": "bank-meezan-1", "amount": 120000 },
+          {
+            "method": "bank_transfer",
+            "bankAccountId": "bank-meezan-1",
+            "amount": -120000,
+            "reference": null
+          }
+        ],
+        "tenders": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": null }],
+        "asked": [],
+        "answers": []
+      },
+      "expected": {
+        "ok": true,
+        "payments": [{ "method": "jazzcash", "bankAccountId": null, "amount": 120000, "reference": null }]
       }
     }
   ]

@@ -340,7 +340,6 @@ export type DraftProblem =
   | 'payments_mismatch'
   | 'answer'
   | 'give_back'
-  | 'give_back_reference'
   | 'reason'
   | 'note'
   | 'unchanged'
@@ -370,7 +369,7 @@ export interface Worked {
    * each bank question's (by `payKey`) and the reason's or the note's. `whole` is the first of the bill's own, with no
    * box (nothing changed, the payments don't add up, no line, a transfer give-back by a manager): a toast.
    */
-  asks: Record<string, 'answer' | 'give_back' | 'give_back_reference'>;
+  asks: Record<string, 'answer' | 'give_back'>;
   why: 'reason' | 'note' | null;
   whole: 'empty' | 'payments_mismatch' | 'unchanged' | 'transfer_owner' | null;
   request: SaleCorrectionRequest | null;
@@ -509,10 +508,6 @@ export function work(view: View, draft: Draft, can: { giveBackByTransfer: boolea
     }
     if (a.via === 'transfer') {
       if (!can.giveBackByTransfer) answerProblem ??= 'transfer_owner';
-      else if (a.reference.trim() === '') {
-        answerProblem ??= 'give_back_reference';
-        asks[payKey(q)] = 'give_back_reference';
-      }
       answers.push({
         method: q.method,
         bankAccountId: q.bankAccountId,

@@ -675,7 +675,6 @@ function PaymentPart({
                     <TextBox
                       aria-label={s(t, 'sentReference')}
                       placeholder={s(t, 'sentReference')}
-                      aria-invalid={asked === 'give_back_reference' ? true : undefined}
                       value={a.reference}
                       maxLength={40}
                       className="w-56"
@@ -684,7 +683,7 @@ function PaymentPart({
                   )}
                   <Note>{s(t, 'ownerOnly')}</Note>
                 </div>
-                {(asked === 'give_back' || asked === 'give_back_reference') && (
+                {asked === 'give_back' && (
                   <span role="alert" className="text-xs font-medium text-bad">
                     {s(t, `blockers.${asked}`)}
                   </span>

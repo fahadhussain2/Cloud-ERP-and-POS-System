@@ -85,7 +85,7 @@ function viewOf(over: Partial<SaleCorrectionView> = {}, bill: Partial<SaleCorrec
         {
           code: 'bank_transfer',
           name: 'Bank transfer',
-          requiresReference: true,
+          requiresReference: false,
           banks: [{ id: MEEZAN, name: 'Meezan 1' }],
         },
       ],
@@ -354,6 +354,48 @@ describe('the correction page', () => {
     // Undo brings the bank row back and the question goes.
     fireEvent.click(screen.getByRole('button', { name: c.undo }));
     expect(screen.queryByText(/Has Meezan 1 received/)).toBeNull();
+    expect(untranslated()).toEqual([]);
+  });
+
+  it('a transfer without a reference, in and given back: nothing is asked for it, and both boxes say so (W2-78)', async () => {
+    const transfer = (bankAccountId: string, bankName: string, amount: number) => ({
+      method: 'bank_transfer' as const,
+      methodName: 'Bank transfer',
+      bankAccountId,
+      bankName,
+      amount,
+      reference: null,
+    });
+    const view = viewOf({}, { payments: [transfer(MEEZAN, 'Meezan 1', 570000)], cashDue: 0 });
+    const { api, sent } = fakeApi(view, {
+      status: 201,
+      body: { id: 'bill-2', number: 'C02-S000412-1', cashDue: 0 },
+    });
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C02-S000412/ });
+    expect(screen.getByRole('columnheader', { name: 'Reference (optional)' })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Reference of payment 1' }).value).toBe('');
+    type('Quantity of line 2', '1');
+    type('Amount of payment 1', '5100');
+    await chooseOption(c.reason, c.reasons.wrong_item);
+    const question = screen.getByRole('group', { name: /Has Meezan 1 received Rs\s?600 for this bill\?/ });
+    fireEvent.click(within(question).getByRole('button', { name: c.yesArrived }));
+    fireEvent.click(screen.getByRole('button', { name: 'By transfer from Meezan 1' }));
+    expect(screen.getByRole('textbox', { name: 'Reference you sent (optional)' })).toBeTruthy();
+    expect(screen.queryAllByRole('alert')).toEqual([]);
+    fireEvent.click(save());
+    await waitFor(() => expect(sent.some((x) => x.method === 'POST')).toBe(true));
+    expect(sent.find((x) => x.method === 'POST')!.body).toMatchObject({
+      payments: [{ method: 'bank_transfer', bankAccountId: MEEZAN, amount: 510000, reference: null }],
+      answers: [
+        {
+          method: 'bank_transfer',
+          bankAccountId: MEEZAN,
+          received: true,
+          giveBack: { via: 'transfer', reference: '' },
+        },
+      ],
+    });
     expect(untranslated()).toEqual([]);
   });
 

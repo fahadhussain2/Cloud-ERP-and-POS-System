@@ -463,6 +463,97 @@
         }
       },
       "expected": null
+    },
+    {
+      "name": "W2-78: Raast without a reference, when the method doesn't ask for one",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "tender": {
+          "payments": [{ "method": "raast", "amount": 432000, "reference": null }],
+          "cashReceived": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-78: only spaces, when the method doesn't ask for one",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "tender": {
+          "payments": [{ "method": "card", "amount": 432000, "reference": "   " }],
+          "cashReceived": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-78: split between two methods, neither with a reference",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "tender": {
+          "payments": [
+            { "method": "cash", "amount": 200000, "reference": null },
+            { "method": "jazzcash", "amount": 132000, "reference": null },
+            { "method": "raast", "amount": 100000, "reference": null }
+          ],
+          "cashReceived": 250000
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "W2-78: a typed reference still has at most 40 characters",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "jazzcash",
+              "amount": 432000,
+              "reference": "12345678901234567890123456789012345678901"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": "reference_too_long"
+    },
+    {
+      "name": "W2-78: the bank is still asked when the method takes several",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "banked": true,
+        "tender": {
+          "payments": [{ "method": "bank_transfer", "amount": 432000, "reference": null }],
+          "cashReceived": null
+        }
+      },
+      "expected": "bank_required"
+    },
+    {
+      "name": "W2-78: with its bank, and no reference",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "banked": true,
+        "tender": {
+          "payments": [
+            {
+              "method": "bank_transfer",
+              "amount": 432000,
+              "reference": null,
+              "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": null
     }
   ]
 }

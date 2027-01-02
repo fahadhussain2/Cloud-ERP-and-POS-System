@@ -75,9 +75,10 @@ interface Device {
 const HOST = 'app.example.test';
 const ORIGIN = `https://${HOST}`;
 const PASSWORD = 'correct horse battery';
+// As a counter pulls them: no method asks for a reference since W2-78 (D-187).
 const METHODS: PaymentMethodInfo[] = [
   { code: 'cash', isCash: true, requiresReference: false },
-  { code: 'raast', isCash: false, requiresReference: true },
+  { code: 'raast', isCash: false, requiresReference: false },
 ];
 const ITEMS = [
   { code: 'OIL001', name: 'ENGINE OIL 4L', category: 'OIL', floor: 100000, prices: { RETAIL: 120000 } },
@@ -226,7 +227,10 @@ const context = (d: Device, family: DocumentFamily, atMs = Date.now() - 60_000) 
 });
 
 /** `units` cans of oil at Rs 1,200 on the counter, paid as `payments` says (all in cash by default). */
-function sale(units: number, payments?: { method: 'cash' | 'raast'; amount: number }[]): SaleDocument {
+function sale(
+  units: number,
+  payments?: { method: 'cash' | 'raast'; amount: number; reference?: string | null }[],
+): SaleDocument {
   const bill: Bill = {
     version: 1,
     sellerId: shop.seller,
@@ -252,7 +256,7 @@ function sale(units: number, payments?: { method: 'cash' | 'raast'; amount: numb
       payments: (payments ?? [{ method: 'cash', amount: units * 120000 }]).map((p) => ({
         method: p.method,
         amount: money(p.amount),
-        reference: p.method === 'cash' ? null : 'RAAST1',
+        reference: p.reference === undefined && p.method !== 'cash' ? 'RAAST1' : (p.reference ?? null),
       })),
       cashReceived: null,
     },
@@ -935,6 +939,87 @@ describe('correcting a bill (W2-50, D-159, posting rules §4.6)', () => {
 
 // W2-53 (D-163): the page's line about the sale, and the bill discount changed on the page.
 // W2-75 (D-184): the bill's own note, printed on it, apart from the correction's Details (`note` in the request).
+describe('a payment without a reference (W2-78, D-187)', () => {
+  const referencesOf = (id: string) =>
+    q<{ method: string; amount: number; reference: string | null }>(
+      `SELECT m.code AS method, p.amount::int, p.reference FROM erp.sales_payments p
+       JOIN erp.payment_methods m ON m.id = p.method_id WHERE p.document_id = $1 ORDER BY p.line_no`,
+      [id],
+    );
+  /** A bill of two cans, half in cash and half by Raast, its cash taken at the desk. */
+  const halfByRaast = async (reference: string | null) => {
+    const s = sale(2, [
+      { method: 'cash', amount: 120000 },
+      { method: 'raast', amount: 120000, reference },
+    ]);
+    expect((await push(counter, [s])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
+    expect((await push(desk, [settle(s)])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
+    return s;
+  };
+
+  it('the bill is accepted with nothing flagged, and corrected to Raast alone: the same entries as with one', async () => {
+    const entries = [];
+    for (const reference of ['RAAST-5', null]) {
+      const s = await halfByRaast(reference);
+      expect((await referencesOf(s.id))[1]).toEqual({ method: 'raast', amount: 120000, reference });
+      const res = await correct(
+        s.id,
+        cashCorrection([{ item: 'OIL001', units: 2 }], {
+          reason: 'wrong_payment',
+          payments: [{ method: 'raast', amount: 240000, bankAccountId: null, reference }],
+        }),
+      );
+      expect(res.statusCode, res.body).toBe(201);
+      const made = res.json<{ id: string; number: string; cashDue: number }>();
+      expect(made.cashDue).toBe(-120000);
+      expect(await referencesOf(made.id)).toEqual([{ method: 'raast', amount: 240000, reference }]);
+      entries.push([await journalOf('sale', s.id), await journalOf('sale_correction', made.id)]);
+      expect((await push(desk, [settle(made)])).results[0]!.status).toBe('accepted');
+    }
+    expect(entries[0]![1]).toHaveLength(2);
+    expect(entries[1]).toEqual(entries[0]);
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('a give-back by transfer is stored without one; it still takes the owner', async () => {
+    const entries = [];
+    for (const reference of ['FT-7', '  ']) {
+      const s = await halfByRaast(null);
+      const body = cashCorrection([{ item: 'OIL001', units: 2 }], {
+        reason: 'wrong_payment',
+        answers: [
+          { method: 'raast', bankAccountId: null, received: true, giveBack: { via: 'transfer', reference } },
+        ],
+      });
+      const manager = await correct(s.id, body, 'tariq');
+      expect(manager.json()).toEqual({
+        error: 'needs_permission',
+        permission: 'sales.bill.correct_transfer',
+      });
+      const owner = await correct(s.id, body);
+      expect(owner.statusCode, owner.body).toBe(201);
+      const made = owner.json<{ id: string; number: string; cashDue: number }>();
+      const stored = reference.trim() === '' ? null : reference;
+      expect(await referencesOf(made.id)).toEqual([
+        { method: 'cash', amount: 240000, reference: null },
+        { method: 'raast', amount: 120000, reference: null },
+        { method: 'raast', amount: -120000, reference: stored },
+      ]);
+      expect(
+        await q(
+          'SELECT amount::int, received, give_back, reference FROM erp.sales_correction_payments WHERE document_id = $1',
+          [made.id],
+        ),
+      ).toEqual([{ amount: 120000, received: true, give_back: 'transfer', reference: stored }]);
+      entries.push(await journalOf('sale_correction', made.id));
+      expect((await push(desk, [settle(made)])).results[0]!.status).toBe('accepted');
+    }
+    expect(entries[0]).toHaveLength(2);
+    expect(entries[1]).toEqual(entries[0]);
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+});
+
 describe('the note on the bill (W2-75, D-184)', () => {
   const noteOf = async (id: string) =>
     (await q<{ note: string | null }>('SELECT note FROM erp.sales_documents WHERE id = $1', [id]))[0]!.note;

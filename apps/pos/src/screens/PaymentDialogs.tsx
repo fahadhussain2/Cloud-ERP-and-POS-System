@@ -152,7 +152,7 @@ function BankAndReference({
               onBank(id);
               if (sure) goTo(ids.reference);
             }}
-            // On a bank, Enter goes on to its reference first.
+            // On a bank, Enter goes on to the reference first where the method asks for one (none does since D-187).
             onEnter={() =>
               bank !== null && method.requiresReference && reference.trim() === ''
                 ? goTo(ids.reference)
