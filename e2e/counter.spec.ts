@@ -940,6 +940,23 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
     await page.getByRole('combobox').press('Tab');
     await expect(billPanel(page)).toBeFocused();
   }
+  // The small buttons stay on one row at the shop's sizes, now that the first one's key is longer.
+  const before = page.viewportSize()!;
+  const small = billPanel(page).getByRole('group', { name: pos.bill.actions });
+  for (const size of [
+    { width: 1366, height: 768 },
+    { width: 1366, height: 690 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(small.getByRole('button')).toHaveCount(4);
+    expect(await small.evaluate((row) => row.scrollWidth - row.clientWidth)).toBe(0);
+    const tops = await small
+      .getByRole('button')
+      .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+  }
+  await page.setViewportSize(before);
 
   await page.keyboard.press('Alt+C');
   await page
