@@ -2079,6 +2079,159 @@
         "clientVersion": "0.10.0",
         "note": "Fitted by Akram"
       }
+    },
+    {
+      "name": "a bill found by its item, outside the window (W2-77, D-186): one approval, two overrides",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null,
+          "returns": {
+            "source": {
+              "kind": "bill",
+              "id": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "businessDate": "2026-11-02",
+              "customerId": null,
+              "byItem": true
+            },
+            "lines": [
+              {
+                "id": "r1",
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "allowsFraction": false,
+                "originalLineNo": 1,
+                "refund": 435000,
+                "unitPrice": 435000,
+                "suggested": null,
+                "reason": "wrong_part",
+                "note": null,
+                "condition": "resellable"
+              }
+            ],
+            "approval": {
+              "kinds": ["return_outside_policy", "item_found_return"],
+              "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+              "reason": "lost_bill",
+              "note": null,
+              "at": "2026-11-12T05:00:00.000Z"
+            }
+          }
+        },
+        "tender": {
+          "payments": [
+            {
+              "method": "cash",
+              "amount": -435000,
+              "reference": null
+            }
+          ],
+          "cashReceived": null
+        },
+        "sellerMaxDiscountBp": 10000,
+        "context": {
+          "id": "019a6000-0000-7000-8000-000000000415",
+          "seq": 415,
+          "createdAtMs": 1794459600000
+        },
+        "customer": {
+          "id": null,
+          "walkinPhone": null
+        },
+        "credit": null,
+        "refundApproval": null
+      },
+      "expected": {
+        "version": 2,
+        "id": "019a6000-0000-7000-8000-000000000415",
+        "family": "S",
+        "seq": 415,
+        "number": "C03-S000415",
+        "kind": "return",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "createdAt": "2026-11-12T05:00:00.000Z",
+        "businessDate": "2026-11-12",
+        "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "customerId": null,
+        "walkinPhone": null,
+        "lines": [
+          {
+            "lineNo": 1,
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": -1000,
+            "listPrice": null,
+            "floorPrice": null,
+            "unitPrice": 435000,
+            "lineDiscount": 0,
+            "billShare": 0,
+            "lineTotal": -435000,
+            "returnOf": {
+              "documentId": "019a5000-0000-7000-8000-000000000412",
+              "number": "C03-S000412",
+              "lineNo": 1
+            },
+            "reason": "wrong_part",
+            "condition": "resellable",
+            "note": null
+          }
+        ],
+        "amounts": {
+          "subtotal": 0,
+          "lineDiscountTotal": 0,
+          "billDiscount": 0,
+          "returnTotal": 435000,
+          "rounding": 0,
+          "taxTotal": 0,
+          "total": -435000
+        },
+        "payments": [
+          {
+            "method": "cash",
+            "amount": -435000,
+            "cashReceived": null,
+            "changeDue": null,
+            "reference": null
+          }
+        ],
+        "cashDue": -435000,
+        "handoverStatus": "pending",
+        "overrides": [
+          {
+            "kind": "return_outside_policy",
+            "lineNo": null,
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-12T05:00:00.000Z",
+            "values": {}
+          },
+          {
+            "kind": "item_found_return",
+            "lineNo": null,
+            "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+            "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+            "reason": "lost_bill",
+            "note": null,
+            "at": "2026-11-12T05:00:00.000Z",
+            "values": {}
+          }
+        ],
+        "returnOf": {
+          "id": "019a5000-0000-7000-8000-000000000412",
+          "number": "C03-S000412",
+          "businessDate": "2026-11-02"
+        },
+        "clientVersion": "0.10.0"
+      }
     }
   ]
 }

@@ -7,6 +7,7 @@ import type {
   StockView,
   VoidsReturnsView,
 } from '@erp/contracts';
+import type { ReturnApprovalKind, SaleDocumentOverride } from '@erp/domain';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -269,6 +270,64 @@ describe('overrides', () => {
     expect(plain(row.textContent ?? '')).toMatch(/Rs 3,000.*Rs 2,800.*—$/);
     const byKind = screen.getByRole('table', { name: r.ovr.byKind });
     expect(plain(byKind.textContent ?? '')).toContain(`${r.ovr.kinds.below_list}1`);
+  });
+});
+
+// W2-77: every approval the counter or the server can record has a name on both pages that show one. A kind added to
+// the domain fails this at compile time until it is named here.
+describe('the names of the approvals', () => {
+  const KINDS = {
+    below_list: true,
+    below_floor: true,
+    credit_limit: true,
+    offline_cap: true,
+    labour_over_limit: true,
+    return_permission: true,
+    return_outside_policy: true,
+    no_receipt_return: true,
+    item_found_return: true,
+    refund_transfer: true,
+    labour_refund: true,
+    void: true,
+    reprint: true,
+  } satisfies Record<SaleDocumentOverride['kind'] | ReturnApprovalKind | 'void' | 'reprint', true>;
+
+  it.each(Object.keys(KINDS))('%s has one in the overrides report and on the bill', (kind) => {
+    const report = (r.ovr.kinds as Record<string, string>)[kind];
+    expect(report).toBeTruthy();
+    expect((en.billDetails.approvalKinds as Record<string, string>)[kind]).toBe(report);
+  });
+
+  it('the overrides report lists a return of a bill found by its item by that name', async () => {
+    const row = {
+      id: 'o1',
+      kind: 'item_found_return',
+      billNumber: 'C03-S000415',
+      businessDate: '2026-11-19',
+      at: '2026-11-19T07:00:00.000Z',
+      itemCode: null,
+      itemName: null,
+      requestedByName: 'Sara',
+      approvedByName: 'Imran',
+      reasonCode: 'lost_bill',
+      note: null,
+      listPrice: null,
+      unitPrice: null,
+      floorPrice: null,
+    };
+    const view: OverridesView = {
+      money: MONEY,
+      from: '2026-11-19',
+      to: '2026-11-19',
+      overrides: [row],
+      byRequester: [{ name: 'Sara', count: 1 }],
+      byApprover: [{ name: 'Imran', count: 1 }],
+      byKind: [{ kind: 'item_found_return', count: 1 }],
+    };
+    const f = fakeApi({ 'GET /api/reports/overrides': view });
+    show(<OverridesScreen api={f.api} />);
+    const list = await findList({ name: r.ovr.list });
+    expect(plain(list.textContent ?? '')).toContain('Return, bill found by item');
   });
 });
 
