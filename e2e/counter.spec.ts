@@ -1029,7 +1029,7 @@ test('Raast without a reference; a split pays cash and JazzCash, with one and ca
   // Both reach the server before the next flow takes the counter offline.
   await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
 
-  // The back office has the bill as paid by Raast, with no reference, and nothing of it waits for a review.
+  // The back office has the bill, paid by Raast.
   const office = await (await browser.newContext()).newPage();
   await signIn(office, OWNER.username, OWNER_PASSWORD);
   const number = /C\d+-S000004/.exec(raast!)![0];
