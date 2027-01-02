@@ -117,7 +117,9 @@ test('a lower price and a discount stand apart, from the counter to the reports'
 
   // Both figures on the screens.
   await desk.goto(`${BACKOFFICE}/#/`);
-  await expect(desk.getByText(bo.dashboard.leak.lowerPrices, { exact: true })).toBeVisible();
+  await expect(
+    desk.getByRole('link', { name: new RegExp(`^${bo.dashboard.leak.lowerPrices} · \\d+ Rs`) }),
+  ).toBeVisible();
   await picture(desk, 'dashboard');
   await desk.goto(`${BACKOFFICE}/#/reports/sales-over-time`);
   const bySalesman = desk.getByRole('table', { name: bo.reports.salesReports.overTime.bySalesman });

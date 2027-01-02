@@ -273,12 +273,14 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
   await expect(page.locator('.status-bar .online')).toBeVisible();
   await add(page, '2*brpd001');
   await add(page, 'fnbl001');
-  // Rs 100 off the last one, which the manager allows: once approved it prints. Then Labour Charges for the fitter of the
-  // till's flow.
-  const price = lines(page).last().getByRole('textbox').nth(1);
-  const list = Number((await price.inputValue()).replace(/,/g, ''));
-  await price.fill(String(list - 100));
+  // A lower price on the first, which is no discount (W2-79, D-188). Rs 100 off the last one, which the manager allows:
+  // once approved it prints. Then Labour Charges for the fitter of the till's flow.
+  const price = lines(page).first().getByRole('textbox').nth(1);
+  await price.fill('4400');
   await price.press('Enter');
+  const discount = lines(page).last().getByRole('textbox').nth(2);
+  await discount.fill('100');
+  await discount.press('Enter');
   await expect(dialog(page)).toContainText(pos.approval.below_floor);
   await dialog(page).getByRole('button', { name: MANAGER.fullName }).click();
   await dialog(page).getByLabel(pos.approval.pin, { exact: true }).fill(MANAGER.pin);
@@ -311,6 +313,7 @@ test('the pick list’s prices are the ones on its bill, and in the back office;
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
   const paper = await figures(page, 1);
   expect(paper.lines).toHaveLength(3);
+  expect(paper.lines).toContainEqual(['Rs 4,400', '', 'Rs 8,800']);
   expect(paper.lines.map((l) => l[1])).toContain('Rs 100');
   expect(paper.lines.at(-1)).toEqual(['', '', 'Rs 1,500']);
   expect(paper.totals).toEqual([
