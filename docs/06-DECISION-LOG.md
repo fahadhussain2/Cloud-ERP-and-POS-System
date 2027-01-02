@@ -1991,3 +1991,14 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** a dropdown for the periods (one press more, and it hides which period is on); buttons on the empty screen (refused by the owner); a corrected bill on both days, as the list did (a bill with today's time under *Yesterday*); printing from a hidden frame (a second page to style and load, for what one CSS rule does).
 - **Trade-off:** the periods reach back 90 days only, which is what a counter keeps. Older bills are in the back office.
 - **Status:** Accepted (owner, in chat, 2027-01-01). [Plan](modules/pos/plans/W2-76-find-bill-periods.md).
+
+### D-186 Find bill also finds bills by an item on them; a return from such a bill needs a manager's PIN (2027-01-02)
+- **Context:** a customer with a part and no bill, and no phone or name on the bill, could only be helped by opening the day's bills one by one.
+- **Decision:**
+  - Find bill's search box also takes **an item**: its name, code, size, part number or barcode. Text that fits no bill lists the items sold in the period; text that fits both lists the bills, with one row above them for the items. A scanned bill, a whole bill number and a date never look for items.
+  - An item opens **every bill with it** in the period, with its quantity and price on each. A chip above the table names it until it is left.
+  - **A return started while the chip shows needs a manager's PIN,** always: from whoever may approve a return without a receipt (`pos.return.no_receipt`). It is recorded as an approval kind of its own, `item_found_return`, and the back office names it *Return, bill found by item*.
+  - Looking at a bill and printing a copy need no PIN, and a return of a bill found by its number, date, name or phone is as before.
+- **Alternatives:** no PIN (refused by the owner: a part without a bill could be matched to another customer's bill, past the PIN of a return without a receipt); the existing `no_receipt_return` kind (the report would say that there was no bill).
+- **Trade-off:** someone can note a bill's number from an item's list and search by that number, which asks for no PIN; the server can't tell either. A server on the version before refuses a return with this approval; it waits on its counter until the newer version is back.
+- **Status:** Accepted (owner, in chat, 2027-01-02). [Plan](modules/pos/plans/W2-77-find-bill-by-item.md).

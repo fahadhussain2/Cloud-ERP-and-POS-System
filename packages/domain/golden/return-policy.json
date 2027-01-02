@@ -349,6 +349,156 @@
         "items": [{}]
       },
       "error": "invalid_date"
+    },
+    {
+      "name": "found by its item (W2-77, D-186): always an approval, though the salesman may process returns",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true
+      },
+      "expected": {
+        "needs": ["item_found_return"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": null
+      }
+    },
+    {
+      "name": "found by its item, on a bill outside the window: both, in order",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": "2026-10-12",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "approver": "019a0000-0000-7000-8000-0000000000f3"
+      },
+      "expected": {
+        "needs": ["return_outside_policy", "item_found_return"],
+        "daysSince": 31,
+        "outsideWindow": true,
+        "nonReturnable": false,
+        "approverMay": true
+      }
+    },
+    {
+      "name": "found by its item, by a seller without pos.return.create, with the Labour Charges: all of them, in order",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f2",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "refundsLabour": true
+      },
+      "expected": {
+        "needs": ["return_permission", "item_found_return", "labour_refund"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": null
+      }
+    },
+    {
+      "name": "found by its item, sold by the manager: asked too, and the manager may approve it",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f3",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "approver": "019a0000-0000-7000-8000-0000000000f3"
+      },
+      "expected": {
+        "needs": ["item_found_return"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": true
+      }
+    },
+    {
+      "name": "found by its item: another salesman may not approve it",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "approver": "019a0000-0000-7000-8000-0000000000f4"
+      },
+      "expected": {
+        "needs": ["item_found_return"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": false
+      }
+    },
+    {
+      "name": "found by its item: a cashier may not approve it",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "approver": "019a0000-0000-7000-8000-0000000000f6"
+      },
+      "expected": {
+        "needs": ["item_found_return"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": false
+      }
+    },
+    {
+      "name": "found by its item: a manager of another branch may not approve it here",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": "2026-11-02",
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true,
+        "approver": "019a0000-0000-7000-8000-0000000000f5"
+      },
+      "expected": {
+        "needs": ["item_found_return"],
+        "daysSince": 10,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": false
+      }
+    },
+    {
+      "name": "without a receipt there is no bill to have found by its item",
+      "input": {
+        "seller": "019a0000-0000-7000-8000-0000000000f1",
+        "original": null,
+        "today": "2026-11-12",
+        "windowDays": 30,
+        "items": [{}],
+        "foundByItem": true
+      },
+      "expected": {
+        "needs": ["no_receipt_return"],
+        "daysSince": null,
+        "outsideWindow": false,
+        "nonReturnable": false,
+        "approverMay": null
+      }
     }
   ]
 }

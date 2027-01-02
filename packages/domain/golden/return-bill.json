@@ -1103,6 +1103,141 @@
         }
       },
       "error": "note_required"
+    },
+    {
+      "name": "from a bill found by its item (W2-77): the source remembers it, and the approval is kept",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null
+        },
+        "source": {
+          "kind": "bill",
+          "id": "019a5000-0000-7000-8000-000000000412",
+          "number": "C03-S000412",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "byItem": true
+        },
+        "lines": [
+          {
+            "id": "r1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": 1000,
+            "allowsFraction": false,
+            "reason": "wrong_part",
+            "note": null,
+            "condition": "resellable",
+            "original": {
+              "line": {
+                "lineNo": 1,
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "lineTotal": 435000
+              },
+              "returned": {
+                "qty": 0,
+                "refund": 0
+              }
+            },
+            "price": null,
+            "suggested": null
+          }
+        ],
+        "needs": ["item_found_return"],
+        "approval": {
+          "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+          "reason": "lost_bill",
+          "note": null,
+          "at": "2026-11-12T05:00:00.000Z"
+        }
+      },
+      "expected": {
+        "source": {
+          "kind": "bill",
+          "id": "019a5000-0000-7000-8000-000000000412",
+          "number": "C03-S000412",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "byItem": true
+        },
+        "lines": [
+          {
+            "id": "r1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": 1000,
+            "allowsFraction": false,
+            "originalLineNo": 1,
+            "refund": 435000,
+            "unitPrice": 435000,
+            "suggested": null,
+            "reason": "wrong_part",
+            "note": null,
+            "condition": "resellable"
+          }
+        ],
+        "approval": {
+          "kinds": ["item_found_return"],
+          "requestedBy": "019a0000-0000-7000-8000-0000000000f1",
+          "approvedBy": "019a0000-0000-7000-8000-0000000000f3",
+          "reason": "lost_bill",
+          "note": null,
+          "at": "2026-11-12T05:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "from a bill found by its item, without the approval",
+      "input": {
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000f1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [],
+          "billDiscount": 0,
+          "billApproval": null
+        },
+        "source": {
+          "kind": "bill",
+          "id": "019a5000-0000-7000-8000-000000000412",
+          "number": "C03-S000412",
+          "businessDate": "2026-11-02",
+          "customerId": null,
+          "byItem": true
+        },
+        "lines": [
+          {
+            "id": "r1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": 1000,
+            "allowsFraction": false,
+            "reason": "wrong_part",
+            "note": null,
+            "condition": "resellable",
+            "original": {
+              "line": {
+                "lineNo": 1,
+                "itemId": "019a0000-0000-7000-8000-0000000000c1",
+                "qty": 1000,
+                "lineTotal": 435000
+              },
+              "returned": {
+                "qty": 0,
+                "refund": 0
+              }
+            },
+            "price": null,
+            "suggested": null
+          }
+        ],
+        "needs": ["item_found_return"],
+        "approval": null
+      },
+      "error": "return_approval_pending"
     }
   ]
 }

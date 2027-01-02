@@ -66,6 +66,8 @@ runGolden(
     today: string;
     windowDays: number;
     items: ItemPolicy[];
+    refundsLabour?: boolean;
+    foundByItem?: boolean;
   }>,
   (i) => {
     const check = returnNeeds({
@@ -75,6 +77,8 @@ runGolden(
       today: i.today,
       windowDays: i.windowDays,
       items: i.items,
+      refundsLabour: i.refundsLabour ?? false,
+      foundByItem: i.foundByItem ?? false,
     });
     return {
       ...check,

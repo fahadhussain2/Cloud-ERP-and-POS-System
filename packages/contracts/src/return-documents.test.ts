@@ -61,6 +61,18 @@ describe('SaleDocumentV2', () => {
     expect(SaleDocumentV2.safeParse({ ...first(), note: 'x'.repeat(201) }).success).toBe(false);
   });
 
+  // W2-77 (D-186): a manager approved the return of a bill found by an item on it.
+  it('takes the approval of a bill found by its item, with no values; an approval it does not know, not', () => {
+    const d = built.find((x) => x.overrides.some((o) => o.kind === 'item_found_return'))!;
+    expect(SaleDocumentV2.safeParse(d).error).toBeUndefined();
+    const withOverride = (change: object) => ({
+      ...d,
+      overrides: d.overrides.map((o) => (o.kind === 'item_found_return' ? { ...o, ...change } : o)),
+    });
+    expect(SaleDocumentV2.safeParse(withOverride({ values: { item: 'x' } })).success).toBe(false);
+    expect(SaleDocumentV2.safeParse(withOverride({ kind: 'phone_found_return' })).success).toBe(false);
+  });
+
   it('refuses an original line on a return without a receipt', () => {
     const d = built.find((x) => 'noReceipt' in x)!;
     const bad = structuredClone(d) as unknown as { lines: Record<string, unknown>[] };

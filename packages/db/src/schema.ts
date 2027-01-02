@@ -727,6 +727,8 @@ export const overrides = erp.table('overrides', {
       // W2-39 (D-149).
       'labour_over_limit',
       'labour_refund',
+      // W2-77 (D-186).
+      'item_found_return',
     ],
   }).notNull(),
   requestedByUserId: uuid('requested_by_user_id').notNull(),

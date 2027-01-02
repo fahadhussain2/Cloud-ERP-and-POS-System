@@ -4,7 +4,9 @@ import {
   signCanonical,
   TenantSpec,
   uuidv7,
+  type BillView,
   type DocumentFamily,
+  type OverridesView,
   type PushDocument,
   type PushRequest,
   type PushResponse,
@@ -141,13 +143,18 @@ const httpPost = (url: string, payload: unknown, cookie?: string) =>
     ...(cookie ? { cookies: { erp_session: cookie } } : {}),
   });
 
-async function enroll(kind: 'counter' | 'cash_desk'): Promise<Device> {
+/** The owner's back-office session. */
+async function ownerCookie(): Promise<string> {
   const login = await httpPost('/api/auth/login', {
     tenantCode: shop.code,
     username: 'fahad',
     password: PASSWORD,
   });
-  const cookie = login.cookies.find((x) => x.name === 'erp_session')!.value;
+  return login.cookies.find((x) => x.name === 'erp_session')!.value;
+}
+
+async function enroll(kind: 'counter' | 'cash_desk'): Promise<Device> {
+  const cookie = await ownerCookie();
   const code = (
     await httpPost('/api/devices/enrollment-codes', { branchId: shop.branchId, kind }, cookie)
   ).json<{ code: string }>().code;
@@ -246,6 +253,8 @@ function returnOf(
     returned?: Record<number, { qty: number; refund: number }>;
     tender?: Tender;
     refundApproval?: ReturnApprovalBy;
+    /** The bill was found by an item on it, and this person approved the return (W2-77). */
+    foundByItem?: string;
   } = {},
 ): ReturnDocument {
   let bill = addReturn(emptyBill(shop.seller, shop.retail), {
@@ -255,6 +264,7 @@ function returnOf(
       number: original.number,
       businessDate: original.businessDate,
       customerId: null,
+      ...(opts.foundByItem === undefined ? {} : { byItem: true }),
     },
     lines: back.map((b, i) => {
       const l = original.lines.find((x) => x.lineNo === b.lineNo)!;
@@ -272,8 +282,16 @@ function returnOf(
         suggested: null,
       };
     }),
-    needs: [],
-    approval: null,
+    needs: opts.foundByItem === undefined ? [] : ['item_found_return'],
+    approval:
+      opts.foundByItem === undefined
+        ? null
+        : {
+            approvedBy: opts.foundByItem,
+            reason: 'lost_bill',
+            note: null,
+            at: new Date().toISOString(),
+          },
   });
   if (opts.sold)
     bill = { ...bill, lines: opts.sold.map(([item, units, price], i) => line(`s${i}`, item, units, price)) };
@@ -721,6 +739,60 @@ describe('a return (sync spec §6.2, posting rules §4.2)', () => {
     const flagged = noReceipt(other, 1, 110000, null);
     expect(results(await push(other, [flagged]))).toEqual([
       ['accepted', null, ['return_price_mismatch', 'return_not_permitted']],
+    ]);
+  });
+
+  it('of a bill found by its item: its approval is kept and shown, and it posts like any return (W2-77, D-186)', async () => {
+    const s = sale(counter, [['OIL001', 2, 120000]]);
+    await push(counter, [s]);
+    const r = returnOf(other, s, [{ lineNo: 1, units: 1 }], { foundByItem: shop.manager });
+    expect(results(await push(other, [r]))).toEqual([['accepted', null, []]]);
+    expect((await journalOf(r.id)).find((l) => l.code === '4110')).toEqual({
+      code: '4110',
+      debit: 120000,
+      credit: 0,
+    });
+    expect(
+      await q(
+        'SELECT kind, approved_by_user_id, reason_code, values FROM erp.overrides WHERE document_id = $1',
+        [r.id],
+      ),
+    ).toEqual([
+      {
+        kind: 'item_found_return',
+        approved_by_user_id: shop.manager,
+        reason_code: 'lost_bill',
+        values: {},
+      },
+    ]);
+
+    // In the back office: on the bill, and in the overrides report.
+    const cookie = await ownerCookie();
+    const read = async <T>(url: string) => {
+      const res = await app().inject({ url, headers: { host: HOST }, cookies: { erp_session: cookie } });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json<T>();
+    };
+    const page = await read<BillView>(`/api/sales/bills/${r.number}`);
+    expect(page.related.approvals).toMatchObject([
+      { kind: 'item_found_return', reason: 'lost_bill', approvedBy: 'tariq' },
+    ]);
+    const report = await read<OverridesView>(
+      `/api/reports/overrides?from=${r.businessDate}&to=${r.businessDate}`,
+    );
+    expect(report.overrides.filter((o) => o.billNumber === r.number)).toMatchObject([
+      { kind: 'item_found_return', requestedByName: 'sara', approvedByName: 'tariq' },
+    ]);
+    expect(report.byKind).toContainEqual({ kind: 'item_found_return', count: 1 });
+  });
+
+  it('of a bill found by its item, approved by someone who may not: kept and flagged, never refused (rule 7)', async () => {
+    const s = sale(counter, [['OIL001', 1, 120000]]);
+    await push(counter, [s]);
+    const r = returnOf(other, s, [{ lineNo: 1, units: 1 }], { foundByItem: shop.seller });
+    expect(results(await push(other, [r]))).toEqual([['accepted', null, ['return_not_permitted']]]);
+    expect(await q('SELECT details FROM erp.exceptions WHERE document_id = $1', [r.id])).toMatchObject([
+      { details: { cause: 'found_by_item', approval: 'not_permitted' } },
     ]);
   });
 

@@ -509,7 +509,10 @@
         "return_outside_policy": "Return outside policy",
         "void": "Void",
         "reprint": "Reprint",
-        "refund_transfer": "Refund by transfer"
+        "refund_transfer": "Refund by transfer",
+        "item_found_return": "Return, bill found by item",
+        "labour_over_limit": "Labour Charges above the limit",
+        "labour_refund": "Labour Charges refunded"
       }
     },
     "vr": {
@@ -3190,7 +3193,10 @@
       "return_outside_policy": "Return outside policy",
       "void": "Void",
       "reprint": "Reprint",
-      "refund_transfer": "Refund by transfer"
+      "refund_transfer": "Refund by transfer",
+      "item_found_return": "Return, bill found by item",
+      "labour_over_limit": "Labour Charges above the limit",
+      "labour_refund": "Labour Charges refunded"
     },
     "reasons": {
       "customer_bargain": "Customer bargain",
