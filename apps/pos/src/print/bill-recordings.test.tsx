@@ -184,6 +184,34 @@ const BILLS: Record<string, PrintJob> = {
       cashDue: money(890000),
     }),
   ),
+  'a lower price, a discount off a lower price, and one off the list price (W2-79)': job(
+    sale({
+      lines: [
+        line({
+          unitPrice: money(420000),
+          rate: money(420000),
+          lineDiscount: money(30000),
+          lineTotal: money(420000),
+        }),
+        line({
+          lineNo: 2,
+          unitPrice: money(410000),
+          rate: money(420000),
+          lineDiscount: money(40000),
+          lineTotal: money(410000),
+        }),
+        line({ lineNo: 3, unitPrice: money(440000), lineDiscount: money(10000), lineTotal: money(440000) }),
+      ],
+      amounts: amounts({
+        subtotal: money(1350000),
+        lineDiscountTotal: money(80000),
+        rounding: money(0),
+        total: money(1270000),
+      }),
+      payments: [cash(1270000, 1270000, 0)],
+      cashDue: money(1270000),
+    }),
+  ),
   'Labour Charges, one by a fitter not known here': job(
     sale({
       labour: [labour(150000), labour(50000, { lineNo: 4, fitterId: 'f-new' })],

@@ -1,5 +1,5 @@
 {
-  "description": "What a bill's paper says in figures before it is paid (W2-73, D-182): the pick list with prices and the back office's held bill. Quantities in thousandths, amounts in paisa, rounded to Rs 1. `back` and `backLabour` are what an exchange gives back, above 0. Expected, by the bill's own rules (D-139, D-149): each sold line's rate, what came off it (null: nothing) and its amount; the Labour Charges; the subtotal with them; and, 0 or below, what comes back and the bill discount.",
+  "description": "What a bill's paper says in figures before it is paid (W2-73, D-182): the pick list with prices and the back office's held bill. Quantities in thousandths, amounts in paisa, rounded to Rs 1. `back` and `backLabour` are what an exchange gives back, above 0. Expected, by the bill's own rules (D-139, D-149, D-188: `rate` is a line's price before a typed discount): each sold line's rate, what came off it (null: nothing) and its amount; the Labour Charges; the subtotal with them; and, 0 or below, what comes back and the bill discount.",
   "cases": [
     {
       "name": "one part at its list price",
@@ -456,6 +456,55 @@
         "discount": 0,
         "rounding": 0,
         "total": -388000
+      }
+    },
+    {
+      "name": "a lower price, a lower price with Rs 100 off, and a discount off the list price (W2-79)",
+      "input": {
+        "lines": [
+          {
+            "qty": 1000,
+            "list": 190000,
+            "price": 170000,
+            "rate": 170000
+          },
+          {
+            "qty": 1000,
+            "list": 190000,
+            "price": 160000,
+            "rate": 170000
+          },
+          {
+            "qty": 2000,
+            "list": 365000,
+            "price": 350000
+          }
+        ]
+      },
+      "expected": {
+        "lines": [
+          {
+            "rate": 170000,
+            "discount": null,
+            "amount": 170000
+          },
+          {
+            "rate": 170000,
+            "discount": 10000,
+            "amount": 160000
+          },
+          {
+            "rate": 365000,
+            "discount": 30000,
+            "amount": 700000
+          }
+        ],
+        "labour": [],
+        "subtotal": 1030000,
+        "returned": 0,
+        "discount": 0,
+        "rounding": 0,
+        "total": 1030000
       }
     }
   ]

@@ -1,24 +1,22 @@
 import type { BillLineView, BillPaymentView, BillView } from '@erp/contracts';
+import { shownLine } from '@erp/domain';
 
 // The bill sheet's rules (W2-40, D-150): Bill details draws the bill as the counter printed it, so these copy the
-// printed bill (packages/print/src/bill/BillPrint.tsx; W2-27 D-139, W2-39 D-149, W2-23 D-131), on the API's BillView
+// printed bill (packages/print/src/bill/BillPrint.tsx; W2-27 D-139, W2-39 D-149, W2-23 D-131, W2-79 D-188), on the API's BillView
 // instead of the counter's document. The two stay apart (W2-74, D-183): BillScreen.test.tsx compares the screen with the
 // paper, for every kind of bill. Money is integer minor units (rule 1).
 
-/**
- * What came off a line's list price (D-139): only a sold line below its list. A line above its list, with no list
- * price, or returned shows the price charged and no discount: never a negative one.
- */
+/** What came off a line, the Disc printed: only a typed discount (D-139, D-188); null when nothing did. */
 export function discountOf(l: BillLineView): number | null {
-  return l.returned !== null || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
+  return shownLine(l).discount;
 }
 
-/** The Rate printed: the list price on a line with a discount, so Qty × Rate − Disc = Amount; else the price charged. */
+/** The Rate printed: the line's price before its discount, so Qty × Rate − Disc = Amount. */
 export function rateOf(l: BillLineView): number {
-  return discountOf(l) === null ? l.unitPrice : l.listPrice!;
+  return shownLine(l).rate;
 }
 
-/** The Disc column shows only on a bill with a line sold below its list. */
+/** The Disc column shows only on a bill with a discount on a line. */
 export function hasDisc(v: BillView): boolean {
   return v.lines.some((l) => discountOf(l) !== null);
 }

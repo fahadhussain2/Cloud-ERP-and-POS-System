@@ -8,6 +8,7 @@ import { money } from './money';
 import { qty } from './quantity';
 import { buildReturnDocument, isReturnedLine, type AnySaleDocument } from './return';
 import { buildSaleDocument, saleTotal } from './sale-document';
+import { shownLine } from './shown-line';
 import { CONTEXT } from './testing/counter';
 import { runGolden, type GoldenFile } from './testing/golden';
 import { DELUX_METHODS } from './testing/methods';
@@ -21,7 +22,8 @@ const TIER = '019a0000-0000-7000-8000-0000000000b1';
 const APPROVED = { requestedBy: SELLER, approvedBy: 'm', reason: 'regular_customer', note: null, at: 'now' };
 
 interface FigureInput {
-  lines: { qty: number; list: number | null; price: number }[];
+  /** `rate`: the price before a typed discount, where the line has one (W2-79). */
+  lines: { qty: number; list: number | null; price: number; rate?: number }[];
   labour?: { fitter: string; amount: number }[];
   billDiscount?: number;
   back?: number[];
@@ -36,6 +38,7 @@ const lineOf = (id: string, l: FigureInput['lines'][number]): BillLine => ({
   list: l.list === null ? null : money(l.list),
   floor: null,
   unitPrice: money(l.price),
+  ...(l.rate === undefined ? {} : { rate: money(l.rate) }),
   approval: null,
 });
 
@@ -87,7 +90,7 @@ runGolden(figures, (i) => {
   };
 });
 
-/** The same figures, read off a finished bill the way the counter prints it (D-139, D-149; print/BillPrint.tsx). */
+/** The same figures, read off a finished bill the way the counter prints it (D-139, D-149, D-188; print/BillPrint.tsx). */
 const printed = (d: AnySaleDocument) => {
   const labour = (d.labour ?? []).map((l) => l.amount as number);
   const amounts = d.lines.map((l) => l.lineTotal + l.billShare);
@@ -97,8 +100,7 @@ const printed = (d: AnySaleDocument) => {
     lines: d.lines
       .filter((l) => !isReturnedLine(l))
       .map((l) => ({
-        rate: l.lineDiscount > 0 ? l.listPrice : l.unitPrice,
-        discount: l.lineDiscount > 0 ? l.lineDiscount : null,
+        ...shownLine(l),
         amount: l.lineTotal + l.billShare,
       })),
     labour: labour.filter((a) => a > 0),

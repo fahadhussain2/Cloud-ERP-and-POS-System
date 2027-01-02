@@ -60,6 +60,8 @@ export interface SaleDocumentLine {
   listPrice: Money | null;
   floorPrice: Money | null;
   unitPrice: Money;
+  /** The price before the typed discount (W2-79, D-188), where the bill's line has one (`BillLine.rate`). */
+  rate?: Money;
   /** List amount − amount; negative above list. */
   lineDiscount: Money;
   billShare: Money;
@@ -326,6 +328,7 @@ export function soldLinesOf(bill: Bill, offset: number): SaleDocumentLine[] {
       listPrice: l.list,
       floorPrice: l.floor,
       unitPrice: l.unitPrice,
+      ...(l.rate === undefined ? {} : { rate: l.rate }),
       lineDiscount: sub(a.listAmount, a.amount),
       billShare: a.billShare,
       lineTotal: a.net,

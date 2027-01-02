@@ -45,7 +45,11 @@ export function printJobFromBillView(
       lineTotal: money(l.lineTotal),
     };
     return l.returned === null
-      ? { ...common, listPrice: l.listPrice === null ? null : money(l.listPrice) }
+      ? {
+          ...common,
+          listPrice: l.listPrice === null ? null : money(l.listPrice),
+          ...((l.rate ?? null) === null ? {} : { rate: money(l.rate!) }),
+        }
       : ({
           ...common,
           listPrice: null,

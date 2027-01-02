@@ -393,6 +393,40 @@ describe('the bill shows each line’s unit, and its discount when it has one (W
   });
 });
 
+// W2-79 (D-188, owner 2 Jan 2027): Disc prints only for a discount somebody typed. A lower price is the line's Rate.
+describe('a lower price and a discount on the printed bill (W2-79, D-188)', () => {
+  const pads = bill.lines[0]!;
+  const apart = (...lines: Bill['lines']) => {
+    const sold: Bill = { ...bill, lines };
+    const total = lines.reduce((s, l) => s + (l.qty / 1000) * l.unitPrice, 0) as Money;
+    return show(job({ document: saleOf(sold, [{ method: 'cash', amount: total, reference: null }], total) }))
+      .container;
+  };
+  // The list price is Rs 4,500.
+  const lower = { ...pads, unitPrice: 420000 as Money, rate: 420000 as Money };
+  const both = { ...pads, unitPrice: 410000 as Money, rate: 420000 as Money };
+  const typed = { ...pads, unitPrice: 440000 as Money };
+
+  it('a lower price prints as the Rate, with no Disc column and nothing of the list price', () => {
+    const c = apart(lower);
+    expect(heads(c)).not.toContain(en.print.head.discount);
+    expect(cells(c)).toEqual([
+      ['1', 'BRPD001', 'BRAKE PADS FRONT COROLLA', '1', 'PCS', 'Rs 4,200', 'Rs 4,200'],
+    ]);
+    expect(plain(c.textContent)).not.toContain('4,500');
+  });
+
+  it('a discount off a lower price, and one off the list price: each Rate − Disc = Amount', () => {
+    const c = apart(lower, both, typed);
+    expect(cells(c).map((r) => r.slice(5))).toEqual([
+      ['Rs 4,200', '', 'Rs 4,200'],
+      ['Rs 4,200', 'Rs 100', 'Rs 4,100'],
+      ['Rs 4,500', 'Rs 100', 'Rs 4,400'],
+    ]);
+    expect(plain(c.textContent)).toContain(`${en.print.total}Rs 12,700`);
+  });
+});
+
 describe('Labour Charges on the printed bill (W2-39 part B, D-149)', () => {
   const withLabour = {
     ...bill,

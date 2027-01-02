@@ -893,6 +893,19 @@ describe('in the back office (W2-71 part C)', () => {
       total: 112500,
     });
 
+    // A lower price, and a discount off it, read as the counter's paper has them (W2-79, D-188).
+    for (const [rate, discount] of [
+      [65000, null],
+      [68000, 6000],
+    ] as const) {
+      const lines = [{ ...bill.bill.lines[0]!, rate }];
+      const apart = await named(c1, 2, { bill: { ...bill, bill: { ...bill.bill, lines } }, content: held });
+      expect((await get<HeldBillView>(`/${apart.id}`)).body).toMatchObject({
+        lines: [{ unitPrice: 65000, rate, discount, amount: 130000 }],
+        figures: { subtotal: 180000 },
+      });
+    }
+
     // A copy this server can't read, or one that says something else than its hold, shows as before: one line for all.
     const old = await named(c1, 2, { content: held });
     const odd = await named(c1, 2, { bill, content: { ...held, total: money(99900) } });

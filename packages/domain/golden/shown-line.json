@@ -1,0 +1,206 @@
+{
+  "description": "What a sold line shows as its rate and its discount (W2-79, D-188): on the counter, the paper, the pick list, Bill details and in the reports. `rate` is the line's price before a typed discount and is there only when it says more than the rule of before (D-139): the list price and what came off it on a line sold below it, else the price charged. Quantities in thousandths, amounts in paisa; the discount is off the whole line, null for none.",
+  "cases": [
+    {
+      "name": "at the list price",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 190000
+      },
+      "expected": {
+        "rate": 190000,
+        "discount": null
+      }
+    },
+    {
+      "name": "below the list price with no rate (every bill from before, and a discount off the list price)",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 180000
+      },
+      "expected": {
+        "rate": 190000,
+        "discount": 10000
+      }
+    },
+    {
+      "name": "no rate, as the database has it: null is none",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 180000,
+        "rate": null
+      },
+      "expected": {
+        "rate": 190000,
+        "discount": 10000
+      }
+    },
+    {
+      "name": "a lower price is no discount: Rs 1,700 typed on Rs 1,900",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 170000,
+        "rate": 170000
+      },
+      "expected": {
+        "rate": 170000,
+        "discount": null
+      }
+    },
+    {
+      "name": "a lower price, then Rs 100 off it",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 160000,
+        "rate": 170000
+      },
+      "expected": {
+        "rate": 170000,
+        "discount": 10000
+      }
+    },
+    {
+      "name": "three pieces at a lower price, Rs 34 off each",
+      "input": {
+        "qty": 3000,
+        "listPrice": 190000,
+        "unitPrice": 166600,
+        "rate": 170000
+      },
+      "expected": {
+        "rate": 170000,
+        "discount": 10200
+      }
+    },
+    {
+      "name": "1.5 m at a lower price with a discount: Rs 400 at Rs 380",
+      "input": {
+        "qty": 1500,
+        "listPrice": 45000,
+        "unitPrice": 38000,
+        "rate": 40000
+      },
+      "expected": {
+        "rate": 40000,
+        "discount": 3000
+      }
+    },
+    {
+      "name": "above the list price",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 200000
+      },
+      "expected": {
+        "rate": 200000,
+        "discount": null
+      }
+    },
+    {
+      "name": "above the list price, then Rs 100 off it",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 200000,
+        "rate": 210000
+      },
+      "expected": {
+        "rate": 210000,
+        "discount": 10000
+      }
+    },
+    {
+      "name": "above the list price, then a discount back down to it",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 190000,
+        "rate": 200000
+      },
+      "expected": {
+        "rate": 200000,
+        "discount": 10000
+      }
+    },
+    {
+      "name": "no list price",
+      "input": {
+        "qty": 1000,
+        "listPrice": null,
+        "unitPrice": 50000
+      },
+      "expected": {
+        "rate": 50000,
+        "discount": null
+      }
+    },
+    {
+      "name": "no list price, and Rs 50 off the typed price",
+      "input": {
+        "qty": 1000,
+        "listPrice": null,
+        "unitPrice": 45000,
+        "rate": 50000
+      },
+      "expected": {
+        "rate": 50000,
+        "discount": 5000
+      }
+    },
+    {
+      "name": "a list price of 0 is none",
+      "input": {
+        "qty": 1000,
+        "listPrice": 0,
+        "unitPrice": 45000
+      },
+      "expected": {
+        "rate": 45000,
+        "discount": null
+      }
+    },
+    {
+      "name": "a returned line shows its refund rate, whatever its list price was",
+      "input": {
+        "qty": -1000,
+        "listPrice": 45000,
+        "unitPrice": 33300
+      },
+      "expected": {
+        "rate": 33300,
+        "discount": null
+      }
+    },
+    {
+      "name": "a rate below the price charged (a bill that does not add up) is no negative discount",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "unitPrice": 170000,
+        "rate": 160000
+      },
+      "expected": {
+        "rate": 170000,
+        "discount": null
+      }
+    },
+    {
+      "name": "so small a part of a unit that nothing came off",
+      "input": {
+        "qty": 1,
+        "listPrice": 300,
+        "unitPrice": 200
+      },
+      "expected": {
+        "rate": 200,
+        "discount": null
+      }
+    }
+  ]
+}

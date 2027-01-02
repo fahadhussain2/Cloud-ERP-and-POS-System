@@ -504,6 +504,26 @@ describe("a counter reads any counter's bill of its branch (W2-49, D-158)", () =
     expect(v.related.returns.map((r) => r.number)).toEqual([bills['r1']]);
   });
 
+  it('says a lower price and a typed discount apart, and returns at what was paid (W2-79, D-188)', async () => {
+    // Pads of Rs 950: Rs 900 typed and Rs 50 off it. Oil of Rs 1,200 at Rs 1,100. Pads with Rs 50 off the list price.
+    const sold = sale(b, [
+      { ...line('l1', 'PAD001', 2, 95000, 85000), rate: money(90000) },
+      { ...line('l2', 'OIL001', 1, 120000, 110000), rate: money(110000) },
+      line('l3', 'PAD001', 1, 95000, 90000),
+    ]);
+    const back = returnOf(b, sold, 1);
+    await push(b, [sold, back]);
+    const v = (await read(a, sold.number)).json<CounterBillView>();
+    expect(v.lines.map((l) => [l.code, l.listPrice, l.rate, l.unitPrice, l.lineDiscount, l.amount])).toEqual([
+      ['PAD001', 95000, 90000, 85000, 20000, 170000],
+      ['OIL001', 120000, 110000, 110000, 10000, 110000],
+      ['PAD001', 95000, null, 90000, 5000, 90000],
+    ]);
+    const r = (await read(a, back.number)).json<CounterBillView>();
+    expect(r.lines.map((l) => [l.rate, l.unitPrice, l.amount])).toEqual([[null, 85000, -170000]]);
+    expect(r.totals.total).toBe(-170000);
+  });
+
   it('never carries cost, profit or margin, nor the trace link', async () => {
     const v = (await read(a, bills['a1']!)).json<CounterBillView>();
     expect(v.values).toBe(false);

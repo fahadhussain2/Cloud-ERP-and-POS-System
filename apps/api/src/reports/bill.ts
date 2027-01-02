@@ -156,6 +156,7 @@ export async function billOf(
       qty: string;
       list_price: string | null;
       unit_price: string;
+      rate: string | null;
       line_discount: string;
       bill_share: string;
       line_total: string;
@@ -168,8 +169,8 @@ export async function billOf(
     }>(
       `SELECT l.id, l.line_no, l.item_id, i.code, i.name, i.variant, lo.code AS location, un.code AS unit,
          un.allows_fraction,
-         (l.qty * 1000)::bigint AS qty, l.list_price, l.unit_price, l.line_discount, l.bill_share, l.line_total,
-         l.return_reason_code AS return_reason, l.return_condition, l.return_note, od.number AS original_number,
+         (l.qty * 1000)::bigint AS qty, l.list_price, l.unit_price, l.rate, l.line_discount, l.bill_share,
+         l.line_total, l.return_reason_code AS return_reason, l.return_condition, l.return_note, od.number AS original_number,
          k.cost, k.no_cost
        FROM erp.sales_lines l
        JOIN erp.items i ON i.id = l.item_id
@@ -409,6 +410,7 @@ export async function billOf(
       allowsFraction: l.allows_fraction,
       listPrice: l.list_price === null ? null : Number(l.list_price),
       unitPrice: Number(l.unit_price),
+      rate: l.rate === null ? null : Number(l.rate),
       lineDiscount: Number(l.line_discount),
       amount: lineTotal + billShare,
       billShare,

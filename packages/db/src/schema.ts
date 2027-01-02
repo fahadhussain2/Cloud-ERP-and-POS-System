@@ -659,6 +659,8 @@ export const salesLines = erp.table('sales_lines', {
   qty: numeric('qty', { precision: 14, scale: 3 }).notNull(),
   listPrice: bigint('list_price', { mode: 'number' }),
   unitPrice: bigint('unit_price', { mode: 'number' }).notNull(),
+  /** The price before the typed discount, where it says more than the list price (W2-79); 0044. */
+  rate: bigint('rate', { mode: 'number' }),
   lineDiscount: bigint('line_discount', { mode: 'number' }).notNull(),
   billShare: bigint('bill_share', { mode: 'number' }).notNull(),
   lineTotal: bigint('line_total', { mode: 'number' }).notNull(),

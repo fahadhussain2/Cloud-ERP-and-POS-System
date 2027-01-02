@@ -59,6 +59,9 @@ interface Line {
   item: string;
   qty: number;
   price: number;
+  /** The list price, when it isn't what was paid, and the price before a typed discount (W2-79). */
+  list?: number;
+  rate?: number;
 }
 
 const HOST = 'app.example.test';
@@ -203,8 +206,8 @@ interface Discount {
 }
 
 /**
- * The counter's next sale (W1-06), at list price less any bill discount; paid in cash unless `payments` says
- * otherwise, each row with the bank it names, if any (W2-23).
+ * The counter's next sale (W1-06), at list price unless a line says another, less any bill discount; paid in cash
+ * unless `payments` says otherwise, each row with the bank it names, if any (W2-23).
  */
 function sale(
   counter: Counter,
@@ -217,9 +220,10 @@ function sale(
     itemId: counter.shop.items[l.item]!,
     qty: l.qty as Qty,
     allowsFraction: false,
-    list: money(l.price),
-    floor: null,
+    list: money(l.list ?? l.price),
+    floor: l.list === undefined ? null : money(l.price),
     unitPrice: money(l.price),
+    ...(l.rate === undefined ? {} : { rate: money(l.rate) }),
     approval: null,
   }));
   const bill: Bill = {
@@ -258,7 +262,8 @@ function sale(
       cashReceived: null,
     },
     methods: METHODS,
-    sellerMaxDiscountBp: 0,
+    // A lower price here is within the salesman's own limit, as the server knows it.
+    sellerMaxDiscountBp: lines.some((l) => l.list !== undefined) ? 10_000 : 0,
     customer: { id: null, walkinPhone: null },
     credit: null,
     creditApproval: null,
@@ -993,7 +998,8 @@ describe('the rebuild check (ACC-02, rule 4)', () => {
     c = await enroll(rebuild);
     d = await enroll(rebuild);
     const shapes: { lines: Line[]; pay?: (total: number) => [PaymentMethodCode, number][] }[] = [
-      { lines: [{ item: 'BRPD001', qty: 1000, price: 450000 }] },
+      // With a lower price and a discount on it (W2-79): the replay doesn't know how a line reads.
+      { lines: [{ item: 'BRPD001', qty: 1000, price: 450000, list: 480000, rate: 460000 }] },
       { lines: [{ item: 'OIL001', qty: 2000, price: 120000 }], pay: (t) => [['raast', t]] },
       {
         lines: [
@@ -1058,6 +1064,75 @@ describe('the rebuild check (ACC-02, rule 4)', () => {
     await expect(
       applyRebuild(db.ownerUrl, rebuild.tenantId, { userId: null, now: new Date() }),
     ).rejects.toBeInstanceOf(RebuildRefused);
+  });
+});
+
+describe('a lower price and a discount apart (W2-79, D-188)', () => {
+  let c: Counter;
+  // Pads of Rs 4,500 sold at Rs 4,300: typed as the price, Rs 100 off a typed Rs 4,400, and Rs 200 off the list price.
+  const pads = (rate?: number): Line => ({
+    item: 'BRPD001',
+    qty: 1000,
+    price: 430000,
+    list: 450000,
+    ...(rate === undefined ? {} : { rate }),
+  });
+
+  beforeAll(async () => {
+    c = await enroll(post);
+  });
+
+  it('keeps what the line says beside what was paid, and the three post the same entries', async () => {
+    const docs = [pads(430000), pads(440000), pads()].map((l) => sale(c, [l]));
+    const r = await push(c, docs);
+    expect(r.results.map((x) => x.status)).toEqual(['accepted', 'accepted', 'accepted']);
+    for (const d of docs)
+      expect((await exceptionsOf(post, d.id)).filter((e) => e.kind !== 'negative_stock')).toEqual([]);
+
+    const stored = await q(
+      post,
+      `SELECT l.rate::int, l.list_price::int, l.unit_price::int, l.line_discount::int, l.line_total::int
+       FROM erp.sales_lines l JOIN erp.sales_documents d ON d.id = l.document_id
+       WHERE d.id = ANY ($1) ORDER BY d.seq`,
+      [docs.map((d) => d.id)],
+    );
+    const paid = { list_price: 450000, unit_price: 430000, line_discount: 20000, line_total: 430000 };
+    expect(stored).toEqual([
+      { rate: 430000, ...paid },
+      { rate: 440000, ...paid },
+      { rate: null, ...paid },
+    ]);
+
+    const entries = await Promise.all(
+      docs.map(async (d) =>
+        (await journalOf(post, d.id)).map(({ code, debit, credit }) => [code, debit, credit]),
+      ),
+    );
+    expect(entries[2]).toContainEqual(['4100', 0, 430000]);
+    expect(entries[0]).toEqual(entries[2]);
+    expect(entries[1]).toEqual(entries[2]);
+  });
+
+  it('is one bill when it comes twice', async () => {
+    const d = sale(c, [pads(440000)]);
+    expect((await push(c, [d])).results[0]!.status).toBe('accepted');
+    expect((await push(c, [d])).results[0]!.status).toBe('duplicate');
+  });
+
+  it('takes a bill whose line says less than was charged, and reports it (rule 7)', async () => {
+    const d = sale(c, [pads(420000)]);
+    const r = await push(c, [d]);
+    expect(r.results[0]!.status).toBe('accepted');
+    expect((await exceptionsOf(post, d.id)).filter((e) => e.kind !== 'negative_stock')).toEqual([
+      {
+        kind: 'document_inconsistent',
+        status: 'open',
+        details: expect.objectContaining({ lineNo: 1, code: 'line_amounts' }) as Record<string, unknown>,
+      },
+    ]);
+    expect(await q(post, 'SELECT rate::int FROM erp.sales_lines WHERE document_id = $1', [d.id])).toEqual([
+      { rate: 420000 },
+    ]);
   });
 });
 
