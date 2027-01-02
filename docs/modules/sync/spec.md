@@ -240,7 +240,7 @@ An unexpected error rolls back that document and answers `500`; the documents be
 | `offline_cap_exceeded` | medium | an offline bill that takes the device's offline on-account total for the customer on that business date over the cap without a covering `offline_cap` approval |
 | `revoked_device_doc` | high | made between the device's revocation and its Re-enable (§1) |
 | `seq_gap` | medium | a seq above the next expected one (§7) |
-| `clock_skew` | low | `serverTime − deviceClock` over 5 minutes either way; once per device and business day, with the health, not on a document |
+| `clock_skew` | low | `serverTime − deviceClock` over 5 minutes either way; once per device and business day, with the health, not on a document. `details.skewMs` is the true figure; the one saved with the health is capped at about 24.8 days |
 | `bad_signature` | high | on the refusal above |
 | `handover_amount_mismatch` | medium | a handover whose amount, or direction, differs from its bill's cash due, once both are on the server (D-059; `details`: `amount`, `billCashDue`, `handoverKind`) |
 | `duplicate_handover` | medium | a second handover of a bill and kind: stored with `duplicate_of_id`, never posted, the bill unchanged |

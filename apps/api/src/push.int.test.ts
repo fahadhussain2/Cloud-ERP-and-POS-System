@@ -569,6 +569,51 @@ describe('push: acceptance (SYN-02, SYN-03)', () => {
     expect(rows).toHaveLength(1);
   });
 
+  // clock_skew_ms is an integer: about 24.8 days of milliseconds.
+  it.each([
+    ['26 days slow', 26, 2_147_483_647],
+    ['a year slow', 365, 2_147_483_647],
+    ['a year fast', -365, -2_147_483_647],
+  ])('a clock %s doesn’t stop the push (PLT-09)', async (_name, daysSlow, saved) => {
+    const own = await enroll(await login('boss'), branch);
+    const skewMs = daysSlow * 86_400_000;
+    const deviceClock = new Date(Date.now() - skewMs).toISOString();
+    const r = await push(own, [await signed(own, sale(own, 1))], { deviceClock });
+    expect(statuses(r)).toEqual(['accepted']);
+    const health = await q(
+      'SELECT clock_skew_ms, last_push_at IS NOT NULL AS pushed FROM erp.device_status WHERE device_id = $1',
+      [own.deviceId],
+    );
+    expect(health).toEqual([{ clock_skew_ms: saved, pushed: true }]);
+    // The exception keeps the true figure.
+    const found = await q<{ details: { skewMs: number } }>(
+      "SELECT details FROM erp.exceptions WHERE kind = 'clock_skew' AND device_id = $1",
+      [own.deviceId],
+    );
+    expect(found).toHaveLength(1);
+    expect(Math.abs(found[0]!.details.skewMs - skewMs)).toBeLessThan(60_000);
+  });
+
+  it('a counter stuck on a wrong clock gets its stored bills confirmed and its audit events saved', async () => {
+    const own = await enroll(await login('boss'), branch);
+    const docs = [await signed(own, sale(own, 1)), await signed(own, sale(own, 2))];
+    // Stored, but the counter never heard so: it sends them again.
+    await push(own, docs);
+    const event: PushEvent = {
+      id: uuidv7(),
+      at: new Date().toISOString(),
+      kind: 'pin.locked',
+      userId: sara,
+    };
+    const deviceClock = new Date(Date.now() - 40 * 86_400_000).toISOString();
+    const r = await push(own, docs, { deviceClock, events: [event] });
+    expect(statuses(r)).toEqual(['duplicate', 'duplicate']);
+    expect(r.events).toEqual([event.id]);
+    expect(await q('SELECT action FROM erp.audit_log WHERE id = $1', [event.id])).toEqual([
+      { action: 'pin.locked' },
+    ]);
+  });
+
   it('refuses a document from a device of another branch (wrong_device)', async () => {
     const elsewhere = await enroll(await login('boss'), secondBranch);
     const doc = sale(elsewhere, 1);
