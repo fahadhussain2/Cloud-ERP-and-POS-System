@@ -126,6 +126,44 @@ describe('a search result', () => {
   });
 });
 
+// W2-77 (D-186): Find bill takes every item a text finds, not the best 50, and names the ones that were sold.
+describe('every item a text finds, for Find bill', () => {
+  it('has the same items and ranks as the search, past its 50', () => {
+    const index = loaded();
+    for (const q of ['BRPD001', '04465-02220', 'plug', 'brake']) {
+      const found = index.search(q);
+      expect(found.length).toBeGreaterThan(0);
+      expect(Object.fromEntries(index.matched(q))).toEqual(
+        Object.fromEntries(found.map((r) => [r.id, r.rank])),
+      );
+    }
+    expect(index.matched('  ').size).toBe(0);
+
+    const many = new SearchIndex();
+    many.apply({
+      items: withSync(
+        Array.from({ length: 80 }, (_, i) => ({
+          id: `g${i}`,
+          code: `GSKT${i}`,
+          name: 'GASKET SET',
+          status: i % 2 ? 'active' : 'inactive',
+        })),
+      ),
+    });
+    // The ones no longer sold too: their bills are still there.
+    expect(many.matched('gasket').size).toBe(80);
+  });
+
+  it('names one by its code, name and size; null when the counter has no such item', () => {
+    expect(loaded().named('i1')).toEqual({
+      code: 'BRPD001',
+      name: 'BRAKE PADS FRONT COROLLA',
+      variant: 'FRONT',
+    });
+    expect(loaded().named('nobody')).toBeNull();
+  });
+});
+
 describe('the Stock position sorted by a column (D-179)', () => {
   const none = () => new Map<string, number>();
   const by = (index: SearchIndex, text: string, col: SortBy, up: boolean, stored = none()) =>
