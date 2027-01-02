@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`db/find-bill.ts`, `db/worker.ts`, `search/search-index.ts`, `search/bill-query.ts`, `screens/FindBillDialog.tsx`, `screens/FoundBill.tsx`, `screens/use-found-bills.ts`, `screens/CounterScreen.tsx`, `screens/ReturnDialog.tsx`); for the PIN also `packages/domain` (`bill.ts`, `return.ts`), `packages/contracts` (`documents.ts`), one migration in `packages/db` and the back office's texts. The cash desk's Find bill is the same screen and gets the same search. **No change** to the counter's local database, to what it pulls, or to `packages/posting` |
-| **Status** | Accepted by the owner in chat, 2027-01-02. Part A in build, part B after it |
+| **Status** | Accepted by the owner in chat, 2027-01-02. Parts A and B built the same day, in review |
 | **Refs** | POS-10, POS-12, PLT-07; D-186 (new); keeps D-158 (Find bill, no PIN), D-185 (periods and sorting), D-051 (approvals of a return), D-168 (search by code letters); CLAUDE.md rules 2, 3, 7, 9, 10; POS spec §9, §19, §21; sync spec §6 |
 | **Mockup** | [canvas, page *Find bill periods*](https://claude.ai/artifact/MJbgyGjNYUYBhWhdRuUkTA#page-findbill), boards 17 to 25 (2 Jan); board 25 can be tried |
 | **Depends on** | W2-76, on staging and in production |
