@@ -712,7 +712,9 @@ describe('sales and gross profit (RPT-07, owner answers 1-3)', () => {
     const res = await send('GET', `/api/reports/sales-profit?${ALL()}&group=item&format=csv`, 'fahad');
     expect(res.headers['content-type']).toContain('text/csv');
     const lines = res.body.trim().split('\n');
-    expect(lines[0]).toMatch(/^code,item,bills,qty,sales,discount,cost,profit,margin_percent,before_sales/);
+    expect(lines[0]).toMatch(
+      /^code,item,bills,qty,sales,discount,lower_prices,cost,profit,margin_percent,before_sales/,
+    );
     expect(lines).toHaveLength(1 + 3 + 1);
     expect(lines.at(-1)).toContain(',total,5,');
   });
@@ -1749,5 +1751,66 @@ describe('a bill that was held counts for whoever held it', () => {
     expect((await view<SalesProfitView>(`/api/reports/sales-profit?${ALL()}`)).total.cells.sales).toBe(
       before.total,
     );
+  });
+});
+
+// W2-79 (D-188): a lower price is no discount given; the two together are what both were before.
+describe('lower prices beside discounts given', () => {
+  const day = () => `from=${today()}&to=${today()}`;
+  const figures = async () => {
+    const profit = await view<SalesProfitView>(`/api/reports/sales-profit?${day()}&compare=none`);
+    const time = await view<SalesOverTimeView>(`/api/reports/sales-over-time?${day()}&compare=none`);
+    const dash = await view<DashboardView>('/api/dashboard?period=today');
+    return { cells: profit.total.cells, time: time.discounts, leak: dash.leak };
+  };
+
+  it('a lower price, a discount, both, and a share of the bill discount, in every report', async () => {
+    const before = await figures();
+    const oil: BillLine = { ...line('l1', 'OIL001', 1, 120000, 110000), rate: money(110000) };
+    const pad = line('l2', 'PAD001', 1, 190000, 180000);
+    const belt: BillLine = { ...line('l3', 'BELT001', 1, 40000, 34000), rate: money(36000) };
+    await push([sale(sara, [oil, pad, belt], { billDiscount: 5000 })]);
+    const after = await figures();
+    // Lower: Rs 100 + Rs 40. Given: Rs 100 + Rs 20 + Rs 50 off the bill.
+    const [lower, given] = [14000, 17000];
+    expect(after.cells.lowerPrices - before.cells.lowerPrices).toBe(lower);
+    expect(after.cells.discount - before.cells.discount).toBe(given);
+    const [was, is] = [before.time.total, after.time.total];
+    expect(is.lowerPrices - was.lowerPrices).toBe(lower);
+    expect(is.discount - was.discount).toBe(given);
+    expect(is.listSales - is.sales).toBe(is.discount + is.lowerPrices);
+    for (const rows of [after.time.bySalesman, after.time.byDay])
+      expect(rows.reduce((t, x) => t + x.lowerPrices, 0)).toBe(is.lowerPrices);
+    expect(after.leak.lowerPrices.amount).toBe(after.cells.lowerPrices);
+    expect(after.leak.lowerPrices.count - before.leak.lowerPrices.count).toBe(1);
+    expect(after.leak.discounts.amount).toBe(after.cells.discount);
+    expect(after.leak.discounts.count - before.leak.discounts.count).toBe(1);
+  });
+
+  it('a bill with a lower price only gives no discount, and a discount off a typed price without a list price is one', async () => {
+    const before = await figures();
+    const oil: BillLine = { ...line('l1', 'OIL001', 1, 120000, 110000), rate: money(110000) };
+    await push([sale(sara, [oil])]);
+    const lowered = await figures();
+    expect(lowered.cells.discount).toBe(before.cells.discount);
+    expect(lowered.leak.discounts.count).toBe(before.leak.discounts.count);
+    expect(lowered.leak.lowerPrices.count).toBe(before.leak.lowerPrices.count + 1);
+    const values = { list: null, floor: null, price: money(60000) };
+    const typed: BillLine = {
+      ...line('l1', 'PAD001', 2, 70000, 60000),
+      list: null,
+      floor: null,
+      rate: money(65000),
+    };
+    typed.approval = { ...typed.approval!, kind: 'below_floor', values };
+    await push([sale(sara, [typed])]);
+    const after = await figures();
+    expect(after.cells.discount - lowered.cells.discount).toBe(10000);
+    expect(after.cells.lowerPrices).toBe(lowered.cells.lowerPrices);
+  });
+
+  it('the CSV has both columns', async () => {
+    const csv = await send('GET', `/api/reports/sales-profit?${day()}&format=csv`, 'fahad');
+    expect(csv.body.split('\n')[0]).toContain('sales,discount,lower_prices,cost');
   });
 });

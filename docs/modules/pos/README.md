@@ -138,7 +138,7 @@ The screens talk only to the `Counter` interface (`counter.ts`), so they are tes
 | The steps (`P`): written with their outbox row, laid over the pulled rows until the server has them | `apps/pos/src/db/held-steps.ts` |
 | Asking the server for a held bill | `apps/pos/src/sync/open-held.ts` |
 | The pick list's barcode (W2-72): what is a held bill's number, whose it is, and the scan on the counter | `heldNumber` in `packages/domain/src/held.ts` (`golden/held-number.json`); `heldAtNumber` in `apps/pos/src/db/held.ts`, `apps/pos/src/sync/held-number.ts`; `openScanned` in `CounterScreen.tsx` |
-| What a sold line shows as its rate and its discount (W2-79, D-188), one rule for the paper, the pick list, Find bill and *Bill details* | `shownLine` in `packages/domain/src/shown-line.ts` (`golden/shown-line.json`); `rate` on the bill's line and the document |
+| What a sold line shows as its rate and its discount (W2-79, D-188), one rule for the counter, the paper, the pick list, Find bill, *Bill details*, *Correct a bill* and the reports | `shownLine` in `packages/domain/src/shown-line.ts` (`golden/shown-line.json`); `rate` on the bill's line and the document |
 | The figures of a bill before it is paid (W2-73): the pick list with prices, the back office's held bill, and when prices may print | `billFigures`, `pricesApproved` in `packages/domain/src/bill-figures.ts` (`golden/bill-figures.json`, `golden/bill-prices-approved.json`); `pricesFor` in `CounterScreen.tsx`; `figuresOf` in `apps/api/src/reports/held.ts` |
 | Finding in the list, and when a bill was held | `apps/pos/src/bill/held-list.ts` |
 | Who may delete one or take one over | `heldOwners`, `checkHeldApprover` in `apps/pos/src/unlock/approve.ts` |

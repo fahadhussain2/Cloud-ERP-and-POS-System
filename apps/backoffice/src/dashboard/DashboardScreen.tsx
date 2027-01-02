@@ -748,6 +748,13 @@ export function DashboardScreen({ api }: { api: Api }) {
                 details={before(leak.discounts.usualAmount)}
               />
               <LeakRow
+                name={t('dashboard.leak.lowerPrices')}
+                row={leak.lowerPrices}
+                m={m}
+                to={withQuery(href.salesOverTime, range)}
+                details={before(leak.lowerPrices.usualAmount)}
+              />
+              <LeakRow
                 name={t('dashboard.leak.belowList')}
                 row={leak.belowList}
                 m={m}

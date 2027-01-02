@@ -195,10 +195,14 @@ async function salesPart(run: Run, x: Context) {
     .sort((a, b) => b.sales - a.sales || NAMES.compare(a.name, b.name))
     .slice(0, TOP_CATEGORIES);
 
-  // Discounts given (list − paid, W2-03 owner answer 6) and on how many bills.
+  // Discounts given (W2-03 owner answer 6) and lower prices, which are none (W2-79, D-188), and on how many bills.
   const discounts = (s: SalesSets) => ({
-    count: s.bills.filter((b) => b.listSales - b.sales > 0).length,
+    count: s.bills.filter((b) => b.discount > 0).length,
     amount: salesFigures(s.total).discount,
+  });
+  const lowerPrices = (s: SalesSets) => ({
+    count: s.bills.filter((b) => b.lowerPrices > 0).length,
+    amount: s.total.lowerPrices,
   });
   const below = (rows: Awaited<ReturnType<typeof approvals>>) => ({
     count: rows.length,
@@ -249,6 +253,7 @@ async function salesPart(run: Run, x: Context) {
     },
     leak: {
       discounts: counted(discounts(cur), discounts(cmpUpTo)),
+      lowerPrices: counted(lowerPrices(cur), lowerPrices(cmpUpTo)),
       belowList: {
         ...counted(below(extra.belowNow), below(extra.belowBefore)),
         byOwner: extra.belowNow.filter((o) => o.approver_id === x.userId).length,

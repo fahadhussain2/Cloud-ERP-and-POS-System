@@ -34,6 +34,9 @@ import {
   paymentMethodsOf,
   pricesOf,
   problemsOf,
+  rateOf,
+  soldOf,
+  withRate,
   type Client,
   type StoredBill,
 } from './common';
@@ -210,7 +213,7 @@ const versionOf = (v: {
     reason: ReturnedLine['reason'];
     refund: number;
   }[];
-  sold: readonly { itemId: string; qty: number; unitPrice: number }[];
+  sold: readonly { itemId: string; qty: number; unitPrice: number; rate: number }[];
   billDiscount: number;
   labour: readonly { fitterId: string; amount: number }[];
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
@@ -226,7 +229,7 @@ const versionOf = (v: {
     reason: r.reason,
     refund: r.refund,
   })),
-  sold: v.sold.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })),
+  sold: v.sold.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, rate: l.rate })),
   billDiscount: v.billDiscount,
   labour: v.labour.map((l) => ({ fitterId: l.fitterId, amount: l.amount })),
   payments: v.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),
@@ -314,6 +317,7 @@ export async function returnCorrectionView(
         qty: l.qty,
         unitPrice: l.unitPrice,
         listPrice: l.listPrice,
+        rate: l.rate,
         allowsFraction: l.allowsFraction,
         prices: prices.get(l.itemId) ?? [],
       })),
@@ -550,7 +554,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
     tierId: ret.tierId,
     lines: body.lines.map((l, i) => {
       const item = items.get(l.itemId)!;
-      return {
+      const line = {
         id: String(i + 1),
         itemId: l.itemId,
         qty: qty(l.qty),
@@ -560,6 +564,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
         unitPrice: money(l.unitPrice),
         approval: null,
       };
+      return withRate(line, l.rate, ret.lines);
     }),
     billDiscount: money(body.billDiscount),
     billApproval: null,
@@ -598,7 +603,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
   const before = versionOf({
     customerId: ret.customerId,
     returned: storedReturned,
-    sold: ret.lines,
+    sold: ret.lines.map((l) => ({ ...l, rate: rateOf(l) })),
     billDiscount: ret.billDiscount,
     labour: [...storedRefunds, ...ret.labour],
     payments: ret.payments,
@@ -608,7 +613,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
   const after = versionOf({
     customerId: ret.customerId,
     returned,
-    sold: body.lines,
+    sold: soldOf(draft),
     billDiscount: body.billDiscount,
     labour,
     payments: tenders,
@@ -766,8 +771,8 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
     const item = items.get(l.itemId)!;
     await c.query(
       `INSERT INTO erp.sales_lines (tenant_id, document_id, line_no, item_id, qty, list_price, unit_price,
-         line_discount, bill_share, line_total, floor_price_at_sale, location_id, tax_code_id)
-       VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13)`,
+         line_discount, bill_share, line_total, floor_price_at_sale, location_id, tax_code_id, rate)
+       VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         ctx.tenantId,
         id,
@@ -782,6 +787,7 @@ export async function correctReturn(c: Client, ret: StoredBill, payload: unknown
         l.floor,
         shopLocation,
         item.tax_code_id ?? defaultTax,
+        l.rate ?? null,
       ],
     );
   }

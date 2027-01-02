@@ -432,7 +432,7 @@ export async function billOf(
   });
   const sales = lineViews.reduce((t, l) => t + l.lineTotal, 0);
   const cost = lines.reduce((t, l) => t + Number(l.cost ?? 0), 0);
-  const figures = salesFigures({ qty: 0, sales, cost, listSales: sales });
+  const figures = salesFigures({ qty: 0, sales, cost, listSales: sales, lowerPrices: 0 });
   const unlined = approvals.filter((a) => a.line_id === null);
 
   return {

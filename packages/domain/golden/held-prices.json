@@ -122,6 +122,22 @@
         }
       },
       "expected": []
+    },
+    {
+      "name": "raised and discounted back to the list price: its price was typed, so it stays (W2-79)",
+      "input": {
+        "lines": [
+          {
+            "id": "l1",
+            "itemId": "019a4000-0000-7000-8000-000000000001",
+            "list": 190000,
+            "unitPrice": 190000,
+            "rate": 200000
+          }
+        ],
+        "prices": { "019a4000-0000-7000-8000-000000000001": 210000 }
+      },
+      "expected": []
     }
   ]
 }

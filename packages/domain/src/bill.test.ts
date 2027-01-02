@@ -22,8 +22,8 @@ import {
   priceNeed,
   removeLine,
   setBillDiscount,
+  setLinePrice,
   setQty,
-  setUnitPrice,
   type ApprovalKind,
   type ApprovalTarget,
   type Bill,
@@ -109,7 +109,7 @@ const apply = (bill: Bill, o: Op): Bill => {
     case 'qty':
       return setQty(bill, o.lineId, qty(o.qty));
     case 'price':
-      return setUnitPrice(bill, o.lineId, money(o.price));
+      return setLinePrice(bill, o.lineId, money(o.price));
     case 'remove':
       return removeLine(bill, o.lineId);
     case 'tier':

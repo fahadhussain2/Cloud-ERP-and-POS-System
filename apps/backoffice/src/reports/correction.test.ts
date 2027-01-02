@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   blankLine,
+  discountText,
   draftOf,
   lineDiscount,
   lineOf,
@@ -10,6 +11,7 @@ import {
   work,
   withCustomer,
   type Draft,
+  type DraftLine,
 } from './correction';
 
 // The correction page's working (W2-50 part B): the owner's cases from the mockups, B2 to B4, B8.
@@ -128,8 +130,8 @@ describe('the correction page’s working', () => {
     expect(w.blocker).toBeNull();
     expect(w.request).toMatchObject({
       lines: [
-        { itemId: 'brake', qty: 1000, unitPrice: 450000 },
-        { itemId: 'filter', qty: 3000, unitPrice: 60000 },
+        { itemId: 'brake', qty: 1000, rate: 450000, unitPrice: 450000 },
+        { itemId: 'filter', qty: 3000, rate: 65000, unitPrice: 60000 },
       ],
       payments: [{ method: 'cash', amount: 630000, bankAccountId: null, reference: null }],
       answers: [],
@@ -284,7 +286,8 @@ describe('the correction page’s working', () => {
     });
     expect(d.lines.map((l) => [l.price, l.bargained])).toEqual([
       ['4100', false],
-      ['600', true],
+      // Rs 50 a piece off Rs 650: the price it came off stays too.
+      ['650', true],
     ]);
     d.payments[0] = { ...d.payments[0]!, amount: '5300' };
     const w = work(v, { ...d, reason: 'wrong_customer' }, owner);
@@ -389,31 +392,70 @@ describe('the correction page’s working', () => {
   });
 });
 
-// W2-53 (D-163, mockup R3 A2): a line's discount below its list price, typed to set the rate; the bill discount; an
-// empty line added with Add a line.
-describe('discounts and an empty line (W2-53)', () => {
+// W2-53 (D-163, mockup R3 A2): a line's discount; the bill discount; an empty line added with Add a line. W2-79 (D-188):
+// the rate and the discount stand apart: a discount comes off the rate in the box, and a lower rate is no discount.
+describe('discounts and an empty line (W2-53, W2-79)', () => {
   const units = 2;
+  const boxes = (l: DraftLine) => [l.price, discountText(l, units)];
 
-  it('a line’s discount is the rupees below its list price: none at list, none without a list price', () => {
+  it('opens as the bill prints: a discount under its rate, a lower price alone, a higher one', () => {
     const v = viewOf();
-    const d = draftOf(v);
-    // Two oil filters at Rs 600, listed at Rs 650: Rs 100 off.
-    expect(lineDiscount(d.lines[1]!, units)).toBe(10000);
-    expect(lineDiscount(d.lines[0]!, units)).toBe(0);
-    expect(lineDiscount({ ...d.lines[0]!, price: '4600' }, units)).toBe(0);
-    expect(lineDiscount({ ...d.lines[0]!, list: null }, units)).toBeNull();
+    // Two oil filters at Rs 600, listed at Rs 650, from before the update: Rs 100 off.
+    expect(draftOf(v).lines.map(boxes)).toEqual([
+      ['4500', ''],
+      ['650', '100'],
+    ]);
+    const filter = (over: Partial<SaleCorrectionView['bill']['lines'][number]>) => {
+      const view = viewOf();
+      view.bill.lines[1] = { ...view.bill.lines[1]!, ...over };
+      return boxes(draftOf(view).lines[1]!);
+    };
+    expect(filter({ rate: 60000 })).toEqual(['600', '']);
+    expect(filter({ rate: 62000 })).toEqual(['620', '40']);
+    expect(filter({ unitPrice: 70000 })).toEqual(['700', '']);
+    expect(filter({ rate: 72000, unitPrice: 70000 })).toEqual(['720', '40']);
+    // An item without a list price has a discount only when one was typed.
+    expect(filter({ listPrice: null })).toEqual(['600', '']);
+    expect(filter({ listPrice: null, rate: 62000 })).toEqual(['620', '40']);
   });
 
-  it('a typed discount sets the rate; the request carries only the rate', () => {
+  it('a typed discount comes off the rate in the box; the request carries both', () => {
     const v = viewOf();
     const d = ready(draftOf(v));
     d.lines[1] = withDiscount(d.lines[1]!, '200', units);
-    expect(d.lines[1].price).toBe('550');
+    expect(d.lines[1].price).toBe('650');
     d.payments[0] = { ...d.payments[0]!, amount: '5600' };
     const w = work(v, d, owner);
     expect(w.fields).toEqual({});
     expect(w.total).toBe(560000);
-    expect(w.request?.lines[1]).toEqual({ itemId: 'filter', qty: 2000, unitPrice: 55000 });
+    expect(w.request?.lines[1]).toEqual({ itemId: 'filter', qty: 2000, rate: 65000, unitPrice: 55000 });
+  });
+
+  it('another rate keeps the discount; emptied, only the rate is left', () => {
+    const v = viewOf();
+    const d = ready(draftOf(v));
+    d.lines[1] = { ...d.lines[1]!, price: '620' };
+    expect(boxes(d.lines[1])).toEqual(['620', '100']);
+    d.payments[0] = { ...d.payments[0]!, amount: '5640' };
+    expect(work(v, d, owner).request?.lines[1]).toEqual({
+      itemId: 'filter',
+      qty: 2000,
+      rate: 62000,
+      unitPrice: 57000,
+    });
+    d.lines[1] = withDiscount(d.lines[1], '', units);
+    expect(boxes(d.lines[1])).toEqual(['620', '']);
+    d.payments[0] = { ...d.payments[0], amount: '5740' };
+    expect(work(v, d, owner).request?.lines[1]).toMatchObject({ rate: 62000, unitPrice: 62000 });
+  });
+
+  it('only how the line reads: a change, with the same total and nothing for the desk', () => {
+    const v = viewOf();
+    const d = ready(draftOf(v));
+    d.lines[1] = { ...withDiscount(d.lines[1]!, '', units), price: '600' };
+    const w = work(v, d, owner);
+    expect([w.blocker, w.total, w.cashDue]).toEqual([null, 570000, 0]);
+    expect(w.request?.lines[1]).toMatchObject({ rate: 60000, unitPrice: 60000 });
   });
 
   it('a discount that doesn’t split into whole rupees, or is more than the line, is a problem at its box', () => {
@@ -426,14 +468,17 @@ describe('discounts and an empty line (W2-53)', () => {
     expect(w.fields[`${d.lines[0].key}:disc`]).toBe('disc_over');
     expect(w.request).toBeNull();
     // Refused, not rounded: the rate stays as it was.
-    expect(d.lines[1].price).toBe('600');
+    expect(d.lines[1].price).toBe('650');
+    // A rate below the discount on it: the discount is more than the line.
+    const low = { ...ready(draftOf(v)), lines: [{ ...draftOf(v).lines[1]!, price: '40' }] };
+    expect(work(v, low, owner).fields[`${low.lines[0]!.key}:disc`]).toBe('disc_over');
   });
 
   it('changing the quantity keeps the rate, and the discount follows it', () => {
     const v = viewOf();
     const d = draftOf(v);
     const line = { ...withDiscount(d.lines[1]!, '200', units), qty: '3', disc: null };
-    expect(line.price).toBe('550');
+    expect(line.price).toBe('650');
     expect(lineDiscount(line, units)).toBe(30000);
   });
 
@@ -453,7 +498,7 @@ describe('discounts and an empty line (W2-53)', () => {
     expect(work(v, d, owner).fields[`${typed.key}:item`]).toBe('item');
   });
 
-  it('an item picked into an empty line takes the bill’s price as its rate and list price', () => {
+  it('an item picked into an empty line takes the bill’s price as its rate, with no discount', () => {
     const v = viewOf();
     const d = draftOf(v);
     const line = lineOf(v, d, {
@@ -464,7 +509,6 @@ describe('discounts and an empty line (W2-53)', () => {
       prices: [{ tierId: RETAIL, price: 245000 }],
     });
     expect(line.price).toBe('2450');
-    expect(line.list).toBe(245000);
     expect(lineDiscount(line, units)).toBe(0);
   });
 
@@ -496,11 +540,10 @@ describe('discounts and an empty line (W2-53)', () => {
     expect(work(v, d, owner).fields['bill:discount']).toBe('bill_discount');
   });
 
-  it('a new customer moves the list price with the rate on a list-price line', () => {
+  it('a new customer moves the rate of a list-price line, and gives no discount', () => {
     const v = viewOf();
     const d = withCustomer(v, draftOf(v), { id: 'k', code: 'C0042', name: 'Khan Motors', tierId: TRADE });
     expect(d.lines[0]!.price).toBe('4100');
-    expect(d.lines[0]!.list).toBe(410000);
     expect(lineDiscount(d.lines[0]!, units)).toBe(0);
   });
 });

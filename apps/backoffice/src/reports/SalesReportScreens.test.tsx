@@ -82,6 +82,7 @@ const cells = (sales: number, cost: number | null, bills = 1): SalesCells => ({
   qty: 2000,
   sales,
   discount: 1000,
+  lowerPrices: 300,
   discountBp: 100,
   cost,
   profit: cost === null ? null : sales - cost,
@@ -167,6 +168,7 @@ describe('sales and gross profit', () => {
       r.qty,
       r.sales,
       r.discount,
+      r.lowerPrices,
       r.cost,
       r.profit,
       r.margin,
@@ -275,7 +277,7 @@ describe('sales and gross profit', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual([r.group.bill, r.bills, r.qty, r.sales, r.discount]);
+    ).toEqual([r.group.bill, r.bills, r.qty, r.sales, r.discount, r.lowerPrices]);
   });
 });
 
@@ -500,8 +502,9 @@ describe('sales over time', () => {
           name: 'Sara',
           listSales: 260000,
           sales: 250000,
-          discount: 10000,
-          discountBp: 385,
+          discount: 8000,
+          lowerPrices: 2000,
+          discountBp: 308,
           approvals: 1,
         },
       ],
@@ -511,8 +514,9 @@ describe('sales over time', () => {
         name: '',
         listSales: 260000,
         sales: 250000,
-        discount: 10000,
-        discountBp: 385,
+        discount: 8000,
+        lowerPrices: 2000,
+        discountBp: 308,
         approvals: 1,
       },
     },
@@ -536,6 +540,20 @@ describe('sales over time', () => {
         .getAttribute('href'),
     ).toBe('#/reports/rates?itemId=i1');
     const discounts = screen.getByRole('table', { name: r.overTime.bySalesman });
+    // Lower prices beside the discounts given (W2-79, D-188).
+    expect(
+      within(discounts)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual([
+      r.filter.salesmanId,
+      r.overTime.listSales,
+      r.sales,
+      r.discount,
+      r.lowerPrices,
+      r.overTime.discountShare,
+      r.overTime.approvals,
+    ]);
     expect(within(discounts).getByRole('link', { name: '1' }).getAttribute('href')).toBe(
       href.overridesReport,
     );

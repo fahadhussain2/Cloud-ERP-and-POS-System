@@ -132,6 +132,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 140000,
+            "rate": 140000,
             "approval": null
           },
           {
@@ -720,6 +721,7 @@
             "list": 62000,
             "floor": 60000,
             "unitPrice": 60000,
+            "rate": 60000,
             "approval": null
           }
         ],
@@ -824,6 +826,7 @@
             "list": 140000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": null
           }
         ],
@@ -1097,6 +1100,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -1262,6 +1266,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -1327,6 +1332,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -1397,6 +1403,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 115000,
+            "rate": 115000,
             "approval": null
           }
         ],
@@ -1455,6 +1462,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 125000,
+            "rate": 125000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -1583,6 +1591,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -2039,6 +2048,7 @@
             "list": 145000,
             "floor": 130000,
             "unitPrice": 120000,
+            "rate": 120000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",
@@ -2167,6 +2177,7 @@
             "list": 65000,
             "floor": 60000,
             "unitPrice": 50000,
+            "rate": 50000,
             "approval": {
               "kind": "below_floor",
               "requestedBy": "s1",

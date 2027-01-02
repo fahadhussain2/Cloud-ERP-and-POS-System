@@ -444,7 +444,8 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
   await expect(lineBox(page, 0, 'price')).toHaveValue('4,200');
-  await expect(lineBox(page, 0, 'discount')).toHaveValue('300');
+  // A lower price is no discount (W2-79, D-188).
+  await expect(lineBox(page, 0, 'discount')).toHaveValue('');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await expect(billPanel(page)).toBeFocused();
@@ -862,15 +863,17 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   await page.keyboard.press('Escape');
   await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
 
-  // P then Tab: the line's discount, as a percent; Tab again goes on to the search.
+  // P then Tab: the line's discount, as a percent of the price in its box, which stays (W2-79, D-188); Tab again goes on
+  // to the search.
   await page.keyboard.press('p');
   await page.keyboard.press('Tab');
   await expect(lineBox(page, 0, 'discount')).toBeFocused();
-  await page.keyboard.type('5%');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
+  await page.keyboard.type('2%');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
+  await expect(total(page)).toHaveText(/Rs\s4,165/);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('combobox')).toBeFocused();
-  await expect(lineBox(page, 0, 'discount')).toHaveValue('225');
+  await expect(lineBox(page, 0, 'discount')).toHaveValue('85');
 
   // A label scanned with the cursor in the price: its item is added and the price stays.
   await lineBox(page, 0, 'price').click();
@@ -878,7 +881,7 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   await page.keyboard.press('Enter');
   await expect(billLines(page)).toHaveCount(2);
   await expect(lineBox(page, 1, 'price')).toHaveValue('200');
-  await expect(lineBox(page, 0, 'price')).toHaveValue('4,275');
+  await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
   await expect(page.getByRole('combobox')).toBeFocused();
 
   // More lines than fit: a priced one starts a line of its own each time. Every line has the same height.
@@ -917,16 +920,18 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   await page.keyboard.type('190');
   await lineKey(page, 'd');
   await expect(lineBox(page, 1, 'discount')).toBeFocused();
-  await expect(lineBox(page, 1, 'discount')).toHaveValue('20');
+  await expect(lineBox(page, 1, 'discount')).toHaveValue('');
   // Over the whole of it, though it was drawn a moment ago.
   await page.keyboard.type('40');
   await lineKey(page, 'q');
   await expect(lineBox(page, 1, 'qty')).toBeFocused();
-  await expect(lineBox(page, 1, 'price')).toHaveValue('180');
+  await expect(lineBox(page, 1, 'price')).toHaveValue('190');
   await page.keyboard.type('3');
   await page.keyboard.press('ArrowUp');
   await expect(lineBox(page, 0, 'qty')).toBeFocused();
   await expect(lineBox(page, 1, 'qty')).toHaveValue('3');
+  // Rs 20 off a piece, as it was for two.
+  await expect(lineBox(page, 1, 'discount')).toHaveValue('60');
   // A label that starts with one of the keys, while the lines have them: whole in the search, and nothing opens.
   await page.keyboard.press('Escape');
   await expect(billPanel(page)).toBeFocused();
@@ -978,12 +983,12 @@ test('Raast without a reference; a split pays cash and JazzCash, with one and ca
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
   await addToBill(page, 'brpd001');
-  // Sold within the floor, below its list price (W2-27, D-139): the bill prints the list rate and the discount.
+  // Sold within the floor, with a discount (W2-27, D-139; W2-79, D-188): the bill prints the list rate and the discount.
   await page.getByRole('combobox').press('Tab');
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await lineKey(page, 'p');
-  await page.keyboard.type('4200');
+  await lineKey(page, 'd');
+  await page.keyboard.type('300');
   await page.keyboard.press('Enter');
   await expect(total(page)).toHaveText(/Rs\s4,200/);
   await billPanel(page)

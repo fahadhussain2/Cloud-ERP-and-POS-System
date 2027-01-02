@@ -1,6 +1,7 @@
 import type { ReturnCorrectionView } from '@erp/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { withDiscount } from './correction';
 import { cancelled, returnDraftOf, workReturn, type ReturnDraft } from './returnCorrection';
 
 // The return correction page's working (W2-54 part B, D-164): a return as it opens, the owner's changes and what they
@@ -417,8 +418,24 @@ describe('an exchange', () => {
     expect(w.cashDue).toBe(120000);
     expect(w.request).toMatchObject({
       returned: [expect.objectContaining({ originalLineNo: 2, qty: 1000 })],
-      lines: [{ itemId: 'oil', qty: 4000, unitPrice: 120000 }],
+      lines: [{ itemId: 'oil', qty: 4000, rate: 120000, unitPrice: 120000 }],
       payments: [{ method: 'cash', amount: 30000 }],
     });
+  });
+
+  it('a sold line’s rate and discount stand apart, as on a bill (W2-79, D-188)', () => {
+    const base = returnDraftOf(exchange);
+    const sold = base.sold.map((l) => withDiscount({ ...l, price: '1100' }, '90', 2));
+    const d: ReturnDraft = {
+      ...base,
+      sold,
+      payments: [{ ...base.payments[0]!, amount: '1290', sign: -1 }],
+      reason: 'wrong_price',
+    };
+    const w = workReturn(exchange, d, can);
+    expect(w.sold).toBe(321000);
+    expect(w.request?.lines).toEqual([{ itemId: 'oil', qty: 3000, rate: 110000, unitPrice: 107000 }]);
+    const tooMuch = { ...d, sold: sold.map((l) => withDiscount(l, '3301', 2)) };
+    expect(workReturn(exchange, tooMuch, can).fields[`${sold[0]!.key}:disc`]).toBe('disc_over');
   });
 });

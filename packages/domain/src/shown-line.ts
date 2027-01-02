@@ -1,5 +1,5 @@
-import { hasListPrice } from './bill';
-import { money, mulQty, sub, type Money } from './money';
+import { billAmounts, linePrice, type Bill } from './bill';
+import { add, money, mulQty, sub, sum, type Money } from './money';
 import type { Qty } from './quantity';
 
 // What a sold line shows as its rate and its discount (W2-79, D-188). `unitPrice` is what was paid for a piece, after
@@ -27,9 +27,25 @@ export interface ShownLine {
 }
 
 export function shownLine(line: LinePrices): ShownLine {
-  const [qty, paid, list] = [line.qty as Qty, line.unitPrice as Money, line.listPrice as Money | null];
-  const rate = (line.rate as Money | null | undefined) ?? (hasListPrice(list) && list > paid ? list : paid);
+  const [qty, paid] = [line.qty as Qty, line.unitPrice as Money];
+  const rate = linePrice({
+    list: line.listPrice as Money | null,
+    unitPrice: paid,
+    rate: line.rate as Money | null | undefined,
+  });
   // A returned line shows its refund per piece; it has no discount of its own.
   const discount = qty > 0 ? sub(mulQty(qty, rate), mulQty(qty, paid)) : money(0);
   return discount > 0 ? { rate, discount } : { rate: paid, discount: null };
+}
+
+/**
+ * The counter's totals over the lines (W2-79, D-188): the lines at their prices, and the discounts typed on them. Less
+ * both discounts, the lines' and the bill's, the subtotal is the bill's total. A lower or higher price is a price, so
+ * it is in the subtotal.
+ */
+export function shownTotals(bill: Bill): { subtotal: Money; lineDiscounts: Money } {
+  const lineDiscounts = sum(
+    bill.lines.map((l) => shownLine({ ...l, listPrice: l.list }).discount ?? money(0)),
+  );
+  return { subtotal: add(sum(billAmounts(bill).lines.map((a) => a.amount)), lineDiscounts), lineDiscounts };
 }

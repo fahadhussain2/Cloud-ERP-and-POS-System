@@ -20,8 +20,10 @@ export interface SalesSums {
   sales: number;
   /** The stock movements' cost: the average when sold (owner answer 1); a return's is negative. */
   cost: number;
-  /** List price × quantity; a line with no list price counts at what was paid, so it gives no discount. */
+  /** List price × quantity; a line with no list price counts at its own price, so only a typed discount is one. */
   listSales: number;
+  /** What prices below the list price took off without being a discount (W2-79, D-188); one above it counts against. */
+  lowerPrices: number;
 }
 
 export interface SalesFigures {
@@ -29,8 +31,12 @@ export interface SalesFigures {
   sales: number;
   cost: number;
   profit: number;
-  /** List − paid (owner answer 6): the line and bill discounts together; above list it is negative. */
+  /**
+   * Discounts given: list − paid (owner answer 6) less `lowerPrices`. A line that doesn't say its price before the
+   * discount, as none did before W2-79, counts whole: what it was below list, and above list a negative one.
+   */
   discount: number;
+  lowerPrices: number;
   /** Profit ÷ sales; null when there were no sales (or only returns). */
   marginBp: number | null;
   /** Discount ÷ sales at list; null when nothing sold at list. */
@@ -39,13 +45,14 @@ export interface SalesFigures {
 
 export function salesFigures(s: SalesSums): SalesFigures {
   const profit = s.sales - s.cost;
-  const discount = s.listSales - s.sales;
+  const discount = s.listSales - s.sales - s.lowerPrices;
   return {
     qty: s.qty,
     sales: s.sales,
     cost: s.cost,
     profit,
     discount,
+    lowerPrices: s.lowerPrices,
     marginBp: s.sales > 0 ? bp(profit, s.sales) : null,
     discountBp: s.listSales > 0 ? bp(discount, s.listSales) : null,
   };
@@ -54,23 +61,28 @@ export function salesFigures(s: SalesSums): SalesFigures {
 export interface SaleLineInput {
   qty: number;
   listPrice: number | null;
+  /** Its price before the typed discount, on a line that says it (W2-79). */
+  rate?: number | null;
   /** What the customer paid for the line, after both discounts. */
   lineTotal: number;
   cost: number;
 }
 
-/** List price × quantity, rounded half away from zero; at what was paid when the line has no list price. */
-export function listAmount(qty: number, listPrice: number | null, lineTotal: number): number {
-  return listPrice === null ? lineTotal : mulQty(qty as Qty, listPrice as Money);
+/** A price × quantity, rounded half away from zero; at what was paid for a line without one. */
+export function listAmount(qty: number, price: number | null, lineTotal: number): number {
+  return price === null ? lineTotal : mulQty(qty as Qty, price as Money);
 }
 
 /** One bill line's figures. */
 export function saleLineFigures(l: SaleLineInput): SalesFigures {
+  const rate = l.rate ?? null;
+  const listSales = listAmount(l.qty, l.listPrice ?? rate, l.lineTotal);
   return salesFigures({
     qty: l.qty,
     sales: l.lineTotal,
     cost: l.cost,
-    listSales: listAmount(l.qty, l.listPrice, l.lineTotal),
+    listSales,
+    lowerPrices: rate === null ? 0 : listSales - listAmount(l.qty, rate, l.lineTotal),
   });
 }
 

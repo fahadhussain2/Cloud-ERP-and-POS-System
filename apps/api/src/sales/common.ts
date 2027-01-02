@@ -2,7 +2,11 @@ import type { CorrectionLookups, CorrectionProblemCode, TierPrice } from '@erp/c
 import {
   billNote,
   correctionProblems,
+  linePrice,
+  money,
   paymentBank,
+  type Bill,
+  type BillLine,
   type MethodBanks,
   type PaymentMethodCode,
   type SaleVersion,
@@ -76,6 +80,8 @@ export interface StoredBill {
     qty: number;
     unitPrice: number;
     listPrice: number | null;
+    /** As stored (W2-79): null where the list price and what was paid say it. */
+    rate: number | null;
     allowsFraction: boolean;
     locationId: string | null;
   }[];
@@ -163,10 +169,11 @@ export async function loadBill(c: Client, id: string): Promise<StoredBill | null
     qty: string;
     unit_price: string;
     list_price: string | null;
+    rate: string | null;
     allows_fraction: boolean;
     location_id: string | null;
   }>(
-    `SELECT l.line_no, l.item_id, i.code, i.name, (l.qty * 1000)::bigint::text AS qty, l.unit_price, l.list_price,
+    `SELECT l.line_no, l.item_id, i.code, i.name, (l.qty * 1000)::bigint::text AS qty, l.unit_price, l.list_price, l.rate,
        u.allows_fraction, l.location_id
      FROM erp.sales_lines l JOIN erp.items i ON i.id = l.item_id JOIN erp.units u ON u.id = i.unit_id
      WHERE l.document_id = $1 AND l.qty > 0 ORDER BY l.line_no`,
@@ -238,6 +245,7 @@ export async function loadBill(c: Client, id: string): Promise<StoredBill | null
       qty: Number(l.qty),
       unitPrice: Number(l.unit_price),
       listPrice: l.list_price === null ? null : Number(l.list_price),
+      rate: l.rate === null ? null : Number(l.rate),
       allowsFraction: l.allows_fraction,
       locationId: l.location_id,
     })),
@@ -331,10 +339,36 @@ export async function lookupsOf(
   };
 }
 
+/** A stored line's price before its own discount (W2-79, D-188). */
+export const rateOf = (l: { listPrice: number | null; unitPrice: number; rate: number | null }): number =>
+  linePrice({
+    list: l.listPrice === null ? null : money(l.listPrice),
+    unitPrice: money(l.unitPrice),
+    rate: l.rate === null ? null : money(l.rate),
+  });
+
+/**
+ * A corrected line with the rate it was sent with. Left out (a page from before the update), a line of the old version
+ * keeps its own. The rate is stored only where `list` and what is paid don't say it already, as on the counter.
+ */
+export function withRate(
+  line: BillLine,
+  sent: number | undefined,
+  old: readonly { itemId: string; unitPrice: number; listPrice: number | null; rate: number | null }[],
+): BillLine {
+  const same = old.find((l) => l.itemId === line.itemId && l.unitPrice === line.unitPrice);
+  const rate = sent ?? (same && rateOf(same));
+  return rate === undefined || rate === linePrice(line) ? line : { ...line, rate: money(rate) };
+}
+
+/** A corrected version's sold lines, as `versionOf` takes them. */
+export const soldOf = (bill: Bill) =>
+  bill.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, rate: linePrice(l) }));
+
 /** A version as the rules compare it: the same keys in the same order for both. */
 export const versionOf = (v: {
   customerId: string | null;
-  lines: readonly { itemId: string; qty: number; unitPrice: number }[];
+  lines: readonly { itemId: string; qty: number; unitPrice: number; rate: number }[];
   billDiscount: number;
   labour: readonly { fitterId: string; amount: number }[];
   payments: readonly { method: PaymentMethodCode; bankAccountId: string | null; amount: number }[];
@@ -342,7 +376,7 @@ export const versionOf = (v: {
   note: string | null;
 }): SaleVersion => ({
   customerId: v.customerId,
-  lines: v.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })),
+  lines: v.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, rate: l.rate })),
   billDiscount: v.billDiscount,
   labour: v.labour.map((l) => ({ fitterId: l.fitterId, amount: l.amount })),
   payments: v.payments.map((p) => ({ method: p.method, bankAccountId: p.bankAccountId, amount: p.amount })),

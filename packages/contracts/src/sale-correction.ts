@@ -46,6 +46,21 @@ const Answer = z.strictObject({
 const BillNote = z.string().max(200).nullable().optional();
 
 /**
+ * A line sold: `unitPrice` is what is paid for a piece, `rate` its price before the line's own discount (W2-79, D-188).
+ * Left out, a line that stays keeps the rate it had, so a page opened before the update changes nothing by accident.
+ */
+const SoldLine = z
+  .strictObject({
+    itemId: z.uuid(),
+    qty: z.int().positive().max(9_999_000),
+    unitPrice: z.int().nonnegative(),
+    rate: z.int().nonnegative().optional(),
+  })
+  .refine((l) => l.rate === undefined || l.rate >= l.unitPrice, {
+    message: 'a line is never paid above its rate',
+  });
+
+/**
  * The new version as the owner or manager made it: the customer, the lines at their rates, the bill discount, the
  * Labour Charges, how the customer really paid (tenders, above 0), the answer for each bank or wallet amount taken
  * off, and why. The server works out the rest (list prices, totals, the difference) and checks it as the counter does.
@@ -53,15 +68,7 @@ const BillNote = z.string().max(200).nullable().optional();
 export const SaleCorrectionRequest = z
   .strictObject({
     customerId: z.uuid().nullable(),
-    lines: z
-      .array(
-        z.strictObject({
-          itemId: z.uuid(),
-          qty: z.int().positive().max(9_999_000),
-          unitPrice: z.int().nonnegative(),
-        }),
-      )
-      .max(200),
+    lines: z.array(SoldLine).max(200),
     billDiscount: z.int().nonnegative(),
     labour: z.array(z.strictObject({ fitterId: z.uuid(), amount: z.int().positive() })).max(20),
     payments: z
@@ -109,15 +116,7 @@ export const ReturnCorrectionRequest = z
       )
       .max(200),
     labour: z.array(z.int().positive()).max(20),
-    lines: z
-      .array(
-        z.strictObject({
-          itemId: z.uuid(),
-          qty: z.int().positive().max(9_999_000),
-          unitPrice: z.int().nonnegative(),
-        }),
-      )
-      .max(200),
+    lines: z.array(SoldLine).max(200),
     billDiscount: z.int().nonnegative(),
     payments: z
       .array(
@@ -189,6 +188,8 @@ export interface SaleCorrectionView {
       qty: number;
       unitPrice: number;
       listPrice: number | null;
+      /** Its price before its own discount, where the stored line says one (W2-79); `linePrice` reads it. */
+      rate?: number | null;
       allowsFraction: boolean;
       /** The item's price in each tier now, for a customer change (the counter's rule: list-price lines follow). */
       prices: TierPrice[];
@@ -281,7 +282,7 @@ export interface ReturnCorrectionView {
       refunded: boolean;
       elsewhere: boolean;
     }[];
-    /** An exchange's sold lines, as a bill's (W2-53: the list price its Disc is measured from). */
+    /** An exchange's sold lines, as a bill's. */
     lines: {
       itemId: string;
       code: string;
@@ -289,6 +290,8 @@ export interface ReturnCorrectionView {
       qty: number;
       unitPrice: number;
       listPrice: number | null;
+      /** Its price before its own discount, where the stored line says one (W2-79); `linePrice` reads it. */
+      rate?: number | null;
       allowsFraction: boolean;
       prices: TierPrice[];
     }[];

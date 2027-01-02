@@ -1,5 +1,5 @@
 {
-  "description": "A bill line's figures (W2-03 owner answers 1 and 6): sales = what the customer paid after the line and bill discounts; cost = its stock movements' cost; profit = sales − cost; discount = list price × quantity − sales (no list price: no discount); margin = profit ÷ sales and discount share = discount ÷ list sales, in basis points rounded half away from zero, null when the base is not above 0. Money in paisa, quantities in thousandths.",
+  "description": "A bill line's figures (W2-03 owner answers 1 and 6): sales = what the customer paid after the line and bill discounts; cost = its stock movements' cost; profit = sales − cost; discount = list price × quantity − sales (no list price: no discount); a line that says its price before the discount (`rate`, W2-79, D-188) parts that in two: lower prices = (list price − rate) × quantity, and the discount is the rest; margin = profit ÷ sales and discount share = discount ÷ list sales, in basis points rounded half away from zero, null when the base is not above 0. Money in paisa, quantities in thousandths.",
   "cases": [
     {
       "name": "at list price",
@@ -15,6 +15,7 @@
         "cost": 600000,
         "profit": 250000,
         "discount": 0,
+        "lowerPrices": 0,
         "marginBp": 2941,
         "discountBp": 0
       }
@@ -33,6 +34,7 @@
         "cost": 600000,
         "profit": 183505,
         "discount": 66495,
+        "lowerPrices": 0,
         "marginBp": 2342,
         "discountBp": 782
       }
@@ -51,6 +53,7 @@
         "cost": 80000,
         "profit": 50000,
         "discount": -10000,
+        "lowerPrices": 0,
         "marginBp": 3846,
         "discountBp": -833
       }
@@ -69,6 +72,7 @@
         "cost": 30000,
         "profit": 20000,
         "discount": 0,
+        "lowerPrices": 0,
         "marginBp": 4000,
         "discountBp": 0
       }
@@ -87,6 +91,7 @@
         "cost": -80000,
         "profit": -37526,
         "discount": -2474,
+        "lowerPrices": 0,
         "marginBp": null,
         "discountBp": null
       }
@@ -105,6 +110,7 @@
         "cost": 30000,
         "profit": 20000,
         "discount": 0,
+        "lowerPrices": 0,
         "marginBp": 4000,
         "discountBp": 0
       }
@@ -123,8 +129,129 @@
         "cost": 95000,
         "profit": -5000,
         "discount": 10000,
+        "lowerPrices": 0,
         "marginBp": -556,
         "discountBp": 1000
+      }
+    },
+    {
+      "name": "a lower price without a discount (W2-79): no discount given",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "rate": 170000,
+        "lineTotal": 170000,
+        "cost": 100000
+      },
+      "expected": {
+        "qty": 1000,
+        "sales": 170000,
+        "cost": 100000,
+        "profit": 70000,
+        "discount": 0,
+        "lowerPrices": 20000,
+        "marginBp": 4118,
+        "discountBp": 0
+      }
+    },
+    {
+      "name": "a lower price, a discount off it and a share of the bill discount",
+      "input": {
+        "qty": 2000,
+        "listPrice": 190000,
+        "rate": 170000,
+        "lineTotal": 315000,
+        "cost": 200000
+      },
+      "expected": {
+        "qty": 2000,
+        "sales": 315000,
+        "cost": 200000,
+        "profit": 115000,
+        "discount": 25000,
+        "lowerPrices": 40000,
+        "marginBp": 3651,
+        "discountBp": 658
+      }
+    },
+    {
+      "name": "a price above list and a discount below it: the higher price counts against the lower ones",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "rate": 200000,
+        "lineTotal": 180000,
+        "cost": 100000
+      },
+      "expected": {
+        "qty": 1000,
+        "sales": 180000,
+        "cost": 100000,
+        "profit": 80000,
+        "discount": 20000,
+        "lowerPrices": -10000,
+        "marginBp": 4444,
+        "discountBp": 1053
+      }
+    },
+    {
+      "name": "no list price, a discount off the typed price",
+      "input": {
+        "qty": 2000,
+        "listPrice": null,
+        "rate": 65000,
+        "lineTotal": 120000,
+        "cost": 80000
+      },
+      "expected": {
+        "qty": 2000,
+        "sales": 120000,
+        "cost": 80000,
+        "profit": 40000,
+        "discount": 10000,
+        "lowerPrices": 0,
+        "marginBp": 3333,
+        "discountBp": 769
+      }
+    },
+    {
+      "name": "1.5 m at a lower price: both amounts rounded as the line's is",
+      "input": {
+        "qty": 1500,
+        "listPrice": 33333,
+        "rate": 33331,
+        "lineTotal": 49997,
+        "cost": 30000
+      },
+      "expected": {
+        "qty": 1500,
+        "sales": 49997,
+        "cost": 30000,
+        "profit": 19997,
+        "discount": 0,
+        "lowerPrices": 3,
+        "marginBp": 4000,
+        "discountBp": 0
+      }
+    },
+    {
+      "name": "a line from before, sold below list: all of it is a discount, as its bill prints it",
+      "input": {
+        "qty": 1000,
+        "listPrice": 190000,
+        "rate": null,
+        "lineTotal": 170000,
+        "cost": 100000
+      },
+      "expected": {
+        "qty": 1000,
+        "sales": 170000,
+        "cost": 100000,
+        "profit": 70000,
+        "discount": 20000,
+        "lowerPrices": 0,
+        "marginBp": 4118,
+        "discountBp": 1053
       }
     }
   ]

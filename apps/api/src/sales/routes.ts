@@ -39,7 +39,10 @@ import {
   paymentMethodsOf,
   pricesOf,
   problemsOf,
+  rateOf,
+  soldOf,
   versionOf,
+  withRate,
   type Client,
 } from './common';
 import { correctReturn, returnCorrectionView } from './return-correction';
@@ -168,6 +171,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
               qty: l.qty,
               unitPrice: l.unitPrice,
               listPrice: l.listPrice,
+              rate: l.rate,
               allowsFraction: l.allowsFraction,
               prices: prices.get(l.itemId) ?? [],
             })),
@@ -408,7 +412,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           tierId,
           lines: body.lines.map((l, i) => {
             const item = items.get(l.itemId)!;
-            return {
+            const line = {
               id: String(i + 1),
               itemId: l.itemId,
               qty: qty(l.qty),
@@ -418,6 +422,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
               unitPrice: money(l.unitPrice),
               approval: null,
             };
+            return withRate(line, l.rate, bill.lines);
           }),
           billDiscount: money(body.billDiscount),
           billApproval: null,
@@ -454,10 +459,13 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           throw new Refusal(400, { error: 'payments_mismatch' });
 
         const note = noteAfter(body.billNote, bill.note);
-        const before = versionOf(bill);
+        const before = versionOf({
+          ...bill,
+          lines: bill.lines.map((l) => ({ ...l, rate: rateOf(l) })),
+        });
         const after = versionOf({
           customerId: body.customerId,
-          lines: body.lines,
+          lines: soldOf(draft),
           billDiscount: body.billDiscount,
           labour: body.labour,
           payments: tenders,
@@ -584,8 +592,8 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
           const item = items.get(l.itemId)!;
           await c.query(
             `INSERT INTO erp.sales_lines (tenant_id, document_id, line_no, item_id, qty, list_price, unit_price,
-               line_discount, bill_share, line_total, floor_price_at_sale, location_id, tax_code_id)
-             VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13)`,
+               line_discount, bill_share, line_total, floor_price_at_sale, location_id, tax_code_id, rate)
+             VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
             [
               req.auth!.tenantId,
               id,
@@ -600,6 +608,7 @@ export function registerSales(scope: FastifyInstance, { pool, now, requireAuth }
               l.floor,
               location,
               item.tax_code_id ?? defaultTax,
+              l.rate ?? null,
             ],
           );
         }

@@ -5,6 +5,7 @@ import {
   money as toMoney,
   negate,
   returnTotal,
+  shownTotals,
   type Bill,
   type BillAmounts,
   type SaleTotal,
@@ -52,7 +53,8 @@ export function BillTotals({
   const m = (minor: number) => formatMoney(minor, money);
   const returns = bill?.returns ?? null;
   const approval = bill?.billApproval ?? null;
-  const lineOff = amounts?.lineDiscountTotal ?? NONE;
+  const lines = bill ? shownTotals(bill) : { subtotal: NONE, lineDiscounts: NONE };
+  const lineOff = lines.lineDiscounts;
   const billOff = amounts?.billDiscount ?? NONE;
   const due = total?.total ?? amounts?.total ?? NONE;
   const row = (
@@ -82,16 +84,13 @@ export function BillTotals({
       <div className="flex min-w-0 flex-col gap-[5px]">
         {(returns === null || rows > 0) &&
           // Items and Labour Charges (W2-39): the discounts below never reduce the charges.
-          row(
-            t('bill.subtotal'),
-            add(amounts?.subtotal ?? NONE, bill ? labourTotal(bill) : NONE),
-            'bill-subtotal',
-            { note: <span className="text-[12.5px]">{t('bill.lines', { count: rows })}</span> },
-          )}
+          row(t('bill.subtotal'), add(lines.subtotal, bill ? labourTotal(bill) : NONE), 'bill-subtotal', {
+            note: <span className="text-[12.5px]">{t('bill.lines', { count: rows })}</span>,
+          })}
         {(returns === null || lineOff !== 0) &&
-          // Prices below the normal one take money off; prices above it add it (the sign comes with the amount).
+          // The discounts typed on the lines (W2-79, D-188); another price is in the subtotal, not here.
           row(
-            t(lineOff < 0 ? 'bill.aboveListTotal' : 'bill.lineDiscounts'),
+            t('bill.lineDiscounts'),
             negate(lineOff),
             'bill-line-discounts',
             lineOff > 0 ? { tone: 'text-ok' } : {},

@@ -114,7 +114,8 @@ export function correctionReasonProblem(
 /** A version of a bill as the correction compares it: money in paisa, quantities in thousandths. */
 export interface SaleVersion {
   customerId: string | null;
-  lines: readonly { itemId: string; qty: number; unitPrice: number }[];
+  /** `rate`: the line's price before its discount (`linePrice`, W2-79), said of both versions or of neither. */
+  lines: readonly { itemId: string; qty: number; unitPrice: number; rate?: number }[];
   billDiscount: number;
   labour: readonly { fitterId: string; amount: number }[];
   /** The old version's as stored (`paidNow` leaves out what is settled); the new version's tenders as typed. */
@@ -126,8 +127,8 @@ export interface SaleVersion {
 
 export interface SaleVersionChanges {
   /**
-   * Nothing on the bill differs: the lines, the bill discount, Labour Charges, the customer, the payment and the note
-   * (which moves no money, so nothing else here tells of it).
+   * Nothing on the bill differs: the lines, the bill discount, Labour Charges, the customer, the payment, the note and
+   * how a line's price reads (which move no money, so nothing else here tells of them).
    */
   unchanged: boolean;
   /** Items whose pieces changed (summed over their lines). */

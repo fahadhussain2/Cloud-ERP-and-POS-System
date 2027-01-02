@@ -69,6 +69,7 @@ describe('sales figures, whatever the lines', () => {
   const lines: SaleLineInput[] = Array.from({ length: 40 }, (_, i) => ({
     qty: (((i * 7919) % 9) - 2) * 1000 || 1000,
     listPrice: i % 5 === 0 ? null : 1000 + ((i * 104729) % 90000),
+    rate: i % 3 === 0 ? 1000 + ((i * 15485863) % 90000) : null,
     lineTotal: ((i * 15485863) % 200000) - 40000,
     cost: (i * 32452843) % 150000,
   }));
@@ -79,10 +80,12 @@ describe('sales figures, whatever the lines', () => {
       qty: each.reduce((s, x) => s + x.qty, 0),
       sales: each.reduce((s, x) => s + x.sales, 0),
       cost: each.reduce((s, x) => s + x.cost, 0),
-      listSales: each.reduce((s, x) => s + x.sales + x.discount, 0),
+      listSales: each.reduce((s, x) => s + x.sales + x.discount + x.lowerPrices, 0),
+      lowerPrices: each.reduce((s, x) => s + x.lowerPrices, 0),
     });
     expect(sums.profit).toBe(each.reduce((s, x) => s + x.profit, 0));
     expect(sums.discount).toBe(each.reduce((s, x) => s + x.discount, 0));
+    expect(sums.lowerPrices).toBe(each.reduce((s, x) => s + x.lowerPrices, 0));
   });
 });
 

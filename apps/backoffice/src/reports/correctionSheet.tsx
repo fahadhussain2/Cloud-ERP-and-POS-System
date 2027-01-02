@@ -30,7 +30,9 @@ import {
   lineDiscount,
   lineOf,
   newKey,
+  paidPrice,
   withDiscount,
+  withRate,
   type Draft,
   type DraftLine,
 } from './correction';
@@ -222,10 +224,8 @@ export function LinesPart({
     const details: string[] = [];
     if (l.was.code !== l.code) details.push(s(t, 'itemWas', { code: l.was.code, name: l.was.name }));
     if (qtyChanged(l)) details.push(s(t, 'qtyWas', { value: qtyText(l.was.qty) }));
-    if (priceChanged(l, units)) details.push(s(t, 'rateWas', { value: money(l.was.unitPrice) }));
-    const disc = lineDiscount(l, units);
-    if (l.was.disc !== null && disc !== null && disc !== l.was.disc)
-      details.push(s(t, 'discWas', { value: money(l.was.disc) }));
+    if (priceChanged(l, units)) details.push(s(t, 'rateWas', { value: money(l.was.rate) }));
+    if (discChanged(l, units)) details.push(s(t, 'discWas', { value: money(l.was.disc) }));
     return { isNew: false, details };
   };
   const labourMark = (l: Draft['labour'][number]) => {
@@ -302,7 +302,7 @@ export function LinesPart({
                         allowsFraction: item.allowsFraction,
                         prices: item.prices,
                         price: fresh.price,
-                        list: fresh.list,
+                        off: 0,
                         disc: null,
                         bargained: false,
                       }));
@@ -329,26 +329,22 @@ export function LinesPart({
                     onBlur={problems.touch(`${l.key}:price`)}
                     onChange={(e) => {
                       const price = e.target.value;
-                      set(l.key, (x) => ({ ...x, price, disc: null, bargained: true }));
+                      set(l.key, (x) => ({ ...withRate(x, price, units), bargained: true }));
                     }}
                   />
                 </TableCell>
                 <TableCell className="align-top">
-                  {l.list === null && l.itemId !== '' ? (
-                    dash
-                  ) : (
-                    <LineBox
-                      label={s(t, 'discOf', { no: i + 1 })}
-                      value={discountText(l, units)}
-                      placeholder="0"
-                      error={problem(`${l.key}:disc`)}
-                      onBlur={problems.touch(`${l.key}:disc`)}
-                      onChange={(e) => {
-                        const text = e.target.value;
-                        set(l.key, (x) => ({ ...withDiscount(x, text, units), bargained: true }));
-                      }}
-                    />
-                  )}
+                  <LineBox
+                    label={s(t, 'discOf', { no: i + 1 })}
+                    value={discountText(l, units)}
+                    placeholder="0"
+                    error={problem(`${l.key}:disc`)}
+                    onBlur={problems.touch(`${l.key}:disc`)}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      set(l.key, (x) => ({ ...withDiscount(x, text, units), bargained: true }));
+                    }}
+                  />
                 </TableCell>
                 <TableCell className="align-top text-end leading-9 font-semibold tabular-nums">
                   {amount === null || l.itemId === '' ? (
@@ -455,14 +451,18 @@ export function LinesPart({
 
 export function lineAmount(l: Draft['lines'][number], units: number): number | null {
   const q = qtyValue(l.qty);
-  const p = moneyValue(l.price, units);
-  return typeof q === 'number' && typeof p === 'number' ? Number(mulQty(qty(q), money(p))) : null;
+  const p = paidPrice(l, units);
+  return typeof q === 'number' && p !== null ? Number(mulQty(qty(q), money(p))) : null;
 }
 const qtyChanged = (l: Draft['lines'][number]) => l.was !== null && qtyValue(l.qty) !== l.was.qty;
 const priceChanged = (l: Draft['lines'][number], units: number) =>
-  l.was !== null && moneyValue(l.price, units) !== l.was.unitPrice;
+  l.was !== null && moneyValue(l.price, units) !== l.was.rate;
+const discChanged = (l: Draft['lines'][number], units: number) => {
+  const disc = lineDiscount(l, units);
+  return l.was !== null && disc !== null && disc !== l.was.disc;
+};
 const lineChanged = (l: Draft['lines'][number], units: number) =>
-  l.was === null || l.was.code !== l.code || qtyChanged(l) || priceChanged(l, units);
+  l.was === null || l.was.code !== l.code || qtyChanged(l) || priceChanged(l, units) || discChanged(l, units);
 
 /**
  * The server's refusal in the page's words: a return's own (W2-54, `correctReturn.`) first on its page, else a bill's.
