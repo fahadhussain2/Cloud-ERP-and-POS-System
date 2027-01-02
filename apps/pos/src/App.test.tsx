@@ -4982,6 +4982,175 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           expect(chosen()).toContain('C01-S000001');
         });
 
+        // W2-77 (D-186), the owner, 2 Jan: "Keep the PIN". Without it, somebody with a part and no bill could be given
+        // another customer's bill for the same part, and the PIN of a return without a receipt would be passed by.
+        describe('a bill found by its item', () => {
+          const chip = () => screen.queryByTestId('item');
+          /** As `found`; then the pads are looked for and their bills listed, the keys still in the search box. */
+          const byItem = async (f: ReturnType<typeof payCounter>, paid = true) => {
+            const every = f.counter.findBillList.bind(f.counter);
+            f.counter.findBillList = async (ask, split) => {
+              const list = await every(ask, split);
+              const pads = list.rows.filter((r) => r.number === 'C01-S000001');
+              if (ask.item !== undefined) {
+                const rows = pads.map((r) => ({ ...r, item: { qty: toQty(1000), prices: [r.total] } }));
+                return { ...list, ids: rows.map((r) => r.id), rows };
+              }
+              if (ask.text !== 'pads') return list;
+              const item = {
+                id: 'BRPD001',
+                code: 'BRPD001',
+                name: 'BRAKE PADS FRONT COROLLA',
+                variant: null,
+                bills: 1,
+                sold: toQty(1000),
+                last: pads[0]!.createdAt,
+              };
+              return { today: list.today, ids: [], rows: [], items: [item] };
+            };
+            const box = await found(f, paid);
+            await openItem();
+            return box;
+          };
+          const openItem = async () => {
+            const search = within(findBill()!).getByLabelText(en.findBill.search);
+            search.focus();
+            fireEvent.change(search, { target: { value: 'pads' } });
+            fireEvent.keyDown(search, { key: 'Enter' });
+            await waitFor(() => expect(chip()).not.toBeNull());
+            await waitFor(() => expect(chosen()).toContain('C01-S000001'));
+          };
+          const addOne = (marks: Awaited<ReturnType<typeof returning>>) => {
+            fireEvent.change(marks.getByLabelText(PADS), { target: { value: '1' } });
+            enter(marks.getByLabelText(PADS));
+          };
+          const why = () => screen.findByText('Bill found by its item');
+          const closed = () =>
+            waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+
+          it('a return of it takes a manager: Lost bill is chosen, and Esc goes back one step at a time', async () => {
+            const f = payCounter();
+            await byItem(f);
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            const marks = await returning();
+            expect(marks.getByText(en.return.foundByItem)).toBeDefined();
+            addOne(marks);
+            const ask = await approval();
+            await why();
+            expect(ask.getByLabelText<HTMLSelectElement>(en.approval.reason).value).toBe('lost_bill');
+            await escape();
+            expect((await returning()).getByLabelText<HTMLInputElement>(PADS).value).toBe('1');
+            await escape();
+            noReturn();
+            // The item and its bills are as they were.
+            expect(chip()!.textContent).toContain('BRAKE PADS FRONT COROLLA');
+            expect(chosen()).toContain('C01-S000001');
+
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            addOne(await returning());
+            await approveAs(null);
+            await closed();
+            expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+
+            // Who approved it, and why, goes with the return.
+            fireEvent.keyDown(window, { key: 'F9' });
+            const refund = within(await screen.findByRole('dialog', { name: en.refund.title.cash }));
+            fireEvent.submit(refund.getByTestId('refund-total').closest('form')!);
+            await waitFor(() => expect(f.docs).toHaveLength(3));
+            expect(f.docs[2]!.overrides).toMatchObject([
+              { kind: 'item_found_return', reason: 'lost_bill', values: {} },
+            ]);
+          });
+
+          it('from an opened bill too; changed afterwards, it is asked for again', async () => {
+            const f = payCounter();
+            await byItem(f);
+            fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+            fireEvent.keyDown(await screen.findByTestId('bill-sheet'), { key: 'F3' });
+            addOne(await returning());
+            await why();
+            await approveAs(null);
+            await closed();
+
+            fireEvent.click(screen.getByRole('button', { name: en.return.change }));
+            const again = await returning();
+            expect(again.getByText(en.return.foundByItem)).toBeDefined();
+            enter(again.getByLabelText(PADS));
+            await why();
+            await approveAs(null);
+            await closed();
+            expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+          });
+
+          it('older than the return window as well: one PIN for both', async () => {
+            const f = payCounter({
+              returnPolicy: (ids) =>
+                Promise.resolve({ windowDays: 30, items: ids.map(() => ({ returnable: false })) }),
+            });
+            await byItem(f);
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            addOne(await returning());
+            await approval();
+            expect(screen.getByText(en.return.need.return_outside_policy)).toBeDefined();
+            await why();
+            await approveAs(null);
+            await closed();
+            expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+          });
+
+          it('of today and not paid at the desk: that question first, and then the manager all the same', async () => {
+            const f = payCounter();
+            await byItem(f, false);
+            f.setDesk({ status: 'unknown', at: null, cashierName: null });
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            fireEvent.click(
+              await screen.findByRole('button', { name: new RegExp(`^${en.void.ask.cashYes}`) }),
+            );
+            const marks = await returning();
+            expect(marks.getByText(en.return.foundByItem)).toBeDefined();
+            addOne(marks);
+            await why();
+          });
+
+          it('found by its number after that, nobody is asked', async () => {
+            const f = payCounter();
+            await byItem(f);
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            await returning();
+            await escape();
+            fireEvent.change(within(findBill()!).getByLabelText(en.findBill.search), {
+              target: { value: 'C01-S000001' },
+            });
+            expect(chip()).toBeNull();
+            await waitFor(() => expect(within(findBill()!).getAllByRole('option')).toHaveLength(2));
+            // The list here has both bills whatever is typed: the older one.
+            fireEvent.keyDown(within(findBill()!).getByLabelText(en.findBill.search), { key: 'ArrowDown' });
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            const marks = await returning();
+            expect(marks.queryByText(en.return.foundByItem)).toBeNull();
+            addOne(marks);
+            await closed();
+            expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+          });
+
+          it('nor when F3 at the counter finds the same bill', async () => {
+            const f = payCounter();
+            const box = await byItem(f);
+            fireEvent.keyDown(document.activeElement!, { key: 'F3' });
+            await returning();
+            await escape();
+            await escape();
+            await waitFor(() => expect(document.activeElement).toBe(box));
+            fireEvent.keyDown(window, { key: 'F3' });
+            const find = within(await screen.findByRole('dialog'));
+            fireEvent.change(find.getByLabelText(en.return.search), { target: { value: 'C01-S000001' } });
+            enter(find.getByLabelText(en.return.search));
+            addOne(await returning());
+            await closed();
+            expect(screen.getAllByTestId('returned-line')).toHaveLength(1);
+          });
+        });
+
         it('closed while the bill is being read, no return opens after it', async () => {
           const f = payCounter();
           await found(f);

@@ -162,6 +162,12 @@ const DOUBLE_CLICK_MS = 500;
 /** The counter's clock at finalize (the document's createdAt). */
 const nowMs = () => Date.now();
 
+/** For a bill found by its item (W2-77): the first is the one chosen. */
+const LOST_BILL_FIRST: readonly ReturnApprovalReason[] = [
+  'lost_bill',
+  ...RETURN_APPROVAL_REASONS.filter((r) => r !== 'lost_bill'),
+];
+
 type Zone = 'search' | 'bill';
 
 /** The person's answers to the payment questions (W1-23), by method. */
@@ -193,13 +199,14 @@ type DialogState =
   | { kind: 'customer'; recent: string[] }
   | { kind: 'onAccount'; figures: CreditView }
   /**
-   * `billId` opens on that bill; `marked` is the return already on the bill, opened again to change it; `over`: Find
-   * bill, which stays open behind it (W2-76, D-185).
+   * `billId` opens on that bill, `foundBy` the item it was found by (W2-77); `marked` is the return already on the bill,
+   * opened again to change it; `over`: Find bill, which stays open behind it (W2-76, D-185).
    */
   | {
       kind: 'return';
       windowDays: number;
       billId?: string;
+      foundBy?: string;
       marked?: BillReturn;
       startAt?: string;
       over?: FindBillState;
@@ -1282,7 +1289,10 @@ export function CounterScreen({
   };
 
   /** Void (`Alt+V`, POS spec §18): one of this counter's bills of today; the desk is asked first. */
-  const openVoid = () => setDialog({ kind: 'void' });
+  const openVoid = () => {
+    foundBy.current = null;
+    setDialog({ kind: 'void' });
+  };
   const voidList = useCallback((filter: string) => counter.voidableBills(filter), [counter]);
   /** A bill that can't be voided: said over the list it was chosen from, or below when it came from a return. */
   const refuseVoid = (why: string) => {
@@ -1530,10 +1540,20 @@ export function CounterScreen({
   };
   /** The return Find bill asked for, while it is open: closed first, nothing opens after it. */
   const asking = useRef<object | null>(null);
+  /**
+   * The bill Return was last asked for from Find bill, when it was found by an item (W2-77, D-186): the cash desk or the
+   * person may be asked about it first, and its return takes a manager all the same.
+   */
+  const foundBy = useRef<{ billId: string; itemId: string } | null>(null);
   /** Return from Find bill, over it (W2-76, D-185); answers why it can't start, in Find bill's own words. */
-  const returnFromFindBill = async (billId: string, from: 'list' | 'bill'): Promise<string | null> => {
+  const returnFromFindBill = async (
+    billId: string,
+    from: 'list' | 'bill',
+    itemId?: string,
+  ): Promise<string | null> => {
     const ask = {};
     asking.current = ask;
+    foundBy.current = itemId === undefined ? null : { billId, itemId };
     setDialog((d) => (d?.kind === 'findBill' ? { ...d, from } : d));
     const why = await beginReturn(billId, undefined, () => asking.current === ask);
     return why === null ? null : t(why === 'return.holdFirst' ? 'findBill.holdFirst' : why);
@@ -1560,11 +1580,14 @@ export function CounterScreen({
     }
     const { windowDays } = await counter.returnPolicy([]);
     if (!wanted()) return null;
+    const by =
+      billId !== undefined && foundBy.current?.billId === billId ? foundBy.current.itemId : undefined;
     const start = at === undefined ? undefined : marked?.lines[at + returnedRows(ob.bill).length];
     setDialog((d) => ({
       kind: 'return',
       windowDays,
       ...(marked !== null ? { marked } : billId === undefined ? {} : { billId }),
+      ...(by === undefined ? {} : { foundBy: by }),
       ...(start ? { startAt: String(start.originalLineNo ?? start.id) } : {}),
       ...(d?.kind === 'findBill' ? { over: d } : {}),
     }));
@@ -1627,6 +1650,7 @@ export function CounterScreen({
       windowDays: policy.windowDays,
       items: choice.lines.map((l) => policy.items[ids.indexOf(l.itemId)] ?? {}),
       refundsLabour: (choice.labour?.length ?? 0) > 0,
+      foundByItem: choice.source.kind === 'bill' && choice.source.byItem === true,
     });
     if (check.needs.length === 0) return applyReturn(choice, [], null);
     // The refund as it will be on the bill: the approver sees each line's.
@@ -2452,6 +2476,7 @@ export function CounterScreen({
           today={todayIs()}
           customerName={customerOf}
           {...(dialog.billId === undefined ? {} : { initialBillId: dialog.billId })}
+          {...(dialog.foundBy === undefined ? {} : { foundBy: dialog.foundBy })}
           {...(dialog.marked === undefined ? {} : { marked: dialog.marked })}
           {...(dialog.over === undefined
             ? {}
@@ -2515,7 +2540,7 @@ export function CounterScreen({
         <ApprovalDialog<ReturnApprovalReason>
           ask={returnAsk(over)}
           approvers={among(returnApprovers(branchId ?? '', over.needs))}
-          reasons={RETURN_APPROVAL_REASONS}
+          reasons={over.needs.includes('item_found_return') ? LOST_BILL_FIRST : RETURN_APPROVAL_REASONS}
           onApprove={(...args) =>
             attemptReturn(
               over.needs,

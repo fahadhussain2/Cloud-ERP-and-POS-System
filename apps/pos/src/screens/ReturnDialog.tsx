@@ -62,6 +62,8 @@ interface LinesStep {
   fitters: Record<string, BillFitter>;
   /** The Labour Charges come back too (W2-39): off until someone ticks it. */
   refundLabour: boolean;
+  /** The bill was found by an item on it (W2-77, D-186): a manager approves the return. */
+  byItem: boolean;
 }
 interface FreeItem extends Mark {
   id: string;
@@ -79,6 +81,7 @@ type Step = { step: 'find' } | LinesStep | NoneStep;
 /** One line of the table: what is marked, what that means now, and how to change it. */
 interface Row {
   key: string;
+  itemId: string;
   name: string;
   small: string;
   mark: Mark;
@@ -125,6 +128,7 @@ export function ReturnDialog({
   today,
   customerName,
   initialBillId,
+  foundBy,
   marked,
   startAt,
   backLabel,
@@ -142,6 +146,8 @@ export function ReturnDialog({
   customerName: (id: string | null) => string;
   /** A bill to open at once: from Find bill, or a void whose money had arrived (W1-23). `beforeOpen` isn't asked. */
   initialBillId?: string;
+  /** With `initialBillId`: the item that bill was found by (W2-77, D-186), which its lines start on. */
+  foundBy?: string;
   /** The return already on the bill, opened again as it was marked (*Change*, W2-59). */
   marked?: BillReturn;
   /** With `marked`: the row to start on, by the original's line, or its own id without a receipt (`Q`, W2-66). */
@@ -238,6 +244,7 @@ export function ReturnDialog({
       ),
       fitters: Object.fromEntries(fitters.map((f) => [f.id, { code: f.code, name: f.name }])),
       refundLabour: (was?.labour?.length ?? 0) > 0,
+      byItem: was?.source.kind === 'bill' && was.source.byItem === true,
     };
   };
   const readItems = async (was: BillReturn): Promise<NoneStep> => {
@@ -275,7 +282,8 @@ export function ReturnDialog({
       marked?.source.kind === 'none'
         ? readItems(marked)
         : readBill(marked?.source.kind === 'bill' ? marked.source.id : initialBillId!, marked)
-    ).then((next) => {
+    ).then((read) => {
+      const next = read?.step === 'lines' && foundBy !== undefined ? { ...read, byItem: true } : read;
       setState(next ?? { step: 'find' });
       if (next === null) setError(t('return.notHere'));
     });
@@ -446,6 +454,7 @@ export function ReturnDialog({
         number: s.bill.number,
         businessDate: s.bill.businessDate,
         customerId: s.bill.customerId,
+        ...(s.byItem ? { byItem: true as const } : {}),
       },
       lines: s.bill.lines.flatMap((l) => {
         const r = rows.find((x) => x.key === String(l.lineNo));
@@ -510,6 +519,7 @@ export function ReturnDialog({
       return [
         {
           key: String(l.lineNo),
+          itemId: l.itemId,
           name: item?.name ?? l.itemId,
           small: [
             item?.code,
@@ -539,6 +549,7 @@ export function ReturnDialog({
         });
       return {
         key: r.id,
+        itemId: r.item.itemId,
         name: r.item.name,
         small: [
           r.item.code,
@@ -729,6 +740,11 @@ export function ReturnDialog({
             {t('return.windowNote', { days: windowDays })}
           </p>
         )}
+        {s.byItem && (
+          <p className="m-0 rounded-[10px] bg-warn-soft px-3 py-2 font-medium text-warn">
+            {t('return.foundByItem')}
+          </p>
+        )}
       </>,
       s.bill.labour.length > 0 && labourRows(s),
     );
@@ -821,7 +837,8 @@ export function ReturnDialog({
       t('return.conditionLabel'),
       t('refund.amount'),
     ];
-    const first = s.step === 'lines' ? rows.find((r) => (r.left ?? 0) > 0)?.key : undefined;
+    const can = s.step === 'lines' ? rows.filter((r) => (r.left ?? 0) > 0) : [];
+    const first = (can.find((r) => r.itemId === foundBy) ?? can[0])?.key;
     const says =
       error !== null
         ? { text: error, bad: true, alert: true }

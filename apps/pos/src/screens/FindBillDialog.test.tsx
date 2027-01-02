@@ -1,11 +1,20 @@
 import type { CounterBillView } from '@erp/contracts';
 import { money, qty } from '@erp/domain';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CopyOutcome, OpenedBill } from '../bill/bill-view';
-import type { FindBillAsk, FindBillDetail, FindBillRow, PulledBill } from '../db/find-bill';
+import type { FindBillAsk, FindBillDetail, FindBillRow, FoundItem, PulledBill } from '../db/find-bill';
 import { i18n } from '../i18n';
 import en from '../locales/en.json';
 import { NEWEST, type FindPeriod } from '../search/bill-query';
@@ -15,7 +24,8 @@ import { FindBillDialog } from './FindBillDialog';
 // one's counter (this one marked), customer and phone, lines, payment, total and status; Enter opens it as an invoice
 // from the server online, else the summary the counter keeps; ← → move along the list; Esc steps back; P prints a
 // copy, never of another counter's bill offline; F3 starts a return of it. W2-76 part B (D-185, the mockup of 1 Jan):
-// six periods, sorting by the headings, one line a bill, every bill counted and read 100 at a time.
+// six periods, sorting by the headings, one line a bill, every bill counted and read 100 at a time. W2-77 (D-186, boards
+// 17 to 25): the items a text finds, and the bills with one of them on it.
 
 const MONEY = { locale: 'en-PK', currency: 'PKR', minorUnits: 2 };
 const KHAN = {
@@ -124,6 +134,19 @@ const VIEW = {
   copies: 2,
 } as unknown as CounterBillView;
 
+/** An item as the list has it, and its bills: how many each one has of it, and at what price. */
+type SoldItem = FoundItem & { on: Record<string, NonNullable<FindBillRow['item']>> };
+const sold = (code: string, name: string, over: Partial<SoldItem> = {}): SoldItem => ({
+  id: `i-${code}`,
+  code,
+  name,
+  variant: null,
+  bills: Object.keys(over.on ?? {}).length,
+  sold: qty(1000),
+  last: '2026-12-14T09:32:00.000Z',
+  on: {},
+  ...over,
+});
 const atOnce: (text: string) => Promise<void> = () => Promise.resolve();
 /** A Tuesday. */
 const TODAY = '2026-12-15';
@@ -141,6 +164,8 @@ function show({
   bills = ROWS,
   /** The cash desk's: no Return, and the bills whose cash is still to move. */
   waiting = undefined as ReadonlySet<string> | undefined,
+  /** The items sold: a text finds those with it in the name or code, a whole code only its own; `on`: their bills. */
+  items = [] as SoldItem[],
 } = {}) {
   const asked: FindBillAsk[] = [];
   /** The pages read after the first. */
@@ -149,6 +174,24 @@ function show({
   const printed: OpenedBill[] = [];
   const returned: string[] = [];
   const onClose = vi.fn();
+  /** As `db/find-bill.ts` answers: the items when they are looked for, and by an item only its bills. */
+  const looked = (ask: FindBillAsk) => {
+    const q = ask.text.trim().toLowerCase();
+    const label = items.filter((i) => i.code.toLowerCase() === q);
+    const fits =
+      q.length < 2 || q.startsWith('c0') ? [] : items.filter((i) => i.name.toLowerCase().includes(q));
+    const chosen = label.length > 0 ? undefined : items.find((i) => i.id === ask.item);
+    return {
+      bills: bills
+        .filter((r) => r.number.toLowerCase().includes(q) || r.customer?.name.toLowerCase().includes(q))
+        .flatMap((r) => {
+          if (chosen === undefined) return [r];
+          const item = chosen.on[r.number];
+          return item === undefined ? [] : [{ ...r, item }];
+        }),
+      items: label.length > 0 ? label : ask.item === undefined && fits.length > 0 ? fits : undefined,
+    };
+  };
   render(
     <I18nextProvider i18n={i18n}>
       <FindBillDialog
@@ -157,15 +200,19 @@ function show({
             asked.push(ask);
             expect(split).toBe(en.findBill.split);
             await held(ask.text);
-            const q = ask.text.trim().toLowerCase();
-            const found = bills.filter(
-              (r) => r.number.toLowerCase().includes(q) || r.customer?.name.toLowerCase().includes(q),
-            );
-            return { today: TODAY, ids: found.map((r) => r.id), rows: found.slice(0, PAGE) };
+            const found = looked(ask);
+            return {
+              today: TODAY,
+              ids: found.bills.map((r) => r.id),
+              rows: found.bills.slice(0, PAGE),
+              ...(found.items && { items: found.items }),
+            };
           },
-          findBillRows: (ids) => {
+          findBillRows: (ids, item) => {
             pages.push(ids.length);
-            return Promise.resolve(bills.filter((r) => ids.includes(r.id)));
+            const read =
+              item === undefined ? bills : looked({ text: '', period: null, sort: NEWEST, item }).bills;
+            return Promise.resolve(read.filter((r) => ids.includes(r.id)));
           },
           findBillDetail: (id) => {
             const r = bills.find((x) => x.id === id);
@@ -191,8 +238,8 @@ function show({
         onReturn={
           waiting
             ? undefined
-            : (id, from) => {
-                returned.push(`${id} from the ${from}`);
+            : (id, from, item) => {
+                returned.push(`${id} from the ${from}${item === undefined ? '' : `, found by ${item}`}`);
                 return Promise.resolve(noReturn);
               }
         }
@@ -206,6 +253,14 @@ function show({
 }
 const plain = (s: string | null | undefined) => (s ?? '').replaceAll(String.fromCharCode(160), ' ');
 const key = (el: Element, k: string) => fireEvent.keyDown(el, { key: k });
+/** A scanner's key, 5 ms after its last one however busy this PC is. */
+let scannedAt = 0;
+const scanKey = (el: Element, k: string) => {
+  const event = createEvent.keyDown(el, { key: k });
+  scannedAt += 5;
+  Object.defineProperty(event, 'timeStamp', { value: scannedAt });
+  fireEvent(el, event);
+};
 /** The list, as the keys reach it. */
 const table = () => document.querySelector('[aria-keyshortcuts^="ArrowUp"]')!;
 const selected = (dialog: ReturnType<typeof show>['dialog']) =>
@@ -913,5 +968,576 @@ describe('Find bill: the bar', () => {
       expect(dialog.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-disabled')).toBe(
         'true',
       );
+  });
+});
+
+// W2-77 (D-186), the owner's boards 17 to 25 of 2 Jan: somebody comes back with a part, and no bill.
+describe('Find bill: by an item', () => {
+  const each = (units: number, ...prices: number[]) => ({
+    qty: qty(units * 1000),
+    prices: prices.map(money),
+  });
+  const CULTUS = sold('FNBL001', 'FAN BELT CULTUS', {
+    variant: '4PK-855',
+    sold: qty(1234500),
+    on: { 'C03-S004512': each(1, 130000), 'C01-S000100': each(2, 130000, 125000) },
+  });
+  const COROLLA = sold('FNBL002', 'FAN BELT COROLLA', { on: { 'C02-S000412': each(-1, 185000) } });
+  /** Its name has a customer's in it. */
+  const MAT = sold('FLMT004', 'KHANPUR FLOOR MAT', { on: { 'C02-S000412': each(1, 90000) } });
+  const ITEMS = [CULTUS, COROLLA, MAT];
+  type Shown = ReturnType<typeof show>;
+
+  const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+  const button = (dialog: Shown['dialog'], name: string) =>
+    dialog.getByRole('button', { name: new RegExp(`^${name}`) });
+  const off = (dialog: Shown['dialog'], name: string) =>
+    button(dialog, name).getAttribute('aria-disabled') === 'true';
+  const headings = (dialog: Shown['dialog']) => dialog.getAllByRole('columnheader').map((h) => h.textContent);
+  const numbers = (dialog: Shown['dialog']) =>
+    dialog.getAllByRole('option').map((o) => /C0\d-S\d{6}/.exec(o.textContent)?.[0]);
+  const chip = () => document.querySelector<HTMLElement>('[data-testid="item"]');
+  const counted = (dialog: Shown['dialog']) => plain(dialog.getByTestId('found').textContent);
+  const lit = (dialog: Shown['dialog']) =>
+    within(dialog.getByRole('group', { name: en.findBill.period })).getByRole('button', { pressed: true })
+      .textContent;
+  const itemList = (dialog: Shown['dialog']) =>
+    dialog.findByRole('listbox', { name: en.findBill.items.list });
+  const billList = (dialog: Shown['dialog']) => dialog.findByRole('listbox', { name: en.findBill.results });
+  const BILLS = ['Bill no.', 'Date and time', 'Customer', 'Items', 'Paid by', 'Total', ''];
+  const ITEM_BILLS = ['Bill no.', 'Date and time', 'Customer', 'Qty', 'Price', 'Paid by', 'Bill total', ''];
+
+  /** The fan belts are listed; the keys are still in the search box. */
+  const belts = async (over: Parameters<typeof show>[0] = {}) => {
+    const shown = show({ items: ITEMS, ...over });
+    await shown.dialog.findAllByRole('option');
+    type(shown.box, 'fan belt');
+    await itemList(shown.dialog);
+    return shown;
+  };
+  /** The bills of the first one are. */
+  const cultus = async (over: Parameters<typeof show>[0] = {}) => {
+    const shown = await belts(over);
+    key(shown.box, 'Enter');
+    await waitFor(() => expect(headings(shown.dialog)).toEqual(ITEM_BILLS));
+    return shown;
+  };
+
+  it('a text no bill fits lists the items sold: their code and size, bills, how many and when last', async () => {
+    const { dialog, asked } = await belts();
+    const options = dialog.getAllByRole('option');
+    expect(headings(dialog)).toEqual(['Item', 'Bills', 'Sold', 'Last sold']);
+    expect(plain(options[0]!.textContent)).toBe(
+      'FAN BELT CULTUSFNBL001 · 4PK-85521,234.514-Dec-2026, 2:32 pm',
+    );
+    expect(plain(options[1]!.textContent)).toBe('FAN BELT COROLLAFNBL0021114-Dec-2026, 2:32 pm');
+    expect(counted(dialog)).toBe('2 itemssince 17 Sept');
+    expect(lit(dialog)).toBe('90 days');
+    expect(selected(dialog)).toBe(0);
+    // Nothing to return or to copy here, and no order to change.
+    for (const name of [en.findBill.return, en.findBill.print]) expect(off(dialog, name)).toBe(true);
+    expect(button(dialog, en.findBill.items.open)).toBeTruthy();
+    key(table(), 's');
+    key(table(), 'ArrowRight');
+    expect(asked.every((a) => a.sort.by === 'when' && !a.sort.up)).toBe(true);
+    expect(chip()).toBeNull();
+  });
+
+  it('F3 and P do nothing on an item', async () => {
+    const { dialog, box, returned, printed } = await belts();
+    key(box, 'F3');
+    key(table(), 'p');
+    await act(() => new Promise((done) => setTimeout(done, 80)));
+    expect([returned, printed]).toEqual([[], []]);
+    expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+  });
+
+  it('a text bills fit lists them as before, and Enter opens the first', async () => {
+    const { dialog, box } = show({ items: ITEMS });
+    await dialog.findAllByRole('option');
+    type(box, '412');
+    await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
+    expect(headings(dialog)).toEqual(BILLS);
+    key(box, 'Enter');
+    expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C02-S000412');
+  });
+
+  it('Enter, a double click or the button on an item opens its bills: the chip, Qty and Price, newest first', async () => {
+    const { dialog, box, asked } = await belts();
+    key(box, 'Enter');
+    await waitFor(() => expect(numbers(dialog)).toEqual(['C03-S004512', 'C01-S000100']));
+    expect(asked.at(-1)).toEqual({ text: '', period: null, sort: NEWEST, item: CULTUS.id });
+    expect(headings(dialog)).toEqual(ITEM_BILLS);
+    expect(chip()!.textContent).toBe('FAN BELT CULTUSFNBL001 · 4PK-855');
+    expect((box as HTMLInputElement).value).toBe('');
+    expect((box as HTMLInputElement).placeholder).toBe('Customer or phone…');
+    // It opens with the days it was counted in.
+    expect(lit(dialog)).toBe('90 days');
+    expect(counted(dialog)).toBe('2 billssince 17 Sept');
+    const [first, second] = dialog.getAllByRole('option');
+    expect(plain(first!.textContent)).toContain('•••• 45671Rs 1,300SplitRs 4,500');
+    // On it twice, at two prices: both in the tooltip.
+    expect(within(second!).getByText('Mixed').title.replaceAll(String.fromCharCode(160), ' ')).toBe(
+      'Rs 1,300 · Rs 1,250',
+    );
+    cleanup();
+
+    const clicked = await belts();
+    fireEvent.doubleClick(clicked.dialog.getAllByRole('option')[1]!);
+    // Brought back: below zero.
+    await waitFor(() =>
+      expect(plain(clicked.dialog.getAllByRole('option')[0]!.textContent)).toContain(
+        '-1Rs 1,850CashRs 4,500',
+      ),
+    );
+    expect(chip()!.textContent).toContain('FAN BELT COROLLA');
+    cleanup();
+
+    const pressed = await belts();
+    fireEvent.click(button(pressed.dialog, en.findBill.items.open));
+    await waitFor(() => expect(chip()).not.toBeNull());
+  });
+
+  it('opens with the days it was counted in, also when digits looked in all of them', async () => {
+    const belt = sold('HOSE001', 'FUEL HOSE 44650', { on: { 'C02-S000412': each(1, 1000) } });
+    const { dialog, box, asked } = show({ items: [belt] });
+    await dialog.findAllByRole('option');
+    fireEvent.click(button(dialog, 'Yesterday'));
+    type(box, '44650');
+    await itemList(dialog);
+    expect(lit(dialog)).toBe('90 days');
+    key(box, 'Enter');
+    await waitFor(() => expect(asked.at(-1)!.item).toBe(belt.id));
+    expect(asked.at(-1)!.period).toBe('last90');
+    expect(lit(dialog)).toBe('90 days');
+  });
+
+  describe('when bills and items fit', () => {
+    /** Khan Motors has one bill; one mat has his name in its own. */
+    const both = async () => {
+      const shown = show({ items: ITEMS });
+      await shown.dialog.findAllByRole('option');
+      type(shown.box, 'khan');
+      await shown.dialog.findByText('1 item named “khan”');
+      return shown;
+    };
+    const alsoRow = (dialog: Shown['dialog']) =>
+      dialog.getByText('1 item named “khan”').closest('[role="option"]')!;
+
+    it('the bills are shown with one row above them, never chosen by itself; Enter opens the first bill', async () => {
+      const { dialog, box } = await both();
+      expect(headings(dialog)).toEqual(BILLS);
+      expect(counted(dialog)).toBe('1 billsince 17 Sept');
+      expect(alsoRow(dialog).getAttribute('aria-selected')).toBe('false');
+      key(box, 'Enter');
+      expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C03-S004512');
+    });
+
+    it('↑ goes to it, its button says Show items, and Enter shows them', async () => {
+      const { dialog, box } = await both();
+      key(box, 'ArrowUp');
+      expect(alsoRow(dialog).getAttribute('aria-selected')).toBe('true');
+      expect(box.getAttribute('aria-activedescendant')).toBe(alsoRow(dialog).id);
+      expect(off(dialog, en.findBill.return)).toBe(true);
+      expect(button(dialog, en.findBill.items.show)).toBeTruthy();
+      key(table(), 'ArrowDown');
+      expect(alsoRow(dialog).getAttribute('aria-selected')).toBe('false');
+      expect(button(dialog, en.findBill.open)).toBeTruthy();
+      key(table(), 'ArrowUp');
+      key(table(), 'Enter');
+      await itemList(dialog);
+      expect(counted(dialog)).toBe('1 itemsince 17 Sept');
+      key(table(), 'Enter');
+      await waitFor(() => expect(chip()!.textContent).toContain('KHANPUR FLOOR MAT'));
+    });
+
+    it('so does a click; typing on shows the bills again', async () => {
+      const { dialog, box } = await both();
+      fireEvent.click(alsoRow(dialog));
+      await itemList(dialog);
+      type(box, 'khan m');
+      await billList(dialog);
+      expect(numbers(dialog)).toEqual(['C03-S004512']);
+    });
+
+    it('Backspace in those items goes back to the bills', async () => {
+      const { dialog } = await both();
+      fireEvent.click(alsoRow(dialog));
+      await itemList(dialog);
+      key(table(), 'Backspace');
+      await billList(dialog);
+    });
+  });
+
+  describe('a scan', () => {
+    /** What is typed is answered only when the test lets it; the first list is there. */
+    const slowly = async () => {
+      const answers = new Map<string, () => void>();
+      const shown = show({
+        items: ITEMS,
+        held: (text) => (text === '' ? Promise.resolve() : new Promise((go) => answers.set(text, go))),
+      });
+      await shown.dialog.findAllByRole('option');
+      const scan = (text: string) => {
+        type(shown.box, text);
+        key(shown.box, 'Enter');
+      };
+      const answer = (text: string) =>
+        act(async () => {
+          answers.get(text)!();
+          await Promise.resolve();
+        });
+      return { ...shown, scan, answer };
+    };
+
+    it("of an item's label opens its bills, whatever the Enter found on the screen", async () => {
+      const { dialog, scan, answer } = await slowly();
+      scan('FNBL002');
+      expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+      await answer('FNBL002');
+      await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
+      expect(chip()!.textContent).toContain('FAN BELT COROLLA');
+    });
+
+    it('of a bill leaves the item, and opens that bill', async () => {
+      const { dialog, scan, answer } = await slowly();
+      scan('FNBL001');
+      await answer('FNBL001');
+      await waitFor(() => expect(chip()).not.toBeNull());
+      // Not one of the item's bills.
+      scan('C02-S000412');
+      expect(chip()).toBeNull();
+      await answer('C02-S000412');
+      expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C02-S000412');
+    });
+
+    it("of another item's label takes the place of the item; without Enter it lists that one", async () => {
+      const { dialog, box, scan, answer } = await slowly();
+      scan('FNBL001');
+      await answer('FNBL001');
+      await waitFor(() => expect(chip()).not.toBeNull());
+      scan('FNBL002');
+      await answer('FNBL002');
+      await waitFor(() => expect(chip()!.textContent).toContain('FAN BELT COROLLA'));
+      await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
+
+      type(box, 'FNBL001');
+      await answer('FNBL001');
+      await waitFor(() => expect(chip()).toBeNull());
+      await answer('FNBL001');
+      await itemList(dialog);
+      expect(counted(dialog)).toBe('1 itemsince 17 Sept');
+      expect((box as HTMLInputElement).value).toBe('FNBL001');
+    });
+
+    it('while the keys are in the list is no row of keys: it goes to the search box', async () => {
+      const shown = await cultus();
+      const { dialog, box, printed, asked } = shown;
+      key(box, 'ArrowDown');
+      expect(document.activeElement).toBe(table());
+      // P would print, S would sort and Enter would open a bill.
+      const scan = (text: string) => {
+        for (const k of text) {
+          const at = document.activeElement!;
+          if (at === box) type(box, (box as HTMLInputElement).value + k);
+          else scanKey(at, k);
+        }
+        key(document.activeElement!, 'Enter');
+      };
+      const before = asked.length;
+      scan('SPARK-P');
+      expect(document.activeElement).toBe(box);
+      expect((box as HTMLInputElement).value).toBe('SPARK-P');
+      scan('');
+      await act(() => new Promise((done) => setTimeout(done, 80)));
+      expect(printed).toEqual([]);
+      expect(asked.slice(before).every((a) => a.sort.by === 'when' && !a.sort.up)).toBe(true);
+      expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+
+      // One key at a time is still a key.
+      key(box, 'F2');
+      type(box, '');
+      await waitFor(() => expect(numbers(dialog)).toHaveLength(2));
+      key(box, 'ArrowDown');
+      key(table(), 'p');
+      // Another counter's bill, which the server hasn't here: P was heard.
+      await dialog.findByText(en.findBill.needsConnection);
+    });
+
+    it('on an opened bill closes it and is looked for', async () => {
+      const { dialog, box } = await cultus();
+      key(box, 'Enter');
+      await dialog.findByTestId('bill-sheet');
+      for (const k of 'FN') scanKey(screen.getByRole('dialog'), k);
+      const again = await dialog.findByLabelText<HTMLInputElement>(en.findBill.search);
+      expect(dialog.queryByTestId('bill-sheet')).toBeNull();
+      expect(document.activeElement).toBe(again);
+      // The next key comes after these, not in their place.
+      expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(['FN', 2, 2]);
+    });
+
+    it('the moment the bill is drawn too: the keys are in the search box after it', async () => {
+      const { dialog, box } = await cultus();
+      // Before React has run what comes after the drawing: a scan can be that fast.
+      const drawn = new Promise<void>((done) => {
+        const seen = new MutationObserver(() => {
+          if (dialog.queryByTestId('bill-sheet') === null) return;
+          seen.disconnect();
+          done();
+        });
+        seen.observe(document.body, { childList: true, subtree: true });
+      });
+      key(box, 'Enter');
+      await drawn;
+      for (const k of 'FN') scanKey(document.querySelector('[role=dialog]')!, k);
+      const again = dialog.getByLabelText<HTMLInputElement>(en.findBill.search);
+      expect(document.activeElement).toBe(again);
+      expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(['FN', 2, 2]);
+    });
+
+    it('a letter held down is one press', async () => {
+      const { dialog, box } = await cultus();
+      key(box, 'ArrowDown');
+      key(table(), 'p');
+      fireEvent.keyDown(table(), { key: 'p', repeat: true });
+      fireEvent.keyDown(table(), { key: 'p', repeat: true });
+      await dialog.findByText(en.findBill.needsConnection);
+      expect((box as HTMLInputElement).value).toBe('');
+    });
+  });
+
+  describe('leaving the item', () => {
+    it('its × goes back to the items, with what was typed before and the keys in the search box', async () => {
+      const { dialog, box } = await cultus();
+      type(box, 'khan');
+      await waitFor(() => expect(numbers(dialog)).toEqual(['C03-S004512']));
+      const leave = within(chip()!).getByRole('button', { name: en.findBill.items.leave });
+      expect(leave.title).toBe('Choose another item (Backspace)');
+      fireEvent.click(leave);
+      await itemList(dialog);
+      expect(chip()).toBeNull();
+      expect((box as HTMLInputElement).value).toBe('fan belt');
+      expect(document.activeElement).toBe(box);
+      expect(headings(dialog)[0]).toBe('Item');
+    });
+
+    it('so does Backspace in the list or in an empty box; with text in the box it only takes a letter', async () => {
+      const { dialog, box } = await cultus();
+      type(box, 'kh');
+      key(box, 'Backspace');
+      expect(chip()).not.toBeNull();
+      type(box, '');
+      key(box, 'Backspace');
+      await itemList(dialog);
+      expect((box as HTMLInputElement).value).toBe('fan belt');
+
+      key(box, 'Enter');
+      await billList(dialog);
+      key(box, 'ArrowDown');
+      key(table(), 'Backspace');
+      await itemList(dialog);
+      expect(document.activeElement).toBe(box);
+    });
+
+    it('Backspace held down empties the box and stops there', async () => {
+      const { box } = await cultus();
+      fireEvent.keyDown(box, { key: 'Backspace', repeat: true });
+      expect(chip()).not.toBeNull();
+    });
+
+    it('a date, a phone or the end of a number stays in it', async () => {
+      const { box } = await cultus();
+      for (const text of ['15/12/2026', '4567', '512', 'khan']) {
+        type(box, text);
+        expect(chip()).not.toBeNull();
+      }
+    });
+  });
+
+  it('Qty and Price sort as the others do, the most first; the order is of the item and goes with it', async () => {
+    const { dialog, box, asked } = await cultus();
+    const order = () => asked.at(-1)!.sort;
+    const press = (name: string) => fireEvent.click(dialog.getByRole('button', { name }));
+    expect(dialog.getByRole('button', { name: 'Qty' }).title).toBe('Quantity, highest first');
+    press('Qty');
+    await waitFor(() => expect(order()).toEqual({ by: 'qty', up: false }));
+    expect(dialog.getByRole('button', { name: 'Qty' }).title).toBe('Quantity, lowest first');
+    press('Price');
+    await waitFor(() => expect(order()).toEqual({ by: 'price', up: false }));
+    expect(dialog.getByRole('button', { name: 'Price' }).title).toBe('Price, lowest first');
+    // ← → go along these columns, and not to *Items*, which isn't here.
+    key(table(), 'ArrowLeft');
+    await waitFor(() => expect(order().by).toBe('qty'));
+    key(table(), 'ArrowLeft');
+    await waitFor(() => expect(order().by).toBe('customer'));
+    key(table(), 'ArrowRight');
+    await waitFor(() => expect(order().by).toBe('qty'));
+
+    type(box, '');
+    key(box, 'Backspace');
+    await itemList(dialog);
+    expect(order()).toEqual(NEWEST);
+  });
+
+  it('opens newest first whatever the order was, and another order stays when it is left', async () => {
+    const { dialog, box, asked } = show({ items: ITEMS });
+    await dialog.findAllByRole('option');
+    fireEvent.click(dialog.getByRole('button', { name: 'Items' }));
+    type(box, 'fan belt');
+    await itemList(dialog);
+    key(box, 'Enter');
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ item: CULTUS.id, sort: NEWEST }));
+    await billList(dialog);
+    fireEvent.click(dialog.getByRole('button', { name: 'Bill total' }));
+    await waitFor(() => expect(asked.at(-1)!.sort).toEqual({ by: 'total', up: false }));
+    key(table(), 'Backspace');
+    await waitFor(() => expect(asked.at(-1)!.item).toBeUndefined());
+    expect(asked.at(-1)!.sort).toEqual({ by: 'total', up: false });
+  });
+
+  it('the periods stay in the item, and say when no bill of it is there', async () => {
+    const { dialog, box, asked } = await cultus({
+      bills: ROWS.filter((r) => r.number !== 'C02-S000412'),
+    });
+    fireEvent.click(button(dialog, 'Yesterday'));
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ period: 'yesterday', item: CULTUS.id }));
+    type(box, 'nobody');
+    expect(await dialog.findByText('No bill for “nobody” with this item yesterday')).toBeTruthy();
+    expect(dialog.getByText(en.findBill.noneHelp.longer)).toBeTruthy();
+    expect(headings(dialog)).toEqual(ITEM_BILLS);
+    // It is the item that is searched: *Choose another item* stays.
+    expect(chip()).not.toBeNull();
+    fireEvent.click(button(dialog, '90 days'));
+    expect(await dialog.findByText('No bill for “nobody” with this item in the last 90 days')).toBeTruthy();
+    expect(dialog.getByText('Press F2 to search again')).toBeTruthy();
+  });
+
+  it('a bill of it opens, and ← → go to the next one that has it', async () => {
+    const { dialog, box } = await cultus();
+    key(box, 'Enter');
+    expect((await dialog.findByTestId('bill-sheet')).getAttribute('aria-label')).toBe('C03-S004512');
+    expect(chip()).toBeNull();
+    key(screen.getByRole('dialog'), 'ArrowRight');
+    await waitFor(() =>
+      expect(dialog.getByTestId('bill-sheet').getAttribute('aria-label')).toBe('C01-S000100'),
+    );
+    key(screen.getByRole('dialog'), 'Escape');
+    await billList(dialog);
+    expect(chip()).not.toBeNull();
+  });
+
+  it('a return of it says by which item it was found, from the list and from the bill; of another, nothing', async () => {
+    const { dialog, box, returned } = await cultus();
+    key(box, 'F3');
+    await waitFor(() => expect(returned).toHaveLength(1));
+    key(box, 'Enter');
+    key(await dialog.findByTestId('bill-sheet'), 'F3');
+    await waitFor(() => expect(returned).toHaveLength(2));
+    key(screen.getByRole('dialog'), 'Escape');
+    await billList(dialog);
+    type(dialog.getByLabelText(en.findBill.search), 'C02-S000412');
+    await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
+    key(dialog.getByLabelText(en.findBill.search), 'F3');
+    await waitFor(() =>
+      expect(returned).toEqual([
+        'id-C03-S004512 from the list, found by i-FNBL001',
+        'id-C03-S004512 from the bill, found by i-FNBL001',
+        'id-C02-S000412 from the list',
+      ]),
+    );
+  });
+
+  it('a bill opened from the list of an item was found by it, whatever list comes meanwhile', async () => {
+    const answers = new Map<string, () => void>();
+    const { dialog, box, returned } = await cultus({
+      held: (text) =>
+        text.startsWith('C0') ? new Promise((go) => answers.set(text, go)) : Promise.resolve(),
+    });
+    // Its number is typed, which leaves the item; its row is opened before the list for that is back.
+    type(box, 'C03-S004512');
+    fireEvent.doubleClick(dialog.getAllByRole('option')[0]!);
+    await dialog.findByTestId('bill-sheet');
+    await act(async () => {
+      answers.get('C03-S004512')!();
+      await Promise.resolve();
+    });
+    key(screen.getByRole('dialog'), 'F3');
+    await waitFor(() => expect(returned).toEqual(['id-C03-S004512 from the bill, found by i-FNBL001']));
+  });
+
+  it('the cash desk has the same search, without Return', async () => {
+    const { dialog, box } = await cultus({ waiting: new Set(['id-C03-S004512']) });
+    expect(numbers(dialog)).toEqual(['C03-S004512', 'C01-S000100']);
+    expect(dialog.getByText('Waiting')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: new RegExp(`^${en.findBill.return}`) })).toBeNull();
+    key(box, 'F3');
+    expect(chip()).not.toBeNull();
+  });
+
+  it('counts every item, and draws them as the list is scrolled', async () => {
+    const many = Array.from({ length: 250 }, (_, i) =>
+      sold(`GSKT${String(i).padStart(3, '0')}`, `GASKET ${i}`, { on: { 'C02-S000412': each(1, 1000) } }),
+    );
+    const { dialog, box } = show({ items: many });
+    await dialog.findAllByRole('option');
+    type(box, 'gasket');
+    await itemList(dialog);
+    expect(counted(dialog)).toBe('250 itemssince 17 Sept');
+    // Not by role: that takes seconds for so many rows.
+    const rows = () => [...table().querySelectorAll('[role=option]')];
+    expect(rows().length).toBeLessThanOrEqual(PAGE);
+    key(box, 'ArrowDown');
+    for (let i = 0; i < 24; i += 1) key(table(), 'PageDown');
+    await waitFor(() => expect(rows()).toHaveLength(250));
+    expect(rows().findIndex((o) => o.getAttribute('aria-selected') === 'true')).toBe(241);
+    key(table(), 'Enter');
+    await waitFor(() => expect(chip()!.textContent).toContain('GASKET 241'));
+  });
+
+  it('scrolled to its end the list of items stays there, also when every item is drawn already', async () => {
+    const some = Array.from({ length: 60 }, (_, i) =>
+      sold(`GSKT${String(i).padStart(3, '0')}`, `GASKET ${i}`, { on: { 'C02-S000412': each(1, 1000) } }),
+    );
+    const { dialog, box } = show({ items: some });
+    await dialog.findAllByRole('option');
+    type(box, 'gasket');
+    await itemList(dialog);
+    const el = table();
+    Object.defineProperties(el, {
+      clientHeight: { configurable: true, value: 500 },
+      scrollHeight: { configurable: true, value: 60 * 36 },
+    });
+    // What takes the list back to the chosen item: jsdom has none of its own.
+    const toChosen = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: toChosen });
+    try {
+      el.scrollTop = 60 * 36 - 500;
+      fireEvent.scroll(el);
+      fireEvent.scroll(el);
+      expect(toChosen).not.toHaveBeenCalled();
+      key(el, 'ArrowDown');
+      expect(toChosen).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('an item chosen over bills that fit too: those bills are never under its chip', async () => {
+    let hold: Promise<void> = Promise.resolve();
+    const { dialog, box } = show({ items: ITEMS, held: () => hold });
+    await dialog.findAllByRole('option');
+    type(box, 'khan');
+    fireEvent.click(await dialog.findByText('1 item named “khan”'));
+    await itemList(dialog);
+    let go = () => {};
+    hold = new Promise((done) => (go = done));
+    key(table(), 'Enter');
+    expect(chip()).not.toBeNull();
+    expect(dialog.queryByRole('listbox', { name: en.findBill.results })).toBeNull();
+    await act(async () => {
+      go();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
   });
 });

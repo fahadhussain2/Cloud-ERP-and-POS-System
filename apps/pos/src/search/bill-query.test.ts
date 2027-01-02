@@ -1,7 +1,7 @@
 import { money } from '@erp/domain';
 import { describe, expect, it } from 'vitest';
 
-import { daysOf, FIND_PERIODS, isExact, periodFor, readQuery } from './bill-query';
+import { asksForItems, daysOf, FIND_PERIODS, isExact, periodFor, readQuery } from './bill-query';
 
 // What is typed or scanned in Find bill, and the days it looks in (W2-76 part B, D-185, POS spec §21). The days are the
 // back office's own (`periodOf` in @erp/domain), from the business date, so a bill made after midnight is yesterday's
@@ -54,6 +54,28 @@ describe('where a search looks', () => {
     expect(periodFor('khan', null, RS)).toBe('last90');
     expect(periodFor('', null, RS)).toBe('today');
     expect(periodFor(' ', 'lastMonth', RS)).toBe('lastMonth');
+  });
+
+  it('the bills of an item: all 90 days with none chosen, also with nothing typed (W2-77, D-186)', () => {
+    expect(periodFor('', null, RS, true)).toBe('last90');
+    expect(periodFor('', 'yesterday', RS, true)).toBe('yesterday');
+    expect(periodFor('khan', 'yesterday', RS, true)).toBe('yesterday');
+    expect(periodFor('412', 'yesterday', RS, true)).toBe('last90');
+  });
+});
+
+describe('when items are looked for too (W2-77, D-186)', () => {
+  it('by a name, a code, a size, a part number or a barcode', () => {
+    for (const q of ['oil', 'oi', 'BRPD001', '4pk-855', '04465-02220', '8964000123456', ' city ', '4465'])
+      expect([q, asksForItems(q, RS)]).toEqual([q, true]);
+  });
+
+  it('never by a whole bill number, a scanned bill or a date, one letter, or fewer than 4 digits', () => {
+    for (const q of [
+      ...['C02-S000412', 'c02-s000412-1', 'C02-S000412 9100', '2/11/2026', '2026-11-02'],
+      ...['', '  ', 'b', ' b ', '4', '412', '1.1', '03-2'],
+    ])
+      expect([q, asksForItems(q, RS)]).toEqual([q, false]);
   });
 });
 

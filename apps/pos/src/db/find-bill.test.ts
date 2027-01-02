@@ -13,10 +13,11 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { FIND_BILL_PAGE, NEWEST } from '../search/bill-query';
+import { SearchIndex } from '../search/search-index';
 import { finalizeSale, recordReprint } from './checkout';
 import { findBillDetail, findBillList, findBillRows, type FindBillAsk } from './find-bill';
 import { migrate } from './migrate';
-import { applyPull, saveOpenBill, setDevice } from './repo';
+import { applyPull, loadCatalog, saveOpenBill, setDevice } from './repo';
 import { returnableBill } from './returns';
 import { wrapOo1, type SqlDb } from './sql';
 import { voidBill } from './void';
@@ -26,6 +27,7 @@ import { voidBill } from './void';
 // or code; today's bills of every counter with nothing typed; each bill's counter, payment and status; and what the
 // invoice needs of a bill: this counter's whole document, or the pulled summary, with the returns since.
 // W2-76 part B (D-185): a period's bills, all of them counted, in the order asked for, 100 read at a time.
+// W2-77 (D-186): the items a text finds that were sold in the period, and every bill with one of them on it.
 
 let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
 let db: SqlDb;
@@ -699,6 +701,55 @@ describe('a full counter', () => {
     // About 0.1 s each on a PC of 2026; a few questions for each bill took 15 s. The rest is room for a busy CI machine.
     for (const { ms } of [month, all, name]) expect(ms).toBeLessThan(3000);
   });
+
+  // W2-77 (D-186): the shop's own number of items, and three lines a bill.
+  it('finds the items of a text and the bills of one in the same time', () => {
+    db.exec(
+      `INSERT INTO bills (id, number, device_id, kind, status, business_date, created_at_device, customer_party_id,
+         walkin_phone, total, return_of_id, row_version, deleted_at)
+       WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 12699)
+       SELECT printf('019a1111-0000-7000-8000-%012d', i), printf('C02-S%06d', 10000 + i), ?, 'sale', 'finalized',
+         date(?, printf('-%d days', i / 142)), strftime('%Y-%m-%dT%H:%M:%fZ', ?, printf('-%d seconds', i * 600)),
+         NULL, NULL, 1000 + i, NULL, '1', NULL FROM n`,
+      [OTHER, TODAY, `${TODAY}T09:00:00Z`],
+    );
+    db.exec(
+      `INSERT INTO bill_lines (id, document_id, line_no, item_id, qty, unit_price, line_total, original_line_id,
+         row_version, deleted_at)
+       SELECT b.id || '-' || n.i, b.id, n.i, 'part-' || ((b.rowid * 7 + n.i * 6571) % 19552), 1000, 1000, 1000, NULL, '1', NULL
+       FROM bills b, (SELECT 1 AS i UNION ALL SELECT 2 UNION ALL SELECT 3) n WHERE b.id LIKE '019a1111%'`,
+    );
+    const index = new SearchIndex();
+    index.apply({
+      items: Array.from({ length: 19552 }, (_, i) => ({
+        ...item(
+          `part-${i}`,
+          `PART${String(i).padStart(5, '0')}`,
+          i % 10 === 0 ? 'OIL FILTER' : 'PART',
+          `NO ${i % 50}`,
+          null,
+        ),
+      })),
+    });
+    index.warm();
+    const timed = (over: Partial<FindBillAsk>) => {
+      const from = performance.now();
+      const found = findBillList(
+        db,
+        { text: '', period: 'last90', sort: NEWEST, ...over },
+        { unit: RS, today: TODAY, split: 'Split', index },
+      );
+      return { found, ms: performance.now() - from };
+    };
+    const filter = timed({ text: 'oil filter' });
+    expect(filter.found.items!.length).toBeGreaterThan(300);
+    const everything = timed({ text: 'no' });
+    expect(everything.found.items!.length).toBeGreaterThan(5000);
+    const [first] = filter.found.items!;
+    const one = timed({ item: first!.id });
+    expect(one.found.ids).toHaveLength(first!.bills);
+    for (const { ms } of [filter, everything, one]) expect(ms).toBeLessThan(3000);
+  });
 });
 
 // W2-50 (D-159): a bill corrected in the back office (-1, then -2) is one bill: its current version.
@@ -853,6 +904,395 @@ describe('a corrected bill', () => {
     );
     expect(numbers('')).toEqual(['C02-S000300', 'C01-S000100']);
     expect(numbers('C02-S000412')).toEqual([]);
+  });
+});
+
+// W2-77 (D-186): somebody comes back with a part and no bill.
+describe('bills by an item on them', () => {
+  const CULTUS = ID('c3');
+  const BRAKE = ID('c4');
+  const UNSOLD = ID('c5');
+  const LONGER = ID('c6');
+  const WIPER = ID('c7');
+  const HORN = ID('c8');
+  const at = (time: string, day = TODAY) => `${day}T${time}:00.000Z`;
+  /** More items, each on bills of other counters. */
+  const more = () =>
+    applyPull(
+      db,
+      {
+        items: [
+          item(CULTUS, 'BRPD003', 'BRAKE PADS', 'CULTUS', null),
+          // A code that is a word of other items.
+          item(BRAKE, 'BRAKE', 'BRAKE OIL', '250 ML', null),
+          // Nobody bought it; its code starts another one's.
+          item(UNSOLD, 'WPBL022', 'WIPER BLADE', '22 INCH', null),
+          item(LONGER, 'WPBL0221', 'WIPER RUBBER', '22 INCH', null),
+          { ...item(WIPER, 'WPBL020', 'WIPER BLADE', '20 INCH', null), status: 'inactive' },
+          item(HORN, 'HORN001', 'HORN', '12V', null),
+        ],
+        item_identifiers: [
+          row({
+            id: ID('72'),
+            item_id: CULTUS,
+            kind: 'barcode',
+            value: '8964000123456',
+            normalized_value: '8964000123456',
+            is_primary: false,
+          }),
+        ],
+        bills: [
+          bill({
+            id: ID('61'),
+            number: 'C02-S000061',
+            day: '2026-11-11',
+            at: at('07:00', '2026-11-11'),
+            total: 1,
+          }),
+          bill({
+            id: ID('62'),
+            number: 'C02-S000062',
+            day: '2026-11-11',
+            at: at('07:10', '2026-11-11'),
+            total: 1,
+          }),
+          // The wiper came back; it was sold more than 90 days ago.
+          bill({
+            id: ID('63'),
+            number: 'C02-S000063',
+            kind: 'return',
+            day: TODAY,
+            at: at('07:20'),
+            total: -1,
+          }),
+          bill({
+            id: ID('64'),
+            number: 'C02-S000064',
+            status: 'voided',
+            day: TODAY,
+            at: at('07:30'),
+            total: 1,
+          }),
+        ],
+        bill_lines: [
+          line(ID('65'), ID('61'), 1, CULTUS, '1.000', 260000, 260000),
+          line(ID('66'), ID('62'), 1, BRAKE, '3.000', 55000, 165000),
+          line(ID('67'), ID('62'), 2, LONGER, '1.000', 20000, 20000),
+          line(ID('68'), ID('63'), 1, WIPER, '-1.000', 65000, -65000),
+          line(ID('69'), ID('64'), 1, HORN, '2.000', 90000, 180000),
+        ],
+      },
+      'cursor-items',
+    );
+  const ask = (text: string, over: Partial<FindBillAsk> = {}) => {
+    const index = new SearchIndex();
+    index.apply(loadCatalog(db));
+    return findBillList(
+      db,
+      { text, period: null, sort: NEWEST, ...over },
+      { unit: RS, today: TODAY, split: 'Split', index },
+    );
+  };
+  const items = (text: string, over: Partial<FindBillAsk> = {}) =>
+    ask(text, over).items?.map((i) => [i.code, i.bills, i.sold, i.last]);
+  const codes = (text: string, over: Partial<FindBillAsk> = {}) => ask(text, over).items?.map((i) => i.code);
+  const of = (itemId: string, text = '', over: Partial<FindBillAsk> = {}) =>
+    ask(text, { item: itemId, ...over });
+  const billsOf = (itemId: string, text = '', over: Partial<FindBillAsk> = {}) =>
+    of(itemId, text, over).rows.map((r) => r.number);
+  /** What the list of items says of the pads, and that as many bills open. */
+  const pads = (over: Partial<FindBillAsk> = {}) => {
+    const [found] = ask('BRPD001', over).items!;
+    expect(of(PADS, '', over).ids).toHaveLength(found!.bills);
+    return [found!.bills, found!.sold, found!.last];
+  };
+
+  describe('the items a text finds', () => {
+    it('by name, code, the letters of a code, size, part number and barcode, as the counter finds them', () => {
+      more();
+      for (const q of ['brake pads civic', 'BRPD001', 'brpd001', 'civic', '45022-S5A', '45022 s5a', '45022S'])
+        expect([q, codes(q)]).toEqual([q, ['BRPD001']]);
+      expect(codes('8964000123456')).toEqual(['BRPD003']);
+      expect(codes('brpd')).toEqual(['BRPD001', 'BRPD003']);
+      // No longer sold, but its bills are there.
+      expect(codes('WPBL020')).toEqual(['WPBL020']);
+      expect(ask('BRPD001').items![0]).toEqual({
+        id: PADS,
+        code: 'BRPD001',
+        name: 'BRAKE PADS',
+        variant: 'CIVIC',
+        bills: 3,
+        sold: 3000,
+        last: '2026-11-12T08:00:00.000Z',
+      });
+      // None fits, and nothing else either.
+      expect(ask('radiator')).toMatchObject({ ids: [], items: [] });
+    });
+
+    it('none are looked for by a bill number, a scan, a date or fewer than 4 digits, nor with nothing typed', () => {
+      for (const q of ['C02-S000412', 'C02-S000412 9100', '2/11/2026', '412', 'b', ''])
+        expect([q, ask(q).items]).toEqual([q, undefined]);
+      expect(ask('C02-S000412').rows).toHaveLength(1);
+    });
+
+    it('come with the bills when a text finds both', () => {
+      applyPull(
+        db,
+        {
+          customers: [
+            row({
+              id: ID('f8'),
+              code: 'C0050',
+              name: 'Brake House',
+              phones: [],
+              city: null,
+              status: 'active',
+            }),
+          ],
+          bills: [
+            bill({
+              id: ID('b1'),
+              number: 'C01-S000100',
+              day: TODAY,
+              at: at('05:00'),
+              customer: ID('f8'),
+              total: 200000,
+            }),
+          ],
+        },
+        'cursor-both',
+      );
+      const both = ask('brake');
+      expect(both.rows.map((r) => r.number)).toEqual(['C01-S000100']);
+      expect(both.items!.map((i) => i.code)).toEqual(['BRPD001']);
+      // The bills are of the whole bill, as before.
+      expect(both.rows[0]!.item).toBeUndefined();
+    });
+
+    it('only the ones sold in the period; 4 digits look in all 90 days, as they do for a bill', () => {
+      more();
+      expect(items('brpd', { period: 'today' })).toEqual([['BRPD001', 2, 2000, at('08:00')]]);
+      expect(items('brpd', { period: 'yesterday' })).toEqual([
+        ['BRPD003', 1, 1000, at('07:00', '2026-11-11')],
+      ]);
+      expect(items('brpd', { period: 'lastMonth' })).toEqual([]);
+      expect(codes('45022', { period: 'yesterday' })).toEqual(['BRPD001']);
+    });
+
+    it('the most bills first, then the one sold last; a code typed whole before them', () => {
+      more();
+      expect(codes('pads')).toEqual(['BRPD001', 'BRPD003']);
+      // One bill each: the wiper's came back today.
+      expect(codes('inch')).toEqual(['WPBL020', 'WPBL0221']);
+      expect(codes('brake')).toEqual(['BRAKE', 'BRPD001', 'BRPD003']);
+    });
+
+    it('a label that is scanned finds its own item or none, never one whose code is longer', () => {
+      more();
+      expect(codes('WPBL022')).toEqual([]);
+      expect(codes('WPBL0221')).toEqual(['WPBL0221']);
+      // Not the whole code yet: everything that starts so.
+      expect(codes('WPBL02')).toEqual(['WPBL020', 'WPBL0221']);
+    });
+  });
+
+  describe('how many bills, how many sold, and when last', () => {
+    it('a voided bill is one of the bills, and nothing sold; what came back is taken off', () => {
+      expect(pads()).toEqual([3, 3000, at('08:00')]);
+      pulledReturn(1);
+      expect(pads()).toEqual([4, 2000, at('08:00')]);
+      more();
+      // Only a return, and only a voided bill: then that is the last there was.
+      expect(items('WPBL020')).toEqual([['WPBL020', 1, -1000, at('07:20')]]);
+      expect(items('horn')).toEqual([['HORN001', 1, 0, at('07:30')]]);
+    });
+
+    it("this counter's bills the server doesn't have yet are in, and once when they are back from it", () => {
+      const own = sell();
+      expect(pads()).toEqual([4, 4000, own.createdAt]);
+      applyPull(
+        db,
+        {
+          bills: [
+            {
+              ...bill({ id: own.id, number: own.number, day: TODAY, at: own.createdAt, total: 450000 }),
+              device_id: ID('d1'),
+            },
+          ],
+          bill_lines: [line(ID('99'), own.id, 1, PADS, '1.000', 450000, 450000)],
+        },
+        'cursor-own',
+      );
+      expect(pads()).toEqual([4, 4000, own.createdAt]);
+      // Voided here, before the server knows.
+      voidBill(db, {
+        ...made(),
+        userId: SARA,
+        approverId: SARA,
+        saleId: own.id,
+        reason: 'duplicate_bill',
+        note: null,
+        deskStatus: 'pending',
+        answers: {},
+      });
+      expect(pads()).toEqual([4, 3000, at('08:00')]);
+    });
+
+    it('its own void and return before the server has any of it', () => {
+      const own = sell();
+      voidBill(db, {
+        ...made(),
+        userId: SARA,
+        approverId: SARA,
+        saleId: own.id,
+        reason: 'duplicate_bill',
+        note: null,
+        deskStatus: 'pending',
+        answers: {},
+      });
+      expect(pads()).toEqual([4, 3000, at('08:00')]);
+      returnAll(ID('b9'));
+      expect(pads()).toEqual([5, 1000, at('08:00')]);
+    });
+
+    it('an exchange of the item for another of the same is one bill and nothing sold', () => {
+      applyPull(
+        db,
+        {
+          bills: [
+            bill({
+              id: ID('52'),
+              number: 'C01-S000101',
+              kind: 'exchange',
+              day: TODAY,
+              at: at('08:20'),
+              total: 0,
+            }),
+          ],
+          bill_lines: [
+            line(ID('55'), ID('52'), 1, PADS, '-1.000', 450000, -450000),
+            line(ID('56'), ID('52'), 2, PADS, '1.000', 450000, 450000),
+          ],
+        },
+        'cursor-exchange',
+      );
+      expect(pads()).toEqual([4, 3000, at('08:20')]);
+      expect(of(PADS).rows[0]).toMatchObject({ number: 'C01-S000101', item: { qty: 0, prices: [450000] } });
+    });
+
+    it('a corrected bill counts once, by its current version, on the day it was sold', () => {
+      const corrected = (itemId: string) =>
+        applyPull(
+          db,
+          {
+            bills: [
+              bill({
+                id: ID('b2'),
+                number: 'C02-S000200',
+                status: 'replaced',
+                day: '2026-11-02',
+                at: at('08:00', '2026-11-02'),
+                total: 450000,
+              }),
+              {
+                ...bill({
+                  id: ID('d5'),
+                  number: 'C02-S000200-1',
+                  day: TODAY,
+                  at: at('09:00'),
+                  total: 1350000,
+                }),
+                replaces_id: ID('b2'),
+              },
+            ],
+            bill_lines: [line(ID('d6'), ID('d5'), 1, itemId, '3.000', 450000, 1350000)],
+          },
+          'cursor-later',
+        );
+      corrected(PADS);
+      expect(pads()).toEqual([3, 5000, at('08:00')]);
+      expect(pads({ period: 'today' })).toEqual([2, 2000, at('08:00')]);
+      expect(billsOf(PADS)).toEqual(['C02-S000412', 'C02-S000300', 'C02-S000200-1']);
+      // The correction took the pads off: its first version had them, and no bill has them now.
+      corrected(OIL);
+      expect(pads()).toEqual([2, 2000, at('08:00')]);
+      expect(items('OIL001')).toEqual([['OIL001', 2, 4000, at('05:00')]]);
+      expect(billsOf(OIL)).toEqual(['C01-S000100', 'C02-S000200-1']);
+    });
+  });
+
+  describe('the bills of one', () => {
+    it('newest first, in all 90 days or the period chosen, with how many it has and at what price', () => {
+      const own = sell();
+      pulledReturn(1);
+      expect(of(PADS).rows.map((r) => [r.number, r.item])).toEqual([
+        [own.number, { qty: 1000, prices: [450000] }],
+        ['C02-S000420', { qty: -1000, prices: [430000] }],
+        ['C02-S000412', { qty: 2000, prices: [435000] }],
+        ['C02-S000300', { qty: 1000, prices: [450000] }],
+        ['C02-S000200', { qty: 1000, prices: [450000] }],
+      ]);
+      expect(billsOf(PADS, '', { period: 'yesterday' })).toEqual([]);
+      expect(billsOf(PADS, '', { period: 'thisMonth' })).toHaveLength(5);
+      expect(billsOf(OIL)).toEqual(['C01-S000100']);
+      expect(of(PADS).items).toBeUndefined();
+      // The pages after the first say it too.
+      expect(findBillRows(db, [ID('b9')], PADS)[0]!.item).toEqual({ qty: 2000, prices: [435000] });
+      expect(findBillRows(db, [ID('b9')])[0]!.item).toBeUndefined();
+    });
+
+    it('on two lines: both counted, and each price once', () => {
+      const two = (price: number) =>
+        applyPull(
+          db,
+          { bill_lines: [line(ID('95'), ID('b9'), 3, PADS, '0.500', price, price / 2)] },
+          `cursor-two-${price}`,
+        );
+      two(435000);
+      expect(of(PADS, '412').rows[0]!.item).toEqual({ qty: 2500, prices: [435000] });
+      two(400000);
+      expect(of(PADS, '412').rows[0]!.item).toEqual({ qty: 2500, prices: [435000, 400000] });
+    });
+
+    it('typing looks inside them: a customer, a phone, the end of a number, a date', () => {
+      const own = sell(true);
+      expect(billsOf(PADS, 'khan')).toEqual([own.number]);
+      expect(billsOf(PADS, '9876543')).toEqual(['C02-S000412']);
+      expect(billsOf(PADS, '200', { period: 'today' })).toEqual(['C02-S000200']);
+      expect(billsOf(PADS, '2/11/2026')).toEqual(['C02-S000200']);
+      // A bill without it, and a customer who never bought it.
+      expect(billsOf(PADS, '100')).toEqual([]);
+      expect(billsOf(OIL, '9876543')).toEqual([]);
+    });
+
+    it('a label scanned meanwhile is looked for everywhere, with its item first, or none when it was not sold', () => {
+      more();
+      for (const q of ['BRPD003', '8964000123456'])
+        expect(of(PADS, q)).toMatchObject({ ids: [], items: [{ code: 'BRPD003', bills: 1 }] });
+      expect(of(PADS, 'BRPD001').items).toMatchObject([{ code: 'BRPD001', bills: 3 }]);
+      expect(of(PADS, 'WPBL022')).toMatchObject({ ids: [], items: [] });
+      // A word is somebody's name here, also when it is a code.
+      expect(of(PADS, 'brake').items).toBeUndefined();
+    });
+
+    it('sorts by how many and by the price, both ways', () => {
+      const own = sell();
+      pulledReturn(1);
+      applyPull(
+        db,
+        { bill_lines: [line(ID('95'), ID('b3'), 2, PADS, '3.000', 500000, 1500000)] },
+        'cursor-sort',
+      );
+      const by = (column: 'qty' | 'price', up: boolean) =>
+        billsOf(PADS, '', { sort: { by: column, up } }).map((x) => x.replace('-S000', ' '));
+      const mine = own.number.replace('-S000', ' ');
+      // 4 (voided), 2, 1, 1, -1: equal ones stay newest first.
+      expect(by('qty', false)).toEqual(['C02 300', 'C02 412', mine, 'C02 200', 'C02 420']);
+      expect(by('qty', true)).toEqual(['C02 420', mine, 'C02 200', 'C02 412', 'C02 300']);
+      // At two prices, by the higher one.
+      expect(by('price', false)).toEqual(['C02 300', mine, 'C02 200', 'C02 412', 'C02 420']);
+      expect(by('price', true)).toEqual(['C02 420', 'C02 412', mine, 'C02 200', 'C02 300']);
+    });
   });
 });
 

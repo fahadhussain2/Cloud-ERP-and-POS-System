@@ -394,6 +394,46 @@ describe('the lines of a bill', () => {
     esc();
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  // W2-77 (D-186, board 23): the bill was found in Find bill by an item on it.
+  it('a bill found by its item starts on that item, says a manager approves it, and hands that on', async () => {
+    const { chosen } = open({ initialBillId: 'id-C02-S000409', foundBy: 'hose' });
+    const dialog = await screen.findByRole('dialog', { name: 'Return from C02-S000409' });
+    await waitFor(() => expect(document.activeElement).toBe(box('FUEL HOSE')));
+    expect(within(dialog).getByText('Bill found by its item: a manager approves it next.')).toBeDefined();
+    type(box('FUEL HOSE'), '1');
+    enter(box('FUEL HOSE'));
+    await waitFor(() => expect(chosen).toHaveLength(1));
+    expect(chosen[0]!.source).toMatchObject({ kind: 'bill', number: 'C02-S000409', byItem: true });
+  });
+
+  it('when all of that item has come back it starts on the first line that can', async () => {
+    open({ initialBillId: 'id-C02-S000409', foundBy: 'belt' });
+    await screen.findByRole('dialog', { name: 'Return from C02-S000409' });
+    await waitFor(() => expect(document.activeElement).toBe(box('BRAKE PADS')));
+  });
+
+  it('a bill found any other way says nothing of it', async () => {
+    const { chosen } = await openLines();
+    expect(screen.queryByText(en.return.foundByItem)).toBeNull();
+    type(box('BRAKE PADS'), '1');
+    enter(box('BRAKE PADS'));
+    await waitFor(() => expect(chosen).toHaveLength(1));
+    expect(chosen[0]!.source).not.toHaveProperty('byItem');
+  });
+
+  it("when that bill isn't here, the one searched for next was not found by its item", async () => {
+    const reads = vi.fn(() => Promise.resolve(reads.mock.calls.length === 1 ? null : BILL));
+    const { chosen } = open({ initialBillId: 'gone', foundBy: 'hose' }, { returnableBill: reads });
+    type(await screen.findByRole('combobox', { name: en.return.search }), '409');
+    fireEvent.click(await screen.findByRole('option', { name: /C02-S000409/ }));
+    await screen.findByRole('dialog', { name: 'Return from C02-S000409' });
+    expect(screen.queryByText(en.return.foundByItem)).toBeNull();
+    type(box('BRAKE PADS'), '1');
+    enter(box('BRAKE PADS'));
+    await waitFor(() => expect(chosen).toHaveLength(1));
+    expect(chosen[0]!.source).not.toHaveProperty('byItem');
+  });
 });
 
 describe('without a receipt', () => {
@@ -528,6 +568,17 @@ describe('Change: a marked return opens as it was marked', () => {
       condition: 'defective',
     });
     expect(chosen[0]!.labour).toEqual([BILL.labour[0]]);
+  });
+
+  it('of a bill found by its item, it still is: a manager is asked again (W2-77, D-186)', async () => {
+    const { chosen } = open({
+      marked: { ...FROM_BILL, source: { ...FROM_BILL.source, byItem: true } as BillReturn['source'] },
+    });
+    await screen.findByRole('dialog', { name: 'Return from C02-S000409' });
+    expect(screen.getByText(en.return.foundByItem)).toBeDefined();
+    enter(box('BRAKE PADS'));
+    await waitFor(() => expect(chosen).toHaveLength(1));
+    expect(chosen[0]!.source).toMatchObject({ byItem: true });
   });
 
   it('Esc closes it and changes nothing', async () => {

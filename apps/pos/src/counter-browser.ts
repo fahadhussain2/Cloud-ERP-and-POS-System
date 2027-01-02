@@ -278,7 +278,7 @@ export function browserCounter(): Counter {
     },
     voidOf: (saleId) => db.voidOf(saleId),
     findBillList: (ask, split) => db.findBillList(ask, split),
-    findBillRows: (ids) => db.findBillRows(ids),
+    findBillRows: (ids, itemId) => db.findBillRows(ids, itemId),
     findBillDetail: (id) => db.findBillDetail(id),
     serverBill: (number) => fetchBill({ api, tokens }, number),
     bill: (id) => db.loadDocument(id),

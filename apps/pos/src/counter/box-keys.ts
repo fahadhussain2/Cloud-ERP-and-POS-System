@@ -9,7 +9,7 @@ import type { BoxField } from '../bill/line-box';
 // alike, so there only the speed tells a scan, once its Enter has come (W2-75, D-184).
 
 /** Keys closer together than a person types (ms). */
-const SCAN_MS = 50;
+export const SCAN_MS = 50;
 /** More digits than this in one run are a barcode. */
 const RUN_DIGITS = 7;
 /** As many keys as this in one run, with their Enter, are a scan (the note). */
