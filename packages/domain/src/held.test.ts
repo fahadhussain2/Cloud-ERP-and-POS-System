@@ -174,7 +174,7 @@ const billOf = (lines: Pick<BillLine, 'id' | 'itemId' | 'list' | 'unitPrice'>[])
 
 runGolden(
   priceCases as unknown as GoldenFile<{
-    lines: Pick<BillLine, 'id' | 'itemId' | 'list' | 'unitPrice'>[];
+    lines: Pick<BillLine, 'id' | 'itemId' | 'list' | 'unitPrice' | 'rate'>[];
     prices: Parameters<typeof pricesSince>[1];
   }>,
   (i) => pricesSince(billOf(i.lines), i.prices),
