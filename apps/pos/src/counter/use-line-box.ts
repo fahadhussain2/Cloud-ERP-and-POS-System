@@ -31,7 +31,7 @@ export const boxId = (lineId: string, field: BoxField) => `line-${field}-${lineI
 const boxOf = (lineId: string, field: BoxField) =>
   document.getElementById(boxId(lineId, field)) as HTMLInputElement | null;
 
-/** The last box of its line: an item without a list price has nothing to discount. */
+/** The last box of its line: a line without a price has nothing to discount. */
 const lastBox = (lineId: string, field: BoxField) =>
   field === 'discount' || (field === 'price' && boxOf(lineId, 'discount')?.disabled === true);
 
@@ -65,7 +65,7 @@ export function useLineBox({
   toSearch: (keys: string | null) => void;
   /** Enter kept a price: it may need an approval. */
   onEntered: (lineId: string) => void;
-  /** `D` on an item without a list price. */
+  /** `D` on a line without a price. */
   onNoDiscount: () => void;
   /** `Shift+D`. */
   onBillDiscount: () => void;

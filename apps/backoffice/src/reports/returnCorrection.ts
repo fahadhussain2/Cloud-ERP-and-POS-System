@@ -22,7 +22,17 @@ import {
 } from '@erp/domain';
 
 import { moneyValue, qtyValue } from '../catalog/data';
-import { bankOf, isBlank, newKey, payKey, priceIn, type DraftLine } from './correction';
+import {
+  bankOf,
+  isBlank,
+  newKey,
+  payKey,
+  priceIn,
+  sentLine,
+  soldBefore,
+  soldLine,
+  type DraftLine,
+} from './correction';
 
 // The return correction page's working (W2-54 part B, D-164): the return or exchange as it was, the corrector's
 // changes, and what they come to, worked out with the rules the server checks with (@erp/domain: refundFor,
@@ -182,29 +192,7 @@ export function returnDraftOf(view: View): ReturnDraft {
   return {
     returned,
     labour: Object.fromEntries(d.labour.map((l) => [l.lineNo, l.refunded])),
-    sold: d.lines.map((l) => ({
-      key: newKey('l'),
-      itemId: l.itemId,
-      code: l.code,
-      name: l.name,
-      allowsFraction: l.allowsFraction,
-      prices: l.prices,
-      qty: qtyPlain(l.qty),
-      price: plain(l.unitPrice, units),
-      list: l.listPrice,
-      disc: null,
-      was: {
-        code: l.code,
-        name: l.name,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
-        disc:
-          l.listPrice === null
-            ? null
-            : Math.max(0, amountOf(l.qty, l.listPrice) - amountOf(l.qty, l.unitPrice)),
-      },
-      bargained: priceIn(l.prices, d.tierId, view.lookups.defaultTierId) !== l.unitPrice,
-    })),
+    sold: d.lines.map((l) => soldLine(l, units, priceIn(l.prices, d.tierId, view.lookups.defaultTierId))),
     billDiscount: plain(d.billDiscount, units),
     payments,
     answers: {},
@@ -359,19 +347,7 @@ export function workReturn(
   // An exchange's sold lines, as on a bill's page.
   const lines = draft.sold
     .filter((l) => !isBlank(l))
-    .map((l) => {
-      const q = qtyValue(l.qty);
-      const p = moneyValue(l.price, units);
-      if (l.itemId === '') fields[`${l.key}:item`] = 'item';
-      if (typeof q !== 'number' || q <= 0) fields[`${l.key}:qty`] = 'qty';
-      else if (!l.allowsFraction && q % 1000 !== 0) fields[`${l.key}:qty`] = 'qty_whole';
-      if (typeof p !== 'number' || p < 0) fields[`${l.key}:price`] = 'price';
-      return {
-        itemId: l.itemId,
-        qty: typeof q === 'number' ? q : 0,
-        unitPrice: typeof p === 'number' ? p : 0,
-      };
-    });
+    .map((l) => sentLine(l, units, (box, p) => (fields[box] = p)));
   const billOf = (discount: number): Bill => ({
     version: 1,
     sellerId: '',
@@ -435,7 +411,7 @@ export function workReturn(
       reason: r.reason,
       refund: r.refund,
     })),
-    sold: d.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })),
+    sold: d.lines.map(soldBefore),
     billDiscount: d.billDiscount,
     labour: [
       ...d.labour.filter((l) => l.refunded).map((l) => ({ fitterId: l.fitterId, amount: -l.amount })),

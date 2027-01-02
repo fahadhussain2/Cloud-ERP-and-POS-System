@@ -25,6 +25,7 @@ export {
   labourOf,
   labourRefundTotal,
   labourTotal,
+  linePrice,
   pendingLabour,
   removeLabour,
   type BillLabourLine,
@@ -44,8 +45,9 @@ export {
   RETURN_REASONS,
   returnTotal,
   setBillDiscount,
+  setLineDiscount,
+  setLinePrice,
   setQty,
-  setUnitPrice,
   type Approval,
   type ApprovalKind,
   type ApprovalTarget,
@@ -577,7 +579,7 @@ export {
   type SaleDocumentOverride,
   type SaleTotal,
 } from './sale-document';
-export { shownLine, type LinePrices, type ShownLine } from './shown-line';
+export { shownLine, shownTotals, type LinePrices, type ShownLine } from './shown-line';
 export {
   checkTender,
   MAX_REFERENCE_LENGTH,

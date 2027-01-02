@@ -394,8 +394,8 @@ export function CounterScreen({
     minorUnits: money.minorUnits,
     onKept: () => setMessage(null),
     onProblem: (code, field) =>
-      field === 'discount' && code === 'discount_too_large'
-        ? setMessage(t('line.discountTooLarge'))
+      code === 'discount_too_large'
+        ? setMessage(t(field === 'price' ? 'line.priceUnderDiscount' : 'line.discountTooLarge'))
         : show(code),
     toLines: () => focusLines(),
     toSearch: (keys) => toSearch(keys),

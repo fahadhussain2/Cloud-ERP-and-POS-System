@@ -44,8 +44,10 @@ export interface SalesCells {
   bills: number;
   qty: number;
   sales: number;
-  /** List − paid (owner answer 6). */
+  /** Discounts given: list − paid (owner answer 6), less `lowerPrices`. */
   discount: number;
+  /** What prices typed below the list price came to, which are no discount (W2-79, D-188). */
+  lowerPrices: number;
   discountBp: number | null;
   cost: number | null;
   profit: number | null;
@@ -238,6 +240,7 @@ export interface DiscountRowView {
   listSales: number;
   sales: number;
   discount: number;
+  lowerPrices: number;
   discountBp: number | null;
   /** Price approvals (below list, below floor) on these bills. */
   approvals: number;

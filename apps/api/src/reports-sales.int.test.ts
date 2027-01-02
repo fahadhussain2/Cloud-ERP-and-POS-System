@@ -712,7 +712,7 @@ describe('sales and gross profit (RPT-07, owner answers 1-3)', () => {
     const res = await send('GET', `/api/reports/sales-profit?${ALL()}&group=item&format=csv`, 'fahad');
     expect(res.headers['content-type']).toContain('text/csv');
     const lines = res.body.trim().split('\n');
-    expect(lines[0]).toMatch(/^code,item,bills,qty,sales,discount,cost,profit,margin_percent,before_sales/);
+    expect(lines[0]).toMatch(/^code,item,bills,qty,sales,discount,lower_prices,cost,profit,margin_percent,before_sales/);
     expect(lines).toHaveLength(1 + 3 + 1);
     expect(lines.at(-1)).toContain(',total,5,');
   });

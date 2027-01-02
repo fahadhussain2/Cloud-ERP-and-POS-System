@@ -193,6 +193,7 @@
       "delete": "Delete"
     },
     "noList": "No list price",
+    "noPrice": "No price",
     "noFloor": "Floor = list",
     "aboveList": "Above list",
     "approved": "Approved by {{name}} · {{reason}}",
@@ -203,7 +204,6 @@
     "total": "Total",
     "billNeedsApproval": "Bill discount needs approval",
     "saveFailed": "This bill can’t be saved here. Don’t lock or reload: finish it, and call the manager.",
-    "aboveListTotal": "Above list",
     "rounding": "Rounding",
     "reissueOf": "Reissue of {{number}}",
     "returnedFrom": "Returned from {{number}}",
@@ -1432,7 +1432,8 @@
     "delete": "Delete: {{item}}",
     "deleteHelp": "Delete line (Del)",
     "discountTooLarge": "That’s more than the line’s price.",
-    "noDiscount": "No list price, so there is nothing to discount."
+    "priceUnderDiscount": "The discount on this line is more than that price.",
+    "noDiscount": "This line has no price, so there is nothing to discount."
   },
   "heldDelete": {
     "title": "Delete a held bill",

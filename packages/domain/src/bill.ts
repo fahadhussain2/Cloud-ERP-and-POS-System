@@ -480,6 +480,24 @@ function checkPrice(price: Money): Money {
   return price;
 }
 
+/**
+ * A line's price before its discount (W2-79, D-188), what its price box shows: its `rate`, else the list price on a line
+ * sold below it, else what is paid.
+ */
+export const linePrice = (line: {
+  list: Money | null;
+  unitPrice: Money;
+  rate?: Money | null | undefined;
+}): Money =>
+  line.rate ?? (hasListPrice(line.list) && line.list > line.unitPrice ? line.list : line.unitPrice);
+
+/** The line at `price` with `paid` left of it a piece; `rate` is kept only where the two don't say it already. */
+function priced(line: BillLine, price: Money, paid: Money): BillLine {
+  const next: BillLine = { ...line, unitPrice: paid };
+  delete next.rate;
+  return linePrice(next) === price ? next : { ...next, rate: price };
+}
+
 function lineIndex(bill: Bill, lineId: string): number {
   const i = bill.lines.findIndex((l) => l.id === lineId);
   if (i < 0) throw new DomainError('unknown_line', `no line ${lineId} on this bill`);
@@ -501,29 +519,38 @@ const replaceLine = (bill: Bill, i: number, line: BillLine): Bill =>
     bill.lines.map((l, j) => (j === i ? line : l)),
   );
 
-/** Adds an item; it joins a line of the same item still at list without an approval. A typed price never merges. */
+/** Adds an item; it joins a line of the same item with nothing typed on it. A typed price or discount never merges. */
 export function addLine(bill: Bill, item: NewLine, qty: Qty, lineId: string, unitPrice?: Money): Bill {
   checkQty(qty, item.allowsFraction);
   const added = (price: Money): Bill =>
     withLines(bill, [
       ...bill.lines,
-      {
-        id: lineId,
-        itemId: item.itemId,
-        qty,
-        allowsFraction: item.allowsFraction,
-        list: item.list,
-        floor: item.floor,
-        unitPrice: price,
-        approval: null,
-      },
+      priced(
+        {
+          id: lineId,
+          itemId: item.itemId,
+          qty,
+          allowsFraction: item.allowsFraction,
+          list: item.list,
+          floor: item.floor,
+          unitPrice: price,
+          approval: null,
+        },
+        price,
+        price,
+      ),
     ]);
   if (unitPrice !== undefined) return added(checkPrice(unitPrice));
   const list = item.list;
   if (!hasListPrice(list))
     throw new DomainError('price_required', `item ${item.itemId} has no price: type one`);
   const i = bill.lines.findIndex(
-    (l) => l.itemId === item.itemId && l.list === list && l.unitPrice === list && l.approval === null,
+    (l) =>
+      l.itemId === item.itemId &&
+      l.list === list &&
+      l.unitPrice === list &&
+      l.rate === undefined &&
+      l.approval === null,
   );
   if (i < 0) return added(list);
   const line = bill.lines[i]!;
@@ -536,13 +563,33 @@ export function setQty(bill: Bill, lineId: string, qty: Qty): Bill {
   return replaceLine(bill, i, { ...line, qty: checkQty(qty, line.allowsFraction) });
 }
 
-/** A new price keeps the line's approval only while it is at or above the approved price and still below list. */
-export function setUnitPrice(bill: Bill, lineId: string, price: Money): Bill {
-  const i = lineIndex(bill, lineId);
+/** What is paid keeps the line's approval only while it is at or above the approved price and still below list. */
+function repriced(bill: Bill, i: number, price: Money, paid: Money): Bill {
   const line = bill.lines[i]!;
   const a = line.approval;
-  const keeps = a !== null && price >= a.values.price && !(hasListPrice(line.list) && price >= line.list);
-  return replaceLine(bill, i, { ...line, unitPrice: checkPrice(price), approval: keeps ? a : null });
+  const keeps = a !== null && paid >= a.values.price && !(hasListPrice(line.list) && paid >= line.list);
+  return replaceLine(bill, i, { ...priced(line, price, paid), approval: keeps ? a : null });
+}
+
+/** A typed price (W2-79, D-188): the discount on the line stays what it was a piece, and comes off the new price. */
+export function setLinePrice(bill: Bill, lineId: string, price: Money): Bill {
+  const i = lineIndex(bill, lineId);
+  const line = bill.lines[i]!;
+  const off = sub(linePrice(line), line.unitPrice);
+  if (checkPrice(price) < off)
+    throw new DomainError(
+      'discount_too_large',
+      `a price of ${price} is less than the discount on it (${off})`,
+    );
+  return repriced(bill, i, price, sub(price, off));
+}
+
+/** A typed discount (`discountedPrice`): it comes off the line's own price, which stays; nothing typed is none. */
+export function setLineDiscount(bill: Bill, lineId: string, text: string, minorUnits: number): Bill {
+  const i = lineIndex(bill, lineId);
+  const line = bill.lines[i]!;
+  const price = linePrice(line);
+  return repriced(bill, i, price, discountedPrice(price, line.qty, text, minorUnits));
 }
 
 export function removeLine(bill: Bill, lineId: string): Bill {
@@ -555,18 +602,15 @@ export function removeLine(bill: Bill, lineId: string): Bill {
 
 /**
  * Moves the bill to another tier; `prices` gives each item's list price there (missing or null = none). Lines at list
- * take the new price; bargained lines keep theirs. A line whose list price changes loses its approval.
+ * with nothing typed take the new price; the others keep their price, their discount and so what is paid. A line whose
+ * list price changes loses its approval.
  */
 export function changeTier(bill: Bill, tierId: string, prices: Readonly<Record<string, Money | null>>): Bill {
   const lines = bill.lines.map((line) => {
     const list = prices[line.itemId] ?? null;
-    const atList = line.unitPrice === line.list;
-    return {
-      ...line,
-      list,
-      unitPrice: atList && list !== null ? list : line.unitPrice,
-      approval: list === line.list ? line.approval : null,
-    };
+    const atList = line.unitPrice === line.list && line.rate === undefined;
+    const to = { ...line, list, approval: list === line.list ? line.approval : null };
+    return atList && list !== null ? { ...to, unitPrice: list } : priced(to, linePrice(line), line.unitPrice);
   });
   return withLines({ ...bill, tierId }, lines);
 }
@@ -639,10 +683,11 @@ export function parseDiscount(text: string, base: Money, minorUnits: number): Mo
 }
 
 /**
- * The unit price a typed line discount comes to (W2-59, D-169). An amount comes off the whole line and is shared over
- * its pieces; a percent comes off the price of one piece, as `parseDiscount` takes it. The line keeps one unit price in
- * whole major units, so an amount that doesn't split goes down to the next one and a little more comes off than typed
- * (owner answer 3): Rs 100 off 3 pieces at Rs 500 is Rs 466 each. Nothing typed is no discount.
+ * What is paid for a piece after a typed line discount (W2-59, D-169), which comes off `list`: the price in the line's
+ * box since W2-79 (D-188). An amount comes off the whole line and is shared over its pieces; a percent comes off the
+ * price of one piece, as `parseDiscount` takes it. A piece is paid in whole major units, so an amount that doesn't split
+ * goes down to the next one and a little more comes off than typed (owner answer 3): Rs 100 off 3 pieces at Rs 500 is
+ * Rs 466 each. Nothing typed is no discount.
  */
 export function discountedPrice(list: Money | null, qty: Qty, text: string, minorUnits: number): Money {
   if (!hasListPrice(list))

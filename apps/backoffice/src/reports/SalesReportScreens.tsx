@@ -263,6 +263,13 @@ export function SalesProfitScreen({ api }: { api: Api }) {
       sort: (r) => r.cells.discount,
       cell: (r) => moneyText(r.cells.discount, m),
     },
+    {
+      key: 'lowerPrices',
+      label: s(t, 'lowerPrices'),
+      end: true,
+      sort: (r) => r.cells.lowerPrices,
+      cell: (r) => moneyText(r.cells.lowerPrices, m),
+    },
     ...(values
       ? [
           {
@@ -316,6 +323,7 @@ export function SalesProfitScreen({ api }: { api: Api }) {
           qtyText(total.cells.qty),
           moneyText(total.cells.sales, m),
           moneyText(total.cells.discount, m),
+          moneyText(total.cells.lowerPrices, m),
           ...(values
             ? [
                 moneyText(total.cells.cost, m),
@@ -370,6 +378,12 @@ export function SalesProfitScreen({ api }: { api: Api }) {
             label: s(t, 'discount'),
             value: moneyText(report.total.cells.discount, m),
             column: 'discount',
+          },
+          {
+            key: 'lowerPrices',
+            label: s(t, 'lowerPrices'),
+            value: moneyText(report.total.cells.lowerPrices, m),
+            column: 'lowerPrices',
           },
           { key: 'bills', label: s(t, 'bills'), value: String(report.total.cells.bills), column: 'bills' },
           ...(report.total.before
@@ -986,6 +1000,13 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
             cell: (r) => moneyText(r.discount, m),
           },
           {
+            key: 'lowerPrices',
+            label: s(t, 'lowerPrices'),
+            end: true,
+            sort: (r) => r.lowerPrices,
+            cell: (r) => moneyText(r.lowerPrices, m),
+          },
+          {
             key: 'share',
             label: s(t, 'overTime.discountShare'),
             end: true,
@@ -1051,6 +1072,11 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
                 key: 'discount',
                 label: s(t, 'discount'),
                 value: moneyText(report.discounts.total.discount, m),
+              },
+              {
+                key: 'lowerPrices',
+                label: s(t, 'lowerPrices'),
+                value: moneyText(report.discounts.total.lowerPrices, m),
               },
             ]
           : []
@@ -1216,6 +1242,7 @@ export function SalesOverTimeScreen({ api }: { api: Api }) {
                 moneyText(report.discounts.total.listSales, m),
                 moneyText(report.discounts.total.sales, m),
                 moneyText(report.discounts.total.discount, m),
+                moneyText(report.discounts.total.lowerPrices, m),
                 percentText(report.discounts.total.discountBp, m.locale),
                 String(report.discounts.total.approvals),
               ]}

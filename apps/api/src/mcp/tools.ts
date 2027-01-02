@@ -323,7 +323,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: 'get_sales_summary',
     title: 'Sales and profit by group',
     description:
-      'Sales, quantity, bills, discounts and (with cost permission) cost and profit for a period (default this month), ' +
+      'Sales, quantity, bills, discounts given, lower prices (a price typed below list, which is no discount) and (with cost permission) cost and profit for a period (default this month), ' +
       'grouped by category, item, brand, make, salesman, customer, bill, day or month, compared with an earlier period. ' +
       `Filter by category, brand, make, item, location, salesman, customer, counter or words. Up to a year. ` +
       `A bill that was held counts for the salesman who held it first, whoever billed it. ${UNITS}`,

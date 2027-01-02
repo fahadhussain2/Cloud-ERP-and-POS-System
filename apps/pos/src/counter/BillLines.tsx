@@ -1,6 +1,7 @@
 import {
   hasListPrice,
   labourOf,
+  linePrice,
   negate,
   QTY_SCALE,
   type Approval,
@@ -172,7 +173,7 @@ export function BillLines({
     const at = { lineId: line.id, field };
     const typing = boxes.edit?.lineId === line.id && boxes.edit.field === field;
     const shown = typing ? boxes.edit!.text : texts[field];
-    const nothing = field === 'discount' && !hasListPrice(line.list);
+    const nothing = field === 'discount' && linePrice(line) <= 0;
     return (
       <input
         id={boxId(line.id, field)}
@@ -183,7 +184,7 @@ export function BillLines({
         aria-keyshortcuts={LETTER[field]}
         aria-invalid={(field === 'price' && needsApproval.has(line.id)) || undefined}
         disabled={nothing}
-        title={nothing ? t('bill.noList') : undefined}
+        title={nothing ? t('bill.noPrice') : undefined}
         placeholder={field === 'discount' ? '0' : undefined}
         value={shown}
         // The first press selects the whole value, so what is typed replaces it; the browser alone would put the cursor
@@ -217,7 +218,7 @@ export function BillLines({
   const item = (line: BillLine, index: number) => {
     const name = openBill!.items[line.itemId]?.name ?? line.itemId;
     const a = amounts!.lines[index]!;
-    const texts = lineTexts(line, a, money);
+    const texts = lineTexts(line, money);
     const least = line.qty <= QTY_SCALE;
     const step = 'grid cursor-pointer place-items-center bg-soft';
     return row(
@@ -233,7 +234,7 @@ export function BillLines({
               <NeedsApproval text={t('bill.needsApproval')} onClick={() => onNeedsApproval(line.id)} />
             ) : line.approval ? (
               <Tag tone="approved">{approvedBy(line.approval)}</Tag>
-            ) : texts.normal !== null && texts.percent === null ? (
+            ) : hasListPrice(line.list) && line.unitPrice > line.list ? (
               <Tag tone="warn">{t('bill.aboveList')}</Tag>
             ) : null}
           </>,

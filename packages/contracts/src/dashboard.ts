@@ -100,6 +100,8 @@ export interface DashboardView {
   topCategories: { rows: { id: string | null; name: string; sales: number }[]; rest: number; total: number };
   leak: {
     discounts: DashboardCountView;
+    /** Prices typed below the list price, which are no discount (W2-79, D-188). */
+    lowerPrices: DashboardCountView;
     belowList: DashboardCountView & { byOwner: number };
     returns: DashboardCountView & { topReason: string | null };
     voids: DashboardCountView & { reissued: number };

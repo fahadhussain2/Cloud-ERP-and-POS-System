@@ -109,8 +109,8 @@ const MAKES = `mk AS (
  * Per line of a bill in the period: its item's category, brand and first make; the salesman and customer it counts for
  * (owner answer 2, @erp/domain's creditedTo: a returned line counts for the bill it returns, when known); quantity,
  * what was paid, its cost (Σ −value of its stock movements that move stock; a cost correction is on a line of its own,
- * correctionsOf) and the same at list price (listAmount: a line with no list price at what was paid). $1 and $2 are the
- * period. "Moves stock" is a FILTER on the sum, not a condition of the scan: under row security the planner may judge
+ * correctionsOf), the same at list price (a line with no list price at its own) and what a lower price took off without
+ * being a discount (@erp/domain's saleLineFigures; W2-79, D-188). $1 and $2 are the period. "Moves stock" is a FILTER on the sum, not a condition of the scan: under row security the planner may judge
  * `qty_delta <> 0` to match no movement and join every movement to every bill (W2-43).
  *
  * A bill corrected in the back office (W2-50, D-159) stays on its own day as it was sold; each correction counts on its
@@ -136,11 +136,11 @@ const LINES = `
   own AS (
     SELECT d.id AS doc_id, CASE WHEN d.replaces_id IS NULL THEN d.id END AS bill_id, d.business_date,
       d.created_at_device, d.device_id, d.credit_user_id, d.customer_party_id, l.id AS line_id, l.item_id,
-      l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, 1 AS sign
+      l.location_id, l.qty, l.line_total, l.list_price, l.rate, l.original_line_id, 1 AS sign
     FROM docs d JOIN erp.sales_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
     UNION ALL
     SELECT d.id, NULL, d.business_date, d.created_at_device, d.device_id, ${creditOf('p', 'h')}, p.customer_party_id,
-      l.id, l.item_id, l.location_id, l.qty, l.line_total, l.list_price, l.original_line_id, -1
+      l.id, l.item_id, l.location_id, l.qty, l.line_total, l.list_price, l.rate, l.original_line_id, -1
     FROM docs d JOIN erp.sales_documents p ON p.id = d.replaces_id ${holderJoin('p', 'h')}
     JOIN erp.sales_lines l ON l.document_id = p.id AND l.deleted_at IS NULL
   ),
@@ -153,8 +153,9 @@ const LINES = `
       CASE WHEN o.qty < 0 AND od.id IS NOT NULL THEN od.customer_party_id ELSE o.customer_party_id END
         AS customer_id,
       o.sign * (o.qty * 1000)::bigint AS qty, o.sign * o.line_total AS sales, coalesce(k.cost, 0)::bigint AS cost,
-      o.sign * CASE WHEN o.list_price IS NULL THEN o.line_total ELSE round(o.list_price * o.qty)::bigint END
-        AS list_sales
+      o.sign * coalesce(round(coalesce(o.list_price, o.rate) * o.qty)::bigint, o.line_total) AS list_sales,
+      o.sign * CASE WHEN o.rate IS NULL OR o.list_price IS NULL THEN 0
+        ELSE round(o.list_price * o.qty)::bigint - round(o.rate * o.qty)::bigint END AS lower_prices
     FROM own o
     JOIN erp.items i ON i.id = o.item_id
     LEFT JOIN costs k ON k.doc_id = o.doc_id AND k.line_id = o.line_id
@@ -252,11 +253,12 @@ export async function sumsBy(
     sales: string | null;
     cost: string | null;
     list_sales: string | null;
+    lower_prices: string | null;
   }>(
     `WITH ${LINES}
      SELECT ${key} AS key, grouping(${key}) = 1 AS whole, count(DISTINCT bill_id)::int AS bills,
        sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost,
-       sum(list_sales)::text AS list_sales
+       sum(list_sales)::text AS list_sales, sum(lower_prices)::text AS lower_prices
      FROM ln ${where} GROUP BY GROUPING SETS ((${key}), ())`,
     params,
   );
@@ -267,6 +269,7 @@ export async function sumsBy(
     sales: Number(r.sales ?? 0),
     cost: Number(r.cost ?? 0),
     listSales: Number(r.list_sales ?? 0),
+    lowerPrices: Number(r.lower_prices ?? 0),
   });
   const total = rows.find((r) => r.whole);
   return { rows: rows.filter((r) => !r.whole).map(sums), total: total ? sums(total) : NONE };
@@ -300,7 +303,7 @@ export async function correctionsOf(c: Client, p: Period, q: Query): Promise<Sal
   return rows.map((r) => ({ itemId: r.item_id, code: r.code, name: r.name, cost: Number(r.cost) }));
 }
 
-export const NONE: Sums = { key: '', bills: 0, qty: 0, sales: 0, cost: 0, listSales: 0 };
+export const NONE: Sums = { key: '', bills: 0, qty: 0, sales: 0, cost: 0, listSales: 0, lowerPrices: 0 };
 function cellsOf(s: Sums, values: boolean): SalesCells {
   const f = salesFigures(s);
   return {
@@ -308,6 +311,7 @@ function cellsOf(s: Sums, values: boolean): SalesCells {
     qty: f.qty,
     sales: f.sales,
     discount: f.discount,
+    lowerPrices: f.lowerPrices,
     discountBp: f.discountBp,
     cost: values ? f.cost : null,
     profit: values ? f.profit : null,
@@ -408,6 +412,7 @@ export async function overTime(c: Client, p: Period, q: Query): Promise<OverTime
     sales: string;
     cost: string;
     list_sales: string;
+    lower_prices: string;
   }>(
     `WITH ${LINES}
      SELECT CASE WHEN grouping(bill_id) = 0 THEN 'bill' WHEN grouping(business_date) = 0 THEN 'day'
@@ -416,7 +421,8 @@ export async function overTime(c: Client, p: Period, q: Query): Promise<OverTime
        business_date::text AS day,
        extract(hour FROM created_at_device AT TIME ZONE (SELECT timezone FROM erp.tenants))::int AS hour,
        item_id::text AS item, salesman_id::text AS salesman,
-       sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales
+       sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales,
+       sum(lower_prices)::text AS lower_prices
      FROM ln ${where}
      GROUP BY GROUPING SETS ((business_date), (bill_id, business_date, created_at_device), (item_id), (salesman_id), ())
      -- A correction's rows are no bill (W2-50): their (null) bill is left out.
@@ -430,6 +436,7 @@ export async function overTime(c: Client, p: Period, q: Query): Promise<OverTime
     sales: Number(r.sales ?? 0),
     cost: Number(r.cost ?? 0),
     listSales: Number(r.list_sales ?? 0),
+    lowerPrices: Number(r.lower_prices ?? 0),
   });
   const bills = rows.filter((r) => r.kind === 'bill');
   const billsOn = new Map<string, number>();
@@ -453,8 +460,8 @@ export interface SalesSets {
   salesmen: Sums[];
   items: Sums[];
   days: Sums[];
-  /** Each bill once: its business date, its hour on the counter's clock, what was paid and the same at list. */
-  bills: { date: string; hour: number; sales: number; listSales: number }[];
+  /** Each bill once: its business date, its hour on the counter's clock, what was paid, its discounts and its lower prices. */
+  bills: { date: string; hour: number; sales: number; discount: number; lowerPrices: number }[];
 }
 
 /** The period's lines (up to a minute of the business day, if given) by every dashboard grouping at once. */
@@ -471,6 +478,7 @@ export async function salesSets(c: Client, p: Period, upToMinute: number | null 
     sales: string;
     cost: string;
     list_sales: string;
+    lower_prices: string;
   }>(
     `WITH ${LINES}
      SELECT CASE WHEN grouping(bill_id) = 0 THEN 'bill' WHEN grouping(${KEYS.category}) = 0 THEN 'category'
@@ -480,7 +488,8 @@ export async function salesSets(c: Client, p: Period, upToMinute: number | null 
        business_date::text AS day,
        extract(hour FROM created_at_device AT TIME ZONE (SELECT timezone FROM erp.tenants))::int AS hour,
        count(DISTINCT bill_id)::int AS bills,
-       sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales
+       sum(qty)::text AS qty, sum(sales)::text AS sales, sum(cost)::text AS cost, sum(list_sales)::text AS list_sales,
+       sum(lower_prices)::text AS lower_prices
      FROM ln ${where}
      GROUP BY GROUPING SETS ((${KEYS.category}), (salesman_id), (item_id), (business_date),
        (bill_id, business_date, created_at_device), ())
@@ -494,6 +503,7 @@ export async function salesSets(c: Client, p: Period, upToMinute: number | null 
     sales: Number(r.sales ?? 0),
     cost: Number(r.cost ?? 0),
     listSales: Number(r.list_sales ?? 0),
+    lowerPrices: Number(r.lower_prices ?? 0),
   });
   const of = (kind: (typeof rows)[number]['kind']) => rows.filter((r) => r.kind === kind);
   const total = of('total')[0];
@@ -507,7 +517,8 @@ export async function salesSets(c: Client, p: Period, upToMinute: number | null 
       date: r.day!,
       hour: r.hour!,
       sales: Number(r.sales),
-      listSales: Number(r.list_sales),
+      discount: salesFigures(sums('', r)).discount,
+      lowerPrices: Number(r.lower_prices),
     })),
   };
 }
@@ -671,6 +682,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
           x.qty / 1000,
           f.sales,
           f.discount,
+          f.lowerPrices,
           ...(values ? [f.cost, f.profit, f.marginBp === null ? null : f.marginBp / 100] : []),
           ...(b === null ? [] : [b.sales, ...(values ? [b.sales - b.cost] : [])]),
         ];
@@ -682,6 +694,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
         'qty',
         'sales',
         'discount',
+        'lower_prices',
         ...(values ? ['cost', 'profit', 'margin_percent'] : []),
         ...(before === null ? [] : ['before_sales', ...(values ? ['before_profit'] : [])]),
       ];
@@ -689,10 +702,10 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
       const costLine = (code: string, name: string, cost: number | null, profit: number): Cell[] => [
         code,
         name,
-        ...Array<Cell>(4).fill(null),
+        ...Array<Cell>(5).fill(null),
         cost,
         profit,
-        ...Array<Cell>(headers.length - 8).fill(null),
+        ...Array<Cell>(headers.length - 9).fill(null),
       ];
       const fixLines =
         fixes === null || fixes.length === 0
@@ -1138,6 +1151,7 @@ export function registerSalesReports(scope: FastifyInstance, { pool, now, requir
           listSales: x.listSales,
           sales: x.sales,
           discount: f.discount,
+          lowerPrices: f.lowerPrices,
           discountBp: f.discountBp,
           approvals: n,
         };
