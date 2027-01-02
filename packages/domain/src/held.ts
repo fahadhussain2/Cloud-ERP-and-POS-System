@@ -295,7 +295,7 @@ export interface PriceSince {
 export const pricesSince = (bill: Bill, prices: Readonly<Record<string, Money | null>>): PriceSince[] =>
   bill.lines.flatMap((l) => {
     const now = prices[l.itemId] ?? null;
-    return hasListPrice(now) && l.unitPrice === l.list && now !== l.list
+    return hasListPrice(now) && l.unitPrice === l.list && l.rate === undefined && now !== l.list
       ? [{ lineId: l.id, itemId: l.itemId, was: l.unitPrice, now }]
       : [];
   });
