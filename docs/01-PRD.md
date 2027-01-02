@@ -101,8 +101,8 @@ As W1, but the customer is a credit account. The counter checks:
 If either is exceeded, a manager PIN is needed. No cash moves, and the receipt shows "On account".
 
 ### W3. Split and non-cash tender
-- **Single non-cash payment:** a click on **Bank / Raast**, **JazzCash**, **Easypaisa** or **Card** in the payment pad opens a popup with only the reference field (transaction ID or slip number).
-- **Several methods on one bill**, for example cash + Raast or JazzCash + card: use **Split payment** (Shift+F9). Every non-cash line needs a **reference**.
+- **Single non-cash payment:** a click on **Bank / Raast**, **JazzCash**, **Easypaisa** or **Card** in the payment pad opens a popup with only the reference field (transaction ID or slip number), which may stay empty (W2-78, D-187).
+- **Several methods on one bill**, for example cash + Raast or JazzCash + card: use **Split payment** (Shift+F9). Every non-cash line has a box for its **reference**, which is optional (D-187).
 - Only the cash portion goes through the handover.
 
 ### W4. Cash handover at the cash desk
@@ -135,10 +135,10 @@ A finalized bill is never edited. A Manager or Cashier with the permission voids
 Refunds follow the original payment method:
 - **Cash refund:** the receipt shows "Refund due Rs X, collect at cash desk". The refund appears in the cashier's live queue. The cashier confirms it there (or scans the code, e.g. when offline) and pays out. This is the reverse of the handover.
 - **Credit customer:** the account is credited.
-- **Bank or wallet payers:** a manager decides between a cash payout and a transfer, with a reference.
+- **Bank or wallet payers:** a manager decides between a cash payout and a transfer, with its reference when it is known (D-187).
 
 ### W8. Customer collection (mechanic pays dues)
-At the cash desk, the cashier searches for the customer, sees the balance and ageing, records the payment (any method, with reference) and prints a receipt. Works offline.
+At the cash desk, the cashier searches for the customer, sees the balance and ageing, records the payment (any method, with its reference when it is known) and prints a receipt. Works offline.
 
 ### W9. Cash-out from the drawer
 The cashier records each cash-out with a category, amount and note (the slip's number goes in the note, D-174):
@@ -225,7 +225,7 @@ Printing to the shared network printer keeps working, because it only needs the 
 | POS-03 | Fully keyboard-driven: function-key map, no mouse needed, visible shortcut hints. **Every keyboard action also has a clickable equivalent**: every popup ends with a button bar, *Cancel (Esc)* on the left and a main button named after its action (e.g. *Finalize & print (Enter)*) on the right. Clicking it does exactly what Enter does. | 1 |
 | POS-04 | Bill lines: quantity, unit price (from tier). A price below list requires a role limit or override; below floor requires a manager PIN. Optional bill-level discount under the same rules. | 1 |
 | POS-05 | Customer selection: walk-in by default, fast search by name, phone or code. Optional phone capture for walk-ins (so bills can be found later without a receipt). | 1 |
-| POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. **Split tender**, with a reference on non-cash lines. Credit account. Entered through the payment pad (POS-17). A method that takes several banks asks which one (W2-23, D-131). | 1 |
+| POS-06 | Tender: cash (optional cash received, Enter = exact amount → change), bank/Raast, JazzCash, Easypaisa, card. **Split tender**, with an optional reference on non-cash lines (W2-78, D-187). Credit account. Entered through the payment pad (POS-17). A method that takes several banks asks which one (W2-23, D-131). | 1 |
 | POS-07 | Credit control: limit check (synced balance + local unsynced) and offline daily cap per customer. Over the limit requires a manager PIN. | 1 |
 | POS-08 | **Hold / park** bills and resume them on **any counter of the branch**. A held bill stays until it is billed; **only an owner deletes one**, at a counter with their PIN or in the back office (D-180). Without the internet a counter resumes only the bills it held itself. | 1 |
 | POS-09 | Finalize → print the bill silently to the device's default printer (local or shared network printer) using its print profile (POS-16). The bill shows the shop header, bill number, date and time, salesman, lines, totals, tender, cash received and change, return policy line, and a scannable **bill code** (barcode or signed QR). A bill can carry an optional **note** of up to 200 characters, typed at the counter and printed under its lines (W2-75, D-184). | 1 |

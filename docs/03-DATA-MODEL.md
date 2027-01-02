@@ -196,7 +196,8 @@ This keeps the one-screen exchange (D-006) to one document, one number, one rece
 
 **payment_methods:** `code (cash|bank_transfer|raast|jazzcash|easypaisa|card|on_account), name, bank_account_id, requires_reference, is_cash, is_active, sort` (ACC-08, D-083)
 - `is_active`: offered at the counters. Switched on the back office's *Payment methods* page (W2-69, D-177); cash and on-account always on.
-- Cash and on-account have no bank account: the posting engine routes them by role (`CASH_IN_TRANSIT` / `CASH_DRAWER`, `AR_CONTROL`). Every other method posts to its bank account's GL account and needs a reference.
+- Cash and on-account have no bank account: the posting engine routes them by role (`CASH_IN_TRANSIT` / `CASH_DRAWER`, `AR_CONTROL`). Every other method posts to its bank account's GL account.
+- **`requires_reference`** is off for every method since W2-78 (migration 0043, D-187): a payment's reference is optional. Where it is on, the counter, the cash desk and the server ask for the reference.
 - A non-cash method without a bank account can't be posted yet; the tenant setup reports it ("needs attention"). Delux: Raast and bank transfer, until the owner picks the bank.
 
 **overrides:** `document_id, line_id (nullable), kind (below_list|below_floor|credit_limit|offline_cap|no_receipt_return|return_permission|return_outside_policy|void|reprint|refund_transfer|labour_over_limit|labour_refund|item_found_return), requested_by_user_id, approved_by_user_id, reason_code, note, values jsonb, at_device`. `item_found_return` (W2-77, migration 0042, D-186): a return whose bill was found by an item on it
