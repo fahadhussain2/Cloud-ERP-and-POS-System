@@ -1404,7 +1404,8 @@
     "qty": "quantity",
     "setQty": "set quantity",
     "price": "price",
-    "discount": "bill discount",
+    "discount": "discount",
+    "billDiscount": "bill discount",
     "delete": "delete"
   },
   "printed": {
@@ -1430,7 +1431,8 @@
     "more": "One more: {{item}}",
     "delete": "Delete: {{item}}",
     "deleteHelp": "Delete line (Del)",
-    "discountTooLarge": "That’s more than the line’s price."
+    "discountTooLarge": "That’s more than the line’s price.",
+    "noDiscount": "No list price, so there is nothing to discount."
   },
   "heldDelete": {
     "title": "Delete a held bill",

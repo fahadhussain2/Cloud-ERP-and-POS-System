@@ -7,7 +7,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import { menu, signInAsOwner } from './backoffice';
-import { deleteHeld, expect, test } from './counter-test';
+import { deleteHeld, expect, lineKey, test } from './counter-test';
 import { readableInDark } from './dark';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN, SHOP } from './fixtures';
 
@@ -150,7 +150,7 @@ async function screens(page: Page, browser: Browser) {
   await box.press('Tab');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('bill-total')).toHaveText(/Rs\s5,800/);
@@ -188,7 +188,7 @@ async function screens(page: Page, browser: Browser) {
   await box.press('Tab');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('3800');
   await page.keyboard.press('Enter');
   const approval = page.getByRole('dialog', { name: pos.approval.title });
@@ -197,7 +197,7 @@ async function screens(page: Page, browser: Browser) {
   await look(page, 'approval-popup');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
 

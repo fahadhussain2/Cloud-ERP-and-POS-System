@@ -8,6 +8,16 @@ import { MANAGER, OWN_PIN, OWNER, OWNER_PIN, POS_PORT, SALESMAN } from './fixtur
 // on the same counter, as on a shop PC. It outlives a failed flow (counter-profile.ts).
 
 /**
+ * `Q`, `P` or `D` on the bill lines as a person presses it: with another key right before or behind it, it would be part
+ * of a scan (W2-80).
+ */
+export async function lineKey(page: Page, key: 'q' | 'p' | 'd') {
+  await page.waitForTimeout(70);
+  await page.keyboard.press(key);
+  await page.waitForTimeout(70);
+}
+
+/**
  * After a failed flow: a counter keeps a person's open bill, so what that flow had on it would be sold by the next one.
  * It is cleared, or put back if it was a held one. As far as it goes: a flow that failed before the counter had its
  * staff left nothing to clear, and nothing here may hide the failure itself.

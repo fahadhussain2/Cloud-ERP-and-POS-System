@@ -171,6 +171,7 @@ function MorePanel({ actions, onClose }: { actions: readonly BarAction[]; onClos
     ['Q', t('more.setQty')],
     ['P', t('more.price')],
     ['D', t('more.discount')],
+    ['Shift+D', t('more.billDiscount')],
     ['Del', t('more.delete')],
   ];
   return (

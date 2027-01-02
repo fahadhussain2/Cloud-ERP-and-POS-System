@@ -64,7 +64,7 @@ export function CustomerStrip({
       return;
     }
     e.preventDefault();
-    if (read.kind === 'ignore') return;
+    if (read.kind !== 'scan') return;
     run.current = null;
     if (read.keep !== null) phone.onText(read.keep);
     phone.onDone(read.keys);
