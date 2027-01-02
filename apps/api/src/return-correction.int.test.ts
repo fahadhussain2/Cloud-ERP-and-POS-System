@@ -900,13 +900,19 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
       x.id,
       request({
         returned: [back(1, 1)],
-        lines: [{ itemId: shop.items['OIL001']!, qty: 4000, unitPrice: 120000 }],
+        // Its rate Rs 50 above what is paid: a discount (W2-79, D-188), which the books don't see.
+        lines: [{ itemId: shop.items['OIL001']!, qty: 4000, rate: 125000, unitPrice: 120000 }],
         payments: [cash(30000)],
       }),
     );
     expect(res.statusCode, res.body).toBe(201);
     const out = res.json<SaleCorrectionResult>();
     expect(out.cashDue).toBe(120000);
+    const view = await httpGet(`/api/sales/bills/${out.id}/correction`, cookies['tariq']!);
+    expect(view.json<ReturnCorrectionView>().document.lines[0]).toMatchObject({
+      rate: 125000,
+      unitPrice: 120000,
+    });
     expect((await documentOf(out.id)).kind).toBe('exchange');
     expect(await journalOf(out.id, 'return_correction')).toEqual([
       { code: '1120', debit: 120000, credit: 0 },

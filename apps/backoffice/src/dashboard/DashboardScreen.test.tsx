@@ -109,6 +109,7 @@ const VIEW: DashboardView = {
   },
   leak: {
     discounts: count(23, 645000, 18),
+    lowerPrices: count(7, 210000, 6),
     belowList: { ...count(5, 320000, 2, 25), byOwner: 1 },
     returns: { ...count(4, 1230000, 3), topReason: 'wrong_part' },
     voids: { ...count(2, 890000, 2), reissued: 2 },
@@ -258,6 +259,7 @@ describe("the owner's dashboard", () => {
     const leak = await findLoaded('region', { name: d.leak.title });
     expect(plain(leak.textContent)).toContain('2.5× usual');
     expect(within(leak).getAllByText(/× usual/)).toHaveLength(1);
+    expect(within(leak).getByText(d.leak.lowerPrices)).toBeDefined();
   });
 
   it('shows no cost, profit or stock value without cost.view', async () => {

@@ -166,7 +166,7 @@ describe('the correction page', () => {
     expect(within(lines).getByText('BRPD001')).toBeTruthy();
     expect(within(lines).getByText('OILF003')).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Quantity of line 2' }).value).toBe('2');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('600');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('650');
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount of payment 1' }).value).toBe('5700');
     expect(untranslated()).toEqual([]);
   });
@@ -194,14 +194,14 @@ describe('the correction page', () => {
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
     expect(screen.queryByRole('button', { name: 'Line 2 changed' })).toBeNull();
     type('Quantity of line 2', '3');
-    type('Rate of line 2', '650');
+    type('Rate of line 2', '620');
     expect(screen.queryByText('Was 2')).toBeNull();
     expect(screen.queryByText(/^Was Rs/)).toBeNull();
     expect(screen.queryByText(c.changed)).toBeNull();
     const tip = await markOf('Line 2 changed');
     expect(tip).toContain(c.changed);
     expect(tip).toContain('Quantity was 2');
-    expect(tip).toMatch(/Rate was Rs\s?600/);
+    expect(tip).toMatch(/Rate was Rs\s?650/);
     expect(plain(screen.getByRole('region', { name: c.lines }).textContent)).toContain('2 lines · 1 changed');
   });
 
@@ -292,8 +292,8 @@ describe('the correction page', () => {
     expect(post?.body).toMatchObject({
       customerId: null,
       lines: [
-        { itemId: 'brake', qty: 1000, unitPrice: 450000 },
-        { itemId: 'filter', qty: 3000, unitPrice: 60000 },
+        { itemId: 'brake', qty: 1000, rate: 450000, unitPrice: 450000 },
+        { itemId: 'filter', qty: 3000, rate: 65000, unitPrice: 60000 },
       ],
       payments: [{ method: 'cash', bankAccountId: null, amount: 630000, reference: null }],
       answers: [],
@@ -468,17 +468,21 @@ describe('the correction page as one sheet (W2-53)', () => {
     expect(plain(lines.textContent)).toContain('2 lines · 0 changed');
   });
 
-  it('a Disc typed on a line sets its rate; the dot says what the discount was', async () => {
+  it('a Disc typed on a line leaves its rate; the dot says what the discount was (W2-79)', async () => {
     show(fakeApi(viewOf()).api);
     await screen.findByRole('heading', { name: /Correct C02-S000412/ });
     expect(screen.getByRole('columnheader', { name: c.col.disc })).toBeTruthy();
-    // Two filters at Rs 600, listed at Rs 650: Rs 100 off; the brake pads at list have none.
+    // Two filters at Rs 600 from before the update, listed at Rs 650: Rs 100 off; the brake pads at list have none.
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Discount of line 2' }).value).toBe('100');
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Discount of line 1' }).value).toBe('');
     type('Discount of line 2', '200');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('550');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Rate of line 2' }).value).toBe('650');
     expect(bar()).toMatch(/New total\s*Rs\s?5,600/);
     expect(await markOf('Line 2 changed')).toMatch(/Discount was Rs\s?100/);
+    // And a rate typed leaves the discount.
+    type('Rate of line 2', '600');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Discount of line 2' }).value).toBe('200');
+    expect(bar()).toMatch(/New total\s*Rs\s?5,500/);
   });
 
   it('the bill discount is a box in the totals: it changes the new total; more than the lines shows under it', async () => {

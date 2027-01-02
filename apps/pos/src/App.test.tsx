@@ -1399,7 +1399,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
     byKey('p', '4,200');
-    expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+    expect(inBoxes(0)).toEqual(['1', '4,200', '']);
     expect(screen.queryByText(en.approval.title)).toBeNull();
 
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
@@ -2639,43 +2639,82 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     };
     const pause = () => act(() => new Promise((r) => setTimeout(r, 70)));
 
-    it('price and discount follow each other while typing; the discount takes rupees off the line or a percent', async () => {
+    // W2-79 (D-188): a discount is only what somebody typed as one, and it comes off the price in the box.
+    it('a price and a discount stand apart; the discount takes rupees off the line or a percent of its price', async () => {
       const { bills } = await start(['2*brpd']);
       expect(inBoxes(0)).toEqual(['2', '4,500', '']);
       typeIn(lineBox(0, 'price'), '4300', null);
-      expect(inBoxes(0)).toEqual(['2', '4300', '400']);
-      expect(plain(lines()[0]!.textContent)).toContain('4.4%');
+      expect(inBoxes(0)).toEqual(['2', '4300', '']);
+      expect(plain(lines()[0]!.textContent)).not.toContain('%');
       expect(total()).toBe('Rs 8,600');
       // Kept with Enter: the number grouped again, the normal price crossed out under it.
       key('Enter');
-      expect(inBoxes(0)).toEqual(['2', '4,300', '400']);
+      expect(inBoxes(0)).toEqual(['2', '4,300', '']);
       expect(lines()[0]!.querySelector('s')?.textContent).toBe('4,500');
       expect(document.activeElement).toBe(billPanel());
-      expect(bills.get('u1')!.bill.lines[0]!.unitPrice).toBe(430000);
+      expect(bills.get('u1')!.bill.lines[0]).toMatchObject({ rate: 430000, unitPrice: 430000 });
 
-      typeIn(lineBox(0, 'discount'), '10%', null);
-      expect(inBoxes(0)).toEqual(['2', '4,050', '10%']);
+      typeIn(lineBox(0, 'discount'), '5%', null);
+      expect(inBoxes(0)).toEqual(['2', '4,300', '5%']);
+      expect(total()).toBe('Rs 8,170');
       key('Enter');
-      expect(inBoxes(0)).toEqual(['2', '4,050', '900']);
-      // The discount follows the quantity: Rs 450 a piece.
+      expect(inBoxes(0)).toEqual(['2', '4,300', '430']);
+      expect(plain(lines()[0]!.textContent)).toContain('5%');
+      expect(bills.get('u1')!.bill.lines[0]).toMatchObject({ rate: 430000, unitPrice: 408500 });
+      // The discount follows the quantity: Rs 215 a piece. It stays under another price.
       fireEvent.click(button(0, 'more'));
-      expect(inBoxes(0)).toEqual(['3', '4,050', '1,350']);
-      // Emptied, the normal price is back and nothing is crossed out.
+      expect(inBoxes(0)).toEqual(['3', '4,300', '645']);
+      typeIn(lineBox(0, 'price'), '4400');
+      expect(inBoxes(0)).toEqual(['3', '4,400', '645']);
+      expect(total()).toBe('Rs 12,555');
+      // Emptied, the price in the box stays; at the normal price nothing is crossed out.
       typeIn(lineBox(0, 'discount'), '');
+      expect(inBoxes(0)).toEqual(['3', '4,400', '']);
+      expect(total()).toBe('Rs 13,200');
+      typeIn(lineBox(0, 'price'), '4500');
       expect(inBoxes(0)).toEqual(['3', '4,500', '']);
       expect(lines()[0]!.querySelector('s')).toBeNull();
+      expect('rate' in bills.get('u1')!.bill.lines[0]!).toBe(false);
     });
 
-    it('rupees that do not split over the pieces: the price goes down to a whole rupee and the box shows what is given', async () => {
+    it('a discount, then a price: the discount stays; a price below it is refused, and the bar says why', async () => {
+      await start(['brpd']);
+      typeIn(lineBox(0, 'discount'), '100');
+      expect(inBoxes(0)).toEqual(['1', '4,500', '100']);
+      expect(lines()[0]!.querySelector('s')).toBeNull();
+      typeIn(lineBox(0, 'price'), '4300');
+      expect(inBoxes(0)).toEqual(['1', '4,300', '100']);
+      expect(total()).toBe('Rs 4,200');
+      typeIn(lineBox(0, 'price'), '90');
+      expect(notices().getByRole('alert').textContent).toBe(en.line.priceUnderDiscount);
+      key('Escape');
+      expect(inBoxes(0)).toEqual(['1', '4,300', '100']);
+    });
+
+    it('a bill held before the update still shows what it was below the list price as its discount', async () => {
+      const { search, bills } = await start(['brpd']);
+      typeIn(lineBox(0, 'price'), '4200');
+      await add(search, 'brpd');
+      // A line with a typed price never takes another piece.
+      expect(lines()).toHaveLength(2);
+      const held = structuredClone(bills.get('u1')!);
+      delete held.bill.lines[0]!.rate;
+      cleanup();
+      await start([], { openBill: () => Promise.resolve(held) });
+      await waitFor(() => expect(inBoxes(0)).toEqual(['1', '4,500', '300']));
+      expect(total()).toBe('Rs 8,700');
+    });
+
+    it('rupees that do not split over the pieces: each is paid in whole rupees, and the box shows what is given', async () => {
       await start(['3*brpd']);
       typeIn(lineBox(0, 'discount'), '100');
-      expect(inBoxes(0)).toEqual(['3', '4,466', '102']);
+      expect(inBoxes(0)).toEqual(['3', '4,500', '102']);
       expect(total()).toBe('Rs 13,398');
       typeIn(lineBox(0, 'discount'), '13501');
       expect(notices().getByRole('alert').textContent).toBe(en.line.discountTooLarge);
     });
 
-    it('a line shows no list price and no floor; an item with no price has nothing to discount', async () => {
+    it('a line shows no list price and no floor; an item without one has its typed price to discount', async () => {
       const { search } = await start(['brpd']);
       expect(plain(lines()[0]!.textContent)).not.toMatch(/list|floor|4,000/i);
       fireEvent.change(search, { target: { value: 'bulb' } });
@@ -2685,8 +2724,16 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       await approval();
       await escape();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(lineBox(1, 'discount').disabled).toBe(false);
+      typeIn(lineBox(1, 'discount'), '50', null);
+      act(() => search.focus());
+      expect(inBoxes(1)).toEqual(['1', '650', '50']);
+      // At a price of 0 nothing is left to take off.
+      typeIn(lineBox(1, 'discount'), '', null);
+      typeIn(lineBox(1, 'price'), '0', null);
+      act(() => search.focus());
       expect(lineBox(1, 'discount').disabled).toBe(true);
-      expect(lineBox(1, 'discount').title).toBe(en.bill.noList);
+      expect(lineBox(1, 'discount').title).toBe(en.bill.noPrice);
     });
 
     it('P, Q and the first click select the whole value, so the first key replaces it', async () => {
@@ -2712,7 +2759,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       press(price, '4');
       for (const k of '200') press(price, k);
       key('Enter');
-      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      expect(inBoxes(0)).toEqual(['1', '4,200', '']);
       expect(search.value).toBe('');
     });
 
@@ -2722,7 +2769,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(inBoxes(0)).toEqual(['1', '4,500', '']);
       expect(total()).toBe('Rs 4,500');
       typeIn(lineBox(0, 'discount'), '5%', 'Tab');
-      expect(inBoxes(0)).toEqual(['1', '4,275', '225']);
+      expect(inBoxes(0)).toEqual(['1', '4,500', '225']);
       expect(document.activeElement).toBe(search);
     });
 
@@ -2735,7 +2782,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       press(price, 'H');
       expect(document.activeElement).toBe(search);
       expect(search.value).toBe('H');
-      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      expect(inBoxes(0)).toEqual(['1', '4,200', '']);
       await add(search, 'HOSE001');
       expect(lines()).toHaveLength(2);
 
@@ -2744,7 +2791,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       for (const k of '62910415') press(document.activeElement as HTMLInputElement, k);
       expect(document.activeElement).toBe(search);
       expect(search.value).toBe('62910415');
-      expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+      expect(inBoxes(0)).toEqual(['1', '4,200', '']);
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
@@ -2763,7 +2810,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         // No pop-up, also once the time a key is waited for is over, and no box has changed.
         await pause();
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+        expect(inBoxes(0)).toEqual(['1', '4,200', '']);
         expect(search.value).toBe('');
       },
     );
@@ -2802,24 +2849,29 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await toLines(search);
         byHand('p', '4', '2', '0', '0', 'd');
         expect(at()).toBe(lineBox(0, 'discount'));
-        expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
-        // All of it, as it is now: the next key replaces it.
-        expect(whole(lineBox(0, 'discount'))).toEqual([0, 3]);
+        expect(inBoxes(0)).toEqual(['1', '4,200', '']);
         byHand('1', '0', '0', 'q');
         expect(at()).toBe(lineBox(0, 'qty'));
-        expect(inBoxes(0)).toEqual(['1', '4,400', '100']);
-        byHand('3', 'p');
+        expect(inBoxes(0)).toEqual(['1', '4,200', '100']);
+        byHand('3', 'd');
+        // All of it, as it is now: the next key replaces it.
+        expect(inBoxes(0)).toEqual(['3', '4,200', '300']);
+        expect(whole(lineBox(0, 'discount'))).toEqual([0, 3]);
+        byHand('p');
         expect(at()).toBe(lineBox(0, 'price'));
-        expect(inBoxes(0)).toEqual(['3', '4,400', '300']);
         // The box it is in already: kept, and selected again.
         byHand('4', '3', '0', '0', 'p');
         expect(at()).toBe(lineBox(0, 'price'));
-        expect(inBoxes(0)).toEqual(['3', '4,300', '600']);
+        expect(inBoxes(0)).toEqual(['3', '4,300', '300']);
         expect(whole(lineBox(0, 'price'))).toEqual([0, 5]);
         byHand('q', 'd');
         expect(at()).toBe(lineBox(0, 'discount'));
         expect(search.value).toBe('');
-        expect(bills.get('u1')!.bill.lines[0]).toMatchObject({ qty: 3000, unitPrice: 430000 });
+        expect(bills.get('u1')!.bill.lines[0]).toMatchObject({
+          qty: 3000,
+          rate: 430000,
+          unitPrice: 420000,
+        });
       });
 
       it('a value that can’t be kept stays, with the cursor and the reason', async () => {
@@ -2853,10 +2905,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       it('F9 right after moving on pays what was typed', async () => {
         const { search } = await start(['brpd']);
         await toLines(search);
-        byHand('p', '4', '2', '0', '0', 'd', '4', '0', '0');
+        byHand('p', '4', '2', '0', '0', 'd', '1', '0', '0');
         fireEvent.keyDown(window, { key: 'F9' });
         await waitFor(() => expect(total()).toBe('Rs 4,100'));
-        expect(inBoxes(0)).toEqual(['1', '4,100', '400']);
+        expect(inBoxes(0)).toEqual(['1', '4,200', '100']);
       });
 
       it('↑ and ↓ go to the same box of the line above or below, and stay at the ends', async () => {
@@ -2870,7 +2922,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         key('ArrowUp');
         expect(at()).toBe(lineBox(1, 'price'));
         expect(whole(lineBox(1, 'price'))).toEqual([0, 3]);
-        expect(inBoxes(2)).toEqual(['1', '950', '50']);
+        expect(inBoxes(2)).toEqual(['1', '950', '']);
         expect(lines()[1]!.getAttribute('aria-selected')).toBe('true');
         key('ArrowUp');
         key('ArrowUp');
@@ -2881,7 +2933,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         expect(alert()).toBe(en.error.invalid_quantity);
       });
 
-      it('an item with no list price: D says why, and ↑ ↓ along the discounts pass over it', async () => {
+      it('an item without a list price takes a discount too; at a price of 0 D says why not, and ↑ ↓ pass over it', async () => {
         const { search } = await start(['brpd']);
         fireEvent.change(search, { target: { value: 'bulb' } });
         fireEvent.keyDown(search, { key: 'Enter' });
@@ -2895,18 +2947,20 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         byHand('d');
         expect(at()).toBe(lineBox(2, 'discount'));
         key('ArrowUp');
-        expect(at()).toBe(lineBox(0, 'discount'));
-        byHand('p');
-        key('ArrowDown');
+        expect(at()).toBe(lineBox(1, 'discount'));
+        byHand('5', '0', 'p');
+        expect(inBoxes(1)).toEqual(['1', '650', '50']);
+        byHand('d', '0', 'p', '0', 'd');
         expect(at()).toBe(lineBox(1, 'price'));
-        byHand('7', '0', '0', 'd');
-        expect(at()).toBe(lineBox(1, 'price'));
-        expect(lineBox(1, 'price').value).toBe('700');
+        expect(inBoxes(1)).toEqual(['1', '0', '']);
         expect(alert()).toBe(en.line.noDiscount);
         key('Escape');
         byHand('d');
         expect(at()).toBe(billPanel());
         expect(alert()).toBe(en.line.noDiscount);
+        act(() => lineBox(2, 'discount').focus());
+        key('ArrowUp');
+        expect(at()).toBe(lineBox(0, 'discount'));
       });
 
       it('Shift+D opens the bill’s discount, from a box with what was typed kept', async () => {
@@ -2916,7 +2970,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         shiftD();
         const off = await screen.findByLabelText<HTMLInputElement>(en.discount.label);
         expect(off.value).toBe('');
-        expect(inBoxes(0)).toEqual(['2', '4,300', '400']);
+        expect(inBoxes(0)).toEqual(['2', '4,300', '']);
         await escape();
         // With a value that can't be kept nothing opens.
         act(() => lineBox(0, 'qty').focus());
@@ -2959,7 +3013,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           scan(code);
           expect(at()).toBe(search);
           expect(search.value).toBe(code);
-          expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+          expect(inBoxes(0)).toEqual(['1', '4,200', '']);
           key('Enter');
           await waitFor(() => expect(lines()).toHaveLength(2));
           await pause();
@@ -3045,7 +3099,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       // Left with the mouse, a lower price is kept and waits: nothing opens over the next scan.
       typeIn(lineBox(0, 'price'), '3700', null);
       act(() => search.focus());
-      expect(inBoxes(0)).toEqual(['1', '3,700', '800']);
+      expect(inBoxes(0)).toEqual(['1', '3,700', '']);
       expect(chip()).not.toBeNull();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -3083,12 +3137,16 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.change(await screen.findByLabelText(en.discount.label), { target: { value: '250' } });
       fireEvent.click(action(en.discount.action));
       await waitFor(() => expect(totals()).toEqual(['Rs 9,000', '-Rs 400', '-Rs 250', 'Rs 8,350']));
+      // A lower price is in the subtotal; only the discount typed on the line comes off it (W2-79).
+      typeIn(lineBox(0, 'price'), '4400', null);
+      act(() => search.focus());
+      expect(totals()).toEqual(['Rs 8,800', '-Rs 400', '-Rs 250', 'Rs 8,150']);
       expect(within(billPanel()).getByText(i18n.t('bill.lines', { count: 1 }))).toBeDefined();
     });
   });
 
   // Review of PR #74.
-  it('a price above list shows as added money, with one sign', async () => {
+  it('a price above list is marked, and is in the subtotal like any price (W2-79)', async () => {
     const { counter } = billCounter();
     show(counter);
     const box = await unlockAs(/Asif Khan/, '4831');
@@ -3098,9 +3156,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     byKey('p', '4600');
     expect(total()).toBe('Rs 4,600');
     expect(plain(lines()[0]!.textContent)).toContain(en.bill.aboveList);
-    const totals = plain(billPanel().textContent);
-    expect(totals).toContain(`${en.bill.aboveListTotal}Rs 100`);
-    expect(totals).not.toContain('−-');
+    expect(plain(screen.getByTestId('bill-subtotal').textContent)).toBe('Rs 4,600');
+    expect(plain(screen.getByTestId('bill-line-discounts').textContent)).toBe('Rs 0');
   });
 
   it('says so when the bill can’t be saved on the counter, instead of losing it quietly', async () => {

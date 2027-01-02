@@ -1,0 +1,978 @@
+{
+  "description": "What is typed in a line's price and discount boxes comes to (W2-79, D-188): the price stands by itself and a discount comes off it. `price` and `discount` are what the boxes show, `unitPrice` what is paid for a piece; `rate` is kept only where it says more than the list price and the paid one (null here = absent)",
+  "cases": [
+    {
+      "name": "nothing typed: the list price",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": []
+      },
+      "expected": {
+        "price": 190000,
+        "discount": null,
+        "unitPrice": 190000,
+        "amount": 190000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a lower price is only a price: no discount",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "a discount leaves the price as it is",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a lower price, then a discount off it",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "100"
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 10000,
+        "unitPrice": 160000,
+        "amount": 160000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "a discount, then a lower price: the discount stays",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "price": 170000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 10000,
+        "unitPrice": 160000,
+        "amount": 160000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "3 pieces: Rs 100 off takes Rs 102, each piece in whole rupees",
+      "input": {
+        "list": 190000,
+        "qty": 3000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10200,
+        "unitPrice": 186600,
+        "amount": 559800,
+        "rate": null
+      }
+    },
+    {
+      "name": "3 pieces at a lower price, Rs 90 off",
+      "input": {
+        "list": 190000,
+        "qty": 3000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "90"
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 9000,
+        "unitPrice": 167000,
+        "amount": 501000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "3 pieces: the discount stays what it was a piece under a new price",
+      "input": {
+        "list": 190000,
+        "qty": 3000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "90"
+          },
+          {
+            "price": 170000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 9000,
+        "unitPrice": 167000,
+        "amount": 501000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "1.5 m at a lower price",
+      "input": {
+        "list": 20000,
+        "qty": 1500,
+        "allowsFraction": true,
+        "ops": [
+          {
+            "price": 18000
+          }
+        ]
+      },
+      "expected": {
+        "price": 18000,
+        "discount": null,
+        "unitPrice": 18000,
+        "amount": 27000,
+        "rate": 18000
+      }
+    },
+    {
+      "name": "1.5 m at a lower price, Rs 15 off",
+      "input": {
+        "list": 20000,
+        "qty": 1500,
+        "allowsFraction": true,
+        "ops": [
+          {
+            "price": 18000
+          },
+          {
+            "discount": "15"
+          }
+        ]
+      },
+      "expected": {
+        "price": 18000,
+        "discount": 1500,
+        "unitPrice": 17000,
+        "amount": 25500,
+        "rate": 18000
+      }
+    },
+    {
+      "name": "the quantity after a discount: the price of a piece stays, the discount follows (answer 2)",
+      "input": {
+        "list": 190000,
+        "qty": 2000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "qty": 3000
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 15000,
+        "unitPrice": 185000,
+        "amount": 555000,
+        "rate": null
+      }
+    },
+    {
+      "name": "the quantity after a lower price and a discount",
+      "input": {
+        "list": 190000,
+        "qty": 2000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "100"
+          },
+          {
+            "qty": 3000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 15000,
+        "unitPrice": 165000,
+        "amount": 495000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "10% of the list price",
+      "input": {
+        "list": 190000,
+        "qty": 2000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "10%"
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 38000,
+        "unitPrice": 171000,
+        "amount": 342000,
+        "rate": null
+      }
+    },
+    {
+      "name": "10% of a changed price, not of the list price",
+      "input": {
+        "list": 190000,
+        "qty": 2000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "10%"
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 34000,
+        "unitPrice": 153000,
+        "amount": 306000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "a percent, then another price: the rupees stay",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "10%"
+          },
+          {
+            "price": 170000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 19000,
+        "unitPrice": 151000,
+        "amount": 151000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "an emptied discount brings back the price in the box, not the list price",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "100"
+          },
+          {
+            "discount": ""
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "an emptied discount at the list price: as if nothing was typed",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "discount": ""
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": null,
+        "unitPrice": 190000,
+        "amount": 190000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a discount of 0 is none",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "0"
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "another discount replaces the first",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "discount": "50"
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 5000,
+        "unitPrice": 185000,
+        "amount": 185000,
+        "rate": null
+      }
+    },
+    {
+      "name": "the list price typed again: as if nothing was typed",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "price": 190000
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": null,
+        "unitPrice": 190000,
+        "amount": 190000,
+        "rate": null
+      }
+    },
+    {
+      "name": "the list price typed again under a discount",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "100"
+          },
+          {
+            "price": 190000
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a price above list",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 200000
+          }
+        ]
+      },
+      "expected": {
+        "price": 200000,
+        "discount": null,
+        "unitPrice": 200000,
+        "amount": 200000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a price above list, a discount that stays above it",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 200000
+          },
+          {
+            "discount": "50"
+          }
+        ]
+      },
+      "expected": {
+        "price": 200000,
+        "discount": 5000,
+        "unitPrice": 195000,
+        "amount": 195000,
+        "rate": 200000
+      }
+    },
+    {
+      "name": "a price above list, a discount to the list price",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 200000
+          },
+          {
+            "discount": "100"
+          }
+        ]
+      },
+      "expected": {
+        "price": 200000,
+        "discount": 10000,
+        "unitPrice": 190000,
+        "amount": 190000,
+        "rate": 200000
+      }
+    },
+    {
+      "name": "a price above list, a discount below it",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 200000
+          },
+          {
+            "discount": "200"
+          }
+        ]
+      },
+      "expected": {
+        "price": 200000,
+        "discount": 20000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": 200000
+      }
+    },
+    {
+      "name": "no list price: the typed price",
+      "input": {
+        "list": null,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 65000,
+        "ops": []
+      },
+      "expected": {
+        "price": 65000,
+        "discount": null,
+        "unitPrice": 65000,
+        "amount": 65000,
+        "rate": null
+      }
+    },
+    {
+      "name": "no list price: a discount off the typed price",
+      "input": {
+        "list": null,
+        "qty": 2000,
+        "allowsFraction": false,
+        "typed": 65000,
+        "ops": [
+          {
+            "discount": "100"
+          }
+        ]
+      },
+      "expected": {
+        "price": 65000,
+        "discount": 10000,
+        "unitPrice": 60000,
+        "amount": 120000,
+        "rate": 65000
+      }
+    },
+    {
+      "name": "no list price: a discount, then another price",
+      "input": {
+        "list": null,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 65000,
+        "ops": [
+          {
+            "discount": "50"
+          },
+          {
+            "price": 70000
+          }
+        ]
+      },
+      "expected": {
+        "price": 70000,
+        "discount": 5000,
+        "unitPrice": 65000,
+        "amount": 65000,
+        "rate": 70000
+      }
+    },
+    {
+      "name": "no list price: an emptied discount",
+      "input": {
+        "list": null,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 65000,
+        "ops": [
+          {
+            "discount": "50"
+          },
+          {
+            "discount": ""
+          }
+        ]
+      },
+      "expected": {
+        "price": 65000,
+        "discount": null,
+        "unitPrice": 65000,
+        "amount": 65000,
+        "rate": null
+      }
+    },
+    {
+      "name": "a list price of 0 counts as none",
+      "input": {
+        "list": 0,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 65000,
+        "ops": [
+          {
+            "discount": "50"
+          }
+        ]
+      },
+      "expected": {
+        "price": 65000,
+        "discount": 5000,
+        "unitPrice": 60000,
+        "amount": 60000,
+        "rate": 65000
+      }
+    },
+    {
+      "name": "a price of 0 has nothing to discount",
+      "input": {
+        "list": null,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 0,
+        "ops": [
+          {
+            "discount": "50"
+          }
+        ]
+      },
+      "error": "price_required"
+    },
+    {
+      "name": "added at a lower price",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "typed": 170000,
+        "ops": []
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "the whole line off",
+      "input": {
+        "list": 190000,
+        "qty": 2000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "3400"
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": 340000,
+        "unitPrice": 0,
+        "amount": 0,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "a price of 0 is a price, not a discount",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 0
+          }
+        ]
+      },
+      "expected": {
+        "price": 0,
+        "discount": null,
+        "unitPrice": 0,
+        "amount": 0,
+        "rate": 0
+      }
+    },
+    {
+      "name": "a discount above the line at its changed price is refused",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "discount": "1800"
+          }
+        ]
+      },
+      "error": "discount_too_large"
+    },
+    {
+      "name": "a price below the discount on it is refused",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "500"
+          },
+          {
+            "price": 40000
+          }
+        ]
+      },
+      "error": "discount_too_large"
+    },
+    {
+      "name": "a price the same as the discount on it: free",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "500"
+          },
+          {
+            "price": 50000
+          }
+        ]
+      },
+      "expected": {
+        "price": 50000,
+        "discount": 50000,
+        "unitPrice": 0,
+        "amount": 0,
+        "rate": 50000
+      }
+    },
+    {
+      "name": "a negative price is refused",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": -10000
+          }
+        ]
+      },
+      "error": "invalid_price"
+    },
+    {
+      "name": "another price list: a line at list takes its price",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "tier": 175000
+          }
+        ]
+      },
+      "expected": {
+        "price": 175000,
+        "discount": null,
+        "unitPrice": 175000,
+        "amount": 175000,
+        "rate": null
+      }
+    },
+    {
+      "name": "another price list: a lower price stays",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "tier": 175000
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": 170000
+      }
+    },
+    {
+      "name": "another price list: a discount and the price it came off stay",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "tier": 175000
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": 190000
+      }
+    },
+    {
+      "name": "another price list with the same price: nothing changes",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "tier": 190000
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": null
+      }
+    },
+    {
+      "name": "another price list without the item: a lower price stays",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 170000
+          },
+          {
+            "tier": null
+          }
+        ]
+      },
+      "expected": {
+        "price": 170000,
+        "discount": null,
+        "unitPrice": 170000,
+        "amount": 170000,
+        "rate": null
+      }
+    },
+    {
+      "name": "another price list without the item: a discount stays",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "discount": "100"
+          },
+          {
+            "tier": null
+          }
+        ]
+      },
+      "expected": {
+        "price": 190000,
+        "discount": 10000,
+        "unitPrice": 180000,
+        "amount": 180000,
+        "rate": 190000
+      }
+    },
+    {
+      "name": "a price above list whose discount came to the list price isn't at list",
+      "input": {
+        "list": 190000,
+        "qty": 1000,
+        "allowsFraction": false,
+        "ops": [
+          {
+            "price": 200000
+          },
+          {
+            "discount": "100"
+          },
+          {
+            "tier": 175000
+          }
+        ]
+      },
+      "expected": {
+        "price": 200000,
+        "discount": 10000,
+        "unitPrice": 190000,
+        "amount": 190000,
+        "rate": 200000
+      }
+    }
+  ]
+}

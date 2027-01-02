@@ -665,6 +665,126 @@
         "total": { "before": 120000, "after": 120000 },
         "cash": 0
       }
+    },
+    {
+      "name": "a lower price said as a discount (W2-79, D-188): a change, with nothing for the desk and nothing asked",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            {
+              "itemId": "item-pads",
+              "qty": 1000,
+              "unitPrice": 430000,
+              "rate": 430000
+            }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            {
+              "method": "cash",
+              "bankAccountId": null,
+              "amount": 430000
+            }
+          ],
+          "total": 430000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            {
+              "itemId": "item-pads",
+              "qty": 1000,
+              "unitPrice": 430000,
+              "rate": 450000
+            }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            {
+              "method": "cash",
+              "bankAccountId": null,
+              "amount": 430000
+            }
+          ],
+          "total": 430000
+        }
+      },
+      "expected": {
+        "unchanged": false,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": {
+          "before": 430000,
+          "after": 430000
+        },
+        "cash": 0
+      }
+    },
+    {
+      "name": "the same price before the discount, on both: nothing changed",
+      "input": {
+        "before": {
+          "customerId": null,
+          "lines": [
+            {
+              "itemId": "item-pads",
+              "qty": 1000,
+              "unitPrice": 430000,
+              "rate": 450000
+            }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            {
+              "method": "cash",
+              "bankAccountId": null,
+              "amount": 430000
+            }
+          ],
+          "total": 430000
+        },
+        "after": {
+          "customerId": null,
+          "lines": [
+            {
+              "itemId": "item-pads",
+              "qty": 1000,
+              "unitPrice": 430000,
+              "rate": 450000
+            }
+          ],
+          "billDiscount": 0,
+          "labour": [],
+          "payments": [
+            {
+              "method": "cash",
+              "bankAccountId": null,
+              "amount": 430000
+            }
+          ],
+          "total": 430000
+        }
+      },
+      "expected": {
+        "unchanged": true,
+        "items": [],
+        "labour": [],
+        "customer": null,
+        "payments": [],
+        "asked": [],
+        "total": {
+          "before": 430000,
+          "after": 430000
+        },
+        "cash": 0
+      }
     }
   ]
 }

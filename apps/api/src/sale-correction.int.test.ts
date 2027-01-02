@@ -1263,3 +1263,77 @@ describe('a payment method hidden in the back office (W2-69)', () => {
     });
   });
 });
+
+// W2-79 (D-188): a correction says a line's rate beside what is paid; the server keeps it where it says more than the
+// list price does, as the counter does.
+describe('a rate and a discount apart on a correction (W2-79, D-188)', () => {
+  const made = async (id: string, body: SaleCorrectionRequest) => {
+    const res = await correct(id, body);
+    expect(res.statusCode, res.body).toBe(201);
+    const v = res.json<{ id: string; number: string; cashDue: number }>();
+    if (v.cashDue !== 0)
+      expect(
+        (await push(desk, [settle({ id: v.id, number: v.number, cashDue: v.cashDue })])).results[0]!.status,
+      ).toBe('accepted');
+    return v;
+  };
+  /** One can of oil, listed at Rs 1,200, at Rs 1,100. */
+  const oil = (rate?: number, extra: Partial<SaleCorrectionRequest> = {}) => {
+    const body = cashCorrection([{ item: 'OIL001', units: 1, price: 110000 }], {
+      reason: 'wrong_price',
+      ...extra,
+    });
+    return rate === undefined ? body : { ...body, lines: body.lines.map((l) => ({ ...l, rate })) };
+  };
+  const stored = async (id: string) =>
+    (
+      await q<{ rate: number | null; unit_price: number }>(
+        'SELECT rate::int AS rate, unit_price::int AS unit_price FROM erp.sales_lines WHERE document_id = $1',
+        [id],
+      )
+    )[0]!;
+  const opened = async (id: string) =>
+    (await httpGet(`/api/sales/bills/${id}/correction`, cookies['fahad']!)).json<SaleCorrectionView>().bill
+      .lines[0]!;
+
+  it('a lower rate is stored and shown as one; a discount off the list price needs no more than before', async () => {
+    const lower = await made((await soldAndHandedOver(1)).id, oil(110000));
+    expect(await stored(lower.id)).toEqual({ rate: 110000, unit_price: 110000 });
+    expect(await opened(lower.id)).toMatchObject({ rate: 110000, unitPrice: 110000, listPrice: 120000 });
+    const page = await httpGet(`/api/sales/bills/${lower.number}`, cookies['fahad']!);
+    expect(page.json<BillView>().lines[0]).toMatchObject({ rate: 110000, unitPrice: 110000 });
+
+    const discount = await made((await soldAndHandedOver(1)).id, oil(120000));
+    expect(await stored(discount.id)).toEqual({ rate: null, unit_price: 110000 });
+    // The books took the same Rs 100 off both.
+    expect(await journalOf('sale_correction', lower.id)).toEqual(
+      await journalOf('sale_correction', discount.id),
+    );
+  });
+
+  it('only how the line reads: a new version with nothing posted and nothing for the desk', async () => {
+    const first = await made((await soldAndHandedOver(1)).id, oil(120000));
+    const same = await correct(first.id, oil(120000));
+    expect([same.statusCode, same.json()]).toEqual([400, { error: 'unchanged' }]);
+    const second = await made(first.id, oil(110000));
+    expect(second.cashDue).toBe(0);
+    expect(await journalOf('sale_correction', second.id)).toEqual([]);
+    expect(await stored(second.id)).toEqual({ rate: 110000, unit_price: 110000 });
+    expect((await checkRebuild(pool, shop.tenantId)).differences).toEqual([]);
+  });
+
+  it('left out, as a page from before the update sends it, a line keeps the rate it had', async () => {
+    const first = await made((await soldAndHandedOver(1)).id, oil(110000));
+    const same = await correct(first.id, oil());
+    expect([same.statusCode, same.json()]).toEqual([400, { error: 'unchanged' }]);
+    const noted = await made(
+      first.id,
+      oil(undefined, { billNote: 'Gate 2', reason: 'other', note: 'Missing' }),
+    );
+    expect(await stored(noted.id)).toEqual({ rate: 110000, unit_price: 110000 });
+  });
+
+  it('refuses a rate below what is paid', async () => {
+    expect((await correct((await soldAndHandedOver(1)).id, oil(100000))).statusCode).toBe(400);
+  });
+});

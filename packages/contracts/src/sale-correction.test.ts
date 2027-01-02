@@ -51,6 +51,15 @@ describe.each([
     expect(parse(null).data).toMatchObject({ billNote: null });
   });
 
+  it('may say a line’s rate before its discount, never below what was paid (W2-79, D-188)', () => {
+    const sold = (more: object) => schema.safeParse({ ...request, lines: [{ ...line, ...more }] });
+    expect(sold({}).data?.lines[0]).not.toHaveProperty('rate');
+    expect(sold({ rate: 120000 }).data?.lines[0]).toMatchObject({ rate: 120000, unitPrice: 100000 });
+    expect(sold({ rate: 100000 }).success).toBe(true);
+    expect(sold({ rate: 99999 }).success).toBe(false);
+    expect(sold({ rate: 120000.5 }).success).toBe(false);
+  });
+
   it('refuses one of more than 200 characters', () => {
     expect(parse('x'.repeat(200)).success).toBe(true);
     expect(parse('x'.repeat(201)).success).toBe(false);
