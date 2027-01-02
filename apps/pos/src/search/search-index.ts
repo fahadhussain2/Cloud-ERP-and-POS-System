@@ -86,6 +86,8 @@ interface Entry {
   active: boolean;
   /** Every word an item can be found by: name, variant, spec, brand, origin, category, vehicle make and model. */
   words: string[];
+  /** The marks in its name and variant, without their slash: F/R and FR are both FR. */
+  marks: ReadonlySet<string>;
   /** Vehicle tag year ranges, open ends as ±Infinity. */
   years: [number, number][];
 }
@@ -109,6 +111,13 @@ const tokens = (s: string | null): string[] =>
         .split(/[^\p{L}\p{N}]+/u)
         .filter(Boolean)
     : [];
+/**
+ * A mark: one or two letters on each side of one slash (F/R front right, L/H left hand, H/B high beam). It is one word.
+ * Split like the rest, its letters would start any word: F/R found the front left too, by FX and by RIGHT in the
+ * category's name.
+ */
+const MARK = /(?<![\p{L}\p{N}/])(\p{L}{1,2})\/(\p{L}{1,2})(?![\p{L}\p{N}/])/gu;
+const marksIn = (s: string): string[] => [...s.toUpperCase().matchAll(MARK)].map((m) => `${m[1]}${m[2]}`);
 
 const DATASETS = [
   'price_tiers',
@@ -218,7 +227,15 @@ export class SearchIndex {
     const words = new Set<string>();
     const add = (s: string | null) => tokens(s).forEach((w) => words.add(w));
     add(name);
-    add(text(item['variant']));
+    const variant = text(item['variant']);
+    add(variant);
+    // A name may also write its mark without the slash, and it is found either way.
+    const marks = new Set<string>();
+    for (const s of [name, variant ?? '']) {
+      for (const m of marksIn(s)) marks.add(m);
+      for (const w of tokens(s)) if (w.length === 2) marks.add(w);
+    }
+    for (const m of marks) words.add(m);
     add(text(item['spec']));
     add(this.lookupName('brands', item['brand_id']));
     add(this.lookupName('origins', item['origin_id']));
@@ -238,6 +255,7 @@ export class SearchIndex {
       name,
       active: item['status'] === 'active',
       words: [...words],
+      marks,
       years,
     };
   }
@@ -440,9 +458,8 @@ export class SearchIndex {
 
   /** The rank of every item the text finds, in no order. */
   private ranked(input: string): Map<string, SearchResult['rank']> {
-    const words = tokens(input);
     const best = new Map<string, SearchResult['rank']>();
-    if (words.length === 0) return best;
+    if (tokens(input).length === 0) return best;
     this.refresh();
     const keys = this.keys!;
     const hit = (itemId: string, rank: SearchResult['rank']) => {
@@ -466,15 +483,33 @@ export class SearchIndex {
       for (let i = lo; i < sorted.length && sorted[i]![0].startsWith(key); i++) hit(sorted[i]![1], 3);
     }
 
-    // 4: every word starts a word of the item, or is a year inside one of its vehicle tags.
-    // 5: the same, but at least one word is only the letters the item's own code starts with (D-168).
+    // 4 and 5, by words. A mark is looked for whole; when no item has it, its letters start words like any others.
+    const marks = marksIn(input);
+    if (marks.length === 0 || !this.byWords(tokens(input.toUpperCase().replace(MARK, ' ')), marks, best, hit))
+      this.byWords(tokens(input), [], best, hit);
+    return best;
+  }
+
+  /**
+   * Ranks 4 and 5, for the items not in `best` yet; false when there are none.
+   * 4: every word starts a word of the item, or is a year inside one of its vehicle tags, and it has every mark.
+   * 5: the same, but at least one word is only the letters the item's own code starts with (D-168).
+   */
+  private byWords(
+    words: readonly string[],
+    marks: readonly string[],
+    best: ReadonlyMap<string, SearchResult['rank']>,
+    hit: (itemId: string, rank: SearchResult['rank']) => void,
+  ): boolean {
     // Plain loops: this runs for every item on every key press.
     const years = words.map((w) => (YEAR.test(w) ? Number(w) : null));
     const letters = words.map((w) => CODE_LETTERS.test(w));
+    let any = false;
     for (const e of this.entries.values()) {
       if (best.has(e.id)) continue;
       let all = true;
       let byCode = false;
+      for (let i = 0; i < marks.length && all; i++) all = e.marks.has(marks[i]!);
       for (let i = 0; i < words.length && all; i++) {
         const w = words[i]!;
         all = false;
@@ -484,9 +519,11 @@ export class SearchIndex {
           for (let j = 0; j < e.years.length && !all; j++) all = e.years[j]![0] <= y && y <= e.years[j]![1];
         if (!all && letters[i] && e.codeKey.startsWith(w)) all = byCode = true;
       }
-      if (all) hit(e.id, byCode ? 5 : 4);
+      if (!all) continue;
+      any = true;
+      hit(e.id, byCode ? 5 : 4);
     }
-    return best;
+    return any;
   }
 
   private result(e: Entry, rank: SearchResult['rank'], tier: string | null): SearchResult {

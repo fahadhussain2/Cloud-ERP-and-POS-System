@@ -39,9 +39,11 @@ It is one index, so Stock position (`Alt+I`), *Return* and Find bill's search by
 
 The trial didn't have the fallback to today's results: `bumper h/b` found nothing, and will find what it finds now.
 
+**On the finished code** the same comparison gives the same figures, and `bumper h/b` finds its 213 as before.
+
 ## Tests (first, then locked)
 
-`cases.json` (golden): the owner's search with its four items and their real category; each of the four sides; `l/h` and `lh`; a name that writes `FR`; the mark only in the size; a mark nobody has (today's results); `f/` half typed; `4PK/855` and a part number with slashes as before; the mark together with a year and with a code's letters (rank 5). The existing cases stay as they are.
+`side-marks.json` (golden, beside `cases.json`): the owner's search with its four items and their real category; each of the four sides; `l/h` and `lh`; a name that writes `FR`; the mark only in the size; a mark nobody has (today's results); `f/` half typed; `4PK/855` and a part number with slashes as before; the mark together with a year and with a code's letters (rank 5). The existing cases stay as they are; the new ones have a catalogue of their own, because the door glasses' category (*… FRONT RIGHT LEFT*) would have changed what they find.
 
 One case each in Stock position's and Find bill's tests.
 
