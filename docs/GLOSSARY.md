@@ -34,7 +34,8 @@
 | **Margin** | Gross profit ÷ sales, as a percentage |
 | **Key figure** | One of the five cards at the top of the owner's dashboard: net sales, gross profit, cash, bank and what customers owe, each with its change against the comparison (W2-06, D-118) |
 | **Needs attention** | The dashboard's list of what the owner should look at now, the most serious first: open high-severity exceptions, negative stock, a counter not seen for 10 minutes while its session is open, items at or below their minimum, customers over their limit, open cash sessions (W2-06) |
-| **Discount given** | List price × quantity − what the customer paid: a line's own discount and its share of the bill discount together; a price above the list is a negative discount (W2-03) |
+| **Discount given** | What was typed as a discount: a line's own and its share of the bill discount together (W2-03, W2-79). Lines sold before W2-79 don't say, so all they were below list counts, and a price above the list counts as a negative one |
+| **Lower prices** | What prices typed below the list price took off without being a discount: list price × quantity − the line's own price × quantity (W2-79, D-188). Discounts given + lower prices = list price × quantity − what the customer paid |
 | **Net rate** | A purchase's or sale's value after the line and bill discounts, per unit; an average rate is the total value ÷ the total quantity (RPT-09) |
 | **Spread** | An item's average net sale rate − its average net purchase rate, and as a share of the sale rate (RPT-09) |
 | **Statement** | A customer's or supplier's ledger for a period, printed with the shop's heading: the opening, each document, the closing and the closing by how overdue it is; a voided bill and its void are left out (RPT-16) |

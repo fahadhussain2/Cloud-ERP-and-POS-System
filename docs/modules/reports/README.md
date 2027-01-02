@@ -30,7 +30,7 @@ Full wording is in [the PRD](../../01-PRD.md). Wave 1 = critical path for go-liv
 | RPT-12 | Stock ledger: one item's movements in a range, with the opening, in, out, balance and value | 2 (D-116: go-live) |
 | RPT-13 | Stock at any date, and its movement over a range (opening, purchases, returns, sales, adjustments, transfers, closing), in quantity and value | 2 (D-116: go-live) |
 | RPT-14 | Inventory analysis: ABC by sales and by profit, stock turnover and days of cover | 2 (D-116: go-live) |
-| RPT-15 | Sales over time: daily trend, hour × weekday, top and bottom items, discounts given | 2 (D-116: go-live) |
+| RPT-15 | Sales over time: daily trend, hour × weekday, top and bottom items, discounts given and lower prices (W2-79) | 2 (D-116: go-live) |
 | RPT-16 | Customer and supplier ledger with its opening balance; printable statement; balance trend over past dates | 2 (D-116: go-live) |
 | RPT-17 | Control: overdue and over-limit customers, collections register, user activity from the audit log | 2 (D-116: go-live) |
 | RPT-18 | The owner's dashboard: key figures, the sales trend, what needs attention and the main reports' figures on one screen, each opening its report | 2 (D-118) |
@@ -65,7 +65,7 @@ The reports are designed the modern way: one frame for all of them (one row of f
 | Sales and gross profit | Sales, cost and profit by item, category, brand, salesman, customer or period | Daily Sales Register (item list, bill-wise P&L) | RPT-07 | W2-03 | Built; equals net sales and cost of goods sold in the books, with the cost corrections for stock sold before it arrived on a line of their own (D-124, W2-09) |
 | Purchase register | Every goods receipt and return in a range, by supplier | none | RPT-09 | W2-03 | Built |
 | Purchase and sale rates | For an item or a party: every purchase and sale with its rate, and the spread | Item Purchase and Sale Rate Analysis (four variants become one report) | RPT-09 | W2-03 | Built; up to a year (W2-03 answer 4) |
-| Sales over time | Daily trend, hour × weekday, top and bottom items, discounts | none | RPT-15 | W2-03 (last) | Built; the first charts |
+| Sales over time | Daily trend, hour × weekday, top and bottom items, discounts given and lower prices (W2-79, D-188) | none | RPT-15 | W2-03 (last) | Built; the first charts |
 | Overrides, voids and returns, exceptions | What was approved, undone or flagged | none | RPT-03, RPT-04, RPT-10 | W1-20 | Built, on the frame (W2-04 answer 8) |
 | Day reconciliation, cash variance | The day's cash, by session and cashier | none | RPT-02 | W1-11 | Built, on the frame (W2-04 answer 8) |
 | **Customers and suppliers** | | | | | |
