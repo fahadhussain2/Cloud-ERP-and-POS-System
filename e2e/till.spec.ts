@@ -494,6 +494,49 @@ test('a customer pays at the desk: the receipt prints and the payment posts to t
     ]);
 });
 
+// W2-78 (D-187): a transfer's reference is optional; its box is there, and Enter in it, empty, receives the payment.
+test('a customer pays by transfer without a reference: received, printed, posted, and in Money received', async ({
+  page,
+}) => {
+  const before = await prints();
+  await till.keyboard.press('Alt+R');
+  const dialog = till.getByRole('dialog');
+  await expect(dialog.getByLabel(pos.desk.collect.customer, { exact: true })).toBeFocused();
+  await till.keyboard.type('Khan');
+  await expect(dialog.getByRole('option', { selected: true })).toContainText('Khan Motors');
+  await till.keyboard.press('Enter');
+  await expect(dialog).toContainText(/C0042 · owes/);
+  await till.keyboard.type('700');
+  await dialog.getByRole('radio', { name: 'Bank transfer' }).click();
+  await dialog.getByLabel(pos.desk.collect.bank, { exact: true }).selectOption({ index: 1 });
+  const reference = dialog.getByLabel(pos.pay.optional.replace('{{label}}', pos.desk.collect.reference), {
+    exact: true,
+  });
+  await expect(reference).toBeFocused();
+  await till.keyboard.press('Enter');
+  await expect(deskNotice()).toHaveText(/Received Rs\s?700 from Khan Motors · D01-R000002/);
+  await expect.poll(prints).toBe(before + 1);
+  await expect
+    .poll(
+      () =>
+        sql<{ reference: string | null; exceptions: number }>(
+          `SELECT p.reference, (SELECT count(*)::int FROM erp.exceptions e WHERE e.document_id = p.id) AS exceptions
+           FROM erp.payments p WHERE p.number = 'D01-R000002'`,
+        ),
+      { timeout: 15_000 },
+    )
+    .toEqual([{ reference: null, exceptions: 0 }]);
+
+  await signInAsOwner(page);
+  await report(page, bo.nav.collections);
+  const row = page
+    .getByRole('table', { name: bo.reports.partnerReports.register.title.received })
+    .getByRole('row')
+    .filter({ hasText: 'D01-R000002' });
+  await expect(row).toContainText('Khan Motors');
+  await expect(row).toContainText('Bank transfer');
+});
+
 test('offline, a cash-out is written and printed at the desk; it reaches the server once the desk is back', async () => {
   test.setTimeout(90_000);
   await desk.setOffline(true);
@@ -1206,7 +1249,7 @@ for (const size of SCREENS)
         'no amount': key('Enter'),
         'paid ahead': type(collect.amount, '9000000'),
         'a transfer': () => dialog(till).getByRole('radio', { name: 'Bank transfer' }).click(),
-        'no reference': grey(collect.action),
+        'no bank': grey(collect.action),
       },
       { under, whole: true },
     );

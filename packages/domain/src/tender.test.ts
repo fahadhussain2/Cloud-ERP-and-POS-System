@@ -15,7 +15,7 @@ import {
   type Tender,
 } from './tender';
 import { runGolden, type GoldenFile } from './testing/golden';
-import { BANKED_METHODS, DELUX_METHODS } from './testing/methods';
+import { BANKED_METHODS, DELUX_METHODS, withoutReference } from './testing/methods';
 
 interface TenderInput {
   total: number;
@@ -23,14 +23,17 @@ interface TenderInput {
   hasCreditCustomer?: boolean;
   /** The methods with their banks (W2-23): as a counter checks; without, as the server's tender check does. */
   banked?: boolean;
+  /** No method asks for a reference (W2-78, D-187). */
+  optionalReference?: boolean;
   tender: Tender;
 }
 
 // Tenders go in as they are: the JSON amounts are already whole minor units.
+const methodsOf = (i: TenderInput) => (i.banked === true ? BANKED_METHODS : DELUX_METHODS);
 const input = (i: TenderInput) => ({
   total: money(i.total),
   increment: money(i.increment ?? 100),
-  methods: i.banked === true ? BANKED_METHODS : DELUX_METHODS,
+  methods: i.optionalReference === true ? withoutReference(methodsOf(i)) : methodsOf(i),
   tender: i.tender,
   hasCreditCustomer: i.hasCreditCustomer ?? false,
 });

@@ -91,7 +91,7 @@ function viewOf(over: Partial<SaleCorrectionView['bill']> = {}): SaleCorrectionV
         {
           code: 'bank_transfer',
           name: 'Bank transfer',
-          requiresReference: true,
+          requiresReference: false,
           banks: [{ id: MEEZAN, name: 'Meezan 1' }],
         },
       ],
@@ -188,9 +188,11 @@ describe('the correction page’s working', () => {
     d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'cash', reference: '' };
     expect(work(v, d, owner).cashDue).toBe(0);
 
-    // By transfer: the owner only, with the reference sent.
-    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'transfer', reference: '' };
-    expect(work(v, d, owner).blocker).toBe('give_back_reference');
+    // By transfer: the owner only, with the reference sent or without one (W2-78, D-187).
+    d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'transfer', reference: ' ' };
+    w = work(v, d, owner);
+    expect([w.blocker, w.cashDue]).toEqual([null, 480000]);
+    expect(w.request?.answers[0]?.giveBack).toEqual({ via: 'transfer', reference: '' });
     expect(work(v, d, { giveBackByTransfer: false }).blocker).toBe('transfer_owner');
     d.answers[`bank_transfer ${MEEZAN}`] = { received: true, via: 'transfer', reference: 'TR-9' };
     w = work(v, d, owner);
@@ -211,7 +213,7 @@ describe('the correction page’s working', () => {
     });
     const again = (payments: SaleCorrectionView['bill']['payments'], cashDue: number) => {
       const v = viewOf({ version: 1, payments, cashDue, handoverStatus: 'paid_out' });
-      v.lookups.methods.push({ code: 'jazzcash', name: 'JazzCash', requiresReference: true, banks: [] });
+      v.lookups.methods.push({ code: 'jazzcash', name: 'JazzCash', requiresReference: false, banks: [] });
       return v;
     };
     const jazz = () =>
@@ -356,12 +358,25 @@ describe('the correction page’s working', () => {
     d.answers[key] = { received: true, via: null, reference: '' };
     expect(work(v, d, owner).asks).toEqual({ [key]: 'give_back' });
     d.answers[key] = { received: true, via: 'transfer', reference: '' };
-    expect(work(v, d, owner).asks).toEqual({ [key]: 'give_back_reference' });
+    expect(work(v, d, owner).asks).toEqual({});
     // Only the owner gives back by transfer: a problem of the whole bill, with no box of its own.
     const w = work(v, d, { giveBackByTransfer: false });
     expect([w.asks, w.whole]).toEqual([{}, 'transfer_owner']);
     d.answers[key] = { received: false, via: null, reference: '' };
     expect(work(v, d, owner).asks).toEqual({});
+  });
+
+  it('a payment asks for its reference only where its method does (W2-78, D-187)', () => {
+    const v = viewOf();
+    const d = { ...ready(draftOf(v)), reason: 'wrong_payment' as const };
+    d.payments[0] = { ...d.payments[0]!, method: 'bank_transfer', bankAccountId: MEEZAN, reference: ' ' };
+    const w = work(v, d, owner);
+    expect(w.blocker).toBeNull();
+    expect(w.request?.payments).toEqual([
+      { method: 'bank_transfer', bankAccountId: MEEZAN, amount: 570000, reference: null },
+    ]);
+    v.lookups.methods[1]!.requiresReference = true;
+    expect(work(v, d, owner).blocker).toBe('reference');
   });
 
   it('Other needs a note', () => {

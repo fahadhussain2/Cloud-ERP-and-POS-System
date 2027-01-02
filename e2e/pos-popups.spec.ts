@@ -65,8 +65,15 @@ for (const size of SCREENS)
       'with change': type(pos.pay.cashReceived, '50000'),
     });
     await stays(page, 'JazzCash', () => pad.getByRole('button', { name: 'JazzCash' }).click(), {
-      'no reference': key('Enter'),
-      'a long one': type(pos.pay.reference.jazzcash, '1234567890'.repeat(4)),
+      'a long one': type(
+        pos.pay.optional.replace('{{label}}', pos.pay.reference.jazzcash),
+        '1234567890'.repeat(4),
+      ),
+    });
+    // Its reference is optional (W2-78), so what a method can still miss is its bank.
+    await stays(page, 'Bank transfer', () => pad.getByRole('button', { name: 'Bank transfer' }).click(), {
+      'no bank': key('Enter'),
+      'a bank': key('2'),
     });
     await stays(page, 'Split payment', key('Shift+F9'), {
       'less cash': type('Cash amount', '1000'),

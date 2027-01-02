@@ -105,7 +105,7 @@ function viewOf(
       defaultTierId: 'retail',
       methods: [
         { code: 'cash', name: 'Cash', requiresReference: false, banks: [] },
-        { code: 'raast', name: 'Raast', requiresReference: true, banks: [{ id: MEEZAN, name: 'Meezan 1' }] },
+        { code: 'raast', name: 'Raast', requiresReference: false, banks: [{ id: MEEZAN, name: 'Meezan 1' }] },
       ],
       fitters: [],
     },
@@ -264,6 +264,40 @@ describe('correcting a return', () => {
     fireEvent.click(within(back).getByRole('button', { name: r.viaAccount }));
     await chooseOption(c.reason, en.correctBill.reasons.wrong_item);
     expect(bar()).toContain(r.nothing);
+  });
+
+  it('a Raast refund without a reference: its box says it is optional, and the return is corrected (W2-78)', async () => {
+    const { api, sent } = fakeApi(
+      viewOf({
+        payments: [
+          {
+            method: 'raast',
+            methodName: 'Raast',
+            bankAccountId: MEEZAN,
+            bankName: 'Meezan 1',
+            amount: -240000,
+            reference: null,
+          },
+        ],
+        cashDue: 0,
+        handoverStatus: 'not_applicable',
+      }),
+      { status: 201, body: { id: 'ret-2', number: 'C05-S000031-1', cashDue: 0 } },
+    );
+    show(api);
+    await screen.findByRole('heading', { name: /Correct C05-S000031/ });
+    expect(screen.getByRole('columnheader', { name: 'Reference (optional)' })).toBeTruthy();
+    type('Returned of line 1', '1');
+    type('Amount of payment 1', '1200');
+    const question = screen.getByRole('group', { name: /Has Meezan 1 sent Rs\s?1,200 to the customer\?/ });
+    fireEvent.click(within(question).getByRole('button', { name: c.no }));
+    await chooseOption(c.reason, en.correctBill.reasons.wrong_item);
+    fireEvent.click(save());
+    await waitFor(() => expect(sent.some((x) => x.method === 'POST')).toBe(true));
+    expect(sent.find((x) => x.method === 'POST')!.body).toMatchObject({
+      payments: [{ method: 'raast', bankAccountId: MEEZAN, amount: -120000, reference: null }],
+      answers: [{ method: 'raast', bankAccountId: MEEZAN, received: false, giveBack: null }],
+    });
   });
 
   it("an exchange's sold lines are corrected as a bill's", async () => {

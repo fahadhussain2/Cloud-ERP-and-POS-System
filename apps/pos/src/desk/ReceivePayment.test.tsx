@@ -57,14 +57,19 @@ const METHODS: DeskLookups['methods'] = [
 function show({
   answer = () => null,
   last = null,
-}: { answer?: (input: PaymentInput) => string | null; last?: DeskCustomer['lastCollection'] } = {}) {
+  methods = METHODS,
+}: {
+  answer?: (input: PaymentInput) => string | null;
+  last?: DeskCustomer['lastCollection'];
+  methods?: DeskLookups['methods'];
+} = {}) {
   const received: PaymentInput[] = [];
   let closed = 0;
   render(
     <I18nextProvider i18n={i18n}>
       <ReceivePayment
         customers={PEOPLE}
-        methods={METHODS}
+        methods={methods}
         money={{ locale: 'en-PK', currency: 'PKR', minorUnits: 2 }}
         at={() => '12-Dec-2026'}
         load={(id) => {
@@ -261,5 +266,72 @@ describe('Receive payment (W2-66 part D)', () => {
     const f = show();
     fireEvent.keyDown(who(), { key: 'Escape' });
     expect(f.closed()).toBe(1);
+  });
+});
+
+// The shop's methods since W2-78 (D-187): none asks for its reference. The tests above keep the rule for one that does.
+describe('Receive payment without a reference (W2-78)', () => {
+  const methods = METHODS.map((m) => ({ ...m, requiresReference: false }));
+  const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Reference (optional)' });
+  const filled = async () => {
+    const f = show({ methods });
+    await choose('khan');
+    type(amount(), '20000');
+    return f;
+  };
+
+  it('its box is there for every method but cash, and says it is optional', async () => {
+    await filled();
+    const shown = () => screen.queryByRole('textbox', { name: /Reference/ }) !== null;
+    expect(shown()).toBe(false);
+    fireEvent.click(way('JazzCash'));
+    expect(box()).toBe(document.activeElement);
+    fireEvent.click(way('Bank transfer'));
+    expect(shown()).toBe(true);
+    expect(document.activeElement).toBe(bank());
+    fireEvent.click(way('Cash'));
+    expect(shown()).toBe(false);
+  });
+
+  it('with the amount still to type, choosing a method goes there first', async () => {
+    show({ methods });
+    await choose('khan');
+    fireEvent.click(way('JazzCash'));
+    expect(document.activeElement).toBe(amount());
+  });
+
+  it('Enter in the empty box receives the payment; what is typed there is kept', async () => {
+    for (const [typed, reference] of [
+      ['', null],
+      [' 4471 2093 ', '4471 2093'],
+    ] as const) {
+      const f = await filled();
+      fireEvent.click(way('JazzCash'));
+      type(box(), typed);
+      enter(box());
+      await waitFor(() =>
+        expect(f.received).toEqual([
+          { partyId: 'c1', methodId: 'm3', amount: 2000000, reference, bankAccountId: null },
+        ]),
+      );
+      cleanup();
+    }
+  });
+
+  it('the bank is still asked; picked from the list the cursor goes to the reference, and Enter on the bank receives', async () => {
+    const f = await filled();
+    fireEvent.click(way('Bank transfer'));
+    enter(amount());
+    expect(f.received).toEqual([]);
+    expect(document.activeElement).toBe(bank());
+    type(bank(), 'b2');
+    expect(document.activeElement).toBe(box());
+    bank().focus();
+    enter(bank());
+    await waitFor(() =>
+      expect(f.received).toEqual([
+        { partyId: 'c1', methodId: 'm2', amount: 2000000, reference: null, bankAccountId: 'b2' },
+      ]),
+    );
   });
 });

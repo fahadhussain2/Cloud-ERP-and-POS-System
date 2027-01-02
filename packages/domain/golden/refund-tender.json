@@ -458,6 +458,32 @@
           "change": 0
         }
       }
+    },
+    {
+      "name": "W2-78: a refund by Raast without a reference, when the method doesn't ask for one",
+      "input": {
+        "total": -435000,
+        "optionalReference": true,
+        "payments": [{ "method": "raast", "amount": -435000, "reference": null }],
+        "cashReceived": null,
+        "hasCustomerAccount": false
+      },
+      "expected": {
+        "problem": null,
+        "settlement": {
+          "payments": [
+            {
+              "method": "raast",
+              "amount": -435000,
+              "cashReceived": null,
+              "changeDue": null,
+              "reference": null
+            }
+          ],
+          "cashDue": 0,
+          "change": 0
+        }
+      }
     }
   ]
 }

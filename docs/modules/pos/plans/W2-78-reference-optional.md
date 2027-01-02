@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Module** | pos (`screens/paying.ts`, `PaymentDialogs.tsx`, `SplitDialog.tsx`), cash desk (`desk/ReceivePayment.tsx`), back office (*Correct a bill*, *Correct a return*), `packages/domain/src/sale-correction.ts`, the server (`apps/api/src/sales/`), the shop's setup (`packages/db/src/setup/tenant.ts`), one migration. **Not** `packages/posting`, `packages/ui`, or the counters' local database |
-| **Status** | The rule is the owner's (*Optional everywhere*, 2 Jan 2027). **This plan waits for the owner** |
+| **Status** | The rule is the owner's (*Optional everywhere*, 2 Jan 2027). **Accepted by the owner** 2 Jan 2027 |
 | **Refs** | POS-06, CSH-05, ACC-08; D-187 (amends D-012); keeps D-131 (the bank is still asked), D-130 (who may approve), D-159 and D-164 (corrections); POS spec §12, §19; cash desk spec |
 | **Size** | one part, one branch, one pull request |
 | **Test-first** | Yes: the tests are committed before the code |

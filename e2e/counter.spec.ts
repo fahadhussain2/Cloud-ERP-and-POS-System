@@ -969,7 +969,11 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   await expect(page.getByText(pos.bill.empty)).toBeVisible();
 });
 
-test('Raast needs its reference; a split pays cash and JazzCash with cash received', async ({ page }) => {
+// W2-78 (D-187): the Raast bill has no reference, the JazzCash part has one.
+test('Raast without a reference; a split pays cash and JazzCash, with one and cash received', async ({
+  page,
+  browser,
+}) => {
   await recordPrints(page);
   await page.goto(POS);
   await unlockAs(page, SALESMAN.fullName, OWN_PIN);
@@ -986,12 +990,17 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
     .getByRole('group', { name: pos.pay.pad })
     .getByRole('button', { name: 'Raast' })
     .click();
-  await payDialog(page).getByLabel(pos.pay.reference.raast).press('Enter');
-  await expect(payDialog(page).getByRole('alert')).toHaveText(pos.tender.reference_required);
-  await answer(page, pos.pay.reference.raast, 'RST-5512');
+  // The box says it is optional and has the cursor: Enter in it, empty, finalizes the bill.
+  const reference = payDialog(page).getByLabel(
+    pos.pay.optional.replace('{{label}}', pos.pay.reference.raast),
+    { exact: true },
+  );
+  await expect(reference).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(notice(page)).toHaveText(/S000004 printed\s*Paid by Raast\s*Rs\s4,200$/);
   const raast = (await printed(page))[0];
-  expect(raast).toContain('Raast · RST-5512');
+  expect(raast).toContain('Raast');
+  expect(raast).not.toContain('Raast ·');
   // Every bill: the unit after Qty. This one: Rate is the list price, Disc what came off, Amount what was paid. The
   // print container is hidden on screen, so its text runs the cells together.
   const h = billWords.print.head;
@@ -1019,6 +1028,15 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   expect(bill).toMatch(/C\d+-S000005 2000/);
   // Both reach the server before the next flow takes the counter offline.
   await expect(page.getByText('0 pending', { exact: true })).toBeVisible({ timeout: 5000 });
+
+  // The back office has the bill as paid by Raast, with no reference, and nothing of it waits for a review.
+  const office = await (await browser.newContext()).newPage();
+  await signIn(office, OWNER.username, OWNER_PASSWORD);
+  const number = /C\d+-S000004/.exec(raast!)![0];
+  await office.goto(`${BACKOFFICE}/#/sales/bills/${number}`);
+  await expect(office.getByRole('heading', { name: new RegExp(number) }).first()).toBeVisible();
+  await expect(office.getByText('Raast', { exact: true }).first()).toBeVisible();
+  await office.context().close();
 });
 
 test('offline, numbering goes on after a reload, the bill prints, and Alt+P prints a copy marked REPRINT', async ({

@@ -45,7 +45,7 @@ import { saleTotal } from './sale-document';
 import { checkTender, settleTender, type Tender, type TenderLine } from './tender';
 import { BRANCH } from './testing/counter';
 import { runGolden, type GoldenFile } from './testing/golden';
-import { BANKED_METHODS, DELUX_METHODS } from './testing/methods';
+import { BANKED_METHODS, DELUX_METHODS, withoutReference } from './testing/methods';
 import { RETURN_STAFF, returnGrantsOf } from './testing/returns';
 
 // Returns and exchanges (POS-12, PRD W6, W7, D-005, D-006, D-051, W1-13): what may come back and for how much, what
@@ -136,13 +136,16 @@ interface TenderCase {
   hasCustomerAccount: boolean;
   /** The methods with their banks (W2-23). */
   banked?: boolean;
+  /** No method asks for a reference (W2-78, D-187). */
+  optionalReference?: boolean;
 }
 runGolden(refundTenderCases as unknown as GoldenFile<TenderCase>, (i) => {
+  const methods = i.banked === true ? BANKED_METHODS : DELUX_METHODS;
   // These cases never have a credit customer: on account to pay is refused, as for a sale.
   const input = {
     total: i.total,
     increment: RS,
-    methods: i.banked === true ? BANKED_METHODS : DELUX_METHODS,
+    methods: i.optionalReference === true ? withoutReference(methods) : methods,
     tender: { payments: i.payments, cashReceived: i.cashReceived },
     hasCreditCustomer: false,
     hasReturns: true,

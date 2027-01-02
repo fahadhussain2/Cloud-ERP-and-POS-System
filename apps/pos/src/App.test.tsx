@@ -3134,6 +3134,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     expect(plain(lines()[0]!.textContent)).not.toContain(en.bill.needsApproval);
   });
   describe('paying and printing (W1-06, POS spec §12–§13)', () => {
+    /** A method's reference box as the counter names it: optional since W2-78 (D-187). */
+    const referenceOf = (code: 'raast' | 'jazzcash') =>
+      i18n.t('pay.optional', { label: en.pay.reference[code] });
     const METHODS: PaymentMethodRow[] = [
       {
         id: 'pm1',
@@ -3150,7 +3153,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         code: 'raast',
         name: 'Raast',
         isCash: false,
-        requiresReference: true,
+        requiresReference: false,
         sort: 3,
         banks: [],
         bankOptions: [],
@@ -3160,7 +3163,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         code: 'jazzcash',
         name: 'JazzCash',
         isCash: false,
-        requiresReference: true,
+        requiresReference: false,
         sort: 4,
         banks: [],
         bankOptions: [],
@@ -3519,7 +3522,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(f.docs).toHaveLength(0);
     });
 
-    it('Raast needs its reference, labelled for Raast; the bill is then paid without cash', async () => {
+    it('Raast takes its reference, labelled for Raast; the bill is then paid without cash', async () => {
       const f = payCounter();
       await sold(f.counter);
       const pad = within(screen.getByRole('group', { name: en.pay.pad }));
@@ -3532,11 +3535,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(notices().getByRole('alert').textContent).toBe(en.credit.needsCustomer);
       expect(screen.queryByRole('dialog')).toBeNull();
       fireEvent.click(pad.getByRole('button', { name: 'Raast' }));
-      const reference = await within(await screen.findByRole('dialog')).findByLabelText(
-        en.pay.reference.raast,
-      );
-      enter(reference);
-      expect(await within(dialog()).findByText(en.tender.reference_required)).toBeDefined();
+      const reference = await within(await screen.findByRole('dialog')).findByLabelText(referenceOf('raast'));
       fireEvent.change(reference, { target: { value: ' RST-5512 ' } });
       enter(reference);
       await waitFor(() => expect(f.docs).toHaveLength(1));
@@ -3544,6 +3543,20 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         payments: [{ method: 'raast', amount: 450000, reference: 'RST-5512' }],
         cashDue: 0,
         handoverStatus: 'not_applicable',
+      });
+      await waitFor(() => expect(notice()).toEqual(['Bill C01-S000001 printed', 'Paid by Raast: Rs 4,500']));
+    });
+
+    it('Raast without its reference: Enter saves the bill, and it says Raast alone (W2-78, D-187)', async () => {
+      const f = payCounter();
+      await sold(f.counter);
+      const pad = within(screen.getByRole('group', { name: en.pay.pad }));
+      fireEvent.click(pad.getByRole('button', { name: 'Raast' }));
+      enter(await within(await screen.findByRole('dialog')).findByLabelText(referenceOf('raast')));
+      await waitFor(() => expect(f.docs).toHaveLength(1));
+      expect(f.docs[0]).toMatchObject({
+        payments: [{ method: 'raast', amount: 450000, reference: null }],
+        cashDue: 0,
       });
       await waitFor(() => expect(notice()).toEqual(['Bill C01-S000001 printed', 'Paid by Raast: Rs 4,500']));
     });
@@ -3564,9 +3577,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       fireEvent.change(d.getByLabelText('JazzCash amount'), { target: { value: '3000' } });
       expect(left()).toBe(`${en.pay.over}Rs 500`);
       fireEvent.change(d.getByLabelText('JazzCash amount'), { target: { value: '2500' } });
-      enter(cash);
-      expect(await d.findByText(en.tender.reference_required)).toBeDefined();
-      fireEvent.change(d.getByLabelText(`JazzCash: ${en.pay.reference.jazzcash}`), {
+      fireEvent.change(d.getByLabelText(`JazzCash: ${referenceOf('jazzcash')}`), {
         target: { value: 'JC-88123' },
       });
       fireEvent.change(d.getByLabelText(en.pay.cashReceived), { target: { value: '5000' } });
@@ -4606,7 +4617,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         const pad = within(screen.getByRole('group', { name: en.pay.pad }));
         fireEvent.click(pad.getByRole('button', { name: 'Raast' }));
         const reference = await within(await screen.findByRole('dialog')).findByLabelText(
-          en.pay.reference.raast,
+          referenceOf('raast'),
         );
         fireEvent.change(reference, { target: { value: 'RST-5512' } });
         enter(reference);

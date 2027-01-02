@@ -73,9 +73,10 @@ interface Device {
 const HOST = 'app.example.test';
 const ORIGIN = `https://${HOST}`;
 const PASSWORD = 'correct horse battery';
+// As a counter pulls them: no method asks for a reference since W2-78 (D-187).
 const METHODS: PaymentMethodInfo[] = [
   { code: 'cash', isCash: true, requiresReference: false },
-  { code: 'raast', isCash: false, requiresReference: true },
+  { code: 'raast', isCash: false, requiresReference: false },
 ];
 const ITEMS = [
   { code: 'OIL001', name: 'ENGINE OIL 4L', category: 'OIL', floor: 100000, prices: { RETAIL: 120000 } },
@@ -697,6 +698,7 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
     method: 'cash' | 'raast' | 'bank_transfer',
     cashierId = shop.cashier,
     bankAccountId?: string,
+    reference: string | null = method === 'cash' ? null : 'TX-55120',
   ): CustomerCollectionDocument {
     return buildCollectionDocument({
       session: { ...current, cashierId },
@@ -709,11 +711,11 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
         id: methods[method]!,
         code: method,
         isCash: method === 'cash',
-        requiresReference: method !== 'cash',
+        requiresReference: false,
         isActive: true,
       },
       amount: money(amount),
-      reference: method === 'cash' ? null : 'TX-55120',
+      reference,
       note: null,
       ...(bankAccountId === undefined ? {} : { bankAccountId }),
       context: context(desk, 'R'),
@@ -822,6 +824,15 @@ describe('collections, cash-out and the counted close (W1-11)', () => {
   it('posts a Raast collection to HBL (D-095)', async () => {
     const r = collect(1250000, 'raast');
     expect((await push(desk, [r])).results[0]).toMatchObject({ status: 'accepted' });
+    expect((await journal('payment', r.id)).map((l) => l.code)).toEqual(['1160', '1200']);
+  });
+
+  it('takes a Raast collection without a reference: nothing flagged, the same entry (W2-78, D-187)', async () => {
+    const r = collect(100000, 'raast', shop.cashier, undefined, null);
+    expect((await push(desk, [r])).results[0]).toMatchObject({ status: 'accepted', exceptions: [] });
+    expect(await q('SELECT amount::int, reference FROM erp.payments WHERE id = $1', [r.id])).toEqual([
+      { amount: 100000, reference: null },
+    ]);
     expect((await journal('payment', r.id)).map((l) => l.code)).toEqual(['1160', '1200']);
   });
 

@@ -100,7 +100,7 @@ const LOOKUPS: DeskLookups = {
       code: 'bank_transfer',
       name: 'Bank transfer',
       isCash: false,
-      requiresReference: true,
+      requiresReference: false,
       isActive: true,
       banks: ['b1', 'b2'],
       bankOptions: [
@@ -1390,11 +1390,11 @@ describe('collections, cash-out and the count (W1-11)', { timeout: 15_000 }, () 
     await d.findByText(/C0042 · owes/);
     type(d.getByRole('textbox', { name: 'Amount received' }), '5000');
     fireEvent.click(d.getByRole('radio', { name: 'Bank transfer' }));
-    type(d.getByRole('textbox', { name: 'Reference' }), 'TRF-5');
-    enter(d.getByRole('textbox', { name: 'Reference' }));
+    type(d.getByRole('textbox', { name: 'Reference (optional)' }), 'TRF-5');
+    enter(d.getByRole('textbox', { name: 'Reference (optional)' }));
     expect(d.getByText('Choose the bank it went into.')).toBeTruthy();
     type(d.getByRole('combobox', { name: 'Bank' }), 'b2');
-    enter(d.getByRole('textbox', { name: 'Reference' }));
+    enter(d.getByRole('textbox', { name: 'Reference (optional)' }));
     await screen.findByText(/D01-R000001/);
     expect(f.desk()).toEqual(['collect C0042 500000 m2 into b2']);
   });

@@ -86,6 +86,8 @@ interface Case {
   note?: string;
   /** W2-23: the bank it was paid into. */
   bankAccountId?: string;
+  /** The method doesn't ask for a reference (W2-78, D-187). */
+  optionalReference?: boolean;
 }
 
 const inputOf = (i: Case): CollectionInput => {
@@ -98,7 +100,12 @@ const inputOf = (i: Case): CollectionInput => {
     branchId: BRANCH,
     increment: RS,
     customer: customer === null ? null : CUSTOMERS[customer]!,
-    method: i.method === null ? null : METHODS[i.method]!,
+    method:
+      i.method === null
+        ? null
+        : i.optionalReference === true
+          ? { ...METHODS[i.method]!, requiresReference: false }
+          : METHODS[i.method]!,
     amount: i.amount,
     reference: i.reference ?? null,
     note: i.note ?? null,

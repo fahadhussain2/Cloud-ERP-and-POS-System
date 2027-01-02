@@ -271,6 +271,24 @@
         "cashDue": 32000,
         "change": 18000
       }
+    },
+    {
+      "name": "W2-78: Raast without a reference: none recorded",
+      "input": {
+        "total": 432000,
+        "optionalReference": true,
+        "tender": {
+          "payments": [{ "method": "raast", "amount": 432000, "reference": "  " }],
+          "cashReceived": null
+        }
+      },
+      "expected": {
+        "payments": [
+          { "method": "raast", "amount": 432000, "cashReceived": null, "changeDue": null, "reference": null }
+        ],
+        "cashDue": 0,
+        "change": 0
+      }
     }
   ]
 }

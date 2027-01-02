@@ -94,13 +94,13 @@ describe('setting up Delux', () => {
        LEFT JOIN erp.bank_accounts b ON b.id = pm.bank_account_id WHERE pm.tenant_id = :tenant ORDER BY pm.code`,
     );
     expect(rows).toEqual([
-      { code: 'bank_transfer', bank: 'hbl', requires_reference: true, is_cash: false },
-      { code: 'card', bank: 'card', requires_reference: true, is_cash: false },
+      { code: 'bank_transfer', bank: 'hbl', requires_reference: false, is_cash: false },
+      { code: 'card', bank: 'card', requires_reference: false, is_cash: false },
       { code: 'cash', bank: null, requires_reference: false, is_cash: true },
-      { code: 'easypaisa', bank: 'easypaisa', requires_reference: true, is_cash: false },
-      { code: 'jazzcash', bank: 'jazzcash', requires_reference: true, is_cash: false },
+      { code: 'easypaisa', bank: 'easypaisa', requires_reference: false, is_cash: false },
+      { code: 'jazzcash', bank: 'jazzcash', requires_reference: false, is_cash: false },
       { code: 'on_account', bank: null, requires_reference: false, is_cash: false },
-      { code: 'raast', bank: 'hbl', requires_reference: true, is_cash: false },
+      { code: 'raast', bank: 'hbl', requires_reference: false, is_cash: false },
     ]);
   });
 

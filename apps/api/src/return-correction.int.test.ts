@@ -82,10 +82,11 @@ interface Device {
 const HOST = 'app.example.test';
 const ORIGIN = `https://${HOST}`;
 const PASSWORD = 'correct horse battery';
+// As a counter pulls them: no method asks for a reference since W2-78 (D-187).
 const METHODS: PaymentMethodInfo[] = [
   { code: 'cash', isCash: true, requiresReference: false },
-  { code: 'raast', isCash: false, requiresReference: true },
-  { code: 'card', isCash: false, requiresReference: true },
+  { code: 'raast', isCash: false, requiresReference: false },
+  { code: 'card', isCash: false, requiresReference: false },
 ];
 const ITEMS = [
   { code: 'OIL001', name: 'ENGINE OIL 4L', category: 'OIL', floor: 100000, prices: { RETAIL: 120000 } },
@@ -833,6 +834,41 @@ describe('correcting a return (W2-54, D-164, posting rules §4.7)', () => {
       ['raast', -120000],
       ['cash', 120000],
     ]);
+  });
+
+  it('a Raast refund lowered, without a reference before or after (W2-78, D-187): the same entries as with one', async () => {
+    const refundApproval = {
+      approvedBy: shop.manager,
+      reason: 'regular_customer' as const,
+      note: null,
+      at: new Date().toISOString(),
+    };
+    const entries = [];
+    for (const reference of ['RAAST-6', null]) {
+      const { r } = await returned(2, 2, {
+        tender: {
+          payments: [{ method: 'raast', amount: money(-240000), reference }],
+          cashReceived: null,
+        },
+        refundApproval,
+      });
+      const res = await correct(
+        r.id,
+        request({
+          returned: [back(1, 1)],
+          payments: [{ method: 'raast', amount: -120000, bankAccountId: null, reference }],
+          answers: [{ method: 'raast', bankAccountId: null, received: false, giveBack: null }],
+        }),
+      );
+      expect(res.statusCode, res.body).toBe(201);
+      const out = res.json<SaleCorrectionResult>();
+      expect(
+        await q('SELECT amount::int, reference FROM erp.sales_payments WHERE document_id = $1', [out.id]),
+      ).toEqual([{ amount: -120000, reference }]);
+      entries.push([await journalOf(r.id), await journalOf(out.id, 'return_correction')]);
+    }
+    expect(entries[0]![1]!.length).toBeGreaterThan(0);
+    expect(entries[1]).toEqual(entries[0]);
   });
 
   it('a defective part recorded as resellable: moved to Damaged at its cost, with no entry', async () => {

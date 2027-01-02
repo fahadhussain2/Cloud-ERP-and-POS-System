@@ -1,6 +1,10 @@
 import type { PaymentMethodInfo } from '../tender';
 
-/** Delux's payment methods (infra/db/tenants/delux.json): every method with a bank account needs a reference. */
+/**
+ * Delux's payment methods (infra/db/tenants/delux.json) as they were until W2-78: every method with a bank account
+ * needs a reference. No method asks for one since (D-187, `withoutReference`), but the rule is still there for one
+ * that does.
+ */
 export const DELUX_METHODS: PaymentMethodInfo[] = [
   { code: 'cash', isCash: true, requiresReference: false },
   { code: 'bank_transfer', isCash: false, requiresReference: true },
@@ -10,6 +14,10 @@ export const DELUX_METHODS: PaymentMethodInfo[] = [
   { code: 'card', isCash: false, requiresReference: true },
   { code: 'on_account', isCash: false, requiresReference: false },
 ];
+
+/** The methods as a shop has them since W2-78 (D-187): none asks for a reference. */
+export const withoutReference = (methods: readonly PaymentMethodInfo[]): PaymentMethodInfo[] =>
+  methods.map((m) => ({ ...m, requiresReference: false }));
 
 /** The banks of the bank golden cases (W2-23, D-131): Meezan 1–3 and Soneri, a JazzCash wallet, card clearing. */
 export const BANK = {

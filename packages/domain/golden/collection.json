@@ -229,6 +229,51 @@
         "bankAccountId": "019a8000-0000-7000-8000-0000000000b1"
       },
       "expected": { "ok": false, "problem": "unknown_bank" }
+    },
+    {
+      "name": "W2-78: Raast without a reference, when the method doesn't ask for one",
+      "input": { "method": "raast", "amount": 500000, "reference": " ", "optionalReference": true },
+      "expected": {
+        "ok": true,
+        "amount": 500000,
+        "reference": null,
+        "note": null,
+        "balanceAfter": 750000,
+        "advance": 0
+      }
+    },
+    {
+      "name": "W2-78: a typed one is kept, at most 40 characters",
+      "input": {
+        "method": "raast",
+        "amount": 500000,
+        "reference": "12345678901234567890123456789012345678901",
+        "optionalReference": true
+      },
+      "expected": { "ok": false, "problem": "reference_too_long" }
+    },
+    {
+      "name": "W2-78: the bank is still asked when the method takes several",
+      "input": { "method": "bank_transfer", "amount": 500000, "optionalReference": true },
+      "expected": { "ok": false, "problem": "bank_required" }
+    },
+    {
+      "name": "W2-78: into Meezan 2, without a reference",
+      "input": {
+        "method": "bank_transfer",
+        "amount": 500000,
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b2",
+        "optionalReference": true
+      },
+      "expected": {
+        "ok": true,
+        "amount": 500000,
+        "reference": null,
+        "note": null,
+        "balanceAfter": 750000,
+        "advance": 0,
+        "bankAccountId": "019a8000-0000-7000-8000-0000000000b2"
+      }
     }
   ]
 }
