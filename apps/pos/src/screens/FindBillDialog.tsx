@@ -169,13 +169,15 @@ export function FindBillDialog({
   const list = useMemo(() => found?.rows ?? [], [found]);
   /** The items in place of the bills: no bill fits the text, or they were asked for. */
   const itemsOf = (of: BillsFound | null): readonly FoundItem[] | null =>
-    of?.items !== undefined &&
-    of.items.length > 0 &&
-    (of.ids.length === 0 || (lookFor === of.ask.text && item === null))
+    of?.items !== undefined && of.items.length > 0 && (of.ids.length === 0 || lookFor === of.ask.text)
       ? of.items
       : null;
   const items = itemsOf(found);
-  const itemsDrawn = Math.max(drawn, Math.ceil((selected + NEAR_ROWS) / FIND_BILL_PAGE) * FIND_BILL_PAGE);
+  // No more than there are: the same rows again would take the list back to the chosen one.
+  const itemsDrawn = Math.min(
+    items?.length ?? 0,
+    Math.max(drawn, Math.ceil((selected + NEAR_ROWS) / FIND_BILL_PAGE) * FIND_BILL_PAGE),
+  );
   const itemRows = useMemo(() => items?.slice(0, itemsDrawn) ?? [], [items, itemsDrawn]);
   /** As one row over the bills. */
   const also = items === null ? (found?.items?.length ?? 0) : 0;

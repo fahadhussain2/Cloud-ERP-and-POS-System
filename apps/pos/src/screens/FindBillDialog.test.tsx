@@ -1455,4 +1455,51 @@ describe('Find bill: by an item', () => {
     key(table(), 'Enter');
     await waitFor(() => expect(chip()!.textContent).toContain('GASKET 241'));
   });
+
+  it('scrolled to its end the list of items stays there, also when every item is drawn already', async () => {
+    const some = Array.from({ length: 60 }, (_, i) =>
+      sold(`GSKT${String(i).padStart(3, '0')}`, `GASKET ${i}`, { on: { 'C02-S000412': each(1, 1000) } }),
+    );
+    const { dialog, box } = show({ items: some });
+    await dialog.findAllByRole('option');
+    type(box, 'gasket');
+    await itemList(dialog);
+    const el = table();
+    Object.defineProperties(el, {
+      clientHeight: { configurable: true, value: 500 },
+      scrollHeight: { configurable: true, value: 60 * 36 },
+    });
+    // What takes the list back to the chosen item: jsdom has none of its own.
+    const toChosen = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: toChosen });
+    try {
+      el.scrollTop = 60 * 36 - 500;
+      fireEvent.scroll(el);
+      fireEvent.scroll(el);
+      expect(toChosen).not.toHaveBeenCalled();
+      key(el, 'ArrowDown');
+      expect(toChosen).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('an item chosen over bills that fit too: those bills are never under its chip', async () => {
+    let hold: Promise<void> = Promise.resolve();
+    const { dialog, box } = show({ items: ITEMS, held: () => hold });
+    await dialog.findAllByRole('option');
+    type(box, 'khan');
+    fireEvent.click(await dialog.findByText('1 item named “khan”'));
+    await itemList(dialog);
+    let go = () => {};
+    hold = new Promise((done) => (go = done));
+    key(table(), 'Enter');
+    expect(chip()).not.toBeNull();
+    expect(dialog.queryByRole('listbox', { name: en.findBill.results })).toBeNull();
+    await act(async () => {
+      go();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(numbers(dialog)).toEqual(['C02-S000412']));
+  });
 });
