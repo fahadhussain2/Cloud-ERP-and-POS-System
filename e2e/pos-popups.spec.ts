@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
-import { deleteHeld, expect, test } from './counter-test';
+import { deleteHeld, expect, lineKey, test } from './counter-test';
 import { MANAGER, OWN_PIN, POS_PORT, SALESMAN } from './fixtures';
 import { dialog, popupStays, SCREENS } from './popup-size';
 
@@ -106,7 +106,7 @@ for (const size of SCREENS)
     // Part D: a manager's approval, over a price below the floor. A note missing is the refusal that costs no PIN try.
     const price = async (value: string) => {
       await search.press('Tab');
-      await page.keyboard.press('p');
+      await lineKey(page, 'p');
       await page.keyboard.type(value);
       await page.keyboard.press('Enter');
     };
@@ -122,7 +122,7 @@ for (const size of SCREENS)
       },
     });
     await expect(page.getByRole('region', { name: pos.bill.title })).toBeFocused();
-    await page.keyboard.press('p');
+    await lineKey(page, 'p');
     await page.keyboard.type('4500');
     await page.keyboard.press('Enter');
 

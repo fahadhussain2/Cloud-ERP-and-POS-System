@@ -135,6 +135,8 @@ POS-04, PLT-07, D-004. The rules are pure functions in `packages/domain` (`bill.
 
 **A line's discount** (W2-59, D-169, `discountedPrice`, golden cases `discounted-price.json`) is another way to type its price: rupees off the whole line, or a percent off the price of one piece (`10%`). The line still keeps one unit price in whole rupees, so rupees that don't split over the pieces take a little more off: Rs 100 off 3 pieces at Rs 500 is Rs 466 each, and the discount shows Rs 102 (owner answer 3). It follows the quantity, as the price does. More than the line's price is refused, and an item without a list price has nothing to discount. The document, sync and the server's checks are as before.
 
+**From box to box** (W2-80, D-189): moving on keeps what was typed, as `Enter` does, but asks for no approval: the line shows *Needs approval*, and no payment starts without one. A value that breaks a rule stays in its box, with the cursor and the reason. **A scan** may start with `Q`, `P` or `D`, and only the time between its keys tells it from a person (`SCAN_MS`, 50 ms, each key's own time): the letter works at once, and when the next key is that close the search takes every key of the scan and the boxes stay as they were. What a letter opens in a pop-up (`Shift+D`; `Q` on a returned item) waits those 50 ms.
+
 **What a price needs**, per line, after its share of the bill discount (compared as line totals, never as rounded unit prices):
 
 | Line amount | Needs |
@@ -191,8 +193,8 @@ POS-03, D-053.
 |---|---|
 | **Lock screen** (§5, W2-67) | `← → ↑ ↓` along the tiles · `Enter` pick, then unlock · a short code or the first letters of a name, typed anywhere · `Esc` back · `Alt+S` counter health |
 | **Search** (`F2`) | `↑ ↓` result · `Enter` add · `2*` or `1.5*` before the text sets the quantity · `Esc` clear · `Tab` to the bill lines |
-| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` type the quantity · `P` type the price · `D` bill discount · `Del` remove · `Esc` back to search; any other letter types into the search. The arrows go up into the returned items too, where `Del` deletes one and `Q` opens *Change* on it (W2-66, §19) |
-| **A box on a line** (`Q`, `P` or a click, W2-59, §10) | `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · a scan goes to the search |
+| **Bill lines** (`Tab`) | `↑ ↓` line · `+ −` quantity · `Q` the quantity · `P` the price · `D` the line's discount · `Shift+D` the bill's discount (W2-80, D-189) · `Del` remove · `Esc` back to search; any other letter types into the search. The arrows go up into the returned items too, where `Del` deletes one and `Q` opens *Change* on it (W2-66, §19) |
+| **A box on a line** (`Q`, `P`, `D` or a click, W2-59, §10) | `Q`, `P`, `D` another box of the line and `↑ ↓` the same box of the line above or below, with what was typed kept (W2-80) · `Enter` keep, back to the lines · `Esc` leave it as it was · `Tab` next: quantity, price, discount, search · `Shift+D` the bill's discount · a scan goes to the search |
 | **The walk-in's phone** (a click, §15) | `Enter`, `Esc` or `Tab` back to the search; a scan goes to the search |
 | **The note** (`Alt+N` or a click, W2-75, §10) | `Enter` or `Tab` keep, back to the search · `Esc` as it was before · a scan goes on the bill |
 | **Anywhere** | `F1` More · `F2` search · `F3` return / exchange (W1-13) · `F4` customer (W1-09) · `F7` price tier · `F8` hold · `Shift+F8` recall · `Alt+V` void (W1-12) · `F9` cash (on a return: refund cash at the desk, or finalize an even exchange) · `Shift+F9` split payment · `Alt+N` the note on the bill (W2-75, §10) · `Alt+P` Find bill (W2-49, §21) · `Alt+I` Stock position (W2-48, §20) · `Alt+C` clear the bill (a recalled one: put it back, W2-71) · `Alt+L` lock · `Alt+S` counter health (W1-07, also on the staff list) |

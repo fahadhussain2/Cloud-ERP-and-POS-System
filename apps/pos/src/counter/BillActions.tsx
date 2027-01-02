@@ -41,8 +41,8 @@ export function BillActions({
   const { t } = useTranslation();
   return (
     <div role="group" aria-label={t('bill.actions')} className="flex gap-2 border-t border-hair px-3.5 py-2">
-      <Small disabled={noItems} onClick={onDiscount}>
-        {t('bill.discountAction')} <Key>D</Key>
+      <Small disabled={noItems} onClick={onDiscount} aria-keyshortcuts="Shift+D">
+        {t('bill.discountAction')} <Key>Shift+D</Key>
       </Small>
       <Small onClick={onLabour} aria-keyshortcuts="Alt+B">
         {t('bill.labourAction')} <Key>Alt+B</Key>

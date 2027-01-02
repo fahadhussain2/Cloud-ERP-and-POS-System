@@ -28,17 +28,31 @@ export interface BoxRules {
   own: RegExp;
   /** The most digits its text can have, however slowly they come. */
   maxDigits: number;
+  /** A line's box: Q, P and D go on from it. */
+  letters?: boolean;
 }
+
+/** A box of the line, or the bill's discount. */
+export type LineKey = BoxField | 'bill';
+const LETTERS: Readonly<Record<string, BoxField>> = { q: 'qty', p: 'price', d: 'discount' };
+
+/** Where a letter goes on the bill's lines and in their boxes (W2-80, D-189): `Shift+D` is the bill's discount. */
+export const lineKey = (key: string, shift: boolean): LineKey | null => {
+  const to = LETTERS[key.toLowerCase()] ?? null;
+  return to === 'discount' && shift ? 'bill' : to;
+};
 
 export type BoxKey =
   | { kind: 'type'; run: KeyRun }
   /** A sign that means nothing in this box. */
   | { kind: 'ignore' }
+  | { kind: 'go'; to: LineKey }
   /** A scan: the box goes back to `keep` (null: to what it was before anything was typed), the search takes `keys`. */
   | { kind: 'scan'; keep: string | null; keys: string };
 
 export interface Press {
   key: string;
+  shift?: boolean;
   /** When the key was pressed (the event's own time, so a busy screen doesn't change it). */
   at: number;
   /** What the box shows. */
@@ -49,9 +63,9 @@ export interface Press {
 
 /** A price has at most 7 digits: Rs 9,999,999. */
 export const LINE_KEYS: Readonly<Record<BoxField, BoxRules>> = {
-  qty: { own: /[0-9.]/, maxDigits: 7 },
-  price: { own: /[0-9.,]/, maxDigits: 7 },
-  discount: { own: /[0-9.,%]/, maxDigits: 7 },
+  qty: { own: /[0-9.]/, maxDigits: 7, letters: true },
+  price: { own: /[0-9.,]/, maxDigits: 7, letters: true },
+  discount: { own: /[0-9.,%]/, maxDigits: 7, letters: true },
 };
 export const PHONE_KEYS: BoxRules = { own: /[0-9+\-() ]/, maxDigits: Infinity };
 
@@ -73,6 +87,8 @@ export function readBoxKey(run: KeyRun | null, press: Press, rules: BoxRules): B
   const goesOn = follows(run, at);
   const now = runWith(run, press);
   const scan: BoxKey = { kind: 'scan', keep: now.before, keys: now.keys };
+  const to = rules.letters && !goesOn ? lineKey(key, press.shift ?? false) : null;
+  if (to !== null) return { kind: 'go', to };
   // Its own letter, or one that began the run and moved the cursor here.
   if (/\p{L}/u.test(now.keys)) return scan;
   // A dash inside a run of keys is part of a code (04465-02220); on its own it is a slip.
@@ -91,5 +107,5 @@ export function pressOf(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>
   if (!types(e)) return null;
   const { value, selectionStart, selectionEnd } = e.currentTarget;
   const rest = value.slice(0, selectionStart ?? value.length) + value.slice(selectionEnd ?? value.length);
-  return { key: e.key, at: e.timeStamp, text: value, rest };
+  return { key: e.key, shift: e.shiftKey, at: e.timeStamp, text: value, rest };
 }

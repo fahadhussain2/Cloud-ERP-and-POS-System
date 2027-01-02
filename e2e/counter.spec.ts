@@ -4,7 +4,7 @@ import bo from '../apps/backoffice/src/locales/en.json' with { type: 'json' };
 import pos from '../apps/pos/src/locales/en.json' with { type: 'json' };
 import billWords from '../packages/print/src/bill/en.json' with { type: 'json' };
 import { choose, field, menu, pick } from './backoffice';
-import { clearSaved, deleteHeld, expect, test } from './counter-test';
+import { clearSaved, deleteHeld, expect, lineKey, test } from './counter-test';
 import {
   BACKOFFICE_PORT,
   MANAGER,
@@ -409,7 +409,7 @@ test('the salesman builds a bill from the keyboard: Enter, a scan, 1.5*, + −, 
   await page.keyboard.press('Delete');
   await expect(billLines(page)).toHaveCount(2);
   await expect(total(page)).toHaveText(/Rs\s4,800/);
-  await page.keyboard.press('q');
+  await lineKey(page, 'q');
   await expect(lineBox(page, 1, 'qty')).toBeFocused();
   await page.keyboard.type('2.5');
   await page.keyboard.press('Enter');
@@ -440,7 +440,7 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await page.getByRole('combobox').press('Tab');
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
   await expect(lineBox(page, 0, 'price')).toHaveValue('4,200');
@@ -448,7 +448,7 @@ test('offline, a price within the floor needs nobody; below it, a manager approv
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await expect(billPanel(page)).toBeFocused();
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('3800');
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: pos.approval.title });
@@ -498,14 +498,14 @@ test('F7 changes the price tier, D gives a bill discount, and one below the floo
   await expect(billPanel(page)).toContainText('Mechanic prices');
 
   await page.getByRole('combobox').press('Tab');
-  await page.keyboard.press('d');
+  await page.keyboard.press('Shift+D');
   await answer(page, pos.discount.label, '5%');
   // 5% of Rs 4,275 is Rs 213.75: rounded down to Rs 213, still above the Rs 4,000 floor.
   await expect(total(page)).toHaveText(/Rs\s4,062/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await expect(billPanel(page)).toBeFocused();
-  await page.keyboard.press('d');
+  await page.keyboard.press('Shift+D');
   await answer(page, pos.discount.label, '300');
   await expect(page.getByRole('dialog', { name: pos.approval.title })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -851,7 +851,7 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
 
   // Over 4,500, as fast as the keys go: what was typed, not joined to the old number. By key, then with the mouse.
   await page.getByRole('combobox').press('Tab');
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('4250');
   await page.keyboard.press('Enter');
   await expect(lineBox(page, 0, 'price')).toHaveValue('4,250');
@@ -887,7 +887,7 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
     await expect(billLines(page)).toHaveCount(n);
     await expect(billLines(page).nth(n - 1)).toBeInViewport({ ratio: 1 });
     await page.getByRole('combobox').press('Tab');
-    await page.keyboard.press('p');
+    await lineKey(page, 'p');
     await page.keyboard.type('4400');
     await page.keyboard.press('Enter');
     await expect(lineBox(page, n - 1, 'price')).toHaveValue('4,400');
@@ -912,6 +912,35 @@ test('prices and discounts are typed on the line; a scan never lands in one; a l
   for (const part of [total(page), billPanel(page).getByRole('group', { name: pos.pay.pad })])
     await expect(part).toBeInViewport({ ratio: 1 });
 
+  // W2-80 (D-189): from box to box by key, with what was typed kept, and ↑ to the same box of the line above.
+  await lineBox(page, 1, 'price').click();
+  await page.keyboard.type('190');
+  await lineKey(page, 'd');
+  await expect(lineBox(page, 1, 'discount')).toBeFocused();
+  await expect(lineBox(page, 1, 'discount')).toHaveValue('20');
+  // Over the whole of it, though it was drawn a moment ago.
+  await page.keyboard.type('40');
+  await lineKey(page, 'q');
+  await expect(lineBox(page, 1, 'qty')).toBeFocused();
+  await expect(lineBox(page, 1, 'price')).toHaveValue('180');
+  await page.keyboard.type('3');
+  await page.keyboard.press('ArrowUp');
+  await expect(lineBox(page, 0, 'qty')).toBeFocused();
+  await expect(lineBox(page, 1, 'qty')).toHaveValue('3');
+  // A label that starts with one of the keys, while the lines have them: whole in the search, and nothing opens.
+  await page.keyboard.press('Escape');
+  await expect(billPanel(page)).toBeFocused();
+  for (const code of ['PLUG001', 'DOOR001']) {
+    await page.keyboard.type(code, { delay: 5 });
+    await expect(page.getByRole('combobox')).toBeFocused();
+    await expect(page.getByRole('combobox')).toHaveValue(code);
+    await expect(page.getByText(pos.search.none.replace('{{text}}', code))).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('combobox').press('Tab');
+    await expect(billPanel(page)).toBeFocused();
+  }
+
   await page.keyboard.press('Alt+C');
   await page
     .getByRole('dialog')
@@ -932,7 +961,7 @@ test('Raast needs its reference; a split pays cash and JazzCash with cash receiv
   await page.getByRole('combobox').press('Tab');
   await expect(billPanel(page)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('p');
+  await lineKey(page, 'p');
   await page.keyboard.type('4200');
   await page.keyboard.press('Enter');
   await expect(total(page)).toHaveText(/Rs\s4,200/);

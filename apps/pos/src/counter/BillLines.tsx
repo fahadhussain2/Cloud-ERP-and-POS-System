@@ -34,6 +34,18 @@ export interface Lit {
   beat: 'a' | 'b';
 }
 
+/** A heading whose first letter is its key on the lines (W2-80, D-189): underlined, where the word starts with it. */
+const KeyHead = ({ text, letter }: { text: string; letter: string }) =>
+  text.toUpperCase().startsWith(letter) ? (
+    <>
+      <u className="decoration-[1.5px] underline-offset-[3px]">{text.slice(0, 1)}</u>
+      {text.slice(1)}
+    </>
+  ) : (
+    <>{text}</>
+  );
+const LETTER: Readonly<Record<BoxField, string>> = { qty: 'Q', price: 'P', discount: 'D' };
+
 const cell = 'relative h-[62px] border-b border-hair px-1.5 py-[5px] align-middle group-last:border-b-0';
 /** A cell of what comes back: orange, and as light as any other row while it is selected. */
 const back = 'bg-back-soft group-aria-selected:bg-transparent';
@@ -168,6 +180,7 @@ export function BillLines({
         inputMode={field === 'discount' ? 'text' : 'decimal'}
         autoComplete="off"
         aria-label={t(`line.${field}`, { item: name })}
+        aria-keyshortcuts={LETTER[field]}
         aria-invalid={(field === 'price' && needsApproval.has(line.id)) || undefined}
         disabled={nothing}
         title={nothing ? t('bill.noList') : undefined}
@@ -435,13 +448,13 @@ export function BillLines({
             {t('bill.head.item')}
           </th>
           <th scope="col" className={cn(head, 'w-[120px] text-center')}>
-            {t('bill.head.qty')}
+            <KeyHead text={t('bill.head.qty')} letter={LETTER.qty} />
           </th>
           <th scope="col" className={cn(head, 'w-[95px] pe-[15px] text-end')}>
-            {t('bill.head.price')}
+            <KeyHead text={t('bill.head.price')} letter={LETTER.price} />
           </th>
           <th scope="col" className={cn(head, 'w-[95px] pe-[15px] text-end')}>
-            {t('bill.head.discount')}
+            <KeyHead text={t('bill.head.discount')} letter={LETTER.discount} />
           </th>
           <th scope="col" className={cn(head, 'w-[102px] text-end')}>
             {t('bill.head.amount')}

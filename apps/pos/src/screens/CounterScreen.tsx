@@ -95,11 +95,12 @@ import type { Counter } from '../counter';
 import { BillActions } from '../counter/BillActions';
 import type { Lit } from '../counter/BillLines';
 import { BottomBar, type BarAction } from '../counter/BottomBar';
+import { lineKey, type LineKey } from '../counter/box-keys';
 import { methodNameIn } from '../counter/method-name';
 import { PaymentPad, type PadMode } from '../counter/PaymentPad';
 import { printedBill, type PrintedBill } from '../counter/printed-bill';
 import { SearchPanel } from '../counter/SearchPanel';
-import { boxId, useLineBox } from '../counter/use-line-box';
+import { useLineBox } from '../counter/use-line-box';
 import { useMessages } from '../counter/use-messages';
 import type { CheckoutSettings, PaymentMethodRow } from '../db/checkout';
 import { billPrinter } from '../print/bill-printer';
@@ -399,6 +400,9 @@ export function CounterScreen({
     toLines: () => focusLines(),
     toSearch: (keys) => toSearch(keys),
     onEntered: (lineId) => askApproval({ lineId }),
+    onNoDiscount: () => setMessage(t('line.noDiscount')),
+    // Nothing to discount on a bill that only takes back, as its button says.
+    onBillDiscount: () => first(() => (get()?.bill.lines.length ? openDiscount() : undefined)),
   });
   /** An action, once what is being typed on a line is kept; when it can't be, the bar says why and nothing happens. */
   const first = (run: () => unknown) => {
@@ -797,22 +801,24 @@ export function CounterScreen({
       return setMessage(t('labour.onlyRemove'));
     const line = ob.bill.lines[lineSel];
     if (!line) return;
-    if (key === '+') step(lineSel, 1);
-    else if (key === '-') step(lineSel, -1);
-    else document.getElementById(boxId(line.id, key === 'q' ? 'qty' : 'price'))?.focus();
+    step(lineSel, key === '+' ? 1 : -1);
   };
 
-  /** What a letter on the lines opens, which waits until no scan can have begun with it (W2-80). */
-  const opens = (key: string) => {
-    // Nothing to discount on a bill that only takes back, as its button says.
-    if (key === 'd') return () => (get()?.bill.lines.length ? setDialog({ kind: 'discount' }) : undefined);
-    return key === 'q' && lineSel < 0 ? () => void openReturn(undefined, lineSel) : undefined;
+  /** `Q`, `P`, `D` or `Shift+D` on the selected row (W2-80, D-189). */
+  const letter = (e: KeyboardEvent<HTMLElement>, to: LineKey) => {
+    const line = get()?.bill.lines[lineSel];
+    if (line || to === 'bill') return box.go(e, line?.id ?? '', to);
+    // A row without boxes: `Q` opens *Change* on what comes back, once no scan can have begun with it.
+    if (lineSel < 0 && to === 'qty') return box.began(e, () => void openReturn(undefined, lineSel));
+    setMessage(t(lineSel < 0 ? 'return.rowKeys' : 'labour.onlyRemove'));
+    box.began(e);
   };
 
   const onBillKey = (e: KeyboardEvent<HTMLElement>) => {
     if (dialog !== null || e.ctrlKey || e.metaKey || e.altKey || e.target !== panel.current) return;
     if (box.goesOn(e)) return;
     const k = e.key;
+    const to = lineKey(k, e.shiftKey);
     const next = moveSelection(lineSel + backCount, k, backCount + rowCount);
     if (next !== null) {
       e.preventDefault();
@@ -826,12 +832,9 @@ export function CounterScreen({
     } else if (k === 'Delete' || k === 'Backspace') {
       e.preventDefault();
       lineAction('Delete');
-    } else if (['q', 'p', 'd'].includes(k.toLowerCase())) {
+    } else if (to !== null) {
       e.preventDefault();
-      const open = opens(k.toLowerCase());
-      if (!open) lineAction(k.toLowerCase());
-      // After the cursor has moved: leaving a box ends its run of keys.
-      box.began(e, open);
+      if (!e.repeat) letter(e, to);
     } else if (k.length === 1) {
       // Any other letter types into the search (POS spec §11).
       e.preventDefault();
