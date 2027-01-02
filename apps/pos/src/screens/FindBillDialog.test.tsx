@@ -1,6 +1,15 @@
 import type { CounterBillView } from '@erp/contracts';
 import { money, qty } from '@erp/domain';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -244,6 +253,14 @@ function show({
 }
 const plain = (s: string | null | undefined) => (s ?? '').replaceAll(String.fromCharCode(160), ' ');
 const key = (el: Element, k: string) => fireEvent.keyDown(el, { key: k });
+/** A scanner's key, 5 ms after its last one however busy this PC is. */
+let scannedAt = 0;
+const scanKey = (el: Element, k: string) => {
+  const event = createEvent.keyDown(el, { key: k });
+  scannedAt += 5;
+  Object.defineProperty(event, 'timeStamp', { value: scannedAt });
+  fireEvent(el, event);
+};
 /** The list, as the keys reach it. */
 const table = () => document.querySelector('[aria-keyshortcuts^="ArrowUp"]')!;
 const selected = (dialog: ReturnType<typeof show>['dialog']) =>
@@ -1223,7 +1240,7 @@ describe('Find bill: by an item', () => {
         for (const k of text) {
           const at = document.activeElement!;
           if (at === box) type(box, (box as HTMLInputElement).value + k);
-          else key(at, k);
+          else scanKey(at, k);
         }
         key(document.activeElement!, 'Enter');
       };
@@ -1251,11 +1268,30 @@ describe('Find bill: by an item', () => {
       const { dialog, box } = await cultus();
       key(box, 'Enter');
       await dialog.findByTestId('bill-sheet');
-      for (const k of 'FN') key(screen.getByRole('dialog'), k);
+      for (const k of 'FN') scanKey(screen.getByRole('dialog'), k);
       const again = await dialog.findByLabelText<HTMLInputElement>(en.findBill.search);
       expect(dialog.queryByTestId('bill-sheet')).toBeNull();
       expect(document.activeElement).toBe(again);
       // The next key comes after these, not in their place.
+      expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(['FN', 2, 2]);
+    });
+
+    it('the moment the bill is drawn too: the keys are in the search box after it', async () => {
+      const { dialog, box } = await cultus();
+      // Before React has run what comes after the drawing: a scan can be that fast.
+      const drawn = new Promise<void>((done) => {
+        const seen = new MutationObserver(() => {
+          if (dialog.queryByTestId('bill-sheet') === null) return;
+          seen.disconnect();
+          done();
+        });
+        seen.observe(document.body, { childList: true, subtree: true });
+      });
+      key(box, 'Enter');
+      await drawn;
+      for (const k of 'FN') scanKey(document.querySelector('[role=dialog]')!, k);
+      const again = dialog.getByLabelText<HTMLInputElement>(en.findBill.search);
+      expect(document.activeElement).toBe(again);
       expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(['FN', 2, 2]);
     });
 
@@ -1447,11 +1483,13 @@ describe('Find bill: by an item', () => {
     type(box, 'gasket');
     await itemList(dialog);
     expect(counted(dialog)).toBe('250 itemssince 17 Sept');
-    expect(dialog.getAllByRole('option').length).toBeLessThanOrEqual(PAGE);
+    // Not by role: that takes seconds for so many rows.
+    const rows = () => [...table().querySelectorAll('[role=option]')];
+    expect(rows().length).toBeLessThanOrEqual(PAGE);
     key(box, 'ArrowDown');
     for (let i = 0; i < 24; i += 1) key(table(), 'PageDown');
-    await waitFor(() => expect(dialog.getAllByRole('option')).toHaveLength(250));
-    expect(selected(dialog)).toBe(241);
+    await waitFor(() => expect(rows()).toHaveLength(250));
+    expect(rows().findIndex((o) => o.getAttribute('aria-selected') === 'true')).toBe(241);
     key(table(), 'Enter');
     await waitFor(() => expect(chip()!.textContent).toContain('GASKET 241'));
   });

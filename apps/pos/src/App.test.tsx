@@ -4988,7 +4988,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           const chip = () => screen.queryByTestId('item');
           /** As `found`; then the pads are looked for and their bills listed, the keys still in the search box. */
           const byItem = async (f: ReturnType<typeof payCounter>, paid = true) => {
-            const every = f.counter.findBillList;
+            const every = f.counter.findBillList.bind(f.counter);
             f.counter.findBillList = async (ask, split) => {
               const list = await every(ask, split);
               const pads = list.rows.filter((r) => r.number === 'C01-S000001');
