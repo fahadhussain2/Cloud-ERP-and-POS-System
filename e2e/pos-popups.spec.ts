@@ -229,6 +229,8 @@ for (const size of SCREENS)
       await page.keyboard.press('Enter');
       // Its list closes; a marked line's reasons are options too.
       await expect(dialog(page).getByRole('listbox')).toHaveCount(0);
+      // Then the cursor is in its quantity. The next code typed before that had its Enter there: it was Add to bill.
+      await expect(dialog(page).getByLabel(pos.return.qtyBack).last()).toBeFocused();
     };
     await stays(
       page,
