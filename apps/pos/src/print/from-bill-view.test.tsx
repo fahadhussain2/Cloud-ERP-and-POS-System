@@ -187,6 +187,7 @@ function viewOf(d: AnySaleDocument, over: Partial<BillView> = {}): BillView {
       allowsFraction: l.itemId === 'i-hose',
       listPrice: l.listPrice,
       unitPrice: l.unitPrice,
+      rate: isReturnedLine(l) ? null : (l.rate ?? null),
       lineDiscount: l.lineDiscount,
       amount: amounts[i]!,
       billShare: l.billShare,
@@ -299,6 +300,24 @@ describe("a copy of another counter's bill from the server's answer (golden)", (
     }
     // An answer from before the note prints as it did.
     expect(html(printJobFromBillView(viewOf(sale), BASE, reason))).not.toContain('bill-note');
+  });
+
+  it('prints a lower price and a typed discount as the counter does (W2-79, D-188)', () => {
+    const [pads, hose] = sale.lines;
+    const sold = (rate: number) => ({ ...sale, lines: [{ ...pads!, rate: money(rate) }, hose!] });
+    for (const [rate, rows] of [
+      [430000, ['Rs 4,300', 'Rs 4,300']],
+      [440000, ['Rs 4,400', 'Rs 100', 'Rs 4,300']],
+    ] as const) {
+      const page = html(printJobFromBillView(viewOf(sold(rate)), BASE, reason));
+      expect(page).toBe(html(own(sold(rate))));
+      for (const text of rows)
+        expect(page.replaceAll('\u00a0', ' ').replaceAll('&nbsp;', ' ')).toContain(text);
+    }
+    // A server from before sends no such field: the page is today's.
+    const view = viewOf(sale);
+    const before = { ...view, lines: view.lines.map(({ rate: _, ...l }) => l) };
+    expect(html(printJobFromBillView(before, BASE, reason))).toBe(html(own(sale)));
   });
 
   it('prints the same page as a return printed from its own document', () => {

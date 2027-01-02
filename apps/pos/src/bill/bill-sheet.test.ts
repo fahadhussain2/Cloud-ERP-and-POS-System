@@ -155,6 +155,39 @@ describe("Find bill's invoice", () => {
     expect(s.labour).toEqual([{ no: 2, fitter: 'Rafiq', amount: 50000 }]);
   });
 
+  it('a lower price is the rate, and only a typed discount is a Disc: here and from the server (W2-79, D-188)', () => {
+    // The pads at Rs 4,300 against a list of Rs 4,500.
+    for (const [rate, expected, discounts] of [
+      [430000, { rate: 430000, disc: null, amount: 860000 }, false],
+      [440000, { rate: 440000, disc: 20000, amount: 860000 }, true],
+    ] as const) {
+      const sold = { ...sale, lines: [{ ...sale.lines[0]!, rate: money(rate) }] };
+      const mine = sheetFromDocument(detail({ document: sold }), sold, HEAD, NAMES);
+      expect(mine.lines[0]).toMatchObject(expected);
+      expect(mine.discounts).toBe(discounts);
+      const view = {
+        bill: { customer: null, returnOfDate: null },
+        sheet: HEAD,
+        void: null,
+        lines: sold.lines.map((l) => ({
+          ...l,
+          code: 'BRPD001',
+          name: 'PADS',
+          amount: 860000,
+          returned: null,
+        })),
+        labour: [],
+        totals: { billDiscount: 0, rounding: 0, total: 860000 },
+        payments: [],
+        related: { returns: [], returnOf: null },
+        copies: 0,
+      } as unknown as CounterBillView;
+      const theirs = sheetFromView(detail(), view);
+      expect(theirs.lines[0]).toMatchObject(expected);
+      expect(theirs.discounts).toBe(discounts);
+    }
+  });
+
   it("from the server's answer: its salesman, the bank, every counter's copies, the balance this counter has", () => {
     const view = {
       bill: {

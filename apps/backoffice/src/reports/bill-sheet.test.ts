@@ -90,6 +90,16 @@ describe("the sheet's lines (D-139)", () => {
     ]);
   });
 
+  it('a lower price is the Rate; only a typed discount is a Disc, off that price (W2-79, D-188)', () => {
+    const lower = { ...pads, rate: 420000 };
+    expect([rateOf(lower), discountOf(lower)]).toEqual([420000, null]);
+    expect(hasDisc(viewOf({ lines: [lower] }))).toBe(false);
+    const both = { ...pads, rate: 430000 };
+    expect([rateOf(both), discountOf(both)]).toEqual([430000, 20000]);
+    // No rate, or null: a bill from before, or a discount off the list price.
+    expect([rateOf({ ...pads, rate: null }), discountOf({ ...pads, rate: null })]).toEqual([450000, 60000]);
+  });
+
   it('a returned line shows its refund rate and no discount, even below its list', () => {
     expect([rateOf(back), discountOf(back)]).toEqual([33300, null]);
     const belowList = { ...back, listPrice: 45000, lineDiscount: 11700 };

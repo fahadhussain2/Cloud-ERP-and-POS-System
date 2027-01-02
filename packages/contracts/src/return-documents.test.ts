@@ -46,6 +46,7 @@ describe('SaleDocumentV2', () => {
     ['a returned line that adds', { qty: 1000 }],
     ['a refund as a positive total', { lineTotal: 435000 }],
     ['a discount on a returned line', { lineDiscount: 100 }],
+    ['a rate beside the refund on a returned line (W2-79)', { rate: 435000 }],
     ['an unknown reason', { reason: 'lost' }],
     ['an unknown condition', { condition: 'broken' }],
     ['an empty note', { note: '' }],
@@ -78,6 +79,15 @@ describe('SaleDocumentV2', () => {
     const bad = structuredClone(d) as unknown as { lines: Record<string, unknown>[] };
     bad.lines[0]!.returnOf = { documentId: d.id, number: 'C03-S000412', lineNo: 1 };
     expect(SaleDocumentV2.safeParse(bad).success).toBe(false);
+  });
+
+  it("takes an exchange's sold line with its price before the typed discount (W2-79, D-188)", () => {
+    const d = structuredClone(built.find((x) => x.kind === 'exchange')!) as unknown as {
+      lines: { unitPrice: number; rate?: number; returnOf?: unknown }[];
+    };
+    const sold = d.lines.find((l) => !('returnOf' in l))!;
+    sold.rate = sold.unitPrice;
+    expect(SaleDocumentV2.safeParse(d).error).toBeUndefined();
   });
 
   it('refuses sold lines before the returned ones', () => {

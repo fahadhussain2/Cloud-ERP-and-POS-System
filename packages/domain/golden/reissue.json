@@ -717,6 +717,136 @@
         "lineIds": ["n1", "n1"]
       },
       "error": "unknown_line"
+    },
+    {
+      "name": "a lower price and a discount apart (W2-79): each line's rate comes back with it, and a line without one has none",
+      "input": {
+        "document": {
+          "version": 1,
+          "id": "019a5000-0000-7000-8000-000000000412",
+          "family": "S",
+          "seq": 412,
+          "number": "C03-S000412",
+          "kind": "sale",
+          "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+          "branchId": "019a0000-0000-7000-8000-0000000000e1",
+          "createdAt": "2026-11-03T09:05:00.000Z",
+          "businessDate": "2026-11-03",
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "customerId": null,
+          "walkinPhone": null,
+          "clientVersion": "0.9.0",
+          "lines": [
+            {
+              "lineNo": 1,
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 2000,
+              "listPrice": 150000,
+              "floorPrice": 120000,
+              "unitPrice": 150000,
+              "lineDiscount": 0,
+              "billShare": 0,
+              "lineTotal": 300000
+            },
+            {
+              "lineNo": 2,
+              "itemId": "019a0000-0000-7000-8000-0000000000c2",
+              "qty": 1000,
+              "listPrice": 150000,
+              "floorPrice": 140000,
+              "unitPrice": 132000,
+              "lineDiscount": 18000,
+              "billShare": 0,
+              "lineTotal": 132000,
+              "rate": 140000
+            }
+          ],
+          "amounts": {
+            "subtotal": 450000,
+            "lineDiscountTotal": 18000,
+            "billDiscount": 0,
+            "rounding": 0,
+            "taxTotal": 0,
+            "total": 432000
+          },
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 432000,
+              "cashReceived": 500000,
+              "changeDue": 68000,
+              "reference": null
+            }
+          ],
+          "cashDue": 432000,
+          "handoverStatus": "pending",
+          "overrides": [
+            {
+              "kind": "below_floor",
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+              "reason": "regular_customer",
+              "note": null,
+              "at": "2026-11-03T09:04:30.000Z",
+              "values": {
+                "list": 150000,
+                "floor": 140000,
+                "price": 132000
+              },
+              "lineNo": 2
+            }
+          ]
+        },
+        "sellerId": "019a0000-0000-7000-8000-0000000000a7",
+        "allowsFraction": {
+          "019a0000-0000-7000-8000-0000000000c1": false,
+          "019a0000-0000-7000-8000-0000000000c2": false
+        },
+        "lineIds": ["n1", "n2"]
+      },
+      "expected": {
+        "version": 1,
+        "sellerId": "019a0000-0000-7000-8000-0000000000a7",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "lines": [
+          {
+            "id": "n1",
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": 2000,
+            "allowsFraction": false,
+            "list": 150000,
+            "floor": 120000,
+            "unitPrice": 150000,
+            "approval": null
+          },
+          {
+            "id": "n2",
+            "itemId": "019a0000-0000-7000-8000-0000000000c2",
+            "qty": 1000,
+            "allowsFraction": false,
+            "list": 150000,
+            "floor": 140000,
+            "unitPrice": 132000,
+            "approval": {
+              "kind": "below_floor",
+              "requestedBy": "019a0000-0000-7000-8000-0000000000a1",
+              "approvedBy": "019a0000-0000-7000-8000-0000000000a2",
+              "reason": "regular_customer",
+              "note": null,
+              "at": "2026-11-03T09:04:30.000Z",
+              "values": {
+                "list": 150000,
+                "floor": 140000,
+                "price": 132000
+              }
+            },
+            "rate": 140000
+          }
+        ],
+        "billDiscount": 0,
+        "billApproval": null
+      }
     }
   ]
 }

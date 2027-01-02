@@ -239,6 +239,17 @@ describe('SaleDocumentV1', () => {
     expect('note' in SaleDocumentV1.parse(sale())).toBe(false);
   });
 
+  it('accepts a line with its price before the typed discount, and one without as before (W2-79, D-188)', () => {
+    const [line, lower] = sale().lines;
+    const rated = (rate: unknown) => ({ ...sale(), lines: [line!, { ...lower!, rate }] });
+    expect(SaleDocumentV1.parse(rated(55000)).lines[1]).toMatchObject({ unitPrice: 55000, rate: 55000 });
+    expect(accepts(rated(60000))).toBe(true);
+    // Below the price charged it doesn't add up: the server takes the bill and reports it (rule 7).
+    expect(accepts(rated(50000))).toBe(true);
+    for (const rate of [-1, 550.5, '55000', null]) expect(accepts(rated(rate))).toBe(false);
+    expect('rate' in SaleDocumentV1.parse(sale()).lines[1]!).toBe(false);
+  });
+
   it('refuses a credit view with unknown fields or negative totals (W1-09)', () => {
     const credit = onAccount().credit;
     expect(accepts({ ...onAccount(), credit: { ...credit, limit: 1 } })).toBe(false);

@@ -1605,6 +1605,142 @@
         "reissueOf": { "id": "019a5000-0000-7000-8000-000000000412", "number": "C03-S000412" },
         "note": "Customer brings the old part tomorrow"
       }
+    },
+    {
+      "name": "a lower price and a discount apart (W2-79, D-188): `rate` only where it says more; the amounts are as they always were",
+      "input": {
+        "sellerMaxDiscountBp": 0,
+        "context": {
+          "id": "019a40f1-2c00-7a11-8b22-0c33d44e55f6",
+          "seq": 1,
+          "createdAtMs": 1793658600000
+        },
+        "bill": {
+          "version": 1,
+          "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+          "tierId": "019a0000-0000-7000-8000-0000000000b1",
+          "lines": [
+            {
+              "id": "l1",
+              "itemId": "019a0000-0000-7000-8000-0000000000c1",
+              "qty": 1000,
+              "allowsFraction": false,
+              "list": 190000,
+              "floor": 100000,
+              "unitPrice": 170000,
+              "rate": 170000,
+              "approval": null
+            },
+            {
+              "id": "l2",
+              "itemId": "019a0000-0000-7000-8000-0000000000c2",
+              "qty": 3000,
+              "allowsFraction": false,
+              "list": 190000,
+              "floor": 100000,
+              "unitPrice": 166600,
+              "rate": 170000,
+              "approval": null
+            },
+            {
+              "id": "l3",
+              "itemId": "019a0000-0000-7000-8000-0000000000c3",
+              "qty": 1000,
+              "allowsFraction": false,
+              "list": 190000,
+              "floor": 100000,
+              "unitPrice": 180000,
+              "approval": null
+            }
+          ],
+          "billDiscount": 0,
+          "billApproval": null
+        },
+        "tender": {
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 849800,
+              "reference": null
+            }
+          ],
+          "cashReceived": null
+        }
+      },
+      "expected": {
+        "version": 1,
+        "id": "019a40f1-2c00-7a11-8b22-0c33d44e55f6",
+        "family": "S",
+        "seq": 1,
+        "number": "C03-S000001",
+        "kind": "sale",
+        "deviceId": "019a0000-0000-7000-8000-0000000000d1",
+        "branchId": "019a0000-0000-7000-8000-0000000000e1",
+        "createdAt": "2026-11-02T22:30:00.000Z",
+        "businessDate": "2026-11-02",
+        "sellerId": "019a0000-0000-7000-8000-0000000000a1",
+        "tierId": "019a0000-0000-7000-8000-0000000000b1",
+        "customerId": null,
+        "walkinPhone": null,
+        "lines": [
+          {
+            "lineNo": 1,
+            "itemId": "019a0000-0000-7000-8000-0000000000c1",
+            "qty": 1000,
+            "listPrice": 190000,
+            "floorPrice": 100000,
+            "unitPrice": 170000,
+            "rate": 170000,
+            "lineDiscount": 20000,
+            "billShare": 0,
+            "lineTotal": 170000
+          },
+          {
+            "lineNo": 2,
+            "itemId": "019a0000-0000-7000-8000-0000000000c2",
+            "qty": 3000,
+            "listPrice": 190000,
+            "floorPrice": 100000,
+            "unitPrice": 166600,
+            "rate": 170000,
+            "lineDiscount": 70200,
+            "billShare": 0,
+            "lineTotal": 499800
+          },
+          {
+            "lineNo": 3,
+            "itemId": "019a0000-0000-7000-8000-0000000000c3",
+            "qty": 1000,
+            "listPrice": 190000,
+            "floorPrice": 100000,
+            "unitPrice": 180000,
+            "lineDiscount": 10000,
+            "billShare": 0,
+            "lineTotal": 180000
+          }
+        ],
+        "amounts": {
+          "subtotal": 950000,
+          "lineDiscountTotal": 100200,
+          "billDiscount": 0,
+          "rounding": 0,
+          "taxTotal": 0,
+          "total": 849800
+        },
+        "payments": [
+          {
+            "method": "cash",
+            "amount": 849800,
+            "cashReceived": null,
+            "changeDue": 0,
+            "reference": null
+          }
+        ],
+        "cashDue": 849800,
+        "handoverStatus": "pending",
+        "overrides": [],
+        "clientVersion": "0.6.0"
+      }
     }
   ]
 }

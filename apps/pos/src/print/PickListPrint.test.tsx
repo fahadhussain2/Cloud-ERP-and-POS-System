@@ -244,6 +244,27 @@ const rowsOf = (root: Element) => [...root.querySelectorAll('tbody tr')].map(cel
 const totalsOf = (root: Element) => [...root.querySelectorAll('.bill-totals > div')].map(cells);
 
 describe('the pick list with prices (W2-73, D-182)', () => {
+  it('a lower price is the rate, and only a typed discount came off, as the bill prints them (W2-79, D-188)', () => {
+    const rated = (l: ReturnType<typeof line>, list: number, rate: number) => ({
+      ...at(l, list),
+      rate: rate as Money,
+    });
+    const { container } = show(
+      priced({
+        ...bill,
+        lines: [
+          rated(line('l1', 'i-wiper', 1000, 420000), 450000, 420000),
+          rated(line('l2', 'i-brake', 2000, 340000), 365000, 350000),
+        ],
+      }),
+    );
+    expect(rowsOf(container).map((r) => r.slice(5))).toEqual([
+      ['Rs 3,500', 'Rs 200', 'Rs 6,800'],
+      ['Rs 4,200', '', 'Rs 4,200'],
+    ]);
+    expect(text(container)).not.toMatch(/Rs (4,500|3,650)/);
+  });
+
   it('adds each part’s rate, what came off and its amount, then the Labour Charges with no box to tick', () => {
     const { container } = show(priced(FULL));
     expect([...container.querySelectorAll('th')].map((th) => text(th)).slice(4)).toEqual([
