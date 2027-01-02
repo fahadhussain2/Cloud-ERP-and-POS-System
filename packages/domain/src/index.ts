@@ -577,6 +577,7 @@ export {
   type SaleDocumentOverride,
   type SaleTotal,
 } from './sale-document';
+export { shownLine, type LinePrices, type ShownLine } from './shown-line';
 export {
   checkTender,
   MAX_REFERENCE_LENGTH,

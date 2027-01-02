@@ -1609,7 +1609,7 @@
     {
       "name": "a lower price and a discount apart (W2-79, D-188): `rate` only where it says more; the amounts are as they always were",
       "input": {
-        "sellerMaxDiscountBp": 0,
+        "sellerMaxDiscountBp": 10000,
         "context": {
           "id": "019a40f1-2c00-7a11-8b22-0c33d44e55f6",
           "seq": 1,

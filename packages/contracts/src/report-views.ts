@@ -294,7 +294,13 @@ export interface BillLineView {
   qty: number;
   allowsFraction: boolean;
   listPrice: number | null;
+  /** What was paid for a piece. */
   unitPrice: number;
+  /**
+   * The price before the typed discount (W2-79, D-188); null where the list price says it, left out by a server from
+   * before it. What the line shows is `shownLine`'s to say.
+   */
+  rate?: number | null;
   /** List amount − amount: what the line price took off the list price. */
   lineDiscount: number;
   /** qty × unit price, signed: what the line came to before the bill discount. */
@@ -668,7 +674,7 @@ export interface HeldBillView {
     unit: string;
     qty: number;
     unitPrice: number;
-    /** As the counter's paper has it (W2-73, D-182): the list price of a part sold below it, with what came off. */
+    /** As the counter's paper has it (W2-73, D-182): its price before the discount, and what came off (`shownLine`). */
     rate: number;
     discount: number | null;
     amount: number;

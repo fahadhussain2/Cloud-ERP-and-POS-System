@@ -118,7 +118,7 @@ export function reviewSale(document: SaleDocument | ReturnDocument, context: Rev
     if (l.qty >= 0 || l.lineTotal >= 0 || l.lineDiscount !== 0 || l.billShare !== 0)
       odd('line_amounts', l.lineNo);
   const returnTotal = negate(sum(returned.map((l) => l.lineTotal)));
-  const sold = d.lines.filter((l): l is SaleDocumentLine => !('returnOf' in l));
+  const sold: SaleDocumentLine[] = d.lines.filter((l) => !('returnOf' in l));
 
   // The sold lines' figures again, from quantity and price; the bill discount split as the counter splits it.
   const figures = sold.map((l) => {
@@ -139,7 +139,9 @@ export function reviewSale(document: SaleDocument | ReturnDocument, context: Rev
     if (
       l.lineDiscount !== sub(listAmount, amount) ||
       l.billShare !== share ||
-      l.lineTotal !== sub(amount, share)
+      l.lineTotal !== sub(amount, share) ||
+      // A discount only comes off (W2-79, D-188).
+      (l.rate !== undefined && l.rate < l.unitPrice)
     )
       odd('line_amounts', l.lineNo);
   });

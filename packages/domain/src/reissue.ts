@@ -97,6 +97,7 @@ export function reissueBill(input: {
       list: l.listPrice,
       floor: l.floorPrice,
       unitPrice: l.unitPrice,
+      ...(l.rate === undefined ? {} : { rate: l.rate }),
       approval: lineApproval(l.lineNo),
     })),
     billDiscount: d.amounts.billDiscount,

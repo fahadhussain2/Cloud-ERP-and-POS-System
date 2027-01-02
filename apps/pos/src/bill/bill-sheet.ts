@@ -1,12 +1,21 @@
 import type { CounterBillView } from '@erp/contracts';
-import { isReturnedLine, money, mulQty, negate, sum, type AnySaleDocument, type Money } from '@erp/domain';
+import {
+  isReturnedLine,
+  money,
+  mulQty,
+  negate,
+  shownLine,
+  sum,
+  type AnySaleDocument,
+  type Money,
+} from '@erp/domain';
 
 import type { FindBillCustomer, FindBillDetail, FindBillStatus, PulledBill } from '../db/find-bill';
 
 // Find bill's invoice (W2-49 plan part B, D-158, POS spec §21): one model of a bill, read only (rule 3), built three
 // ways: from this counter's own document (whole, online or not), from the server's Bill details without cost (another
 // counter's bill, online), and from the pulled summary (offline), where the salesman, the discounts, cash received and
-// change are null: the invoice reads *When online*. A line's Rate and Disc follow the print's rule (W2-27, D-139).
+// change are null: the invoice reads *When online*. A line's Rate and Disc follow the print's rule (`shownLine`, D-188).
 
 export interface SheetHead {
   shopName: string;
@@ -34,9 +43,9 @@ export interface SheetLine {
   /** Thousandths: below 0 for a returned line. */
   qty: number;
   unit: string | null;
-  /** The list price on a line sold below it, else the price charged (a returned line: its refund rate). */
+  /** Its price before the discount (a returned line: its refund rate). */
   rate: Money;
-  /** What came off the list price; null when nothing did. */
+  /** What came off it; null when nothing did. */
   disc: Money | null;
   /** Qty × price, signed. */
   amount: Money;
@@ -64,7 +73,7 @@ export interface BillSheetModel {
   head: SheetHead;
   lines: SheetLine[];
   labour: { no: number; fitter: string | null; amount: Money }[];
-  /** The Disc column shows: a line sold below its list price; null when not known here. */
+  /** The Disc column shows: a line with a discount; null when not known here. */
   discounts: boolean | null;
   /** The sold lines and the Labour Charges charged. */
   subtotal: Money;
@@ -105,7 +114,7 @@ export function sheetFromDocument(
 ): BillSheetModel {
   const lines: SheetLine[] = d.lines.map((l) => {
     const back = isReturnedLine(l);
-    const disc = back || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
+    const { rate, discount } = shownLine(l);
     const item = detail.items[l.itemId];
     return {
       no: l.lineNo,
@@ -116,8 +125,8 @@ export function sheetFromDocument(
       rack: item?.rack ?? null,
       qty: l.qty,
       unit: item?.unit ?? null,
-      rate: disc === null ? l.unitPrice : l.listPrice!,
-      disc,
+      rate,
+      disc: discount,
       amount: money(l.lineTotal + l.billShare),
       returned: back ? { reason: l.reason, condition: l.condition } : null,
       since: sinceOf(detail, l.lineNo),
@@ -171,7 +180,7 @@ export function sheetFromDocument(
 /** Another counter's bill, from the server's Bill details without cost (part A). */
 export function sheetFromView(detail: FindBillDetail, view: CounterBillView): BillSheetModel {
   const lines: SheetLine[] = view.lines.map((l) => {
-    const disc = l.returned !== null || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
+    const { rate, discount } = shownLine(l);
     const item = detail.items[l.itemId];
     return {
       no: l.lineNo,
@@ -182,8 +191,8 @@ export function sheetFromView(detail: FindBillDetail, view: CounterBillView): Bi
       rack: item?.rack ?? null,
       qty: l.qty,
       unit: l.unit,
-      rate: money(disc === null ? l.unitPrice : l.listPrice!),
-      disc: disc === null ? null : money(disc),
+      rate,
+      disc: discount,
       amount: money(l.amount),
       returned: l.returned === null ? null : { reason: l.returned.reason, condition: l.returned.condition },
       since: sinceOf(detail, l.lineNo),

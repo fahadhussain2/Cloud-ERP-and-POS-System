@@ -840,8 +840,8 @@ async function accept(
     const r = await c.query<{ id: string }>(
       `INSERT INTO erp.sales_lines (tenant_id, document_id, line_no, item_id, qty, list_price, unit_price, line_discount,
          bill_share, line_total, floor_price_at_sale, location_id, tax_code_id, original_line_id, return_reason_code,
-         return_condition, return_note)
-       VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         return_condition, return_note, rate)
+       VALUES ($1, $2, $3, $4, $5::numeric / 1000, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING id`,
       [
         device.tenantId,
@@ -862,6 +862,7 @@ async function accept(
         'returnOf' in l ? l.reason : null,
         'returnOf' in l ? l.condition : null,
         'returnOf' in l ? l.note : null,
+        'returnOf' in l ? null : (l.rate ?? null),
       ],
     );
     lineIds.set(l.lineNo, r.rows[0]!.id);

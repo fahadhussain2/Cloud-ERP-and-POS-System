@@ -29,6 +29,11 @@ const SaleLine = z.strictObject({
   listPrice: NonNegativeMoney.nullable(),
   floorPrice: NonNegativeMoney.nullable(),
   unitPrice: NonNegativeMoney,
+  /**
+   * The price before the typed discount (W2-79, D-188), on a line where it says more than the list price does. Additive,
+   * so every bill written before still parses (D-096).
+   */
+  rate: NonNegativeMoney.optional(),
   lineDiscount: Money,
   billShare: NonNegativeMoney,
   lineTotal: NonNegativeMoney,

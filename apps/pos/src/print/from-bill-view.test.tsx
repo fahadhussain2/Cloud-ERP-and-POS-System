@@ -316,7 +316,9 @@ describe("a copy of another counter's bill from the server's answer (golden)", (
     }
     // A server from before sends no such field: the page is today's.
     const view = viewOf(sale);
-    const before = { ...view, lines: view.lines.map(({ rate: _, ...l }) => l) };
+    const lines = structuredClone(view.lines);
+    for (const l of lines) delete l.rate;
+    const before = { ...view, lines };
     expect(html(printJobFromBillView(before, BASE, reason))).toBe(html(own(sale)));
   });
 

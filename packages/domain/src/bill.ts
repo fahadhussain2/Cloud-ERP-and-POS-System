@@ -58,7 +58,13 @@ export interface BillLine {
   list: Money | null;
   /** The item's floor when added; null = unknown, and then the list price is the floor (owner answer 1). */
   floor: Money | null;
+  /** What is paid for a piece, after the line's discount. */
   unitPrice: Money;
+  /**
+   * Its price before the typed discount, only where that says more than `list` and `unitPrice` do (`shownLine`, W2-79,
+   * D-188); absent on every other line, and on every bill from before.
+   */
+  rate?: Money;
   approval: Approval<LineApprovalValues> | null;
 }
 

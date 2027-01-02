@@ -1,4 +1,4 @@
-import { billCode, isReturnedLine, money as toMoney, sub, sum } from '@erp/domain';
+import { billCode, isReturnedLine, money as toMoney, shownLine, sub, sum } from '@erp/domain';
 import { formatMoney } from '@erp/ui';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +11,7 @@ import { BILL_BARS, pageStyle } from './page-style';
 // (Delux, owner answer 1) or A4 portrait. Thermal formats print the A4 layout until their templates are built
 // (owner answer 2). A return or exchange (W1-13, POS spec §19) prints as RETURN or EXCHANGE, its returned lines first
 // with their reason and condition, and what happens to the refund. Each line's unit after Qty, and a Disc column on a
-// bill with a line sold below its list (W2-27, D-139). Text through i18n keys, logical CSS (rule 10). The counter and the
+// bill with a discount on a line (W2-27, D-139; W2-79, D-188). Text through i18n keys, logical CSS (rule 10). The counter and the
 // back office print this same page (W2-74, D-183).
 
 /** The page a profile prints on. */
@@ -41,12 +41,11 @@ function BillPage({ job }: { job: PrintJob }) {
       timeStyle: 'short',
     }).format(new Date(iso));
   const amounts = d.lines.map((l) => l.lineTotal + l.billShare);
-  // W2-27 (D-139): a line sold below its list price prints the list price as Rate and what came off in a Disc column,
-  // so Qty × Rate − Disc = Amount. The column shows only on a bill with such a line. A line above its list price or a
-  // returned line prints the price charged (its refund rate) and no discount: never a negative one.
-  const discountOf = (l: (typeof d.lines)[number]) =>
-    isReturnedLine(l) || l.listPrice === null || l.lineDiscount <= 0 ? null : l.lineDiscount;
-  const withDisc = d.lines.some((l) => discountOf(l) !== null);
+  // W2-27 (D-139), W2-79 (D-188): a line with a discount prints its price before it as Rate and what came off in a Disc
+  // column, so Qty × Rate − Disc = Amount. The column shows only on a bill with such a line. A lower price is the Rate;
+  // a returned line prints its refund rate and no discount.
+  const shown = d.lines.map(shownLine);
+  const withDisc = shown.some((l) => l.discount !== null);
   const returned = d.version === 2 ? d.lines.filter(isReturnedLine) : [];
   // Labour Charges (W2-39): after the items, charged inside the subtotal, refunded inside the Returned row.
   const labour = d.labour ?? [];
@@ -177,7 +176,7 @@ function BillPage({ job }: { job: PrintJob }) {
         </thead>
         <tbody>
           {d.lines.map((l, i) => {
-            const off = discountOf(l);
+            const { rate, discount } = shown[i]!;
             return (
               <tr key={l.lineNo}>
                 <td>{l.lineNo}</td>
@@ -197,8 +196,8 @@ function BillPage({ job }: { job: PrintJob }) {
                 <td className="bill-num">{formatQty(l.qty, job.money.locale)}</td>
                 {/* Empty for a bill held from before the unit was kept, or an item gone from this counter. */}
                 <td className="bill-unit">{job.items[l.itemId]?.unit ?? ''}</td>
-                <td className="bill-num">{m(off === null ? l.unitPrice : l.listPrice!)}</td>
-                {withDisc && <td className="bill-num">{off === null ? '' : m(off)}</td>}
+                <td className="bill-num">{m(rate)}</td>
+                {withDisc && <td className="bill-num">{discount === null ? '' : m(discount)}</td>}
                 <td className="bill-num">{m(amounts[i]!)}</td>
               </tr>
             );
