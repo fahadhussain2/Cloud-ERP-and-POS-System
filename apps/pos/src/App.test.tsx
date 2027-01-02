@@ -1015,6 +1015,16 @@ describe('the counter screen (W1-03)', () => {
 });
 
 describe('the bill (W1-05, POS spec §10–§11)', () => {
+  const part = (code: string, name: string): BillItem => ({
+    itemId: code,
+    code,
+    name,
+    variant: null,
+    spec: null,
+    list: 100000 as Money,
+    floor: 90000 as Money,
+    allowsFraction: false,
+  });
   const ITEMS: Record<string, BillItem> = {
     BRPD001: {
       itemId: 'BRPD001',
@@ -1048,6 +1058,10 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       floor: null,
       allowsFraction: false,
     },
+    // Codes that start with the keys of a bill line (W2-80).
+    PLUG001: part('PLUG001', 'IGNITION SET'),
+    QTRG001: part('QTRG001', 'QUARTER GLASS'),
+    DOOR001: part('DOOR001', 'OUTER HANDLE'),
   };
   const MECHANIC: Record<string, Money> = { BRPD001: 427500 as Money };
   const priceIn = (id: string, tier: string | null): Money | null =>
@@ -1283,6 +1297,22 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     if (unused && k === 'Enter' && at instanceof HTMLInputElement && at.form) fireEvent.submit(at.form);
     return unused;
   };
+  /** Keys where the focus is, `every` ms apart by their own time: a box takes what it does not refuse. */
+  const keysAt = (keys: string, every: number, shift: (k: string) => boolean = () => false) => {
+    let at = performance.now() + 1000;
+    for (const k of keys) {
+      const el = document.activeElement ?? document.body;
+      const e = createEvent.keyDown(el, { key: k, shiftKey: shift(k) });
+      Object.defineProperty(e, 'timeStamp', { value: at });
+      at += every;
+      if (fireEvent(el, e) && el instanceof HTMLInputElement)
+        fireEvent.change(el, {
+          target: { value: el.value.slice(0, el.selectionStart!) + k + el.value.slice(el.selectionEnd!) },
+        });
+    }
+  };
+  /** A label as the shop's scanner sends it, without its Enter: a few ms a key, capitals with Shift. */
+  const scan = (code: string) => keysAt(code, 5, (k) => /[A-Z]/.test(k));
   const action = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) });
 
   it('Enter adds the selected result at the tier price; 3* adds three; the same item again joins its line', async () => {
@@ -2705,6 +2735,26 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+
+    // W2-80 (D-189): Q, P and D did their work on the first letter of a scan, and the search got the rest of the code.
+    it.each(['PLUG001', 'QTRG001', 'DOOR001', 'HOSE001', 'plug001', 'qtrg001', 'door001'])(
+      'a scan of %s while the lines have the keys reaches the search whole',
+      async (code) => {
+        const { search } = await start(['brpd']);
+        typeIn(lineBox(0, 'price'), '4200');
+        expect(document.activeElement).toBe(billPanel());
+        scan(code);
+        expect(document.activeElement).toBe(search);
+        expect(search.value).toBe(code);
+        key('Enter');
+        await waitFor(() => expect(lines()).toHaveLength(2));
+        // No pop-up, also once the time a key is waited for is over, and no box has changed.
+        await pause();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+        expect(search.value).toBe('');
+      },
+    );
 
     it('− and + and the bin leave the keys where they were; one piece is the least', async () => {
       const { search } = await start(['brpd', 'hose']);
@@ -5222,6 +5272,20 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           expect(document.activeElement).toBe(box);
           expect(total()).toBe('Rs 0');
         });
+
+        it.each(['QTRG001', 'PLUG001', 'DOOR001'])(
+          'a scan of %s on a returned item reaches the search whole (W2-80)',
+          async (code) => {
+            const { box } = await bothBack();
+            fireEvent.keyDown(box, { key: 'Tab' });
+            await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+            scan(code);
+            expect(document.activeElement).toBe(box);
+            expect(box.value).toBe(code);
+            await act(() => new Promise((r) => setTimeout(r, 70)));
+            expect(screen.queryByRole('dialog')).toBeNull();
+          },
+        );
 
         it('Q opens Change without the deleted item', async () => {
           const { box } = await bothBack();

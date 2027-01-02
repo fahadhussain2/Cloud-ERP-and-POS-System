@@ -59,6 +59,17 @@ describe('a key in a box of the bill', () => {
     expect(typed('04465-02220', 5)).toEqual({ text: '4,500', search: '04465-' });
   });
 
+  // W2-80 (D-189): Q, P and D work at once, so the first letter of a scan may have moved the cursor already.
+  it('a run that began with a letter is a scan at its next key, also a digit or a dash', () => {
+    const began: KeyRun = { before: '4,500', keys: 'P', at: 1000 };
+    const next = (key: string, at: number) => readBoxKey(began, { key, at, text: '4,500', rest: '' }, price);
+    for (const key of ['L', '0', '-'])
+      expect(next(key, 1005)).toEqual({ kind: 'scan', keep: '4,500', keys: `P${key}` });
+    expect(next('0', 1049)).toEqual({ kind: 'scan', keep: '4,500', keys: 'P0' });
+    // By hand: P, then the price.
+    expect(next('0', 1050)).toEqual({ kind: 'type', run: { before: '4,500', keys: '0', at: 1050 } });
+  });
+
   it('more digits than a price has go to the search, however slowly they come', () => {
     expect(typed('12345678', 400)).toEqual({ text: '4,500', search: '12345678' });
   });
