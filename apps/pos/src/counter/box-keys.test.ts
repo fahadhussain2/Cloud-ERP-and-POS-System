@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readBoxKey, runWith, scanEnded, type BoxKey, type KeyRun } from './box-keys';
+import { LINE_KEYS, lineKey, readBoxKey, runWith, scanEnded, type BoxKey, type KeyRun } from './box-keys';
 
 // A key pressed in a box of the bill (W2-59 part B, D-169): a scan never lands there. A shop code starts with letters,
 // a maker's barcode has 8 or more digits, and both arrive faster than anyone types.
@@ -68,6 +68,36 @@ describe('a key in a box of the bill', () => {
     expect(next('0', 1049)).toEqual({ kind: 'scan', keep: '4,500', keys: 'P0' });
     // By hand: P, then the price.
     expect(next('0', 1050)).toEqual({ kind: 'type', run: { before: '4,500', keys: '0', at: 1050 } });
+  });
+
+  it('Q, P and D go to a box of the line, Shift+D to the bill, also with Caps Lock; no other letter does (D-189)', () => {
+    expect(['q', 'p', 'd', 'Q', 'P', 'D'].map((k) => lineKey(k, false))).toEqual([
+      ...['qty', 'price', 'discount'],
+      ...['qty', 'price', 'discount'],
+    ]);
+    // With Shift: a scanner's capitals, and the bill's discount. Caps Lock turns the letter small again.
+    expect(['Q', 'P', 'D', 'd'].map((k) => lineKey(k, true))).toEqual(['qty', 'price', 'bill', 'bill']);
+    expect(['b', 'H', '1', 'Enter', 'Delete'].map((k) => lineKey(k, false))).toEqual(Array(5).fill(null));
+  });
+
+  it('in a line’s box those letters move on; right after another key they are a scan', () => {
+    for (const rules of Object.values(LINE_KEYS)) {
+      const read = (run: KeyRun | null, key: string, at = 1000, shift = false) =>
+        readBoxKey(run, { key, at, shift, text: '1200', rest: '1200' }, rules);
+      expect(read(null, 'd')).toEqual({ kind: 'go', to: 'discount' });
+      expect(read(null, 'D', 1000, true)).toEqual({ kind: 'go', to: 'bill' });
+      expect(read(null, 'h')).toEqual({ kind: 'scan', keep: '1200', keys: 'h' });
+      const typed: KeyRun = { before: '4,500', keys: '1200', at: 1000 };
+      expect(read(typed, 'q', 1200)).toEqual({ kind: 'go', to: 'qty' });
+      // 4PK-855, 90915Q…: the letter is part of the code.
+      expect(read(typed, 'P', 1005)).toEqual({ kind: 'scan', keep: '4,500', keys: '1200P' });
+    }
+    // The phone has no other boxes beside it.
+    expect(readBoxKey(null, { key: 'p', at: 1000, text: '', rest: '' }, phone)).toEqual({
+      kind: 'scan',
+      keep: '',
+      keys: 'p',
+    });
   });
 
   it('more digits than a price has go to the search, however slowly they come', () => {

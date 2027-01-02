@@ -1297,14 +1297,21 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     if (unused && k === 'Enter' && at instanceof HTMLInputElement && at.form) fireEvent.submit(at.form);
     return unused;
   };
+  /** When the last of `keysAt` came: each call starts a second later, whatever the clock says. */
+  let clock = 0;
   /** Keys where the focus is, `every` ms apart by their own time: a box takes what it does not refuse. */
-  const keysAt = (keys: string, every: number, shift: (k: string) => boolean = () => false) => {
-    let at = performance.now() + 1000;
+  const keysAt = (
+    keys: string | readonly string[],
+    every: number,
+    shift: (k: string) => boolean = () => false,
+    repeat = false,
+  ) => {
+    clock = Math.max(clock, performance.now()) + 1000 - every;
     for (const k of keys) {
       const el = document.activeElement ?? document.body;
-      const e = createEvent.keyDown(el, { key: k, shiftKey: shift(k) });
-      Object.defineProperty(e, 'timeStamp', { value: at });
-      at += every;
+      const e = createEvent.keyDown(el, { key: k, shiftKey: shift(k), repeat });
+      clock += every;
+      Object.defineProperty(e, 'timeStamp', { value: clock });
       if (fireEvent(el, e) && el instanceof HTMLInputElement)
         fireEvent.change(el, {
           target: { value: el.value.slice(0, el.selectionStart!) + k + el.value.slice(el.selectionEnd!) },
@@ -1313,6 +1320,9 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
   };
   /** A label as the shop's scanner sends it, without its Enter: a few ms a key, capitals with Shift. */
   const scan = (code: string) => keysAt(code, 5, (k) => /[A-Z]/.test(k));
+  /** Keys as a person presses them, one after another. */
+  const byHand = (...keys: string[]) => keysAt(keys, 150);
+  const shiftD = () => keysAt('D', 150, () => true);
   const action = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) });
 
   it('Enter adds the selected result at the tier price; 3* adds three; the same item again joins its line', async () => {
@@ -1478,14 +1488,14 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await waitFor(() => expect(total()).toBe('Rs 4,500'));
   });
 
-  it('D gives a bill discount, as an amount or a percent', async () => {
+  it('Shift+D gives a bill discount, as an amount or a percent', async () => {
     const { counter } = billCounter();
     show(counter);
     const box = await unlockAs(/Asif Khan/, '4831');
     await add(box, '2*brpd');
     fireEvent.keyDown(box, { key: 'Tab' });
     await waitFor(() => expect(document.activeElement).toBe(billPanel()));
-    key('d');
+    shiftD();
     const box5 = await screen.findByLabelText(en.discount.label);
     fireEvent.change(box5, { target: { value: '5 5' } });
     // What is wrong is said beside the label, and only on Enter (W2-59 part C).
@@ -1500,7 +1510,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
     await waitFor(() => expect(total()).toBe('Rs 8,550'));
     expect(screen.queryByText(en.approval.title)).toBeNull();
     // An emptied box takes it off again.
-    key('d');
+    shiftD();
     fireEvent.change(await screen.findByLabelText(en.discount.label), { target: { value: '' } });
     fireEvent.click(action(en.discount.action));
     await waitFor(() => expect(total()).toBe('Rs 9,000'));
@@ -2758,6 +2768,223 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       },
     );
 
+    describe('Q, P and D go from box to box (W2-80, D-189)', () => {
+      const whole = (el: HTMLInputElement) => [el.selectionStart, el.selectionEnd];
+      const at = () => document.activeElement;
+      const toLines = async (search: HTMLElement) => {
+        fireEvent.keyDown(search, { key: 'Tab' });
+        await waitFor(() => expect(at()).toBe(billPanel()));
+      };
+      const alert = () => notices().queryByRole('alert')?.textContent;
+
+      it('from the lines: each to its box, with the whole value selected', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        for (const [k, field] of [
+          ['q', 'qty'],
+          ['P', 'price'],
+          ['d', 'discount'],
+          // Caps Lock: without Shift it is the line's all the same.
+          ['D', 'discount'],
+        ] as const) {
+          byHand(k);
+          expect(at()).toBe(lineBox(0, field));
+          expect(whole(lineBox(0, field))).toEqual([0, lineBox(0, field).value.length]);
+          key('Escape');
+          expect(at()).toBe(billPanel());
+        }
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(search.value).toBe('');
+      });
+
+      it('from a box: what was typed is kept, and the next box shows what it came to, selected', async () => {
+        const { search, bills } = await start(['brpd']);
+        await toLines(search);
+        byHand('p', '4', '2', '0', '0', 'd');
+        expect(at()).toBe(lineBox(0, 'discount'));
+        expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+        // All of it, as it is now: the next key replaces it.
+        expect(whole(lineBox(0, 'discount'))).toEqual([0, 3]);
+        byHand('1', '0', '0', 'q');
+        expect(at()).toBe(lineBox(0, 'qty'));
+        expect(inBoxes(0)).toEqual(['1', '4,400', '100']);
+        byHand('3', 'p');
+        expect(at()).toBe(lineBox(0, 'price'));
+        expect(inBoxes(0)).toEqual(['3', '4,400', '300']);
+        // The box it is in already: kept, and selected again.
+        byHand('4', '3', '0', '0', 'p');
+        expect(at()).toBe(lineBox(0, 'price'));
+        expect(inBoxes(0)).toEqual(['3', '4,300', '600']);
+        expect(whole(lineBox(0, 'price'))).toEqual([0, 5]);
+        byHand('q', 'd');
+        expect(at()).toBe(lineBox(0, 'discount'));
+        expect(search.value).toBe('');
+        expect(bills.get('u1')!.bill.lines[0]).toMatchObject({ qty: 3000, unitPrice: 430000 });
+      });
+
+      it('a value that can’t be kept stays, with the cursor and the reason', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        byHand('q', '0', 'p');
+        expect(at()).toBe(lineBox(0, 'qty'));
+        expect(lineBox(0, 'qty').value).toBe('0');
+        expect(alert()).toBe(en.error.invalid_quantity);
+        // The next number replaces it.
+        byHand('2', 'p');
+        expect(at()).toBe(lineBox(0, 'price'));
+        expect(lineBox(0, 'qty').value).toBe('2');
+        expect(alert()).toBeUndefined();
+      });
+
+      it('moving on from a low price leaves *Needs approval*; Enter still asks, and no payment starts', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        byHand('p', '3', '8', '0', '0', 'q');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(within(lines()[0]!).getByRole('button', { name: en.bill.needsApproval })).toBeDefined();
+        fireEvent.keyDown(window, { key: 'F9' });
+        await waitFor(() => expect(alert()).toBe(en.pay.approveFirst));
+        act(() => lineBox(0, 'qty').focus());
+        byHand('p');
+        key('Enter');
+        await approval();
+      });
+
+      it('F9 right after moving on pays what was typed', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        byHand('p', '4', '2', '0', '0', 'd', '4', '0', '0');
+        fireEvent.keyDown(window, { key: 'F9' });
+        await waitFor(() => expect(total()).toBe('Rs 4,100'));
+        expect(inBoxes(0)).toEqual(['1', '4,100', '400']);
+      });
+
+      it('↑ and ↓ go to the same box of the line above or below, and stay at the ends', async () => {
+        const { search } = await start(['brpd', 'hose', 'plug']);
+        await toLines(search);
+        byHand('p', '9', '5', '0');
+        key('ArrowDown');
+        expect(at()).toBe(lineBox(2, 'price'));
+        // At the end nothing moves, and what is typed is still there.
+        expect(lineBox(2, 'price').value).toBe('950');
+        key('ArrowUp');
+        expect(at()).toBe(lineBox(1, 'price'));
+        expect(whole(lineBox(1, 'price'))).toEqual([0, 3]);
+        expect(inBoxes(2)).toEqual(['1', '950', '50']);
+        expect(lines()[1]!.getAttribute('aria-selected')).toBe('true');
+        key('ArrowUp');
+        key('ArrowUp');
+        expect(at()).toBe(lineBox(0, 'price'));
+        byHand('q', '0');
+        key('ArrowDown');
+        expect(at()).toBe(lineBox(0, 'qty'));
+        expect(alert()).toBe(en.error.invalid_quantity);
+      });
+
+      it('an item with no list price: D says why, and ↑ ↓ along the discounts pass over it', async () => {
+        const { search } = await start(['brpd']);
+        fireEvent.change(search, { target: { value: 'bulb' } });
+        fireEvent.keyDown(search, { key: 'Enter' });
+        fireEvent.change(await screen.findByLabelText(en.price.label), { target: { value: '650' } });
+        fireEvent.click(action(en.price.action));
+        await approval();
+        await escape();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await add(search, 'hose');
+        await toLines(search);
+        byHand('d');
+        expect(at()).toBe(lineBox(2, 'discount'));
+        key('ArrowUp');
+        expect(at()).toBe(lineBox(0, 'discount'));
+        byHand('p');
+        key('ArrowDown');
+        expect(at()).toBe(lineBox(1, 'price'));
+        byHand('7', '0', '0', 'd');
+        expect(at()).toBe(lineBox(1, 'price'));
+        expect(lineBox(1, 'price').value).toBe('700');
+        expect(alert()).toBe(en.line.noDiscount);
+        key('Escape');
+        byHand('d');
+        expect(at()).toBe(billPanel());
+        expect(alert()).toBe(en.line.noDiscount);
+      });
+
+      it('Shift+D opens the bill’s discount, from a box with what was typed kept', async () => {
+        const { search } = await start(['2*brpd']);
+        await toLines(search);
+        byHand('p', '4', '3', '0', '0');
+        shiftD();
+        const off = await screen.findByLabelText<HTMLInputElement>(en.discount.label);
+        expect(off.value).toBe('');
+        expect(inBoxes(0)).toEqual(['2', '4,300', '400']);
+        await escape();
+        // With a value that can't be kept nothing opens.
+        act(() => lineBox(0, 'qty').focus());
+        byHand('0');
+        shiftD();
+        await waitFor(() => expect(alert()).toBe(en.error.invalid_quantity));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(at()).toBe(lineBox(0, 'qty'));
+      });
+
+      it('on a busy counter Shift+D still opens the discount, and the key after it changes no line', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        // From the lines, then from a box: the screen gets to both keys at once, though a person pressed them.
+        keysAt('D5', 150, (k) => k === 'D');
+        await screen.findByLabelText(en.discount.label);
+        await escape();
+        act(() => lineBox(0, 'qty').focus());
+        keysAt('D5', 150, (k) => k === 'D');
+        await screen.findByLabelText(en.discount.label);
+        expect(inBoxes(0)).toEqual(['1', '4,500', '']);
+        expect(search.value).toBe('');
+      });
+
+      it('a letter held down is one press, not a scan', async () => {
+        const { search } = await start(['brpd']);
+        await toLines(search);
+        byHand('p');
+        keysAt('pppp', 30, undefined, true);
+        expect(at()).toBe(lineBox(0, 'price'));
+        expect(search.value).toBe('');
+      });
+
+      it.each(['PLUG001', 'QTRG001', 'DOOR001', 'door001'])(
+        'a scan of %s with the cursor in a box reaches the search whole, and the box keeps what was typed',
+        async (code) => {
+          const { search } = await start(['brpd']);
+          await toLines(search);
+          byHand('p', '4', '2', '0', '0');
+          scan(code);
+          expect(at()).toBe(search);
+          expect(search.value).toBe(code);
+          expect(inBoxes(0)).toEqual(['1', '4,200', '300']);
+          key('Enter');
+          await waitFor(() => expect(lines()).toHaveLength(2));
+          await pause();
+          expect(screen.queryByRole('dialog')).toBeNull();
+        },
+      );
+
+      it('the headings underline their keys, and the button and More name the bill’s', async () => {
+        await start(['brpd']);
+        const heads = screen.getAllByRole('columnheader').map((h) => h.querySelector('u')?.textContent ?? '');
+        expect(heads).toEqual(['', '', 'Q', 'P', 'D', '', '']);
+        expect(screen.getByRole('columnheader', { name: en.bill.head.discount })).toBeDefined();
+        expect(action(en.bill.discountAction).textContent).toContain('Shift+D');
+        fireEvent.keyDown(window, { key: 'F1' });
+        const more = plain((await screen.findByRole('group', { name: en.more.title })).textContent);
+        for (const tip of [
+          `D${en.more.discount}`,
+          `Shift+D${en.more.billDiscount}`,
+          `Q${en.more.setQty}`,
+          `P${en.more.price}`,
+        ])
+          expect(more.replace(/\s/g, '')).toContain(tip.replace(/\s/g, ''));
+      });
+    });
+
     it('− and + and the bin leave the keys where they were; one piece is the least', async () => {
       const { search } = await start(['brpd', 'hose']);
       for (const name of ['less', 'more', 'delete'] as const)
@@ -2852,7 +3079,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       expect(totals()).toEqual(['Rs 0', 'Rs 0', 'Rs 0', 'Rs 0']);
       await add(search, '2*brpd');
       typeIn(lineBox(0, 'discount'), '400');
-      key('d');
+      shiftD();
       fireEvent.change(await screen.findByLabelText(en.discount.label), { target: { value: '250' } });
       fireEvent.click(action(en.discount.action));
       await waitFor(() => expect(totals()).toEqual(['Rs 9,000', '-Rs 400', '-Rs 250', 'Rs 8,350']));
@@ -3729,6 +3956,23 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
         await waitFor(() => expect(f.docs).toHaveLength(n));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       };
+
+      it('D on Labour Charges says why there is nothing to discount; ↓ from an item’s box stays (W2-80)', async () => {
+        const f = labourCounter();
+        const box = await sold(f.counter);
+        await charge('f1', '1500');
+        await waitFor(() => expect(labourRows()).toHaveLength(1));
+        fireEvent.keyDown(box, { key: 'Tab' });
+        await waitFor(() => expect(document.activeElement).toBe(billPanel()));
+        byHand('d');
+        expect(notices().getByRole('alert').textContent).toBe(en.labour.onlyRemove);
+        expect(document.activeElement).toBe(billPanel());
+        key('ArrowUp');
+        byHand('p');
+        expect(document.activeElement).toBe(lineBox(0, 'price'));
+        key('ArrowDown');
+        expect(document.activeElement).toBe(lineBox(0, 'price'));
+      });
 
       it('offers the active fitters, refuses a charge of 0, and puts the line on the bill inside its total', async () => {
         const f = labourCounter();
@@ -5261,6 +5505,12 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
           // Its quantity and price are the return's: only Change alters them.
           key('+');
           expect(notices().getByRole('alert').textContent).toBe(en.return.rowKeys);
+          // Nothing to discount either, and the bill has nothing sold (W2-80).
+          byHand('d');
+          expect(notices().getByRole('alert').textContent).toBe(en.return.rowKeys);
+          shiftD();
+          await act(() => new Promise((r) => setTimeout(r, 70)));
+          expect(screen.queryByRole('dialog')).toBeNull();
           key('Delete');
           expect(returned()).toHaveLength(1);
           expect(returned()[0]!.textContent).toContain('BRAKE PADS FRONT COROLLA');
