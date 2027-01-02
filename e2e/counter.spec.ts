@@ -1032,6 +1032,8 @@ test('Raast without a reference; a split pays cash and JazzCash, with one and ca
   // The back office has the bill, paid by Raast.
   const office = await (await browser.newContext()).newPage();
   await signIn(office, OWNER.username, OWNER_PASSWORD);
+  // Signed in first: landing on the dashboard would take the place of the bill's page.
+  await expect(office.getByRole('navigation', { name: bo.nav.menu })).toBeVisible();
   const number = /C\d+-S000004/.exec(raast!)![0];
   await office.goto(`${BACKOFFICE}/#/sales/bills/${number}`);
   await expect(office.getByRole('heading', { name: new RegExp(number) }).first()).toBeVisible();
