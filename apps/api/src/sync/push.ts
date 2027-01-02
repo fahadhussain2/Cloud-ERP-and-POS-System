@@ -144,6 +144,8 @@ interface Setting {
 
 /** 5 minutes either way (architecture §4.4). */
 const MAX_SKEW_MS = 5 * 60_000;
+/** The most `device_status.clock_skew_ms` (an integer) holds: about 24.8 days. */
+const SAVED_SKEW_MAX_MS = 2_147_483_647;
 
 const SEVERITY: Partial<Record<RecordedExceptionKind, 'low' | 'medium' | 'high'>> = {
   bad_signature: 'high',
@@ -2146,6 +2148,8 @@ async function recordHealth(
   at: Date,
 ) {
   const skew = at.getTime() - Date.parse(body.deviceClock);
+  // Capped, so a clock that is weeks off never fails the push; the exception below keeps the true figure.
+  const savedSkew = Math.max(-SAVED_SKEW_MAX_MS, Math.min(SAVED_SKEW_MAX_MS, skew));
   const delivered = results.filter((r) => r.status !== 'rejected').length;
   const refused = results.length - delivered;
   const waiting = Math.max(0, body.health.outboxCount - delivered);
@@ -2175,7 +2179,7 @@ async function recordHealth(
       h.storagePersisted,
       h.storageUsage,
       h.storageQuota,
-      skew,
+      savedSkew,
     ],
   );
   if (Math.abs(skew) > MAX_SKEW_MS)
