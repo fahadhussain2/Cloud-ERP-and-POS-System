@@ -63,13 +63,11 @@ describe('SaleDocumentV2', () => {
 
   // W2-77 (D-186): a manager approved the return of a bill found by an item on it.
   it('takes the approval of a bill found by its item, with no values; an approval it does not know, not', () => {
-    const d = built.find((x) => x.overrides.some((o) => (o.kind as string) === 'item_found_return'))!;
+    const d = built.find((x) => x.overrides.some((o) => o.kind === 'item_found_return'))!;
     expect(SaleDocumentV2.safeParse(d).error).toBeUndefined();
     const withOverride = (change: object) => ({
       ...d,
-      overrides: d.overrides.map((o) =>
-        (o.kind as string) === 'item_found_return' ? { ...o, ...change } : o,
-      ),
+      overrides: d.overrides.map((o) => (o.kind === 'item_found_return' ? { ...o, ...change } : o)),
     });
     expect(SaleDocumentV2.safeParse(withOverride({ values: { item: 'x' } })).success).toBe(false);
     expect(SaleDocumentV2.safeParse(withOverride({ kind: 'phone_found_return' })).success).toBe(false);
