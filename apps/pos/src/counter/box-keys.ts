@@ -6,7 +6,8 @@ import type { BoxField } from '../bill/line-box';
 // discount, or the walk-in's phone. A scan must never land there: a shop code starts with letters, a maker's barcode
 // has 8 or more digits, and a scanner sends its keys faster than anyone types. It goes to the search instead, and the
 // box stays as it was before the scan, with whatever the person had typed. The bill's note takes letters and digits
-// alike, so there only the speed tells a scan, once its Enter has come (W2-75, D-184).
+// alike, so there only the speed tells a scan, once its Enter has come (W2-75, D-184). Q, P and D do their work on the
+// bill lines at once; the key after one of them tells whether it began a scan (W2-80, D-189).
 
 /** Keys closer together than a person types (ms). */
 export const SCAN_MS = 50;
@@ -55,7 +56,9 @@ export const LINE_KEYS: Readonly<Record<BoxField, BoxRules>> = {
 export const PHONE_KEYS: BoxRules = { own: /[0-9+\-() ]/, maxDigits: Infinity };
 
 const digits = (text: string) => text.replace(/\D/g, '').length;
-const follows = (run: KeyRun | null, at: number): run is KeyRun => run !== null && at - run.at < SCAN_MS;
+/** Whether a key pressed at `at` came right after the run's last one. */
+export const follows = (run: KeyRun | null, at: number): run is KeyRun =>
+  run !== null && at - run.at < SCAN_MS;
 
 /** The run with this key: it goes on when the key came right after the last one, else a new one starts. */
 export const runWith = (run: KeyRun | null, { key, at, text }: Pick<Press, 'key' | 'at' | 'text'>): KeyRun =>
@@ -70,7 +73,8 @@ export function readBoxKey(run: KeyRun | null, press: Press, rules: BoxRules): B
   const goesOn = follows(run, at);
   const now = runWith(run, press);
   const scan: BoxKey = { kind: 'scan', keep: now.before, keys: now.keys };
-  if (/\p{L}/u.test(key)) return scan;
+  // Its own letter, or one that began the run and moved the cursor here.
+  if (/\p{L}/u.test(now.keys)) return scan;
   // A dash inside a run of keys is part of a code (04465-02220); on its own it is a slip.
   if (!rules.own.test(key)) return goesOn ? scan : { kind: 'ignore' };
   if (digits(now.keys) > RUN_DIGITS) return scan;
@@ -78,9 +82,13 @@ export function readBoxKey(run: KeyRun | null, press: Press, rules: BoxRules): B
   return { kind: 'type', run: now };
 }
 
-/** The press, or null for a key that types nothing (Enter, arrows, a shortcut). */
+/** A key that types something: not Enter, an arrow or a shortcut. */
+export const types = (e: KeyboardEvent<HTMLElement>) =>
+  [...e.key].length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/** The press, or null for a key that types nothing. */
 export function pressOf(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): Press | null {
-  if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (!types(e)) return null;
   const { value, selectionStart, selectionEnd } = e.currentTarget;
   const rest = value.slice(0, selectionStart ?? value.length) + value.slice(selectionEnd ?? value.length);
   return { key: e.key, at: e.timeStamp, text: value, rest };

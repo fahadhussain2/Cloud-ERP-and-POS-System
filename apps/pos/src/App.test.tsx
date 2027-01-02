@@ -2697,6 +2697,8 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
       key('Escape');
       key('P');
       expect(whole(price)).toEqual([0, 5, 5]);
+      // By hand: a digit right after the letter is a scan (W2-80).
+      await pause();
       press(price, '4');
       for (const k of '200') press(price, k);
       key('Enter');
@@ -5281,7 +5283,7 @@ describe('the bill (W1-05, POS spec §10–§11)', () => {
             await waitFor(() => expect(document.activeElement).toBe(billPanel()));
             scan(code);
             expect(document.activeElement).toBe(box);
-            expect(box.value).toBe(code);
+            expect((box as HTMLInputElement).value).toBe(code);
             await act(() => new Promise((r) => setTimeout(r, 70)));
             expect(screen.queryByRole('dialog')).toBeNull();
           },

@@ -5,7 +5,7 @@ import { tryEdit } from '../bill/bill-state';
 import { applyBox, type BoxEdit, type BoxField } from '../bill/line-box';
 import type { OpenBill } from '../bill/open-bill';
 import type { useOpenBill } from '../bill/use-open-bill';
-import { LINE_KEYS, pressOf, readBoxKey, type KeyRun } from './box-keys';
+import { follows, LINE_KEYS, pressOf, readBoxKey, SCAN_MS, types, type KeyRun } from './box-keys';
 
 /** What a box needs from the screen (W2-59 part B). */
 export interface LineBoxes {
@@ -56,6 +56,8 @@ export function useLineBox({
 }) {
   const now = useRef<(BoxEdit & { was: string }) | null>(null);
   const run = useRef<KeyRun | null>(null);
+  /** What a letter opens, once the time in which a scan goes on is over. */
+  const waiting = useRef<{ open: () => void; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [edit, setEdit] = useState<BoxEdit | null>(null);
   const set = (next: (BoxEdit & { was: string }) | null) => {
     now.current = next;
@@ -83,12 +85,58 @@ export function useLineBox({
     run.current = null;
   };
 
+  const stopWaiting = () => {
+    if (waiting.current) clearTimeout(waiting.current.timer);
+    waiting.current = null;
+  };
+  /**
+   * A letter did its work on the lines, or will (`open`, which a scan must not open): it may be the first key of a scan,
+   * and the next key tells (W2-80, D-189).
+   */
+  const began = (e: KeyboardEvent<HTMLElement>, open?: () => void) => {
+    stopWaiting();
+    run.current = { before: '', keys: e.key, at: e.timeStamp };
+    if (!open) return;
+    const timer = setTimeout(() => {
+      waiting.current = null;
+      open();
+    }, SCAN_MS);
+    waiting.current = { open, timer };
+  };
+  const scanned = (keys: string) => {
+    stopWaiting();
+    settle();
+    toSearch(keys);
+  };
+  /** A key on the lines while a letter's work is open: the rest of a scan goes to the search with it. True when used. */
+  const goesOn = (e: KeyboardEvent<HTMLElement>): boolean => {
+    if (!types(e)) return false;
+    if (follows(run.current, e.timeStamp)) {
+      e.preventDefault();
+      scanned(run.current.keys + e.key);
+      return true;
+    }
+    if (!waiting.current) return false;
+    // A busy screen got to both keys at once: what the first one opens comes first, and this key is not for the lines.
+    e.preventDefault();
+    const { open } = waiting.current;
+    stopWaiting();
+    open();
+    return true;
+  };
+
   // A lock or a new screen in the middle of typing keeps it too.
   const last = useRef(settle);
   useLayoutEffect(() => {
     last.current = settle;
   });
-  useEffect(() => () => last.current(), []);
+  useEffect(
+    () => () => {
+      stopWaiting();
+      last.current();
+    },
+    [],
+  );
 
   const onKeyDown: LineBoxes['onKeyDown'] = ({ lineId, field }, e) => {
     if (e.key === 'Enter') {
@@ -120,8 +168,7 @@ export function useLineBox({
     if (read.kind === 'ignore') return;
     const typed = now.current;
     set(typed !== null && read.keep !== null ? { ...typed, text: read.keep } : null);
-    settle();
-    toSearch(read.keys);
+    scanned(read.keys);
   };
 
   const typed = edit && bill ? tryEdit(bill, (b) => applyBox(b, edit, minorUnits)) : null;
@@ -130,6 +177,8 @@ export function useLineBox({
     shown: typed?.ok ? typed.bill : bill,
     keep,
     settle,
+    began,
+    goesOn,
     boxes: {
       edit,
       onChange: (at, text, shown) => set({ ...at, text, was: now.current?.was ?? shown }),

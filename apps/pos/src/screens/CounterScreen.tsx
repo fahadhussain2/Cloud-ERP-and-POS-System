@@ -791,10 +791,7 @@ export function CounterScreen({
     const ob = get();
     if (!ob) return;
     if (key === 'Delete') return removeRow(lineSel);
-    // Nothing to discount on a bill that only takes back, as its button says.
-    if (key === 'd') return ob.bill.lines.length > 0 ? setDialog({ kind: 'discount' }) : undefined;
-    if (lineSel < 0)
-      return key === 'q' ? void openReturn(undefined, lineSel) : setMessage(t('return.rowKeys'));
+    if (lineSel < 0) return setMessage(t('return.rowKeys'));
     // Labour Charges: the amount once, nothing to change but take it off.
     if (lineSel >= ob.bill.lines.length && labourOf(ob.bill).length > 0)
       return setMessage(t('labour.onlyRemove'));
@@ -805,8 +802,16 @@ export function CounterScreen({
     else document.getElementById(boxId(line.id, key === 'q' ? 'qty' : 'price'))?.focus();
   };
 
+  /** What a letter on the lines opens, which waits until no scan can have begun with it (W2-80). */
+  const opens = (key: string) => {
+    // Nothing to discount on a bill that only takes back, as its button says.
+    if (key === 'd') return () => (get()?.bill.lines.length ? setDialog({ kind: 'discount' }) : undefined);
+    return key === 'q' && lineSel < 0 ? () => void openReturn(undefined, lineSel) : undefined;
+  };
+
   const onBillKey = (e: KeyboardEvent<HTMLElement>) => {
     if (dialog !== null || e.ctrlKey || e.metaKey || e.altKey || e.target !== panel.current) return;
+    if (box.goesOn(e)) return;
     const k = e.key;
     const next = moveSelection(lineSel + backCount, k, backCount + rowCount);
     if (next !== null) {
@@ -823,7 +828,10 @@ export function CounterScreen({
       lineAction('Delete');
     } else if (['q', 'p', 'd'].includes(k.toLowerCase())) {
       e.preventDefault();
-      lineAction(k.toLowerCase());
+      const open = opens(k.toLowerCase());
+      if (!open) lineAction(k.toLowerCase());
+      // After the cursor has moved: leaving a box ends its run of keys.
+      box.began(e, open);
     } else if (k.length === 1) {
       // Any other letter types into the search (POS spec §11).
       e.preventDefault();
