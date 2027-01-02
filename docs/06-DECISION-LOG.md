@@ -2002,3 +2002,31 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 - **Alternatives:** no PIN (refused by the owner: a part without a bill could be matched to another customer's bill, past the PIN of a return without a receipt); the existing `no_receipt_return` kind (the report would say that there was no bill).
 - **Trade-off:** someone can note a bill's number from an item's list and search by that number, which asks for no PIN; the server can't tell either. A server on the version before refuses a return with this approval; it waits on its counter until the newer version is back.
 - **Status:** Accepted (owner, in chat, 2027-01-02). [Plan](modules/pos/plans/W2-77-find-bill-by-item.md).
+
+### D-187 A payment's reference is optional, for money in and money out (2027-01-02)
+- **Context:** every payment but cash and on account needed its reference (D-012): at the counter, at the cash desk, in *Correct a bill* and *Correct a return*, and on a refund by transfer. The owner asked for it to be optional everywhere. Posting never reads it, and it is free text that nothing checks against the bank.
+- **Decision:** the box stays on every screen, marked *(optional)*. The bank is still asked where a method has several (D-131), and a refund by transfer and money sent back in a correction still need the same approval or permission.
+- **Alternatives:** still required for money sent out (advised first; the owner chose one rule for staff, and the PIN is the real protection); a switch per method on the *Payment methods* page.
+- **Trade-off:** a payment without a reference is looked up on the bank's statement by its amount and date, which is harder when two are the same on one day.
+- **Status:** Accepted (owner, in chat, 2027-01-02). Amends D-012. [Plan](modules/pos/plans/W2-78-reference-optional.md).
+
+### D-188 A discount is only what somebody typed as one; the approval still looks at what is paid (2027-01-02)
+- **Context:** a line's discount is its list price less its price (D-139, D-169), so a lower price printed and counted as a discount nobody had typed. The owner wants the two apart.
+- **Decision:**
+  - **Price and discount are two boxes that don't change each other.** The discount comes off the price in the price box. *Disc* prints only for a typed discount; a lower price prints as the *Rate*.
+  - **The approval doesn't change:** what is paid after both, against the list price, the seller's limit and the floor.
+  - **The reports** show *Lower prices* beside *Discounts given*; together they are the figure of before.
+  - Bills from before stay as they are and print as they printed.
+- **Alternatives:** approvals for typed discounts only (a salesman could pass his limit by calling it a price); only the paper changed (the boxes would still fill each other); a lower price in no report.
+- **Trade-off:** the customer no longer sees on paper that a lowered price was below the list price.
+- **Status:** Proposed. Would amend D-139, D-163, D-169 and D-182. [Plan](modules/pos/plans/W2-79-price-and-discount-apart.md).
+
+### D-189 On a bill line `D` is the item's discount and `Shift+D` the bill's (2027-01-02)
+- **Context:** the line's discount had no key, and `D` opened the bill's (D-092). In a line's box every letter went to the search as the start of a scan (D-169), so `Q` after `P` left the line. On the lines, a scan that starts with `Q`, `P` or `D` lost its first letter.
+- **Decision:**
+  - `Q`, `P` and `D` go to the quantity, the price and the discount, from the line and from one box to another, and keep what was typed. `Shift+D` opens the bill discount.
+  - A scan is told by its speed there too, as in the note (D-184), and goes to the search whole.
+  - The cursor stays in the search after an item is added.
+- **Alternatives:** `D` kept for the bill and another letter for the item (the headings' own first letters are easier to learn); `Tab` alone (two or three presses, and nothing shows it); the cursor in the new line's quantity after adding (an extra key for every item that needs no change).
+- **Trade-off:** staff relearn one key; a scanner slower than 50 ms a key would still lose a first letter.
+- **Status:** Accepted (owner, in chat, 2027-01-02: *use D for items*). Amends D-092 and D-169. [Plan](modules/pos/plans/W2-80-line-keys.md).
