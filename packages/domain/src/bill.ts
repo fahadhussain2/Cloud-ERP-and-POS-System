@@ -122,6 +122,8 @@ export type ReturnApprovalKind =
   | 'return_permission'
   | 'return_outside_policy'
   | 'no_receipt_return'
+  // The bill was found by an item on it (W2-77, D-186): always asked, as without a receipt.
+  | 'item_found_return'
   | 'refund_transfer'
   // Refunding Labour Charges (W2-39, owner's rule 7): `pos.return.labour`.
   | 'labour_refund';
@@ -139,7 +141,15 @@ export type ReturnApprovalReason = (typeof RETURN_APPROVAL_REASONS)[number];
 
 /** Where the returned lines come from: one bill of this system, or no receipt (with what the customer remembers). */
 export type ReturnSource =
-  | { kind: 'bill'; id: string; number: string; businessDate: string; customerId: string | null }
+  | {
+      kind: 'bill';
+      id: string;
+      number: string;
+      businessDate: string;
+      customerId: string | null;
+      /** The bill was found by an item on it (W2-77): a changed return asks for `item_found_return` again. */
+      byItem?: true;
+    }
   | { kind: 'none'; ref: string | null };
 
 export interface BillReturnLine {

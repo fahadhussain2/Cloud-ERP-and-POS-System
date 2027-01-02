@@ -117,7 +117,7 @@ export interface ItemPolicy {
 }
 
 export interface ReturnCheck {
-  /** In this order: return_permission, return_outside_policy, no_receipt_return. */
+  /** In this order: return_permission, return_outside_policy, no_receipt_return or item_found_return, labour_refund. */
   needs: ReturnApprovalKind[];
   /** Business days from the original's to today's; null without a receipt. */
   daysSince: number | null;
@@ -149,6 +149,11 @@ export function returnNeeds(input: {
   items: readonly ItemPolicy[];
   /** Whether the return refunds Labour Charges too (W2-39): `pos.return.labour`, or a manager's approval. */
   refundsLabour?: boolean;
+  /**
+   * The bill was found by an item on it (W2-77, D-186): always an approval, whoever sells, as without a receipt. The part
+   * alone doesn't show that the bill is this customer's.
+   */
+  foundByItem?: boolean;
 }): ReturnCheck {
   const daysSince = input.original === null ? null : daysBetween(input.original.businessDate, input.today);
   const outsideWindow =
@@ -158,6 +163,7 @@ export function returnNeeds(input: {
   if (!can(input.sellerGrants, 'pos.return.create', input.branchId)) needs.push('return_permission');
   if (outsideWindow || nonReturnable) needs.push('return_outside_policy');
   if (input.original === null) needs.push('no_receipt_return');
+  else if (input.foundByItem === true) needs.push('item_found_return');
   if (input.refundsLabour === true && !can(input.sellerGrants, 'pos.return.labour', input.branchId))
     needs.push('labour_refund');
   return { needs, daysSince, outsideWindow, nonReturnable };
@@ -167,6 +173,7 @@ const PERMISSION_FOR: Readonly<Record<ReturnApprovalKind, Permission>> = {
   return_permission: 'pos.return.create',
   return_outside_policy: 'pos.return.outside_policy',
   no_receipt_return: 'pos.return.no_receipt',
+  item_found_return: 'pos.return.no_receipt',
   refund_transfer: 'pos.override.approve',
   labour_refund: 'pos.return.labour',
 };
@@ -701,16 +708,17 @@ export type ReturnFinding =
     }
   | {
       kind: 'return_not_permitted';
-      cause: 'permission' | 'outside_policy' | 'no_receipt' | 'transfer' | 'labour';
+      cause: 'permission' | 'outside_policy' | 'no_receipt' | 'found_by_item' | 'transfer' | 'labour';
       approval: 'missing' | 'not_permitted';
     };
 
 const CAUSE_OF: Readonly<
-  Record<ReturnApprovalKind, 'permission' | 'outside_policy' | 'no_receipt' | 'transfer' | 'labour'>
+  Record<ReturnApprovalKind, Extract<ReturnFinding, { kind: 'return_not_permitted' }>['cause']>
 > = {
   return_permission: 'permission',
   return_outside_policy: 'outside_policy',
   no_receipt_return: 'no_receipt',
+  item_found_return: 'found_by_item',
   refund_transfer: 'transfer',
   labour_refund: 'labour',
 };
@@ -826,6 +834,8 @@ export function reviewReturn(
     windowDays: context.windowDays,
     items: returnedLines.map((l) => context.items[l.itemId] ?? {}),
     refundsLabour: refundedLabour.length > 0,
+    // Only the counter knows how a bill was found, so a missing approval can't be seen here: what is there is judged.
+    foundByItem: d.overrides.some((o) => o.kind === 'item_found_return'),
   });
   const needs = [...check.needs];
   if (d.payments.some((p) => p.amount < 0 && !TRANSFER_EXCLUDED.has(p.method))) needs.push('refund_transfer');

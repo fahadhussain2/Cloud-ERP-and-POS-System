@@ -232,7 +232,8 @@ const RefundedLabourLine = z.strictObject({
 
 const ReturnOverride = z.union([
   z.strictObject({
-    kind: z.enum(['return_permission', 'return_outside_policy']),
+    // `item_found_return`: the bill was found by an item on it (W2-77, D-186).
+    kind: z.enum(['return_permission', 'return_outside_policy', 'item_found_return']),
     ...returnApprovalFields,
     values: z.strictObject({}),
   }),
