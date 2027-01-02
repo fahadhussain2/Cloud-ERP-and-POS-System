@@ -128,9 +128,10 @@ export function FindBillDialog({
   /**
    * Where the focus goes once the next view is drawn: the list and the search box come and go with the open bill, so a
    * focus asked for before React draws them would find nothing (CI, 15 Dec, #338). `end`: the search box, after its text.
+   * With the drawing itself, not after it: a scan can come in between, and its box was then looked for too early.
    */
   const focusNext = useRef<'table' | 'box' | 'end' | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = focusNext.current;
     if (target === null) return;
     focusNext.current = null;
