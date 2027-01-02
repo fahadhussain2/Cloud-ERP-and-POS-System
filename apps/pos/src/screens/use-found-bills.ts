@@ -37,23 +37,27 @@ export function useFoundBills(
     return () => left();
   }, [counter, ask, split]);
 
-  /** The list a page is being read for. */
+  /**
+   * The list a page is being read for, or was: the longer list is drawn later, and until then the old one could ask for
+   * the same page again. Only a page that could not be read is asked for again.
+   */
   const reading = useRef<BillsFound | null>(null);
   const more = useCallback(() => {
     if (found === null || found.read >= found.ids.length || reading.current === found) return;
     reading.current = found;
     const ids = found.ids.slice(found.read, found.read + FIND_BILL_PAGE);
-    void counter
-      .findBillRows(ids)
-      .then((rows) => {
+    void counter.findBillRows(ids).then(
+      (rows) => {
         // Only onto the list they were read for: another one may have taken its place.
         setFound((now) =>
           now === found ? { ...now, rows: [...now.rows, ...rows], read: now.read + ids.length } : now,
         );
-      })
-      .finally(() => {
+      },
+      (error: unknown) => {
         if (reading.current === found) reading.current = null;
-      });
+        throw error;
+      },
+    );
   }, [counter, found]);
 
   return { found, more };
